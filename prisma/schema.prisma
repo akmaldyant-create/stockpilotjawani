@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  hashedPassword String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  stockMovements StockMovement[]
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  sku           String   @unique
+  name          String
+  category      String?
+  description   String?
+  unit          String   @default("pcs")
+  imageUrl      String?
+  isActive      Boolean  @default(true)
+  leadTimeDays  Int      @default(5)
+  safetyStock   Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  inventory      Inventory[]
+  stockMovements StockMovement[]
+  dailySales     DailySales[]
+  stockSnapshots StockSnapshot[]
+
+  @@index([sku])
+  @@index([name])
+  @@index([category])
+  @@index([isActive])
+}
+
+model Warehouse {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  city      String
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  inventory      Inventory[]
+  stockMovements StockMovement[]
+  stockSnapshots StockSnapshot[]
+}
+
+model Inventory {
+  id          String @id @default(cuid())
+  productId   String
+  warehouseId String
+  quantity    Int    @default(0)
+
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, warehouseId])
+  @@index([warehouseId])
+  @@index([productId])
+}
+
+model DailySales {
+  id        String   @id @default(cuid())
+  productId String
+  date      DateTime @db.Date
+  quantity  Int
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, date])
+  @@index([productId])
+  @@index([date])
+}
+
+model StockSnapshot {
+  id          String   @id @default(cuid())
+  productId   String
+  warehouseId String
+  date        DateTime @db.Date
+  quantity    Int
+  createdAt   DateTime @default(now())
+
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, warehouseId, date])
+  @@index([productId])
+  @@index([date])
+}
+
+model StockMovement {
+  id          String       @id @default(cuid())
+  productId   String
+  warehouseId String
+  userId      String?
+  type        MovementType
+  quantity    Int
+  note        String?
+  reference   String?
+  createdAt   DateTime     @default(now())
+
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id])
+
+  @@index([productId])
+  @@index([warehouseId])
+  @@index([createdAt])
+  @@index([type])
+}
+
+enum MovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  IMPORT
+  SNAPSHOT
+}

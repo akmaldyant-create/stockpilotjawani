@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { productSchema } from "@/lib/validators";
+
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const product = await prisma.product.findUnique({
+    where: { id },
+    include: {
+      inventory: { include: { warehouse: true } },
+      dailySales: {
+        orderBy: { date: "desc" },
+        take: 30,
+      },
+    },
+  });
+
+  if (!product) {
+    return NextResponse.json({ error: "Produk tidak ditemukan" }, { status: 404 });
+  }
+
+  return NextResponse.json(product);
+}
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const body = await request.json();
+  const parsed = productSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 }
+    );
+  }
+
+  const existing = await prisma.product.findFirst({
+    where: { sku: parsed.data.sku, NOT: { id } },
+  });
+
+  if (existing) {
+    return NextResponse.json(
+      { error: { sku: ["SKU sudah digunakan oleh produk lain"] } },
+      { status: 400 }
+    );
+  }
+
+  const product = await prisma.product.update({
+    where: { id },
+    data: {
+      sku: parsed.data.sku,
+      name: parsed.data.name,
+      category: parsed.data.category || null,
+      description: parsed.data.description || null,
+      unit: parsed.data.unit,
+      imageUrl: parsed.data.imageUrl || null,
+      leadTimeDays: parsed.data.leadTimeDays,
+      safetyStock: parsed.data.safetyStock,
+    },
+  });
+
+  return NextResponse.json(product);
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  await prisma.product.update({
+    where: { id },
+    data: { isActive: false },
+  });
+
+  return NextResponse.json({ success: true });
+}

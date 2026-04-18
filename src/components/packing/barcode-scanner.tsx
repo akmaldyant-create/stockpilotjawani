@@ -54,8 +54,13 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
         });
         scannerRef.current = scanner;
 
+        const cameras = await Html5Qrcode.getCameras();
+        if (cameras.length === 0) throw new Error("NotFoundError: no camera available");
+        const rear = cameras.find((c) => /back|rear|environment/i.test(c.label));
+        const cameraId = (rear ?? cameras[0]).id;
+
         await scanner.start(
-          { facingMode: { ideal: "environment" } },
+          cameraId,
           {
             fps: 30,
             qrbox: { width: 300, height: 150 },

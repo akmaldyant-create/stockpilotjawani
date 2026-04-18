@@ -18,21 +18,3 @@ export const stockAdjustmentSchema = z.object({
   quantity: z.coerce.number().int().positive("Jumlah harus lebih dari 0"),
   note: z.string().optional(),
 });
-
-export const salesUploadRowSchema = z.object({
-  sku: z.string().min(1),
-  quantity: z.coerce.number().int().positive(),
-  date: z.string().optional(),
-});
-
-export const stockUploadRowSchema = z.object({
-  sku: z.string().min(1),
-  stock_kediri: z.coerce.number().int().min(0).optional(),
-  stock_bogor: z.coerce.number().int().min(0).optional(),
-  stock_depok: z.coerce.number().int().min(0).optional(),
-});
-
-export type ProductInput = z.infer<typeof productSchema>;
-export type StockAdjustmentInput = z.infer<typeof stockAdjustmentSchema>;
-export type SalesUploadRow = z.infer<typeof salesUploadRowSchema>;
-export type StockUploadRow = z.infer<typeof stockUploadRowSchema>;

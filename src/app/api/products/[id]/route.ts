@@ -68,6 +68,28 @@ export async function PUT(
   return NextResponse.json(product);
 }
 
+// PATCH untuk toggle field tertentu (saat ini: reorderEnabled). Sengaja terpisah dari
+// PUT supaya gak harus kirim full payload yang lewat productSchema.
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const body = await request.json();
+
+  const data: { reorderEnabled?: boolean } = {};
+  if (typeof body.reorderEnabled === "boolean") {
+    data.reorderEnabled = body.reorderEnabled;
+  }
+
+  if (Object.keys(data).length === 0) {
+    return NextResponse.json({ error: "Tidak ada field yang bisa di-update" }, { status: 400 });
+  }
+
+  const product = await prisma.product.update({ where: { id }, data });
+  return NextResponse.json(product);
+}
+
 export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

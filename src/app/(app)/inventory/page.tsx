@@ -1,17 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -20,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search } from "lucide-react";
+import { Search, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 
 interface InventoryItem {
@@ -39,16 +32,44 @@ interface InventoryItem {
   };
 }
 
+type SortKey = "sku" | "name" | "warehouse" | "category" | "quantity" | "status";
+type SortDir = "asc" | "desc";
+
+function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
+  if (!active) return <ArrowUpDown className="h-3 w-3 ml-1 opacity-30" />;
+  return dir === "asc"
+    ? <ArrowUp className="h-3 w-3 ml-1 text-primary" />
+    : <ArrowDown className="h-3 w-3 ml-1 text-primary" />;
+}
+
+function getStatusOrder(qty: number) {
+  if (qty === 0) return 0;
+  if (qty < 10) return 1;
+  return 2;
+}
+
 export default function InventoryPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [items, setItems] = useState<InventoryItem[]>([]);
-  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>(
-    []
-  );
-  const [warehouseId, setWarehouseId] = useState("");
-  const [search, setSearch] = useState("");
+  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
+  const [warehouseId, setWarehouseId] = useState(searchParams.get("wh") ?? "");
+  const [search, setSearch] = useState(searchParams.get("q") ?? "");
   const [loading, setLoading] = useState(true);
+  const [sortKey, setSortKey] = useState<SortKey>((searchParams.get("sk") as SortKey) ?? "quantity");
+  const [sortDir, setSortDir] = useState<SortDir>((searchParams.get("sd") as SortDir) ?? "desc");
   const debouncedSearch = useDebounce(search);
+
+  // Sync filters to URL params
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (warehouseId) params.set("wh", warehouseId);
+    if (search) params.set("q", search);
+    if (sortKey !== "quantity") params.set("sk", sortKey);
+    if (sortDir !== "desc") params.set("sd", sortDir);
+    const url = params.toString() ? `?${params}` : "/inventory";
+    router.replace(url, { scroll: false });
+  }, [warehouseId, search, sortKey, sortDir, router]);
 
   const fetchInventory = useCallback(async () => {
     setLoading(true);
@@ -58,115 +79,153 @@ export default function InventoryPage() {
 
     const res = await fetch(`/api/inventory?${params}`);
     const data = await res.json();
-    setItems(data);
+    setItems(Array.isArray(data) ? data : []);
     setLoading(false);
   }, [warehouseId, debouncedSearch]);
 
+  useEffect(() => { fetchInventory(); }, [fetchInventory]);
   useEffect(() => {
-    fetchInventory();
-  }, [fetchInventory]);
-
-  useEffect(() => {
-    fetch("/api/warehouses")
-      .then((r) => r.json())
-      .then(setWarehouses)
-      .catch(() => {});
+    fetch("/api/warehouses").then((r) => r.json()).then(setWarehouses).catch(() => {});
   }, []);
 
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("desc");
+    }
+  }
+
+  const sorted = useMemo(() => {
+    const arr = [...items];
+    arr.sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "sku": cmp = a.product.sku.localeCompare(b.product.sku); break;
+        case "name": cmp = a.product.name.localeCompare(b.product.name); break;
+        case "warehouse": cmp = a.warehouse.name.localeCompare(b.warehouse.name); break;
+        case "category": cmp = (a.product.category ?? "").localeCompare(b.product.category ?? ""); break;
+        case "quantity": cmp = a.quantity - b.quantity; break;
+        case "status": cmp = getStatusOrder(a.quantity) - getStatusOrder(b.quantity); break;
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return arr;
+  }, [items, sortKey, sortDir]);
+
+  const negativeCount = items.filter(i => i.quantity < 0).length;
+
+  const columns: { key: SortKey; label: string; align: string }[] = [
+    { key: "sku", label: "SKU", align: "text-left" },
+    { key: "name", label: "Nama Produk", align: "text-left" },
+    { key: "warehouse", label: "Gudang", align: "text-left" },
+    { key: "category", label: "Kategori", align: "text-left" },
+    { key: "quantity", label: "Stok", align: "text-right" },
+    { key: "status", label: "Status", align: "text-left" },
+  ];
+
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Stok Inventory</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Stok per gudang</p>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok Inventory</h1>
+        <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
       </div>
 
-      <div className="flex gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-[140px] max-w-sm">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
           <Input
             placeholder="Cari SKU atau nama..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            className="pl-7 h-8 text-[12px] rounded-lg"
           />
         </div>
-        <Select value={warehouseId} onValueChange={(v) => setWarehouseId(v ?? "")}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Semua gudang" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua gudang</SelectItem>
-            {warehouses.map((wh) => (
-              <SelectItem key={wh.id} value={wh.id}>
-                {wh.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <select className="h-8 rounded-lg border border-input bg-background px-2 text-[12px]" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+          <option value="all">Semua gudang</option>
+          {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
+        </select>
+        <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
       </div>
 
-      <Card className="border-border/60">
-        <CardContent className="p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>SKU</TableHead>
-              <TableHead>Nama Produk</TableHead>
-              <TableHead>Gudang</TableHead>
-              <TableHead>Kategori</TableHead>
-              <TableHead className="text-right">Stok</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                  Memuat data...
-                </TableCell>
+      {negativeCount > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl px-3 py-2.5 flex flex-col gap-0.5">
+          <span className="text-red-600 text-[12px] font-medium">⚠ {negativeCount} produk memiliki stok minus</span>
+          <span className="text-[11px] text-red-500">Lakukan SO atau upload stok gudang terbaru untuk koreksi.</span>
+        </div>
+      )}
+
+      <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden">
+        <CardContent className="p-0 flex-1 overflow-auto">
+          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                {columns.map((col) => (
+                  <TableHead
+                    key={col.key}
+                    className={`sticky top-0 z-10 bg-white border-b cursor-pointer select-none hover:bg-muted/50 ${col.align}`}
+                    onClick={() => toggleSort(col.key)}
+                  >
+                    <span className="inline-flex items-center text-[10px] font-medium uppercase tracking-wide">
+                      {col.label}
+                      <SortIcon active={sortKey === col.key} dir={sortDir} />
+                    </span>
+                  </TableHead>
+                ))}
               </TableRow>
-            ) : items.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                  Tidak ada data
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((item) => (
-                <TableRow
-                  key={item.id}
-                  className="cursor-pointer"
-                  onClick={() => router.push(`/products/${item.product.id}`)}
-                >
-                  <TableCell className="font-mono text-sm">
-                    {item.product.sku}
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {item.product.name}
-                  </TableCell>
-                  <TableCell>{item.warehouse.name}</TableCell>
-                  <TableCell>
-                    {item.product.category && (
-                      <Badge variant="secondary">{item.product.category}</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right font-medium">
-                    {item.quantity.toLocaleString()}
-                  </TableCell>
-                  <TableCell>
-                    {item.quantity === 0 ? (
-                      <Badge variant="destructive">Habis</Badge>
-                    ) : item.quantity < 10 ? (
-                      <Badge variant="destructive">Rendah</Badge>
-                    ) : (
-                      <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-primary/20">Tersedia</Badge>
-                    )}
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-[12px] text-muted-foreground">
+                    Memuat data...
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ) : sorted.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-[12px] text-muted-foreground">
+                    Tidak ada data
+                  </TableCell>
+                </TableRow>
+              ) : (
+                sorted.map((item) => (
+                  <TableRow
+                    key={item.id}
+                    className={`cursor-pointer hover:bg-muted/30 ${item.quantity < 0 ? "bg-red-50/50" : ""}`}
+                    onClick={() => router.push(`/products/${item.product.id}`)}
+                  >
+                    <TableCell className="font-mono text-[11px] text-primary">
+                      {item.product.sku}
+                    </TableCell>
+                    <TableCell className="font-medium text-[12px] max-w-[220px] truncate">
+                      {item.product.name}
+                    </TableCell>
+                    <TableCell className="text-[12px]">{item.warehouse.name}</TableCell>
+                    <TableCell>
+                      {item.product.category && (
+                        <Badge variant="secondary" className="font-normal text-[10px] px-1.5 py-0 h-4">{item.product.category}</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className={`text-right text-[12px] font-semibold tabular-nums ${item.quantity < 0 ? "text-red-600" : ""}`}>
+                      {item.quantity.toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      {item.quantity < 0 ? (
+                        <Badge className="bg-red-600 text-white hover:bg-red-600 text-[10px] px-1.5 py-0 h-4">Minus</Badge>
+                      ) : item.quantity === 0 ? (
+                        <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4">Habis</Badge>
+                      ) : item.quantity < 10 ? (
+                        <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4">Rendah</Badge>
+                      ) : (
+                        <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-primary/20 text-[10px] px-1.5 py-0 h-4">Tersedia</Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
     </div>

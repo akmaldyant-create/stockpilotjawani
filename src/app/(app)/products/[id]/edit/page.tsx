@@ -26,7 +26,7 @@ export default function EditProductPage({
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Edit Produk</h1>
+      <h1 className="text-[22px] font-semibold tracking-tight">Edit Produk</h1>
       <ProductForm initialData={product} />
     </div>
   );

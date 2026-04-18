@@ -97,7 +97,7 @@ export default function ImportPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Import Produk</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Import Produk</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Import produk baru dari file CSV atau Excel</p>
       </div>
 
@@ -162,7 +162,7 @@ export default function ImportPage() {
               <CardTitle className="text-sm">Preview Data (10 baris pertama)</CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto">
-              <Table>
+              <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                 <TableHeader>
                   <TableRow>
                     {parseResult.headers.map((h) => (

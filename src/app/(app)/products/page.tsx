@@ -22,13 +22,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Search, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
+import { formatRp } from "@/lib/format";
 
-interface Inventory {
-  quantity: number;
-  warehouse: { name: string };
-}
+type SortKey = "sku" | "name" | "category" | "hpp" | "totalStock";
+type SortDir = "asc" | "desc";
 
 interface Product {
   id: string;
@@ -36,7 +35,8 @@ interface Product {
   name: string;
   category: string | null;
   unit: string;
-  inventory: Inventory[];
+  hpp: number;
+  totalStock: number;
 }
 
 export default function ProductsPage() {
@@ -49,11 +49,18 @@ export default function ProductsPage() {
   const [category, setCategory] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const debouncedSearch = useDebounce(search);
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({ page: page.toString(), limit: "20" });
+    const params = new URLSearchParams({
+      page: page.toString(),
+      limit: "20",
+      sortKey,
+      sortDir,
+    });
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (category && category !== "all") params.set("category", category);
 
@@ -63,46 +70,58 @@ export default function ProductsPage() {
     setTotal(data.total);
     setTotalPages(data.totalPages);
     setLoading(false);
-  }, [page, debouncedSearch, category]);
+  }, [page, debouncedSearch, category, sortKey, sortDir]);
 
   useEffect(() => { fetchProducts(); }, [fetchProducts]);
   useEffect(() => {
     fetch("/api/products/categories").then((r) => r.json()).then(setCategories);
   }, []);
-  useEffect(() => { setPage(1); }, [debouncedSearch, category]);
+  useEffect(() => { setPage(1); }, [debouncedSearch, category, sortKey, sortDir]);
 
-  function getTotalStock(inventory: Inventory[]) {
-    return inventory.reduce((sum, inv) => sum + inv.quantity, 0);
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir(key === "sku" || key === "name" || key === "category" ? "asc" : "desc");
+    }
+  }
+
+  function SortIcon({ col }: { col: SortKey }) {
+    if (sortKey !== col) return <ArrowUpDown className="ml-1 h-3 w-3 inline opacity-40" />;
+    return sortDir === "asc"
+      ? <ArrowUp className="ml-1 h-3 w-3 inline" />
+      : <ArrowDown className="ml-1 h-3 w-3 inline" />;
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Produk</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{total.toLocaleString()} produk terdaftar</p>
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Produk</h1>
+          <p className="text-[12px] text-muted-foreground mt-0.5 tabular-nums">{total.toLocaleString()} produk terdaftar</p>
         </div>
         <Link href="/products/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Tambah Produk
+          <Button size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
+            <Plus className="mr-1 h-3.5 w-3.5" />
+            Tambah
           </Button>
         </Link>
       </div>
 
-      <div className="flex gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-[140px] max-w-sm">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
           <Input
             placeholder="Cari SKU atau nama produk..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-10"
+            className="pl-7 h-8 text-[12px] rounded-lg"
           />
         </div>
         <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
-          <SelectTrigger className="w-[180px] h-10">
-            <SelectValue placeholder="Semua kategori" />
+          <SelectTrigger className="w-[150px] h-8 text-[12px]">
+            <SelectValue placeholder="Kategori" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua kategori</SelectItem>
@@ -113,31 +132,30 @@ export default function ProductsPage() {
         </Select>
       </div>
 
-      <Card className="border-border/60">
+      <Card className="rounded-2xl border border-border/60 overflow-hidden">
         <CardContent className="p-0">
-          <Table>
+          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
               <TableRow className="hover:bg-transparent bg-muted/30">
-                <TableHead>SKU</TableHead>
-                <TableHead>Nama</TableHead>
-                <TableHead>Kategori</TableHead>
-                <TableHead>Satuan</TableHead>
-                <TableHead className="text-right">Total Stok</TableHead>
-                <TableHead className="text-right">Kediri</TableHead>
-                <TableHead className="text-right">Bogor</TableHead>
-                <TableHead className="text-right">Depok</TableHead>
+                <TableHead className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("sku")}>SKU<SortIcon col="sku" /></TableHead>
+                <TableHead className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("name")}>Nama<SortIcon col="name" /></TableHead>
+                <TableHead className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("category")}>Kategori<SortIcon col="category" /></TableHead>
+                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Satuan</TableHead>
+                <TableHead className="text-right cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("hpp")}>HPP<SortIcon col="hpp" /></TableHead>
+                <TableHead className="text-right cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("totalStock")}>Stok<SortIcon col="totalStock" /></TableHead>
+                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-8 text-[12px] text-muted-foreground">
                     Memuat data...
                   </TableCell>
                 </TableRow>
               ) : products.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-8 text-[12px] text-muted-foreground">
                     {search ? "Tidak ada produk yang cocok" : "Belum ada produk"}
                   </TableCell>
                 </TableRow>
@@ -148,27 +166,29 @@ export default function ProductsPage() {
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => router.push(`/products/${product.id}`)}
                   >
-                    <TableCell className="font-mono text-xs text-primary">
+                    <TableCell className="font-mono text-[11px] text-primary">
                       {product.sku}
                     </TableCell>
-                    <TableCell className="font-medium">{product.name}</TableCell>
+                    <TableCell className="font-medium text-[12px] max-w-[260px] truncate">{product.name}</TableCell>
                     <TableCell>
                       {product.category && (
-                        <Badge variant="secondary" className="font-normal">{product.category}</Badge>
+                        <Badge variant="secondary" className="font-normal text-[10px] px-1.5 py-0 h-4">{product.category}</Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{product.unit}</TableCell>
-                    <TableCell className="text-right font-semibold">
-                      {getTotalStock(product.inventory).toLocaleString()}
+                    <TableCell className="text-[12px] text-muted-foreground">{product.unit}</TableCell>
+                    <TableCell className="text-right text-[12px] tabular-nums">
+                      {product.hpp > 0 ? formatRp(product.hpp) : <span className="text-muted-foreground">-</span>}
                     </TableCell>
-                    {["Kediri", "Bogor", "Depok"].map((wh) => {
-                      const inv = product.inventory.find((i) => i.warehouse.name === wh);
-                      return (
-                        <TableCell key={wh} className="text-right text-muted-foreground">
-                          {inv?.quantity.toLocaleString() ?? 0}
-                        </TableCell>
-                      );
-                    })}
+                    <TableCell className="text-right text-[12px] font-semibold tabular-nums">
+                      {product.totalStock.toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      {product.totalStock === 0 ? (
+                        <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200 text-[10px] px-1.5 py-0 h-4">Habis</Badge>
+                      ) : (
+                        <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-primary/20 text-[10px] px-1.5 py-0 h-4">Aman</Badge>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -178,13 +198,13 @@ export default function ProductsPage() {
       </Card>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            <ChevronLeft className="h-4 w-4" />
+        <div className="flex items-center justify-end gap-1.5">
+          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            <ChevronLeft className="h-3.5 w-3.5" />
           </Button>
-          <span className="text-sm text-muted-foreground px-2">{page} / {totalPages}</span>
-          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-            <ChevronRight className="h-4 w-4" />
+          <span className="text-[11px] text-muted-foreground tabular-nums px-1.5">{page} / {totalPages}</span>
+          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+            <ChevronRight className="h-3.5 w-3.5" />
           </Button>
         </div>
       )}

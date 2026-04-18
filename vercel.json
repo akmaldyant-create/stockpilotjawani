@@ -1,0 +1,13 @@
+{
+  "regions": ["sin1"],
+  "crons": [
+    {
+      "path": "/api/scalev/sync",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/mengantar/sync",
+      "schedule": "0 20 * * *"
+    }
+  ]
+}

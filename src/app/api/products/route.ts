@@ -3,45 +3,113 @@ import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 import { Prisma } from "@prisma/client";
 
+export const maxDuration = 10;
+
+type SortKey = "sku" | "name" | "category" | "hpp" | "totalStock";
+type SortDir = "asc" | "desc";
+
+const ALLOWED_SORT_KEYS: SortKey[] = ["sku", "name", "category", "hpp", "totalStock"];
+
+// Map sortKey to SQL ORDER BY column (whitelisted — safe from injection)
+const SORT_COLUMN: Record<SortKey, string> = {
+  sku: "p.sku",
+  name: "p.name",
+  category: 'p.category',
+  hpp: "hpp",
+  totalStock: '"totalStock"',
+};
+
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const page = parseInt(searchParams.get("page") ?? "1");
-  const limit = parseInt(searchParams.get("limit") ?? "20");
-  const search = searchParams.get("search") ?? "";
-  const category = searchParams.get("category");
+  try {
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
+    const limit = Math.min(10000, Math.max(1, parseInt(searchParams.get("limit") ?? "20")));
+    const search = searchParams.get("search") ?? "";
+    const category = searchParams.get("category");
+    const rawSortKey = searchParams.get("sortKey") ?? "name";
+    const rawSortDir = searchParams.get("sortDir") ?? "asc";
+    const sortKey: SortKey = ALLOWED_SORT_KEYS.includes(rawSortKey as SortKey)
+      ? (rawSortKey as SortKey)
+      : "name";
+    const sortDir: SortDir = rawSortDir === "desc" ? "desc" : "asc";
 
-  const where: Prisma.ProductWhereInput = {
-    isActive: true,
-    ...(search && {
-      OR: [
-        { sku: { contains: search, mode: "insensitive" as const } },
-        { name: { contains: search, mode: "insensitive" as const } },
-      ],
-    }),
-    ...(category && { category }),
-  };
+    // Build filter conditions
+    const searchCondition = search
+      ? Prisma.sql`AND (p.sku ILIKE ${"%" + search + "%"} OR p.name ILIKE ${"%" + search + "%"})`
+      : Prisma.empty;
+    const categoryCondition = category
+      ? Prisma.sql`AND p.category = ${category}`
+      : Prisma.empty;
 
-  const [products, total] = await Promise.all([
-    prisma.product.findMany({
-      where,
-      include: {
-        inventory: {
-          include: { warehouse: true },
-        },
-      },
-      skip: (page - 1) * limit,
-      take: limit,
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.product.count({ where }),
-  ]);
+    // Sort direction + column (both whitelisted)
+    const dirSql = sortDir === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+    const orderColumn = Prisma.raw(SORT_COLUMN[sortKey]);
 
-  return NextResponse.json({
-    products,
-    total,
-    page,
-    totalPages: Math.ceil(total / limit),
-  });
+    // Main query: join Inventory (sum stock) + PurchaseOrderItem (weighted avg HPP)
+    // HPP weighted avg: SUM(price * qty) / SUM(qty)
+    //   price = COALESCE(adjustedPrice, buyPrice)
+    //   qty = COALESCE(receivedQty, quantity)
+    //   excluding CANCELLED POs
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        sku: string;
+        name: string;
+        category: string | null;
+        unit: string;
+        hpp: number;
+        totalStock: number;
+      }>
+    >`
+      SELECT p.id, p.sku, p.name, p.category, p.unit,
+             COALESCE(s.total_stock, 0)::int AS "totalStock",
+             COALESCE(h.avg_hpp, 0)::float AS hpp
+      FROM "Product" p
+      LEFT JOIN (
+        SELECT "productId", SUM(quantity)::int AS total_stock
+        FROM "Inventory"
+        GROUP BY "productId"
+      ) s ON s."productId" = p.id
+      LEFT JOIN (
+        SELECT poi."productId",
+               SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
+               / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0) AS avg_hpp
+        FROM "PurchaseOrderItem" poi
+        JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
+        WHERE po.status != 'CANCELLED'
+        GROUP BY poi."productId"
+      ) h ON h."productId" = p.id
+      WHERE p."isActive" = true ${searchCondition} ${categoryCondition}
+      ORDER BY ${orderColumn} ${dirSql} NULLS LAST, p.name ASC
+      LIMIT ${limit} OFFSET ${(page - 1) * limit}
+    `;
+
+    // Count for pagination
+    const where: Prisma.ProductWhereInput = {
+      isActive: true,
+      ...(search && {
+        OR: [
+          { sku: { contains: search, mode: "insensitive" as const } },
+          { name: { contains: search, mode: "insensitive" as const } },
+        ],
+      }),
+      ...(category && { category }),
+    };
+    const total = await prisma.product.count({ where });
+
+    return NextResponse.json({
+      products: rows,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    });
+  } catch (error) {
+    console.error("Products API error:", error);
+    return NextResponse.json(
+      { error: "Database connection failed", products: [], total: 0, page: 1, totalPages: 0 },
+      { status: 503 }
+    );
+  }
 }
 
 export async function POST(request: NextRequest) {

@@ -6,8 +6,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+
+const CATEGORIES = [
+  { label: "FASHION", code: "FSN" },
+  { label: "KACAMATA", code: "KCM" },
+  { label: "PERLENGKAPAN RT", code: "RMT" },
+  { label: "AKSESORIS HP", code: "AKH" },
+  { label: "KECANTIKAN", code: "KCN" },
+  { label: "KESEHATAN", code: "KSH" },
+  { label: "ELEKTRONIK", code: "ELT" },
+  { label: "PERTANIAN", code: "PRT" },
+  { label: "OTOMOTIF", code: "OTM" },
+  { label: "OLAHRAGA", code: "OLG" },
+  { label: "MAKANAN MINUMAN", code: "MAM" },
+] as const;
 
 interface ProductFormProps {
   initialData?: {
@@ -27,15 +42,27 @@ export function ProductForm({ initialData }: ProductFormProps) {
   const [loading, setLoading] = useState(false);
   const isEdit = !!initialData;
 
+  // Extract existing category and SKU suffix for edit mode
+  const existingCat = CATEGORIES.find(c => c.label === initialData?.category);
+  const existingPrefix = existingCat ? `${existingCat.code}-` : "";
+  const existingSuffix = existingPrefix && initialData?.sku.startsWith(existingPrefix)
+    ? initialData.sku.slice(existingPrefix.length)
+    : initialData?.sku ?? "";
+
+  const [category, setCategory] = useState(initialData?.category ?? "");
+  const [skuSuffix, setSkuSuffix] = useState(existingSuffix);
+  const skuPrefix = CATEGORIES.find(c => c.label === category)?.code ?? "";
+  const fullSku = skuPrefix ? `${skuPrefix}-${skuSuffix}` : skuSuffix;
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
 
     const formData = new FormData(e.currentTarget);
     const data = {
-      sku: formData.get("sku") as string,
+      sku: fullSku,
       name: formData.get("name") as string,
-      category: formData.get("category") as string,
+      category,
       description: formData.get("description") as string,
       unit: formData.get("unit") as string,
       leadTimeDays: parseInt(formData.get("leadTimeDays") as string) || 5,
@@ -73,16 +100,47 @@ export function ProductForm({ initialData }: ProductFormProps) {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label>Kategori *</Label>
+            <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
+              <SelectTrigger>
+                <SelectValue placeholder="Pilih kategori" />
+              </SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map((cat) => (
+                  <SelectItem key={cat.code} value={cat.label}>
+                    {cat.label} ({cat.code})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="sku">SKU *</Label>
-              <Input
-                id="sku"
-                name="sku"
-                defaultValue={initialData?.sku}
-                placeholder="SKU-001"
-                required
-              />
+              <div className="flex gap-1 items-center">
+                {skuPrefix && (
+                  <span className="text-sm font-semibold text-green-700 bg-green-50 border border-green-200 rounded px-2 py-1.5 whitespace-nowrap">
+                    {skuPrefix}-
+                  </span>
+                )}
+                <Input
+                  id="sku"
+                  value={skuSuffix}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase().replace(/[^A-Z0-9\-]/g, "").slice(0, 15);
+                    setSkuSuffix(val);
+                  }}
+                  placeholder="PRODUK-VARIAN-DETAIL"
+                  required
+                  maxLength={15}
+                />
+              </div>
+              {fullSku && (
+                <p className="text-xs text-muted-foreground">SKU: <strong>{fullSku}</strong> ({skuSuffix.length}/15)</p>
+              )}
+              <p className="text-[10px] text-muted-foreground">Huruf, angka, dash (-) saja. Contoh: VSL-GRY-60-3, HYD, FCL</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="name">Nama Produk *</Label>
@@ -97,15 +155,6 @@ export function ProductForm({ initialData }: ProductFormProps) {
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="category">Kategori</Label>
-              <Input
-                id="category"
-                name="category"
-                defaultValue={initialData?.category ?? ""}
-                placeholder="Contoh: Elektronik"
-              />
-            </div>
             <div className="space-y-2">
               <Label htmlFor="unit">Satuan</Label>
               <Input

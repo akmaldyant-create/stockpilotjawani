@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { Menu } from "lucide-react";
 import {
@@ -12,16 +13,17 @@ import { MobileNav } from "./mobile-nav";
 
 export function Header() {
   const { data: session } = useSession();
+  const [open, setOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border/60 bg-white px-4 md:px-6">
-      <Sheet>
+      <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger className="md:hidden inline-flex items-center justify-center rounded-lg p-2 hover:bg-muted">
           <Menu className="h-5 w-5 text-muted-foreground" />
         </SheetTrigger>
         <SheetContent side="left" className="w-60 p-0">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <MobileNav />
+          <MobileNav onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
       <div className="flex-1" />

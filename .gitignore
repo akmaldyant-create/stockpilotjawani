@@ -40,5 +40,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# backup files
+*.bak
+
 /src/generated/prisma
 test-import.csv
+
+.vercel

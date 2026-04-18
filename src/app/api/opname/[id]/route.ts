@@ -1,0 +1,77 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export const maxDuration = 15;
+
+// GET — SO detail with all items
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const { searchParams } = new URL(request.url);
+  const search = searchParams.get("search") ?? "";
+
+  const opname = await prisma.stockOpname.findUnique({
+    where: { id },
+    include: {
+      warehouse: { select: { name: true } },
+      items: {
+        where: search ? {
+          product: {
+            OR: [
+              { sku: { contains: search, mode: "insensitive" } },
+              { name: { contains: search, mode: "insensitive" } },
+            ],
+          },
+        } : undefined,
+        include: {
+          product: { select: { sku: true, name: true, category: true } },
+        },
+        orderBy: { product: { sku: "asc" } },
+      },
+    },
+  });
+
+  if (!opname) {
+    return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
+  }
+
+  return NextResponse.json(opname);
+}
+
+// PUT — Save physical qty for items
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const { items } = body; // [{ id: itemId, physicalQty, note }]
+
+    if (!Array.isArray(items)) {
+      return NextResponse.json({ error: "items wajib array" }, { status: 400 });
+    }
+
+    for (const item of items) {
+      const physicalQty = item.physicalQty !== null && item.physicalQty !== "" ? parseInt(String(item.physicalQty)) : null;
+      const systemItem = await prisma.stockOpnameItem.findUnique({ where: { id: item.id } });
+      const difference = physicalQty !== null && systemItem ? physicalQty - systemItem.systemQty : null;
+
+      await prisma.stockOpnameItem.update({
+        where: { id: item.id },
+        data: {
+          physicalQty,
+          difference,
+          note: item.note ?? undefined,
+        },
+      });
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Save SO items error:", error);
+    return NextResponse.json({ error: "Gagal menyimpan" }, { status: 500 });
+  }
+}

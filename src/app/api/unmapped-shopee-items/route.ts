@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const pageParam = searchParams.get("page");
+    const limitParam = searchParams.get("limit");
+    const paginated = pageParam !== null || limitParam !== null;
+
+    if (paginated) {
+      const page = Math.max(1, parseInt(pageParam ?? "1") || 1);
+      const limit = Math.max(1, Math.min(500, parseInt(limitParam ?? "50") || 50));
+      const skip = (page - 1) * limit;
+
+      const [items, total] = await Promise.all([
+        prisma.unmappedShopeeItem.findMany({
+          orderBy: { lastSeen: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.unmappedShopeeItem.count(),
+      ]);
+
+      return NextResponse.json({ data: items, total, page, limit });
+    }
+
+    const items = await prisma.unmappedShopeeItem.findMany({
+      orderBy: { lastSeen: "desc" },
+    });
+    return NextResponse.json(items);
+  } catch (error) {
+    console.error("Unmapped shopee items GET error:", error);
+    return NextResponse.json([], { status: 503 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const skuInduk = searchParams.get("skuInduk");
+  const namaVariasi = searchParams.get("namaVariasi") ?? "";
+
+  if (!skuInduk) {
+    return NextResponse.json({ error: "skuInduk required" }, { status: 400 });
+  }
+
+  try {
+    await prisma.unmappedShopeeItem.delete({
+      where: { skuInduk_namaVariasi: { skuInduk, namaVariasi } },
+    });
+  } catch { /* already deleted */ }
+
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,142 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export const maxDuration = 30;
+
+// GET — List SO sessions (with optional pagination)
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const status = searchParams.get("status");
+    const warehouseId = searchParams.get("warehouseId");
+    const pageParam = searchParams.get("page");
+    const limitParam = searchParams.get("limit");
+    const paginated = pageParam !== null || limitParam !== null;
+
+    const where: Record<string, unknown> = {};
+    if (status) where.status = status;
+    if (warehouseId) where.warehouseId = warehouseId;
+
+    const include = {
+      warehouse: { select: { name: true } },
+      _count: { select: { items: true } },
+      items: { select: { physicalQty: true, difference: true } },
+    };
+
+    function mapOpname(o: {
+      id: string;
+      warehouseId: string;
+      warehouse: { name: string };
+      date: Date;
+      status: string;
+      startedAt: Date | null;
+      completedAt: Date | null;
+      note: string | null;
+      _count: { items: number };
+      items: { physicalQty: number | null; difference: number | null }[];
+    }) {
+      const filledCount = o.items.filter((i) => i.physicalQty !== null).length;
+      const totalDiff = o.items.reduce((s, i) => s + (i.difference ?? 0), 0);
+      const diffCount = o.items.filter((i) => i.difference !== null && i.difference !== 0).length;
+      return {
+        id: o.id,
+        warehouseId: o.warehouseId,
+        warehouseName: o.warehouse.name,
+        date: o.date,
+        status: o.status,
+        startedAt: o.startedAt,
+        completedAt: o.completedAt,
+        note: o.note,
+        totalItems: o._count.items,
+        filledCount,
+        totalDifference: totalDiff,
+        diffCount,
+      };
+    }
+
+    if (paginated) {
+      const page = Math.max(1, parseInt(pageParam ?? "1") || 1);
+      const limit = Math.max(1, Math.min(200, parseInt(limitParam ?? "50") || 50));
+      const skip = (page - 1) * limit;
+
+      const [opnames, total] = await Promise.all([
+        prisma.stockOpname.findMany({
+          where,
+          include,
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.stockOpname.count({ where }),
+      ]);
+
+      return NextResponse.json({ data: opnames.map(mapOpname), total, page, limit });
+    }
+
+    const opnames = await prisma.stockOpname.findMany({
+      where,
+      include,
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json(opnames.map(mapOpname));
+  } catch (error) {
+    console.error("Opname GET error:", error);
+    return NextResponse.json([], { status: 503 });
+  }
+}
+
+// POST — Create SO session
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { warehouseId } = body;
+
+    if (!warehouseId) {
+      return NextResponse.json({ error: "warehouseId wajib" }, { status: 400 });
+    }
+
+    const today = new Date();
+    const dateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    // Load products relevant to this warehouse:
+    // 1. Has stock > 0 in this warehouse, OR
+    // 2. Has PO history targeted to this warehouse
+    const productsWithStock = await prisma.product.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { inventory: { some: { warehouseId, quantity: { not: 0 } } } },
+          { purchaseOrderItems: { some: { purchaseOrder: { warehouseId, status: { in: ["RECEIVED", "PAID", "ORDERED"] } } } } },
+        ],
+      },
+      select: {
+        id: true,
+        inventory: {
+          where: { warehouseId },
+          select: { quantity: true },
+        },
+      },
+      orderBy: { sku: "asc" },
+    });
+
+    // Create SO + items in transaction
+    const opname = await prisma.stockOpname.create({
+      data: {
+        warehouseId,
+        date: dateOnly,
+        items: {
+          create: productsWithStock.map((p) => ({
+            productId: p.id,
+            systemQty: p.inventory[0]?.quantity ?? 0,
+          })),
+        },
+      },
+    });
+
+    return NextResponse.json({ id: opname.id }, { status: 201 });
+  } catch (error) {
+    console.error("Create SO error:", error);
+    return NextResponse.json({ error: "Gagal membuat SO" }, { status: 500 });
+  }
+}

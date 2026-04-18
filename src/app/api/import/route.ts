@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
+export const maxDuration = 30;
+
 const rowSchema = z.object({
   sku: z.string().min(1),
   name: z.string().min(1),
@@ -13,112 +15,178 @@ const rowSchema = z.object({
   stock_depok: z.coerce.number().int().min(0).optional(),
 });
 
-export async function POST(request: NextRequest) {
-  const body = await request.json();
-  const rows = body.rows as Record<string, string>[];
+// Map common Indonesian/varied column names to expected fields
+const HEADER_ALIASES: Record<string, string> = {
+  // SKU
+  "sku": "sku",
+  "kode": "sku",
+  "kode produk": "sku",
+  "kode barang": "sku",
+  "kode sku": "sku",
+  "product_code": "sku",
+  "item_code": "sku",
+  // Name
+  "name": "name",
+  "nama": "name",
+  "nama barang": "name",
+  "nama produk": "name",
+  "product_name": "name",
+  "item_name": "name",
+  "deskripsi": "name",
+  // Category
+  "category": "category",
+  "kategori": "category",
+  "jenis": "category",
+  "tipe": "category",
+  "produk utama": "category",
+  // Unit
+  "unit": "unit",
+  "satuan": "unit",
+  "uom": "unit",
+  // Description
+  "description": "description",
+  "keterangan": "description",
+  "catatan": "description",
+  "atribut/varian": "description",
+  "atribut": "description",
+  "varian": "description",
+  // Stock
+  "stock_kediri": "stock_kediri",
+  "stok_kediri": "stock_kediri",
+  "stok kediri": "stock_kediri",
+  "kediri": "stock_kediri",
+  "stock_bogor": "stock_bogor",
+  "stok_bogor": "stock_bogor",
+  "stok bogor": "stock_bogor",
+  "bogor": "stock_bogor",
+  "stock_depok": "stock_depok",
+  "stok_depok": "stock_depok",
+  "stok depok": "stock_depok",
+  "depok": "stock_depok",
+};
 
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return NextResponse.json({ error: "Data kosong" }, { status: 400 });
+function normalizeRow(row: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(row)) {
+    const lower = key.toLowerCase().trim();
+    const mapped = HEADER_ALIASES[lower] ?? lower;
+    result[mapped] = String(value).trim();
   }
+  return result;
+}
 
-  const results = { created: 0, skipped: 0, errors: [] as string[] };
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const rows = body.rows as Record<string, string>[];
 
-  // Get warehouses
-  const warehouses = await prisma.warehouse.findMany({
-    where: { isActive: true },
-  });
-  const warehouseMap = new Map(
-    warehouses.map((w) => [w.name.toLowerCase(), w.id])
-  );
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return NextResponse.json({ error: "Data kosong" }, { status: 400 });
+    }
 
-  // Check existing SKUs
-  const allSkus = rows
-    .map((r) => String(r.sku ?? "").trim())
-    .filter(Boolean);
-  const existingProducts = await prisma.product.findMany({
-    where: { sku: { in: allSkus } },
-    select: { sku: true },
-  });
-  const existingSkus = new Set(existingProducts.map((p) => p.sku));
+    const results = { created: 0, skipped: 0, errors: [] as string[] };
 
-  const chunkSize = 100;
-  for (let i = 0; i < rows.length; i += chunkSize) {
-    const chunk = rows.slice(i, i + chunkSize);
+    const warehouses = await prisma.warehouse.findMany({
+      where: { isActive: true },
+    });
 
-    await prisma.$transaction(async (tx) => {
-      for (const row of chunk) {
-        // Normalize headers
-        const normalized: Record<string, string> = {};
-        for (const [key, value] of Object.entries(row)) {
-          normalized[key.toLowerCase().trim()] = String(value);
-        }
+    // Normalize all rows first
+    const normalizedRows = rows.map(normalizeRow);
 
-        const parsed = rowSchema.safeParse(normalized);
-        if (!parsed.success) {
-          results.errors.push(
-            `Baris ${i + chunk.indexOf(row) + 1}: ${
-              Object.values(parsed.error.flatten().fieldErrors).flat().join(", ")
-            }`
-          );
-          results.skipped++;
-          continue;
-        }
+    // Check existing SKUs
+    const allSkus = normalizedRows
+      .map((r) => (r.sku ?? "").trim())
+      .filter(Boolean);
+    const existingProducts = await prisma.product.findMany({
+      where: { sku: { in: allSkus } },
+      select: { sku: true },
+    });
+    const existingSkus = new Set(existingProducts.map((p) => p.sku));
 
-        if (existingSkus.has(parsed.data.sku.trim())) {
-          results.errors.push(`SKU "${parsed.data.sku}" sudah ada, dilewati`);
-          results.skipped++;
-          continue;
-        }
+    const chunkSize = 50;
+    for (let i = 0; i < normalizedRows.length; i += chunkSize) {
+      const chunk = normalizedRows.slice(i, i + chunkSize);
 
-        const product = await tx.product.create({
-          data: {
-            sku: parsed.data.sku.trim(),
-            name: parsed.data.name.trim(),
-            category: parsed.data.category || null,
-            unit: parsed.data.unit || "pcs",
-            description: parsed.data.description || null,
-          },
-        });
+      await prisma.$transaction(async (tx) => {
+        for (let ci = 0; ci < chunk.length; ci++) {
+          const row = chunk[ci];
+          const rowNum = i + ci + 2; // +2 for 1-indexed + header row
 
-        // Create inventory for each warehouse
-        const stockFields: [string, number | undefined][] = [
-          ["kediri", parsed.data.stock_kediri],
-          ["bogor", parsed.data.stock_bogor],
-          ["depok", parsed.data.stock_depok],
-        ];
+          const parsed = rowSchema.safeParse(row);
+          if (!parsed.success) {
+            results.errors.push(
+              `Baris ${rowNum}: ${Object.values(parsed.error.flatten().fieldErrors).flat().join(", ")}`
+            );
+            results.skipped++;
+            continue;
+          }
 
-        for (const wh of warehouses) {
-          const stockEntry = stockFields.find(
-            ([name]) => name === wh.name.toLowerCase()
-          );
-          const qty = stockEntry?.[1] ?? 0;
+          const sku = parsed.data.sku.trim();
+          if (!sku) {
+            results.skipped++;
+            continue;
+          }
 
-          await tx.inventory.create({
+          if (existingSkus.has(sku)) {
+            results.skipped++;
+            continue;
+          }
+
+          const product = await tx.product.create({
             data: {
-              productId: product.id,
-              warehouseId: wh.id,
-              quantity: qty,
+              sku,
+              name: parsed.data.name.trim(),
+              category: parsed.data.category || null,
+              unit: parsed.data.unit || "pcs",
+              description: parsed.data.description || null,
             },
           });
 
-          if (qty > 0) {
-            await tx.stockMovement.create({
+          const stockFields: [string, number | undefined][] = [
+            ["kediri", parsed.data.stock_kediri],
+            ["bogor", parsed.data.stock_bogor],
+            ["depok", parsed.data.stock_depok],
+          ];
+
+          for (const wh of warehouses) {
+            const stockEntry = stockFields.find(
+              ([name]) => name === wh.name.toLowerCase()
+            );
+            const qty = stockEntry?.[1] ?? 0;
+
+            await tx.inventory.create({
               data: {
                 productId: product.id,
                 warehouseId: wh.id,
-                type: "IMPORT",
                 quantity: qty,
-                note: "Bulk import",
               },
             });
+
+            if (qty > 0) {
+              await tx.stockMovement.create({
+                data: {
+                  productId: product.id,
+                  warehouseId: wh.id,
+                  type: "IMPORT",
+                  quantity: qty,
+                  note: "Bulk import",
+                },
+              });
+            }
           }
+
+          existingSkus.add(sku);
+          results.created++;
         }
+      });
+    }
 
-        existingSkus.add(parsed.data.sku.trim());
-        results.created++;
-      }
-    });
+    return NextResponse.json(results);
+  } catch (error) {
+    console.error("Import API error:", error);
+    return NextResponse.json(
+      { error: "Import gagal: " + (error instanceof Error ? error.message : "Unknown error") },
+      { status: 500 }
+    );
   }
-
-  return NextResponse.json(results);
 }

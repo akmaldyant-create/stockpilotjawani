@@ -1,0 +1,189 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { ClipboardCheck, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { formatDate } from "@/lib/format";
+
+interface OpnameSummary {
+  id: string;
+  warehouseName: string;
+  date: string;
+  status: "DRAFT" | "COMPLETED";
+  totalItems: number;
+  filledCount: number;
+  totalDifference: number;
+  diffCount: number;
+  completedAt: string | null;
+}
+
+export default function StockOpnamePage() {
+  const router = useRouter();
+  const [opnames, setOpnames] = useState<OpnameSummary[]>([]);
+  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedWarehouse, setSelectedWarehouse] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    const [opRes, whRes] = await Promise.all([
+      fetch("/api/opname"),
+      fetch("/api/warehouses"),
+    ]);
+    const opData = await opRes.json();
+    const whData = await whRes.json();
+    if (Array.isArray(opData)) setOpnames(opData);
+    if (Array.isArray(whData)) setWarehouses(whData);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  async function handleCreate() {
+    if (!selectedWarehouse) return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/opname", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ warehouseId: selectedWarehouse }),
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      toast.success("SO dimulai");
+      router.push(`/stock-opname/${data.id}`);
+    } catch {
+      toast.error("Gagal membuat SO");
+    }
+    setCreating(false);
+  }
+
+  const draftCount = opnames.filter(o => o.status === "DRAFT").length;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-tight">Stock Opname</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">Hitung stok fisik dan bandingkan dengan stok sistem</p>
+        </div>
+        <Button onClick={() => setShowCreate(true)}>
+          <Plus className="h-4 w-4 mr-1.5" />
+          Mulai SO Baru
+        </Button>
+      </div>
+
+      {/* Summary */}
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-3">
+        <Card className="border-border/60">
+          <CardContent className="pt-5 pb-4">
+            <p className="text-xs text-muted-foreground">Total SO</p>
+            <p className="text-[22px] font-semibold tracking-tight mt-1">{opnames.length}</p>
+          </CardContent>
+        </Card>
+        <Card className={`${draftCount > 0 ? "border-amber-200 bg-amber-50/50" : "border-border/60"}`}>
+          <CardContent className="pt-5 pb-4">
+            <p className={`text-xs ${draftCount > 0 ? "text-amber-600" : "text-muted-foreground"}`}>Draft (Belum Selesai)</p>
+            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${draftCount > 0 ? "text-amber-700" : ""}`}>{draftCount}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-border/60">
+          <CardContent className="pt-5 pb-4">
+            <p className="text-xs text-muted-foreground">Selesai</p>
+            <p className="text-[22px] font-semibold tracking-tight mt-1 text-green-600">{opnames.filter(o => o.status === "COMPLETED").length}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Table */}
+      {loading ? (
+        <div className="text-muted-foreground py-8 text-center">Memuat data...</div>
+      ) : opnames.length === 0 ? (
+        <Card className="border-border/60">
+          <CardContent className="py-12 text-center">
+            <ClipboardCheck className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+            <p className="font-medium">Belum ada Stock Opname</p>
+            <p className="text-sm text-muted-foreground mt-1">Klik &quot;Mulai SO Baru&quot; untuk memulai</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="border-border/60">
+          <CardContent className="p-0">
+            <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tanggal</TableHead>
+                  <TableHead>Gudang</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-center">Progress</TableHead>
+                  <TableHead className="text-right">Selisih</TableHead>
+                  <TableHead className="text-right">Produk Beda</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {opnames.map((o) => (
+                  <TableRow key={o.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => router.push(`/stock-opname/${o.id}`)}>
+                    <TableCell className="text-sm">{formatDate(o.date)}</TableCell>
+                    <TableCell><Badge variant="secondary">{o.warehouseName}</Badge></TableCell>
+                    <TableCell>
+                      {o.status === "DRAFT" ? (
+                        <Badge className="bg-amber-100 text-amber-700 border-amber-200">Draft</Badge>
+                      ) : (
+                        <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-center text-sm">
+                      {o.filledCount}/{o.totalItems}
+                      {o.status === "DRAFT" && (
+                        <div className="w-full bg-muted rounded-full h-1.5 mt-1">
+                          <div className="bg-primary h-1.5 rounded-full" style={{ width: `${o.totalItems > 0 ? (o.filledCount / o.totalItems) * 100 : 0}%` }} />
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className={`text-right font-semibold ${o.totalDifference < 0 ? "text-red-600" : o.totalDifference > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                      {o.totalDifference !== 0 ? (o.totalDifference > 0 ? "+" : "") + o.totalDifference : "-"}
+                    </TableCell>
+                    <TableCell className="text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Create dialog */}
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowCreate(false)}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold mb-4">Mulai Stock Opname</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Pilih Gudang *</label>
+                <select className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={selectedWarehouse} onChange={(e) => setSelectedWarehouse(e.target.value)}>
+                  <option value="">Pilih gudang</option>
+                  {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={handleCreate} disabled={creating || !selectedWarehouse} className="flex-1">
+                  {creating ? "Memulai..." : "Mulai SO"}
+                </Button>
+                <Button variant="outline" onClick={() => setShowCreate(false)}>Batal</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

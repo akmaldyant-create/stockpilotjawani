@@ -91,7 +91,7 @@ export default function MovementsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Riwayat Pergerakan Stok</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Audit trail semua perubahan stok</p>
       </div>
 
@@ -125,7 +125,7 @@ export default function MovementsPage() {
       </div>
 
       <div className="rounded-md border">
-        <Table>
+        <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
           <TableHeader>
             <TableRow>
               <TableHead>Waktu</TableHead>

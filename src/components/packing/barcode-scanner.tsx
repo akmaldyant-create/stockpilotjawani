@@ -55,7 +55,7 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
         scannerRef.current = scanner;
 
         await scanner.start(
-          { facingMode: "environment" },
+          { facingMode: { ideal: "environment" } },
           {
             fps: 30,
             qrbox: { width: 300, height: 150 },

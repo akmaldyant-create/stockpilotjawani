@@ -152,9 +152,9 @@ export default function PackingScanPage() {
     try {
       const res = await fetch(`/api/packing-scan?${params}`);
       const data = await res.json();
-      setPendingOrders(data.orders);
-      setPendingTotal(data.total);
-      setPendingTotalPages(data.totalPages);
+      setPendingOrders(Array.isArray(data.orders) ? data.orders : []);
+      setPendingTotal(typeof data.total === "number" ? data.total : 0);
+      setPendingTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
     } catch { toast.error("Gagal memuat data"); }
     setPendingLoading(false);
   }, [pendingPage, pendingSearch, pendingWarehouse, pendingChannel, pendingDateFrom, pendingDateTo]);

@@ -59,16 +59,23 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
         const rear = cameras.find((c) => /back|rear|environment/i.test(c.label));
         const cameraId = (rear ?? cameras[0]).id;
 
-        await scanner.start(
-          cameraId,
-          {
-            fps: 30,
-            qrbox: { width: 300, height: 150 },
-            disableFlip: true,
-          },
-          handleDecode,
-          () => {}
-        );
+        const startConfig = {
+          fps: 30,
+          qrbox: { width: 300, height: 150 },
+          disableFlip: true,
+        };
+
+        try {
+          await scanner.start(cameraId, startConfig, handleDecode, () => {});
+        } catch (startErr: unknown) {
+          const msg = startErr instanceof Error ? startErr.message : String(startErr);
+          // Some browsers reject `deviceId: exact` — fall back to facingMode.
+          if (/OverconstrainedError|Invalid constraint|Requested device not found/i.test(msg)) {
+            await scanner.start({ facingMode: "environment" }, startConfig, handleDecode, () => {});
+          } else {
+            throw startErr;
+          }
+        }
 
         if (!cancelled) setReady(true);
       } catch (err: unknown) {

@@ -98,7 +98,9 @@ export default function MovementsPage() {
       <div className="flex gap-3">
         <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v ?? "")}>
           <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Semua tipe" />
+            <SelectValue placeholder="Semua tipe">
+              {(v: string | null) => (!v || v === "all" ? "Semua tipe" : typeLabels[v] ?? "Semua tipe")}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua tipe</SelectItem>
@@ -111,7 +113,11 @@ export default function MovementsPage() {
         </Select>
         <Select value={warehouseId} onValueChange={(v) => setWarehouseId(v ?? "")}>
           <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Semua gudang" />
+            <SelectValue placeholder="Semua gudang">
+              {(v: string | null) =>
+                !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua gudang</SelectItem>

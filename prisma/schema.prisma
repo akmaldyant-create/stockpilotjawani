@@ -360,6 +360,7 @@ model Packer {
 enum ReturnCondition {
   GOOD
   DAMAGED
+  DIFFERENT
 }
 
 model ReturnLog {

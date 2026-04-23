@@ -15,11 +15,26 @@ import {
 import { ChevronLeft, ChevronRight, Search, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
+const CONDITION_LABELS: Record<string, string> = {
+  all: "Semua kondisi",
+  GOOD: "Baik",
+  DAMAGED: "Rusak",
+  DIFFERENT: "Beda",
+};
+
+const CHANNEL_LABELS: Record<string, string> = {
+  all: "Semua channel",
+  mengantar: "Mengantar",
+  shopee: "Shopee",
+  tiktok: "TikTok",
+  scalev: "Scalev",
+};
+
 interface ReturnRow {
   id: string;
   resi: string;
   channel: string;
-  condition: "GOOD" | "DAMAGED";
+  condition: "GOOD" | "DAMAGED" | "DIFFERENT";
   packedByName: string | null;
   notes: string | null;
   createdAt: string;
@@ -96,17 +111,22 @@ export default function RiwayatReturPage() {
         </div>
         <Select value={condition} onValueChange={(v) => { setCondition(v ?? ""); setPage(1); }}>
           <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Kondisi" />
+            <SelectValue placeholder="Kondisi">
+              {(v: string | null) => CONDITION_LABELS[v ?? ""] ?? "Kondisi"}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua kondisi</SelectItem>
             <SelectItem value="GOOD">Baik</SelectItem>
             <SelectItem value="DAMAGED">Rusak</SelectItem>
+            <SelectItem value="DIFFERENT">Beda</SelectItem>
           </SelectContent>
         </Select>
         <Select value={channel} onValueChange={(v) => { setChannel(v ?? ""); setPage(1); }}>
           <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Channel" />
+            <SelectValue placeholder="Channel">
+              {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua channel</SelectItem>
@@ -162,8 +182,10 @@ export default function RiwayatReturPage() {
                   <TableCell>
                     {r.condition === "GOOD" ? (
                       <Badge className="bg-green-100 text-green-700 border-green-200 text-[10px] px-1.5 py-0 h-4">Baik</Badge>
-                    ) : (
+                    ) : r.condition === "DAMAGED" ? (
                       <Badge className="bg-red-100 text-red-700 border-red-200 text-[10px] px-1.5 py-0 h-4">Rusak</Badge>
+                    ) : (
+                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Beda</Badge>
                     )}
                   </TableCell>
                   <TableCell className="hidden md:table-cell text-[12px]">{r.warehouse.name}</TableCell>

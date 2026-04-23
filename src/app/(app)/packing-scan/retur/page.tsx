@@ -43,24 +43,37 @@ interface ProductSearchResult {
   name: string;
 }
 
+const CHANNEL_LABELS: Record<string, string> = {
+  mengantar: "Mengantar",
+  shopee: "Shopee",
+  tiktok: "TikTok",
+  scalev: "Scalev",
+};
+
 export default function ReturScanPage() {
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<ReturnPreview | null>(null);
-  const [condition, setCondition] = useState<"GOOD" | "DAMAGED">("GOOD");
+  const [condition, setCondition] = useState<"GOOD" | "DAMAGED" | "DIFFERENT">("GOOD");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
+  // Items yang diinput manual saat kondisi = DIFFERENT (barang yang balik beda dari resi)
+  const [differentItems, setDifferentItems] = useState<ReturnItem[]>([]);
+
   // Dropdown data
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
 
-  // Product search (manual mode)
+  // Product search (manual mode atau kondisi DIFFERENT)
   const [productSearch, setProductSearch] = useState("");
   const [productResults, setProductResults] = useState<ProductSearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+
+  const canEditItems = preview?.source === "manual" || condition === "DIFFERENT";
+  const displayedItems = condition === "DIFFERENT" ? differentItems : (preview?.items ?? []);
 
   useEffect(() => {
     fetch("/api/warehouses").then(r => r.json()).then(d => { if (Array.isArray(d)) setWarehouses(d); }).catch(() => {});
@@ -135,9 +148,23 @@ export default function ReturScanPage() {
     return () => clearTimeout(t);
   }, [productSearch, searchProducts]);
 
-  const addProductToManual = useCallback((product: ProductSearchResult) => {
+  const addProduct = useCallback((product: ProductSearchResult) => {
     if (!preview) return;
-    // Skip kalau udah ada
+    // Kalo kondisi DIFFERENT → tambah ke differentItems
+    if (condition === "DIFFERENT") {
+      if (differentItems.some((i) => i.productId === product.id)) {
+        toast.warning("Produk sudah ditambahkan");
+        return;
+      }
+      setDifferentItems([
+        ...differentItems,
+        { productId: product.id, sku: product.sku, name: product.name, quantity: 1, originalQty: 999 },
+      ]);
+      setProductSearch("");
+      setProductResults([]);
+      return;
+    }
+    // Kalo manual mode → tambah ke preview.items
     if (preview.items.some((i) => i.productId === product.id)) {
       toast.warning("Produk sudah ditambahkan");
       return;
@@ -151,15 +178,25 @@ export default function ReturScanPage() {
     });
     setProductSearch("");
     setProductResults([]);
-  }, [preview]);
+  }, [preview, condition, differentItems]);
 
   const removeProduct = useCallback((productId: string) => {
     if (!preview) return;
+    if (condition === "DIFFERENT") {
+      setDifferentItems(differentItems.filter((i) => i.productId !== productId));
+      return;
+    }
     setPreview({ ...preview, items: preview.items.filter((i) => i.productId !== productId) });
-  }, [preview]);
+  }, [preview, condition, differentItems]);
 
   const updateQty = useCallback((productId: string, qty: number) => {
     if (!preview) return;
+    if (condition === "DIFFERENT") {
+      setDifferentItems(differentItems.map((i) =>
+        i.productId === productId ? { ...i, quantity: Math.max(0, qty) } : i
+      ));
+      return;
+    }
     setPreview({
       ...preview,
       items: preview.items.map((i) =>
@@ -168,7 +205,7 @@ export default function ReturScanPage() {
           : i
       ),
     });
-  }, [preview]);
+  }, [preview, condition, differentItems]);
 
   const updateWarehouse = useCallback((warehouseId: string) => {
     if (!preview) return;
@@ -187,6 +224,7 @@ export default function ReturScanPage() {
     setCondition("GOOD");
     setProductSearch("");
     setProductResults([]);
+    setDifferentItems([]);
   }, []);
 
   const submitReturn = useCallback(async () => {
@@ -195,12 +233,17 @@ export default function ReturScanPage() {
       toast.error("Pilih gudang dulu");
       return;
     }
-    const items = preview.items.filter((i) => i.quantity > 0).map((i) => ({
+    const sourceItems = condition === "DIFFERENT" ? differentItems : preview.items;
+    const items = sourceItems.filter((i) => i.quantity > 0).map((i) => ({
       productId: i.productId,
       quantity: i.quantity,
     }));
     if (items.length === 0) {
-      toast.error("Tidak ada item dengan qty > 0");
+      toast.error(
+        condition === "DIFFERENT"
+          ? "Tambah produk yang sebenarnya diterima dulu"
+          : "Tidak ada item dengan qty > 0"
+      );
       return;
     }
     setSubmitting(true);
@@ -223,17 +266,17 @@ export default function ReturScanPage() {
         setSubmitting(false);
         return;
       }
-      toast.success(
-        condition === "GOOD"
-          ? `Retur ${preview.resi} tercatat — stok dikembalikan`
-          : `Retur ${preview.resi} tercatat — barang rusak (stok tidak bertambah)`
-      );
+      const successMsg =
+        condition === "GOOD" ? `Retur ${preview.resi} tercatat — stok dikembalikan`
+        : condition === "DAMAGED" ? `Retur ${preview.resi} tercatat — barang rusak (stok tidak bertambah)`
+        : `Retur ${preview.resi} tercatat — barang beda, stok SKU yang diterima bertambah`;
+      toast.success(successMsg);
       cancelPreview();
     } catch {
       toast.error("Gagal menghubungi server");
     }
     setSubmitting(false);
-  }, [preview, submitting, condition, notes, cancelPreview]);
+  }, [preview, submitting, condition, notes, differentItems, cancelPreview]);
 
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
@@ -396,11 +439,13 @@ export default function ReturScanPage() {
             {/* Manual mode: pilih warehouse + channel */}
             {preview.source === "manual" ? (
               <div className="grid grid-cols-2 gap-2">
-                <div>
+                <div className="min-w-0">
                   <label className="text-xs text-muted-foreground">Gudang</label>
                   <Select value={preview.warehouseId} onValueChange={(v) => updateWarehouse(v ?? "")}>
-                    <SelectTrigger className="h-9 mt-0.5">
-                      <SelectValue placeholder="Pilih gudang" />
+                    <SelectTrigger className="h-9 mt-0.5 w-full">
+                      <SelectValue placeholder="Pilih gudang">
+                        {(v: string | null) => warehouses.find((w) => w.id === v)?.name ?? "Pilih gudang"}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {warehouses.map((w) => (
@@ -409,11 +454,13 @@ export default function ReturScanPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="text-xs text-muted-foreground">Channel</label>
                   <Select value={preview.channel} onValueChange={(v) => updateChannel(v ?? "")}>
-                    <SelectTrigger className="h-9 mt-0.5">
-                      <SelectValue placeholder="Pilih channel" />
+                    <SelectTrigger className="h-9 mt-0.5 w-full">
+                      <SelectValue placeholder="Pilih channel">
+                        {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Pilih channel"}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="mengantar">Mengantar</SelectItem>
@@ -429,7 +476,7 @@ export default function ReturScanPage() {
             )}
 
             {/* Kondisi */}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant={condition === "GOOD" ? "default" : "outline"}
                 size="sm"
@@ -448,14 +495,29 @@ export default function ReturScanPage() {
                 <AlertCircle className="mr-1.5 h-4 w-4" />
                 Rusak (log saja)
               </Button>
+              <Button
+                variant={condition === "DIFFERENT" ? "default" : "outline"}
+                size="sm"
+                className={condition === "DIFFERENT" ? "bg-amber-600 hover:bg-amber-700" : ""}
+                onClick={() => setCondition("DIFFERENT")}
+              >
+                <AlertCircle className="mr-1.5 h-4 w-4" />
+                Beda (input SKU)
+              </Button>
             </div>
+
+            {condition === "DIFFERENT" && (
+              <p className="text-[11px] text-amber-700 bg-amber-100/60 border border-amber-200 rounded-md px-2 py-1.5">
+                Barang yang balik beda dari resi. Input SKU + qty yang sebenarnya diterima — stok akan bertambah sesuai input.
+              </p>
+            )}
 
             {/* Items */}
             <div className="space-y-2">
-              {preview.items.length === 0 && preview.source === "manual" && (
+              {displayedItems.length === 0 && canEditItems && (
                 <p className="text-xs text-muted-foreground italic">Belum ada produk. Tambah dari bawah.</p>
               )}
-              {preview.items.map((item) => (
+              {displayedItems.map((item) => (
                 <div key={item.productId} className="rounded-md border bg-white p-2 flex items-center justify-between gap-2">
                   <div className="text-xs flex-1 min-w-0">
                     <p className="font-mono text-primary truncate">{item.sku}</p>
@@ -465,27 +527,29 @@ export default function ReturScanPage() {
                     <Input
                       type="number"
                       min={0}
-                      max={preview.source === "lookup" ? item.originalQty : undefined}
+                      max={condition !== "DIFFERENT" && preview.source === "lookup" ? item.originalQty : undefined}
                       value={item.quantity}
                       onChange={(e) => updateQty(item.productId, parseInt(e.target.value) || 0)}
                       className="w-16 h-8 text-center text-sm"
                     />
-                    {preview.source === "lookup" ? (
-                      <span className="text-xs text-muted-foreground">/ {item.originalQty}</span>
-                    ) : (
+                    {canEditItems ? (
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-500" onClick={() => removeProduct(item.productId)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">/ {item.originalQty}</span>
                     )}
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Manual mode: product search + add */}
-            {preview.source === "manual" && (
+            {/* Product search — muncul kalo manual mode atau kondisi DIFFERENT */}
+            {canEditItems && (
               <div className="border-t pt-2 space-y-2">
-                <label className="text-xs text-muted-foreground">Tambah produk</label>
+                <label className="text-xs text-muted-foreground">
+                  {condition === "DIFFERENT" ? "Tambah SKU yang diterima" : "Tambah produk"}
+                </label>
                 <Input
                   placeholder="Cari SKU atau nama produk..."
                   value={productSearch}
@@ -501,7 +565,7 @@ export default function ReturScanPage() {
                     ) : productResults.map((p) => (
                       <button
                         key={p.id}
-                        onClick={() => addProductToManual(p)}
+                        onClick={() => addProduct(p)}
                         className="w-full text-left text-xs p-1.5 rounded hover:bg-amber-50 border flex items-center justify-between"
                       >
                         <span>

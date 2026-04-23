@@ -5,15 +5,17 @@ import { recordInflow } from "@/lib/stock-mutation";
 type ReturnItemInput = { productId: string; quantity: number };
 
 /**
- * POST /api/returns — Catat retur (scan + kondisi GOOD/DAMAGED)
- * GOOD → recordInflow ke stok gudang
- * DAMAGED → hanya log, tidak menambah stok
+ * POST /api/returns — Catat retur (scan + kondisi GOOD/DAMAGED/DIFFERENT)
+ * GOOD      → recordInflow ke stok gudang (barang sesuai resi, masih layak jual)
+ * DAMAGED   → hanya log, tidak menambah stok (barang sesuai resi, rusak)
+ * DIFFERENT → recordInflow ke stok gudang sesuai SKU yang diinput manual
+ *             (barang yang balik beda dari resi: salah packing atau barang asing)
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json() as {
       resi?: string;
-      condition?: "GOOD" | "DAMAGED";
+      condition?: "GOOD" | "DAMAGED" | "DIFFERENT";
       packedByName?: string;
       notes?: string;
       items?: ReturnItemInput[];
@@ -30,8 +32,8 @@ export async function POST(request: NextRequest) {
     let channel = body.channel;
 
     if (!resi) return NextResponse.json({ error: "Resi kosong" }, { status: 400 });
-    if (condition !== "GOOD" && condition !== "DAMAGED") {
-      return NextResponse.json({ error: "Kondisi wajib GOOD atau DAMAGED" }, { status: 400 });
+    if (condition !== "GOOD" && condition !== "DAMAGED" && condition !== "DIFFERENT") {
+      return NextResponse.json({ error: "Kondisi wajib GOOD, DAMAGED, atau DIFFERENT" }, { status: 400 });
     }
     if (items.length === 0) {
       return NextResponse.json({ error: "Item retur kosong" }, { status: 400 });
@@ -68,8 +70,8 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Jika kondisi GOOD, kembalikan ke stok
-    if (condition === "GOOD") {
+    // GOOD = barang sesuai resi balik; DIFFERENT = barang beda tapi tetap masuk stok
+    if (condition === "GOOD" || condition === "DIFFERENT") {
       const now = new Date();
       for (const item of items) {
         await recordInflow(item.productId, warehouseId!, now, item.quantity);
@@ -101,7 +103,7 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50")));
 
     const where: Record<string, unknown> = {};
-    if (condition === "GOOD" || condition === "DAMAGED") where.condition = condition;
+    if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") where.condition = condition;
     if (channel) where.channel = channel;
     if (search) where.resi = { contains: search, mode: "insensitive" };
     if (dateFrom || dateTo) {

@@ -15,6 +15,14 @@ import {
 import { ChevronLeft, ChevronRight, Search, ArrowLeft, Replace } from "lucide-react";
 import { toast } from "sonner";
 
+const CHANNEL_LABELS: Record<string, string> = {
+  all: "Semua channel",
+  mengantar: "Mengantar",
+  shopee: "Shopee",
+  tiktok: "TikTok",
+  scalev: "Scalev",
+};
+
 interface ScannedItem {
   id: string;
   quantity: number;
@@ -119,7 +127,9 @@ export default function RiwayatPackingPage() {
         </div>
         <Select value={channel} onValueChange={(v) => { setChannel(v ?? ""); setPage(1); }}>
           <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Channel" />
+            <SelectValue placeholder="Channel">
+              {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua channel</SelectItem>
@@ -131,7 +141,11 @@ export default function RiwayatPackingPage() {
         </Select>
         <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v ?? ""); setPage(1); }}>
           <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Gudang" />
+            <SelectValue placeholder="Gudang">
+              {(v: string | null) =>
+                !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Semua gudang</SelectItem>

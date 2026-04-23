@@ -24,6 +24,14 @@ const BarcodeScanner = dynamic(
   { ssr: false, loading: () => <div className="bg-black rounded-lg min-h-[200px] flex items-center justify-center text-white/60 text-sm">Memuat scanner...</div> }
 );
 
+const CHANNEL_LABELS: Record<string, string> = {
+  all: "Semua channel",
+  mengantar: "Mengantar",
+  shopee: "Shopee",
+  tiktok: "TikTok",
+  scalev: "Scalev",
+};
+
 interface ScanResult {
   resi: string;
   channel: string;
@@ -381,7 +389,9 @@ export default function PackingScanPage() {
           </div>
           <Select value={pendingChannel} onValueChange={(v) => { setPendingChannel(v ?? ""); setPendingPage(1); }}>
             <SelectTrigger className="w-[120px] h-8 text-[12px]">
-              <SelectValue placeholder="Channel" />
+              <SelectValue placeholder="Channel">
+                {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Semua channel</SelectItem>
@@ -393,7 +403,11 @@ export default function PackingScanPage() {
           </Select>
           <Select value={pendingWarehouse} onValueChange={(v) => { setPendingWarehouse(v ?? ""); setPendingPage(1); }}>
             <SelectTrigger className="w-[120px] h-8 text-[12px]">
-              <SelectValue placeholder="Gudang" />
+              <SelectValue placeholder="Gudang">
+                {(v: string | null) =>
+                  !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
+                }
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Semua gudang</SelectItem>

@@ -1,0 +1,295 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { parseOriginToWarehouse } from "@/lib/stock-mutation";
+
+export const maxDuration = 60;
+
+const RTS_RANGE_DAYS = 60;
+const PAGE_TIMEOUT_MS = 20_000;
+
+function parseSingleProduct(desc: string): { name: string; qty: number } {
+  const match = desc.match(/\((\d+)\s*Pcs\)\s*$/i);
+  if (match) {
+    const name = desc.slice(0, match.index!).trim();
+    return { name, qty: parseInt(match[1]) };
+  }
+  return { name: desc.trim(), qty: 1 };
+}
+
+function parseGoodsDescription(desc: string): { name: string; qty: number }[] {
+  if (!desc.trim()) return [];
+  const segments: string[] = [];
+  let remaining = desc;
+  while (remaining.length > 0) {
+    const match = remaining.match(/\(\d+\s*Pcs\)\s*,\s*/i);
+    if (match && match.index !== undefined) {
+      const endIdx = match.index + match[0].length;
+      const segment = remaining.slice(0, match.index + match[0].trimEnd().length).replace(/,\s*$/, "").trim();
+      segments.push(segment);
+      remaining = remaining.slice(endIdx).trim();
+    } else {
+      segments.push(remaining.trim());
+      break;
+    }
+  }
+  return segments.filter(Boolean).map(parseSingleProduct);
+}
+
+interface MengantarOrder {
+  _id: string;
+  ORDER_ID: string;
+  cnote_no: string;
+  GOODS_DESC: string;
+  SHIPPER_NAME: string;
+  createdAt: string;
+}
+
+interface MengantarResponse {
+  success: boolean;
+  data: MengantarOrder[];
+}
+
+async function fetchPage(baseUrl: string, apiKey: string, page: number, startDate: Date, endDate: Date): Promise<MengantarOrder[]> {
+  const url = new URL(`${baseUrl}/api/public/${apiKey}/order`);
+  url.searchParams.set("category", "rts");
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("size", "50");
+  url.searchParams.set("dateRange", JSON.stringify({
+    startDate: startDate.toISOString(),
+    endDate: endDate.toISOString(),
+  }));
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url.toString(), { method: "GET", cache: "no-store", signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`Mengantar API ${res.status}: ${await res.text().catch(() => "")}`);
+    }
+    const json = await res.json() as MengantarResponse;
+    if (!json.success) throw new Error("Mengantar API returned success=false");
+    return json.data ?? [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+interface PendingReturnDraft {
+  resi: string;
+  warehouseId: string;
+  rawItemName: string;
+  items: { productId: string; quantity: number }[];
+}
+
+async function doSync() {
+  const apiKey = process.env.MENGANTAR_API_KEY;
+  const baseUrl = process.env.MENGANTAR_BASE_URL;
+  if (!apiKey || !baseUrl) {
+    throw new Error("Mengantar API key/base URL belum di-set di env");
+  }
+
+  const t0 = Date.now();
+  const now = new Date();
+  const endDate = new Date(now);
+  const startDate = new Date(now);
+  startDate.setDate(startDate.getDate() - RTS_RANGE_DAYS);
+
+  const allOrders: MengantarOrder[] = [];
+  const MAX_PAGES = 200;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const pageStart = Date.now();
+    const pageData = await fetchPage(baseUrl, apiKey, page, startDate, endDate);
+    console.log(`[rts-sync] page ${page}: ${pageData.length} orders (${Date.now() - pageStart}ms)`);
+    if (pageData.length === 0) break;
+    allOrders.push(...pageData);
+  }
+  console.log(`[rts-sync] fetched ${allOrders.length} orders in ${Date.now() - t0}ms`);
+
+  const [savedMappings, warehouses] = await Promise.all([
+    prisma.scalevMapping.findMany({
+      include: { product: { select: { id: true, sku: true } } },
+    }),
+    prisma.warehouse.findMany({ where: { isActive: true } }),
+  ]);
+
+  const mappingLookup = new Map<string, { id: string; qtyPerOrder: number }[]>();
+  for (const m of savedMappings) {
+    const key = m.itemName.toLowerCase().trim();
+    const entry = { id: m.product.id, qtyPerOrder: m.qtyPerOrder };
+    const existing = mappingLookup.get(key);
+    if (existing) existing.push(entry);
+    else mappingLookup.set(key, [entry]);
+  }
+  const warehouseByName = new Map(warehouses.map((w) => [w.name, w.id]));
+
+  const draftMap = new Map<string, PendingReturnDraft>();
+  const stats = {
+    fetched: allOrders.length,
+    upserted: 0,
+    deleted: 0,
+    skippedNoResi: 0,
+    skippedNoWarehouse: 0,
+    skippedNoMapping: 0,
+    unmappedItems: [] as string[],
+  };
+  const unmappedNames = new Set<string>();
+
+  for (const order of allOrders) {
+    const resi = (order.cnote_no ?? "").replace(/^'/, "").trim();
+    if (!resi) { stats.skippedNoResi++; continue; }
+
+    const warehouseName = parseOriginToWarehouse(order.SHIPPER_NAME ?? "");
+    const warehouseId = warehouseName ? warehouseByName.get(warehouseName) : null;
+    if (!warehouseId) { stats.skippedNoWarehouse++; continue; }
+
+    const goodsDesc = (order.GOODS_DESC ?? "").trim();
+    const parsedProducts = goodsDesc ? parseGoodsDescription(goodsDesc) : [];
+
+    const draft: PendingReturnDraft = {
+      resi,
+      warehouseId,
+      rawItemName: goodsDesc,
+      items: [],
+    };
+
+    for (const { name: productName, qty } of parsedProducts) {
+      if (!productName) continue;
+      const products = mappingLookup.get(productName.toLowerCase().trim());
+      if (!products) {
+        if (!unmappedNames.has(productName)) {
+          unmappedNames.add(productName);
+          stats.unmappedItems.push(productName);
+        }
+        continue;
+      }
+      for (const product of products) {
+        const actualQty = qty * product.qtyPerOrder;
+        const existingItem = draft.items.find((i) => i.productId === product.id);
+        if (existingItem) existingItem.quantity += actualQty;
+        else draft.items.push({ productId: product.id, quantity: actualQty });
+      }
+    }
+
+    if (draft.items.length === 0) stats.skippedNoMapping++;
+    draftMap.set(resi, draft);
+  }
+
+  // Bulk upsert unmapped items
+  if (unmappedNames.size > 0) {
+    await Promise.all(
+      Array.from(unmappedNames).map((name) =>
+        prisma.unmappedItem.upsert({
+          where: { itemName_source: { itemName: name, source: "mengantar" } },
+          create: { itemName: name, source: "mengantar", orderCount: 1 },
+          update: { orderCount: { increment: 1 }, lastSeen: new Date() },
+        })
+      )
+    );
+  }
+
+  // Batch fetch all existing pending in one query (split: ones in API range + ones matched by resi)
+  const apiResiList = Array.from(draftMap.keys());
+  const [existingInRange, existingByResi] = await Promise.all([
+    prisma.pendingReturn.findMany({
+      where: {
+        channel: "mengantar",
+        receivedAt: null,
+        syncedAt: { gte: startDate },
+      },
+      select: { id: true, resi: true },
+    }),
+    apiResiList.length > 0
+      ? prisma.pendingReturn.findMany({
+          where: { resi: { in: apiResiList } },
+          select: { id: true, resi: true, receivedAt: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const apiResiSet = new Set(apiResiList);
+  const toDelete = existingInRange.filter((p) => !apiResiSet.has(p.resi));
+
+  const existingByResiMap = new Map(existingByResi.map((p) => [p.resi, p]));
+
+  // Delete stale pending (not in API anymore, still un-received)
+  if (toDelete.length > 0) {
+    await prisma.pendingReturn.deleteMany({
+      where: { id: { in: toDelete.map((p) => p.id) } },
+    });
+    stats.deleted = toDelete.length;
+  }
+
+  // Partition drafts: skip already-received, update existing, create new
+  const toCreate: PendingReturnDraft[] = [];
+  const toUpdate: { id: string; draft: PendingReturnDraft }[] = [];
+  for (const draft of draftMap.values()) {
+    const existing = existingByResiMap.get(draft.resi);
+    if (existing?.receivedAt) continue; // jejak — jangan ganggu
+    if (existing) toUpdate.push({ id: existing.id, draft });
+    else toCreate.push(draft);
+  }
+
+  // Bulk delete items for updates, then update parent + recreate items
+  if (toUpdate.length > 0) {
+    await prisma.pendingReturnItem.deleteMany({
+      where: { pendingReturnId: { in: toUpdate.map((u) => u.id) } },
+    });
+    // Run updates in parallel chunks (10 at a time) to avoid pool starvation
+    const CHUNK = 10;
+    for (let i = 0; i < toUpdate.length; i += CHUNK) {
+      const chunk = toUpdate.slice(i, i + CHUNK);
+      await Promise.all(
+        chunk.map(({ id, draft }) =>
+          prisma.pendingReturn.update({
+            where: { id },
+            data: {
+              channel: "mengantar",
+              warehouseId: draft.warehouseId,
+              rawItemName: draft.rawItemName || null,
+              syncedAt: new Date(),
+              items: { create: draft.items },
+            },
+          })
+        )
+      );
+    }
+    stats.upserted += toUpdate.length;
+  }
+
+  // Bulk create new pending (parallel chunks)
+  if (toCreate.length > 0) {
+    const CHUNK = 10;
+    for (let i = 0; i < toCreate.length; i += CHUNK) {
+      const chunk = toCreate.slice(i, i + CHUNK);
+      await Promise.all(
+        chunk.map((draft) =>
+          prisma.pendingReturn.create({
+            data: {
+              resi: draft.resi,
+              channel: "mengantar",
+              warehouseId: draft.warehouseId,
+              rawItemName: draft.rawItemName || null,
+              items: { create: draft.items },
+            },
+          })
+        )
+      );
+    }
+    stats.upserted += toCreate.length;
+  }
+
+  console.log(`[rts-sync] done in ${Date.now() - t0}ms — fetched=${stats.fetched} upserted=${stats.upserted} deleted=${stats.deleted}`);
+  return stats;
+}
+
+export async function POST() {
+  try {
+    const stats = await doSync();
+    return NextResponse.json({ success: true, ...stats });
+  } catch (error) {
+    console.error("Mengantar RTS sync error:", error);
+    return NextResponse.json(
+      { error: "Sync gagal: " + (error instanceof Error ? error.message : "Unknown") },
+      { status: 500 }
+    );
+  }
+}

@@ -10,6 +10,9 @@ type ReturnItemInput = { productId: string; quantity: number };
  * DAMAGED   → hanya log, tidak menambah stok (barang sesuai resi, rusak)
  * DIFFERENT → recordInflow ke stok gudang sesuai SKU yang diinput manual
  *             (barang yang balik beda dari resi: salah packing atau barang asing)
+ *
+ * Kalau resi-nya match dengan PendingReturn (dari Mengantar RTS), pending row
+ * di-link ke ReturnLog ini dan status-nya jadi "diterima".
  */
 export async function POST(request: NextRequest) {
   try {
@@ -39,17 +42,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Item retur kosong" }, { status: 400 });
     }
 
-    // Auto-lookup kalau warehouse/channel nggak dikirim dari client
+    // Auto-lookup kalau warehouse/channel nggak dikirim dari client.
+    // Cek PendingReturn dulu (Mengantar RTS), baru OutboundOrder.
     if (!warehouseId || !channel) {
-      const order = await prisma.outboundOrder.findUnique({
+      const pending = await prisma.pendingReturn.findUnique({
         where: { resi },
         select: { warehouseId: true, channel: true },
       });
-      if (!order) {
-        return NextResponse.json({ error: "Resi tidak ditemukan & warehouse/channel tidak disertakan" }, { status: 404 });
+      if (pending) {
+        warehouseId = warehouseId ?? pending.warehouseId;
+        channel = channel ?? pending.channel;
+      } else {
+        const order = await prisma.outboundOrder.findUnique({
+          where: { resi },
+          select: { warehouseId: true, channel: true },
+        });
+        if (!order) {
+          return NextResponse.json({ error: "Resi tidak ditemukan & warehouse/channel tidak disertakan" }, { status: 404 });
+        }
+        warehouseId = warehouseId ?? order.warehouseId;
+        channel = channel ?? order.channel;
       }
-      warehouseId = warehouseId ?? order.warehouseId;
-      channel = channel ?? order.channel;
     }
 
     const returnLog = await prisma.returnLog.create({
@@ -70,6 +83,18 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    // Link PendingReturn → mark sebagai diterima
+    const pending = await prisma.pendingReturn.findUnique({
+      where: { resi },
+      select: { id: true, receivedAt: true },
+    });
+    if (pending && !pending.receivedAt) {
+      await prisma.pendingReturn.update({
+        where: { id: pending.id },
+        data: { receivedAt: new Date(), receivedReturnLogId: returnLog.id },
+      });
+    }
+
     // GOOD = barang sesuai resi balik; DIFFERENT = barang beda tapi tetap masuk stok
     if (condition === "GOOD" || condition === "DIFFERENT") {
       const now = new Date();
@@ -88,12 +113,31 @@ export async function POST(request: NextRequest) {
   }
 }
 
+interface MergedRow {
+  kind: "received" | "pending";
+  id: string;
+  resi: string;
+  channel: string;
+  warehouseName: string;
+  createdAt: string;
+  condition: "GOOD" | "DAMAGED" | "DIFFERENT" | null;
+  packedByName: string | null;
+  notes: string | null;
+  items: { sku: string; name: string; quantity: number }[];
+}
+
 /**
- * GET /api/returns — List retur dengan filter kondisi / channel / tanggal
+ * GET /api/returns — List retur dengan filter:
+ *  - status: "received" | "pending" | "all" (default all)
+ *  - condition: GOOD/DAMAGED/DIFFERENT (cuma untuk received)
+ *  - channel, search (resi), dateFrom, dateTo
+ *
+ * Merge data dari ReturnLog (received) + PendingReturn yang receivedAt=null (pending).
  */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
+    const statusFilter = searchParams.get("status") ?? "all";
     const condition = searchParams.get("condition");
     const channel = searchParams.get("channel");
     const search = searchParams.get("search") ?? "";
@@ -102,36 +146,92 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
     const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50")));
 
-    const where: Record<string, unknown> = {};
-    if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") where.condition = condition;
-    if (channel) where.channel = channel;
-    if (search) where.resi = { contains: search, mode: "insensitive" };
-    if (dateFrom || dateTo) {
-      const range: Record<string, Date> = {};
-      if (dateFrom) range.gte = new Date(dateFrom);
-      if (dateTo) range.lte = new Date(dateTo);
-      where.createdAt = range;
-    }
+    const wantReceived = statusFilter === "all" || statusFilter === "received";
+    const wantPending = statusFilter === "all" || statusFilter === "pending";
 
-    const [rows, total] = await Promise.all([
-      prisma.returnLog.findMany({
+    let receivedRows: MergedRow[] = [];
+    let pendingRows: MergedRow[] = [];
+
+    if (wantReceived) {
+      const where: Record<string, unknown> = {};
+      if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") where.condition = condition;
+      if (channel) where.channel = channel;
+      if (search) where.resi = { contains: search, mode: "insensitive" };
+      if (dateFrom || dateTo) {
+        const range: Record<string, Date> = {};
+        if (dateFrom) range.gte = new Date(dateFrom);
+        if (dateTo) range.lte = new Date(dateTo);
+        where.createdAt = range;
+      }
+      const rows = await prisma.returnLog.findMany({
         where,
         include: {
           items: { include: { product: { select: { sku: true, name: true } } } },
           warehouse: { select: { name: true } },
         },
         orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.returnLog.count({ where }),
-    ]);
+      });
+      receivedRows = rows.map((r) => ({
+        kind: "received",
+        id: r.id,
+        resi: r.resi,
+        channel: r.channel,
+        warehouseName: r.warehouse.name,
+        createdAt: r.createdAt.toISOString(),
+        condition: r.condition,
+        packedByName: r.packedByName,
+        notes: r.notes,
+        items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
+      }));
+    }
+
+    if (wantPending && !condition) {
+      // Kalau filter condition aktif, pending nggak relevan (pending belum punya kondisi)
+      const where: Record<string, unknown> = { receivedAt: null };
+      if (channel) where.channel = channel;
+      if (search) where.resi = { contains: search, mode: "insensitive" };
+      if (dateFrom || dateTo) {
+        const range: Record<string, Date> = {};
+        if (dateFrom) range.gte = new Date(dateFrom);
+        if (dateTo) range.lte = new Date(dateTo);
+        where.syncedAt = range;
+      }
+      const rows = await prisma.pendingReturn.findMany({
+        where,
+        include: {
+          items: { include: { product: { select: { sku: true, name: true } } } },
+          warehouse: { select: { name: true } },
+        },
+        orderBy: { syncedAt: "desc" },
+      });
+      pendingRows = rows.map((r) => ({
+        kind: "pending",
+        id: r.id,
+        resi: r.resi,
+        channel: r.channel,
+        warehouseName: r.warehouse.name,
+        createdAt: r.syncedAt.toISOString(),
+        condition: null,
+        packedByName: null,
+        notes: null,
+        items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
+      }));
+    }
+
+    const merged = [...receivedRows, ...pendingRows].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const total = merged.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const paginated = merged.slice((page - 1) * limit, page * limit);
 
     return NextResponse.json({
-      rows,
+      rows: paginated,
       total,
-      totalPages: Math.ceil(total / limit),
+      totalPages,
       page,
+      receivedCount: receivedRows.length,
+      pendingCount: pendingRows.length,
     });
   } catch (error) {
     console.error("Returns list error:", error);

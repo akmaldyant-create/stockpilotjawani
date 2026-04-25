@@ -11,7 +11,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, History, Plus, Trash2, Info, ChevronDown, ChevronUp,
+  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, History, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,7 +34,7 @@ interface ReturnPreview {
   warehouseId: string;
   warehouse: string;
   items: ReturnItem[];
-  source: "lookup" | "manual";
+  source: "pending_return" | "outbound" | "manual";
 }
 
 interface ProductSearchResult {
@@ -59,6 +59,7 @@ export default function ReturScanPage() {
   const [condition, setCondition] = useState<"GOOD" | "DAMAGED" | "DIFFERENT">("GOOD");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
   // Items yang diinput manual saat kondisi = DIFFERENT (barang yang balik beda dari resi)
@@ -74,6 +75,7 @@ export default function ReturScanPage() {
 
   const canEditItems = preview?.source === "manual" || condition === "DIFFERENT";
   const displayedItems = condition === "DIFFERENT" ? differentItems : (preview?.items ?? []);
+  const isLookupSource = preview?.source === "pending_return" || preview?.source === "outbound";
 
   useEffect(() => {
     fetch("/api/warehouses").then(r => r.json()).then(d => { if (Array.isArray(d)) setWarehouses(d); }).catch(() => {});
@@ -88,18 +90,21 @@ export default function ReturScanPage() {
       const res = await fetch(`/api/returns/lookup?resi=${encodeURIComponent(resi)}`);
       const data = await res.json();
       if (res.ok) {
-        // Auto-lookup sukses
+        const source: ReturnPreview["source"] = data.source === "pending_return" ? "pending_return" : "outbound";
         setPreview({
           resi: data.resi,
           channel: data.channel,
           warehouseId: data.warehouseId,
           warehouse: data.warehouse,
-          source: "lookup",
+          source,
           items: data.items.map((i: { productId: string; sku: string; name: string; quantity: number }) => ({
             ...i,
             originalQty: i.quantity,
           })),
         });
+      } else if (res.status === 409) {
+        // Konflik: resi sudah pernah di-scan retur sebelumnya — jangan auto-fallback ke manual
+        toast.error(data.error ?? "Resi tidak bisa diproses");
       } else {
         // Fallback ke manual entry — resi tidak ada di DB atau belum di-scan
         const defaultWh = warehouses[0]?.id ?? "";
@@ -201,7 +206,7 @@ export default function ReturScanPage() {
       ...preview,
       items: preview.items.map((i) =>
         i.productId === productId
-          ? { ...i, quantity: preview.source === "lookup" ? Math.max(0, Math.min(i.originalQty, qty)) : Math.max(0, qty) }
+          ? { ...i, quantity: preview.source !== "manual" ? Math.max(0, Math.min(i.originalQty, qty)) : Math.max(0, qty) }
           : i
       ),
     });
@@ -217,6 +222,24 @@ export default function ReturScanPage() {
     if (!preview) return;
     setPreview({ ...preview, channel });
   }, [preview]);
+
+  const syncRTS = useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/mengantar/returns/sync", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Sync RTS gagal");
+        return;
+      }
+      const detail = `${data.upserted ?? 0} di-upsert, ${data.deleted ?? 0} dihapus, ${data.fetched ?? 0} dari API`;
+      toast.success(`Sync RTS Mengantar selesai — ${detail}`);
+    } catch {
+      toast.error("Gagal menghubungi server");
+    }
+    setSyncing(false);
+  }, [syncing]);
 
   const cancelPreview = useCallback(() => {
     setPreview(null);
@@ -295,12 +318,24 @@ export default function ReturScanPage() {
           </h1>
           <p className="text-[12px] text-muted-foreground">Scan resi retur, tentukan kondisi barang</p>
         </div>
-        <Link href="/packing-scan/retur/riwayat">
-          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
-            <History className="mr-1 h-3.5 w-3.5" />
-            Riwayat
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 px-2.5 text-[11px] rounded-full"
+            onClick={syncRTS}
+            disabled={syncing}
+          >
+            <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Sync..." : "Sync RTS"}
           </Button>
-        </Link>
+          <Link href="/packing-scan/retur/riwayat">
+            <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
+              <History className="mr-1 h-3.5 w-3.5" />
+              Riwayat
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Panduan pakai */}
@@ -345,7 +380,11 @@ export default function ReturScanPage() {
 
               <div className="rounded-md bg-blue-100/60 p-2 border border-blue-200">
                 <p className="font-semibold mb-1">🔵 Kartu BIRU — resi terdata</p>
-                <p className="text-xs">Kalau resi-nya pernah di-pack/scan di StockPilot, sistem otomatis tampilin produk + gudang + channel dari data asli. Kamu tinggal adjust qty + kondisi.</p>
+                <p className="text-xs mb-1">Sistem otomatis tampilin produk + gudang + channel. Ada 2 sumber:</p>
+                <ul className="text-xs list-disc list-inside pl-2 space-y-0.5">
+                  <li><b>RTS Mengantar</b> (badge "RTS Mengantar") — resi terdeteksi return-to-sender dari API Mengantar. Tarik datanya pakai tombol <b>Sync RTS</b> di pojok kanan atas.</li>
+                  <li><b>Outbound</b> (badge channel) — resi pernah di-pack/scan di StockPilot (Shopee/Scalev/TikTok).</li>
+                </ul>
               </div>
 
               <div className="rounded-md bg-amber-100/60 p-2 border border-amber-200">
@@ -425,7 +464,10 @@ export default function ReturScanPage() {
               <span className="font-semibold text-foreground text-[13px]">
                 {preview.source === "manual" ? "Retur Manual" : "Konfirmasi Retur"}
               </span>
-              {preview.source === "lookup" && (
+              {preview.source === "pending_return" && (
+                <Badge className="bg-amber-100 text-amber-700 border border-amber-200 text-[10px] px-1.5 py-0 h-4">RTS Mengantar</Badge>
+              )}
+              {isLookupSource && (
                 <Badge className={`${channelColor(preview.channel)} text-[10px] px-1.5 py-0 h-4`}>{preview.channel}</Badge>
               )}
             </div>
@@ -527,7 +569,7 @@ export default function ReturScanPage() {
                     <Input
                       type="number"
                       min={0}
-                      max={condition !== "DIFFERENT" && preview.source === "lookup" ? item.originalQty : undefined}
+                      max={condition !== "DIFFERENT" && isLookupSource ? item.originalQty : undefined}
                       value={item.quantity}
                       onChange={(e) => updateQty(item.productId, parseInt(e.target.value) || 0)}
                       className="w-16 h-8 text-center text-sm"

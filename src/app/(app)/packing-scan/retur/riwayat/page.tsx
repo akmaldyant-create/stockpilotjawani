@@ -15,6 +15,12 @@ import {
 import { ChevronLeft, ChevronRight, Search, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
+const STATUS_LABELS: Record<string, string> = {
+  all: "Semua status",
+  received: "Diterima",
+  pending: "Belum diterima",
+};
+
 const CONDITION_LABELS: Record<string, string> = {
   all: "Semua kondisi",
   GOOD: "Baik",
@@ -31,25 +37,29 @@ const CHANNEL_LABELS: Record<string, string> = {
 };
 
 interface ReturnRow {
+  kind: "received" | "pending";
   id: string;
   resi: string;
   channel: string;
-  condition: "GOOD" | "DAMAGED" | "DIFFERENT";
+  warehouseName: string;
+  createdAt: string;
+  condition: "GOOD" | "DAMAGED" | "DIFFERENT" | null;
   packedByName: string | null;
   notes: string | null;
-  createdAt: string;
-  warehouse: { name: string };
-  items: { quantity: number; product: { sku: string; name: string } }[];
+  items: { sku: string; name: string; quantity: number }[];
 }
 
 export default function RiwayatReturPage() {
   const [rows, setRows] = useState<ReturnRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [receivedCount, setReceivedCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<string>("");
   const [condition, setCondition] = useState<string>("");
   const [channel, setChannel] = useState<string>("");
   const [dateFrom, setDateFrom] = useState("");
@@ -59,6 +69,7 @@ export default function RiwayatReturPage() {
     setLoading(true);
     const params = new URLSearchParams({ page: page.toString() });
     if (search) params.set("search", search);
+    if (status && status !== "all") params.set("status", status);
     if (condition && condition !== "all") params.set("condition", condition);
     if (channel && channel !== "all") params.set("channel", channel);
     if (dateFrom) params.set("dateFrom", dateFrom);
@@ -68,12 +79,14 @@ export default function RiwayatReturPage() {
       const data = await res.json();
       setRows(data.rows ?? []);
       setTotal(data.total ?? 0);
+      setReceivedCount(data.receivedCount ?? 0);
+      setPendingCount(data.pendingCount ?? 0);
       setTotalPages(data.totalPages ?? 1);
     } catch {
       toast.error("Gagal memuat data");
     }
     setLoading(false);
-  }, [page, search, condition, channel, dateFrom, dateTo]);
+  }, [page, search, status, condition, channel, dateFrom, dateTo]);
 
   useEffect(() => { fetchRows(); }, [fetchRows]);
 
@@ -89,7 +102,9 @@ export default function RiwayatReturPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Retur</h1>
-          <p className="text-[12px] text-muted-foreground tabular-nums">{total} retur tercatat</p>
+          <p className="text-[12px] text-muted-foreground tabular-nums">
+            {total} total · {receivedCount} diterima · {pendingCount} belum diterima
+          </p>
         </div>
         <Link href="/packing-scan/retur">
           <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
@@ -109,6 +124,18 @@ export default function RiwayatReturPage() {
             className="pl-7 h-8 text-[12px] rounded-lg"
           />
         </div>
+        <Select value={status} onValueChange={(v) => { setStatus(v ?? ""); setPage(1); }}>
+          <SelectTrigger className="w-[140px] h-8 text-[12px]">
+            <SelectValue placeholder="Status">
+              {(v: string | null) => STATUS_LABELS[v ?? ""] ?? "Status"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua status</SelectItem>
+            <SelectItem value="received">Diterima</SelectItem>
+            <SelectItem value="pending">Belum diterima</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={condition} onValueChange={(v) => { setCondition(v ?? ""); setPage(1); }}>
           <SelectTrigger className="w-[120px] h-8 text-[12px]">
             <SelectValue placeholder="Kondisi">
@@ -158,6 +185,7 @@ export default function RiwayatReturPage() {
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Resi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Channel</TableHead>
+                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Kondisi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Produk</TableHead>
@@ -167,11 +195,11 @@ export default function RiwayatReturPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada retur</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada retur</TableCell></TableRow>
               ) : rows.map((r) => (
-                <TableRow key={r.id}>
+                <TableRow key={`${r.kind}-${r.id}`}>
                   <TableCell className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
                     {new Date(r.createdAt).toLocaleString("id", { dateStyle: "short", timeStyle: "short" })}
                   </TableCell>
@@ -180,17 +208,28 @@ export default function RiwayatReturPage() {
                     <Badge className={`${channelColor(r.channel)} text-[10px] px-1.5 py-0 h-4`}>{r.channel}</Badge>
                   </TableCell>
                   <TableCell>
+                    {r.kind === "received" ? (
+                      <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-[10px] px-1.5 py-0 h-4">Diterima</Badge>
+                    ) : (
+                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Belum</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
                     {r.condition === "GOOD" ? (
                       <Badge className="bg-green-100 text-green-700 border-green-200 text-[10px] px-1.5 py-0 h-4">Baik</Badge>
                     ) : r.condition === "DAMAGED" ? (
                       <Badge className="bg-red-100 text-red-700 border-red-200 text-[10px] px-1.5 py-0 h-4">Rusak</Badge>
-                    ) : (
+                    ) : r.condition === "DIFFERENT" ? (
                       <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Beda</Badge>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell text-[12px]">{r.warehouse.name}</TableCell>
+                  <TableCell className="hidden md:table-cell text-[12px]">{r.warehouseName}</TableCell>
                   <TableCell className="text-[11px]">
-                    {r.items.map((i) => `${i.product.sku} (${i.quantity})`).join(", ")}
+                    {r.items.length === 0
+                      ? <span className="text-muted-foreground italic">—</span>
+                      : r.items.map((i) => `${i.sku} (${i.quantity})`).join(", ")}
                   </TableCell>
                   <TableCell className="hidden lg:table-cell text-[12px]">{r.packedByName ?? "—"}</TableCell>
                   <TableCell className="hidden lg:table-cell text-[11px] text-muted-foreground max-w-[180px] truncate">

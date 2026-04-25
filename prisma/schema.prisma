@@ -49,6 +49,7 @@ model Product {
   outboundOrderItems         OutboundOrderItem[] @relation("OutboundOrderItemProduct")
   outboundOrderItemOriginals OutboundOrderItem[] @relation("OutboundOrderItemOriginalProduct")
   returnLogItems     ReturnLogItem[]
+  pendingReturnItems PendingReturnItem[]
   @@index([sku])
   @@index([name])
   @@index([category])
@@ -73,6 +74,7 @@ model Warehouse {
   stockOpnames    StockOpname[]
   outboundOrders  OutboundOrder[]
   returnLogs      ReturnLog[]
+  pendingReturns  PendingReturn[]
 }
 
 model Inventory {
@@ -392,6 +394,44 @@ model ReturnLogItem {
   product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([returnLogId])
+  @@index([productId])
+}
+
+// Paket retur yang ditarik dari API kurir (Mengantar category=rts).
+// Dibikin saat sync, dihapus kalau resi-nya keluar dari status RTS di API
+// (selama belum di-scan / receivedAt masih null).
+// Saat di-scan di gudang: receivedAt + receivedReturnLogId di-set, row tetap
+// disimpan sebagai jejak (bukan dihapus) — hilangnya resi dari API setelah ini
+// nggak akan menghapus row.
+model PendingReturn {
+  id           String   @id @default(cuid())
+  resi         String   @unique
+  channel      String   // "mengantar" untuk sekarang
+  warehouseId  String
+  rawItemName  String?  // GOODS_DESC asli
+  syncedAt     DateTime @default(now())
+  receivedAt   DateTime?
+  receivedReturnLogId String? @unique
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  items     PendingReturnItem[]
+
+  @@index([channel])
+  @@index([warehouseId])
+  @@index([receivedAt])
+  @@index([syncedAt])
+}
+
+model PendingReturnItem {
+  id              String @id @default(cuid())
+  pendingReturnId String
+  productId       String
+  quantity        Int
+
+  pendingReturn PendingReturn @relation(fields: [pendingReturnId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([pendingReturnId])
   @@index([productId])
 }
 

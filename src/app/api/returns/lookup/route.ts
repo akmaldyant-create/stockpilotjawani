@@ -3,7 +3,9 @@ import { prisma } from "@/lib/prisma";
 
 /**
  * GET /api/returns/lookup?resi=X
- * Auto-lookup OutboundOrder yang sudah SCANNED untuk preview retur.
+ * Cek dua source untuk preview retur:
+ *  1. PendingReturn (dari Mengantar API category=rts) — paket terdeteksi RTS, belum di-scan
+ *  2. OutboundOrder dengan status SCANNED — fallback untuk channel non-Mengantar
  */
 export async function GET(request: NextRequest) {
   try {
@@ -11,6 +13,37 @@ export async function GET(request: NextRequest) {
     const resi = (searchParams.get("resi") ?? "").replace(/^'/, "").trim();
     if (!resi) {
       return NextResponse.json({ error: "Resi kosong" }, { status: 400 });
+    }
+
+    const pending = await prisma.pendingReturn.findUnique({
+      where: { resi },
+      include: {
+        items: { include: { product: { select: { id: true, sku: true, name: true } } } },
+        warehouse: { select: { id: true, name: true } },
+      },
+    });
+
+    if (pending && !pending.receivedAt) {
+      return NextResponse.json({
+        source: "pending_return",
+        resi: pending.resi,
+        channel: pending.channel,
+        warehouseId: pending.warehouseId,
+        warehouse: pending.warehouse.name,
+        items: pending.items.map((i) => ({
+          productId: i.productId,
+          sku: i.product.sku,
+          name: i.product.name,
+          quantity: i.quantity,
+        })),
+      });
+    }
+
+    if (pending?.receivedAt) {
+      return NextResponse.json(
+        { error: "Resi ini sudah pernah di-scan retur sebelumnya." },
+        { status: 409 }
+      );
     }
 
     const order = await prisma.outboundOrder.findUnique({
@@ -32,6 +65,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
+      source: "outbound",
       resi: order.resi,
       channel: order.channel,
       warehouseId: order.warehouseId,

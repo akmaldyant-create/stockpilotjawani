@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Package, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { LogoMark } from "@/components/logo";
 import { signOut } from "next-auth/react";
 import { navItems } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
@@ -21,9 +22,7 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[oklch(0.22_0.05_150)] text-white">
       <div className="flex h-14 items-center gap-2 px-4">
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15">
-          <Package className="h-4 w-4 text-green-300" />
-        </div>
+        <LogoMark className="h-7 w-7" />
         <span className="font-semibold text-[15px] tracking-tight">StockPilot</span>
       </div>
       <nav className="flex-1 space-y-0.5 px-2 py-2 overflow-auto">

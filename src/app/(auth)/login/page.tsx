@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Package } from "lucide-react";
+import { LogoMark } from "@/components/logo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,9 +38,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-white px-4">
       <div className="w-full max-w-sm space-y-8">
         <div className="text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary">
-            <Package className="h-7 w-7 text-white" />
-          </div>
+          <LogoMark className="mx-auto mb-4 h-14 w-14" />
           <h1 className="text-2xl font-bold text-foreground">StockPilot</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Masuk ke akun Anda

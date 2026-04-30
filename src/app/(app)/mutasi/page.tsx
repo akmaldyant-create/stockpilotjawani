@@ -9,9 +9,9 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
-import { Search, ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus } from "lucide-react";
+import { Search, ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus, Coins } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate, todayStr } from "@/lib/format";
+import { formatDate, formatRp, todayStr } from "@/lib/format";
 
 interface Mutation {
   id: string;
@@ -27,11 +27,12 @@ interface Summary {
   totalOut: number;
   net: number;
   count: number;
+  totalHppOut: number;
 }
 
 export default function MutasiPage() {
   const [mutations, setMutations] = useState<Mutation[]>([]);
-  const [summary, setSummary] = useState<Summary>({ totalIn: 0, totalOut: 0, net: 0, count: 0 });
+  const [summary, setSummary] = useState<Summary>({ totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: 0 });
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -248,7 +249,7 @@ export default function MutasiPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-3 grid-cols-3">
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Card className="border-border/60">
           <CardContent className="pt-5 pb-4">
             <div className="flex items-center justify-between">
@@ -271,6 +272,19 @@ export default function MutasiPage() {
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-100">
                 <ArrowUpCircle className="h-5 w-5 text-red-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-border/60">
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">Total HPP Keluar</p>
+                <p className="text-[22px] font-semibold tracking-tight mt-1 text-amber-600">Rp {formatRp(summary.totalHppOut)}</p>
+              </div>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100">
+                <Coins className="h-5 w-5 text-amber-600" />
               </div>
             </div>
           </CardContent>

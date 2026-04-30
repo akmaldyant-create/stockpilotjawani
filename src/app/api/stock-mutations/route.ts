@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
 
 export async function GET(request: NextRequest) {
@@ -12,34 +13,64 @@ export async function GET(request: NextRequest) {
   const where: Record<string, unknown> = {};
 
   // Date filter: use dateFrom/dateTo if provided, otherwise last N days
+  let dateGte: Date;
+  let dateLte: Date | null = null;
   if (dateFrom && dateTo) {
-    const from = new Date(dateFrom);
-    const to = new Date(dateTo);
-    to.setHours(23, 59, 59, 999);
-    where.date = { gte: from, lte: to };
+    dateGte = new Date(dateFrom);
+    dateLte = new Date(dateTo);
+    dateLte.setHours(23, 59, 59, 999);
+    where.date = { gte: dateGte, lte: dateLte };
   } else {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
-    where.date = { gte: since };
+    dateGte = new Date();
+    dateGte.setDate(dateGte.getDate() - days);
+    where.date = { gte: dateGte };
   }
 
   if (warehouseId) where.warehouseId = warehouseId;
 
-  const mutations = await prisma.stockMutation.findMany({
-    where,
-    include: {
-      product: { select: { sku: true, name: true, category: true } },
-      warehouse: { select: { id: true, name: true } },
-    },
-    orderBy: [{ date: "desc" }, { product: { sku: "asc" } }],
-  });
+  // Parallel: rows + total HPP keluar (SUM of avg_hpp × outQty across filtered rows)
+  const warehouseFilter = warehouseId
+    ? Prisma.sql`AND sm."warehouseId" = ${warehouseId}`
+    : Prisma.empty;
+  const dateLteFilter = dateLte
+    ? Prisma.sql`AND sm.date <= ${dateLte}`
+    : Prisma.empty;
+
+  const [mutations, hppOutRows] = await Promise.all([
+    prisma.stockMutation.findMany({
+      where,
+      include: {
+        product: { select: { sku: true, name: true, category: true } },
+        warehouse: { select: { id: true, name: true } },
+      },
+      orderBy: [{ date: "desc" }, { product: { sku: "asc" } }],
+    }),
+    prisma.$queryRaw<Array<{ total_hpp_out: number }>>`
+      SELECT COALESCE(SUM(sm."outQty" * hpp.avg_hpp), 0)::float AS total_hpp_out
+      FROM "StockMutation" sm
+      LEFT JOIN (
+        SELECT poi."productId",
+               SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
+               / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0) AS avg_hpp
+        FROM "PurchaseOrderItem" poi
+        JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
+        WHERE po.status != 'CANCELLED'
+        GROUP BY poi."productId"
+      ) hpp ON hpp."productId" = sm."productId"
+      WHERE sm.date >= ${dateGte}
+        ${dateLteFilter}
+        ${warehouseFilter}
+        AND sm."outQty" > 0
+    `,
+  ]);
 
   const totalIn = mutations.reduce((s, m) => s + m.inQty, 0);
   const totalOut = mutations.reduce((s, m) => s + m.outQty, 0);
+  const totalHppOut = hppOutRows[0]?.total_hpp_out ?? 0;
 
   return NextResponse.json({
     mutations,
-    summary: { totalIn, totalOut, net: totalIn - totalOut, count: mutations.length },
+    summary: { totalIn, totalOut, net: totalIn - totalOut, count: mutations.length, totalHppOut },
   });
 }
 

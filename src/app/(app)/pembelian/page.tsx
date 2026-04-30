@@ -876,8 +876,8 @@ export default function PembelianPage() {
           </TableCell>
           <TableCell className="font-mono text-xs text-primary font-semibold">{po.poNumber}</TableCell>
           <TableCell><Badge className={stBadge.className}>{stBadge.label}</Badge></TableCell>
-          <TableCell className="text-sm">{po.warehouse?.name ?? "-"}</TableCell>
-          <TableCell className="text-sm font-mono text-xs text-muted-foreground">
+          <TableCell>{po.warehouse?.name ?? "-"}</TableCell>
+          <TableCell className="font-mono text-xs text-muted-foreground">
             {po.shopeeOrderNo ? (
               <span className="inline-flex items-center gap-1">
                 {po.shopeeOrderNo}
@@ -893,8 +893,8 @@ export default function PembelianPage() {
           </TableCell>
           <TableCell className="text-center">{po.items.length}</TableCell>
           <TableCell className="text-right">{poTotalQty(po).toLocaleString()}</TableCell>
-          <TableCell className="text-right text-sm">Rp {formatRp(po.totalInvoice ?? totalBuy)}</TableCell>
-          <TableCell className="text-sm">
+          <TableCell className="text-right">Rp {formatRp(po.totalInvoice ?? totalBuy)}</TableCell>
+          <TableCell>
             {po.status === "RECEIVED" ? formatDate(po.receivedDate) : (
               po.expectedDate ? <span className="flex items-center gap-1"><Clock className="h-3 w-3 text-muted-foreground" />{formatDate(po.expectedDate)}</span> : "-"
             )}
@@ -1213,9 +1213,9 @@ export default function PembelianPage() {
                                     </button>
                                   </TableCell>
                                   <TableCell className="font-mono text-xs text-primary">{item.sku}</TableCell>
-                                  <TableCell className="font-medium text-sm">{item.name}</TableCell>
+                                  <TableCell className="font-medium">{item.name}</TableCell>
                                   <TableCell className="text-right">{item.totalStock.toLocaleString()}</TableCell>
-                                  <TableCell className="text-right text-sm">{item.smartAvg.toFixed(1)}</TableCell>
+                                  <TableCell className="text-right">{item.smartAvg.toFixed(1)}</TableCell>
                                   <TableCell className="text-right">
                                     {item.poActiveQty > 0 ? <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">{item.poActiveQty}</Badge> : <span className="text-muted-foreground">-</span>}
                                   </TableCell>
@@ -1412,9 +1412,9 @@ export default function PembelianPage() {
                                   </a>
                                 ) : s.name}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">{s.contact || "-"}</TableCell>
+                              <TableCell className="text-muted-foreground">{s.contact || "-"}</TableCell>
                               <TableCell className="text-center"><Badge variant="secondary">{(s as SupplierDetail)._count?.purchaseOrders ?? 0}</Badge></TableCell>
-                              <TableCell className="text-center text-sm">
+                              <TableCell className="text-center">
                                 {(() => {
                                   const lt = supplierLeadTimes[s.id];
                                   if (!lt || lt.avg === null) {
@@ -1683,7 +1683,7 @@ export default function PembelianPage() {
                     });
                     const shown = sorted.slice(0, 50);
                     if (shown.length === 0) return (
-                      <TableRow><TableCell colSpan={5} className="text-center text-sm text-muted-foreground py-8">Tidak ditemukan</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">Tidak ditemukan</TableCell></TableRow>
                     );
                     return shown.map((r) => {
                       const isSelected = manualSelected.has(r.productId);
@@ -1704,8 +1704,8 @@ export default function PembelianPage() {
                             {isSelected ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" />}
                           </TableCell>
                           <TableCell className="font-mono text-xs text-primary">{r.sku}</TableCell>
-                          <TableCell className="text-sm">{r.name}</TableCell>
-                          <TableCell className="text-right text-sm">{r.totalStock}</TableCell>
+                          <TableCell>{r.name}</TableCell>
+                          <TableCell className="text-right">{r.totalStock}</TableCell>
                           <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                             {isSelected && (
                               <Input
@@ -1891,7 +1891,7 @@ export default function PembelianPage() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="text-right text-sm py-2">
+                        <TableCell className="text-right py-2">
                           {(() => {
                             if (buyWarehouseId) {
                               const whName = warehouses.find(w => w.id === buyWarehouseId)?.name;
@@ -1907,7 +1907,7 @@ export default function PembelianPage() {
                         <TableCell className="text-right py-2">
                           <Input type="number" min={0} value={bulkPrices[item.productId] ?? ""} onChange={(e) => setBulkPrices((p) => ({ ...p, [item.productId]: e.target.value }))} placeholder="0" className="h-8 w-28 text-sm text-right ml-auto" />
                         </TableCell>
-                        <TableCell className="text-right py-2 text-sm">Rp {formatRp(qty * price)}</TableCell>
+                        <TableCell className="text-right py-2">Rp {formatRp(qty * price)}</TableCell>
                       </TableRow>
                     );
                   })}

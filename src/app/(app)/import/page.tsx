@@ -98,7 +98,7 @@ export default function ImportPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Import Produk</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Import produk baru dari file CSV atau Excel</p>
+        <p className="text-[12px] text-muted-foreground mt-0.5">Import produk baru dari file CSV atau Excel</p>
       </div>
 
       {step === "upload" && (

@@ -74,7 +74,7 @@ export default function StockOpnamePage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Stock Opname</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Hitung stok fisik dan bandingkan dengan stok sistem</p>
+          <p className="text-[12px] text-muted-foreground mt-0.5">Hitung stok fisik dan bandingkan dengan stok sistem</p>
         </div>
         <Button onClick={() => setShowCreate(true)}>
           <Plus className="h-4 w-4 mr-1.5" />
@@ -85,19 +85,19 @@ export default function StockOpnamePage() {
       {/* Summary */}
       <div className="grid gap-3 grid-cols-2 md:grid-cols-3">
         <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <p className="text-xs text-muted-foreground">Total SO</p>
             <p className="text-[22px] font-semibold tracking-tight mt-1">{opnames.length}</p>
           </CardContent>
         </Card>
         <Card className={`${draftCount > 0 ? "border-amber-200 bg-amber-50/50" : "border-border/60"}`}>
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <p className={`text-xs ${draftCount > 0 ? "text-amber-600" : "text-muted-foreground"}`}>Draft (Belum Selesai)</p>
             <p className={`text-[22px] font-semibold tracking-tight mt-1 ${draftCount > 0 ? "text-amber-700" : ""}`}>{draftCount}</p>
           </CardContent>
         </Card>
         <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <p className="text-xs text-muted-foreground">Selesai</p>
             <p className="text-[22px] font-semibold tracking-tight mt-1 text-green-600">{opnames.filter(o => o.status === "COMPLETED").length}</p>
           </CardContent>
@@ -121,18 +121,18 @@ export default function StockOpnamePage() {
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Tanggal</TableHead>
-                  <TableHead>Gudang</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-center">Progress</TableHead>
-                  <TableHead className="text-right">Selisih</TableHead>
-                  <TableHead className="text-right">Produk Beda</TableHead>
+                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
+                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
+                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
+                  <TableHead className="text-center text-[10px] font-medium uppercase tracking-wide">Progress</TableHead>
+                  <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Selisih</TableHead>
+                  <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Produk Beda</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {opnames.map((o) => (
                   <TableRow key={o.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => router.push(`/stock-opname/${o.id}`)}>
-                    <TableCell className="text-sm">{formatDate(o.date)}</TableCell>
+                    <TableCell className="text-[12px]">{formatDate(o.date)}</TableCell>
                     <TableCell><Badge variant="secondary">{o.warehouseName}</Badge></TableCell>
                     <TableCell>
                       {o.status === "DRAFT" ? (
@@ -141,7 +141,7 @@ export default function StockOpnamePage() {
                         <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-center text-sm">
+                    <TableCell className="text-center text-[12px]">
                       {o.filledCount}/{o.totalItems}
                       {o.status === "DRAFT" && (
                         <div className="w-full bg-muted rounded-full h-1.5 mt-1">

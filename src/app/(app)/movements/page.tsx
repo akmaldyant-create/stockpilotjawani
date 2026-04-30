@@ -92,7 +92,7 @@ export default function MovementsPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Audit trail semua perubahan stok</p>
+        <p className="text-[12px] text-muted-foreground mt-0.5">Audit trail semua perubahan stok</p>
       </div>
 
       <div className="flex gap-3">
@@ -134,14 +134,14 @@ export default function MovementsPage() {
         <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
           <TableHeader>
             <TableRow>
-              <TableHead>Waktu</TableHead>
-              <TableHead>Tipe</TableHead>
-              <TableHead>SKU</TableHead>
-              <TableHead>Produk</TableHead>
-              <TableHead>Gudang</TableHead>
-              <TableHead className="text-right">Qty</TableHead>
-              <TableHead>Catatan</TableHead>
-              <TableHead>User</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Waktu</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Tipe</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Produk</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
+              <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Qty</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Catatan</TableHead>
+              <TableHead className="text-[10px] font-medium uppercase tracking-wide">User</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -160,7 +160,7 @@ export default function MovementsPage() {
             ) : (
               movements.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell className="text-sm">
+                  <TableCell className="text-[12px]">
                     {format(new Date(m.createdAt), "dd MMM yyyy HH:mm", {
                       locale: localeId,
                     })}
@@ -170,7 +170,7 @@ export default function MovementsPage() {
                       {typeLabels[m.type] ?? m.type}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-mono text-sm">
+                  <TableCell className="font-mono text-[11px]">
                     {m.product.sku}
                   </TableCell>
                   <TableCell>{m.product.name}</TableCell>
@@ -179,10 +179,10 @@ export default function MovementsPage() {
                     {m.type === "OUT" ? "-" : "+"}
                     {m.quantity.toLocaleString()}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="text-[12px] text-muted-foreground">
                     {m.note || "-"}
                   </TableCell>
-                  <TableCell className="text-sm">
+                  <TableCell className="text-[12px]">
                     {m.user?.name || "-"}
                   </TableCell>
                 </TableRow>

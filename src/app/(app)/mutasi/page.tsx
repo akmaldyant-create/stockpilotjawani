@@ -245,13 +245,13 @@ export default function MutasiPage() {
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Mutasi Stok</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Barang masuk dan keluar per gudang</p>
+        <p className="text-[12px] text-muted-foreground mt-0.5">Barang masuk dan keluar per gudang</p>
       </div>
 
       {/* Summary cards */}
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Barang Masuk</p>
@@ -264,7 +264,7 @@ export default function MutasiPage() {
           </CardContent>
         </Card>
         <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Barang Keluar</p>
@@ -277,7 +277,7 @@ export default function MutasiPage() {
           </CardContent>
         </Card>
         <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Total HPP Keluar</p>
@@ -290,7 +290,7 @@ export default function MutasiPage() {
           </CardContent>
         </Card>
         <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
+          <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Net</p>
@@ -343,13 +343,13 @@ export default function MutasiPage() {
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="sticky top-0 z-10 bg-white border-b">Tanggal</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b">SKU</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b">Gudang</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Masuk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Keluar</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Net</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right text-[10px] font-medium uppercase tracking-wide">Masuk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right text-[10px] font-medium uppercase tracking-wide">Keluar</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right text-[10px] font-medium uppercase tracking-wide">Net</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -364,9 +364,9 @@ export default function MutasiPage() {
                     const net = m.inQty - m.outQty;
                     return (
                       <TableRow key={m.id} className="hover:bg-muted/30">
-                        <TableCell className="text-sm">{formatDate(m.date)}</TableCell>
+                        <TableCell className="text-[12px]">{formatDate(m.date)}</TableCell>
                         <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
-                        <TableCell className="text-sm">{m.product.name}</TableCell>
+                        <TableCell className="text-[12px]">{m.product.name}</TableCell>
                         <TableCell>
                           <Badge variant="secondary" className="text-xs">{m.warehouse.name}</Badge>
                         </TableCell>

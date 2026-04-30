@@ -106,7 +106,7 @@ export default function PanduanPage() {
       {/* Content */}
       <div className="flex-1 overflow-auto pb-8">
         <h1 className="text-[22px] font-semibold tracking-tight mb-1">{sections.find(s => s.id === active)?.title}</h1>
-        <p className="text-sm text-muted-foreground mb-6">{sections.find(s => s.id === active)?.subtitle}</p>
+        <p className="text-[12px] text-muted-foreground mb-6">{sections.find(s => s.id === active)?.subtitle}</p>
 
         {/* ===== IMPLEMENTASI ===== */}
         {active === "implementasi" && (

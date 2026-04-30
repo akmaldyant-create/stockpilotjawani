@@ -96,9 +96,9 @@ export default function MutasiPage() {
     // Fetch products if not loaded
     if (products.length === 0) {
       try {
-        const res = await fetch("/api/products?limit=9999");
+        const res = await fetch("/api/products/lite");
         const data = await res.json();
-        const prods = (data.products ?? []).map((p: { id: string; sku: string; name: string }) => ({ id: p.id, sku: p.sku, name: p.name }));
+        const prods = (Array.isArray(data) ? data : []).map((p: { id: string; sku: string; name: string }) => ({ id: p.id, sku: p.sku, name: p.name }));
         setProducts(prods);
       } catch { /* ignore */ }
     }

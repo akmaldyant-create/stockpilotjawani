@@ -21,6 +21,7 @@ export async function GET() {
     twentyOneDaysAgo.setDate(twentyOneDaysAgo.getDate() - 21);
 
     // Get all sales data for last 21 days (need prev 7d for trend)
+    // Safety cap: 10000 rows untuk prevent runaway egress.
     const salesData = await prisma.dailySales.findMany({
       where: { date: { gte: twentyOneDaysAgo } },
       include: {
@@ -29,6 +30,7 @@ export async function GET() {
         },
       },
       orderBy: { date: "desc" },
+      take: 10000,
     });
 
     // Group by product

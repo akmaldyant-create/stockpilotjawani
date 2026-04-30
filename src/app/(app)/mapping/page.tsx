@@ -118,7 +118,7 @@ export default function MappingPage() {
     try {
       const [mappingsRes, productsRes, unmappedRes, shopeeMappingsRes, unmappedShopeeRes, unmappedMengantarRes, gudangMappingsRes, unmappedGudangRes, warehousesRes, pendingRes, pendingShopeeRes] = await Promise.all([
         fetch("/api/scalev-mapping"),
-        fetch("/api/products?limit=9999"),
+        fetch("/api/products/lite"),
         fetch("/api/unmapped-items?source=scalev"),
         fetch("/api/shopee-mapping"),
         fetch("/api/unmapped-shopee-items"),
@@ -169,7 +169,7 @@ export default function MappingPage() {
       }
 
       setMappings(Array.isArray(mappingsData) ? mappingsData : []);
-      setProducts(productsData.products ?? []);
+      setProducts(Array.isArray(productsData) ? productsData : []);
       setShopeeMappings(Array.isArray(shopeeMappingsData) ? shopeeMappingsData : []);
 
       // Load unmapped Scalev items from DB

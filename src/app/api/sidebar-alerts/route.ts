@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateRop } from "@/lib/rop";
 
+// Sidebar muncul di tiap page nav. Cache 5 menit di server biar ga hit DB tiap nav.
+export const revalidate = 300;
+
 export async function GET() {
   try {
     const [

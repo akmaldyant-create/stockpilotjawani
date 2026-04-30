@@ -16,6 +16,7 @@ import {
 import {
   ShoppingCart, Check, X, Search, Truck, Clock, AlertTriangle,
   CheckSquare, Square, ChevronDown, ChevronRight, Receipt, ChevronLeft, Plus,
+  Wallet, ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -80,6 +81,8 @@ interface PurchaseOrder {
   expectedDate: string | null;
   receivedDate: string | null;
   totalInvoice: number | null;
+  invoiceImageUrl: string | null;
+  paymentProofUrl: string | null;
   items: POItem[];
 }
 
@@ -206,6 +209,18 @@ export default function PembelianPage() {
   // Invoice dialog
   const [invoiceDialog, setInvoiceDialog] = useState<PurchaseOrder | null>(null);
   const [invoiceAmount, setInvoiceAmount] = useState("");
+
+  // Invoice image upload (saat bikin PO WA)
+  const [buyInvoiceFile, setBuyInvoiceFile] = useState<File | null>(null);
+  const [buyInvoicePreview, setBuyInvoicePreview] = useState<string | null>(null);
+
+  // Bukti bayar dialog
+  const [paymentProofDialog, setPaymentProofDialog] = useState<PurchaseOrder | null>(null);
+  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
+  const [paymentProofPreview, setPaymentProofPreview] = useState<string | null>(null);
+
+  // Image preview lightbox
+  const [imagePreview, setImagePreview] = useState<{ url: string; title: string } | null>(null);
 
   // Receive dialog
   const [receiveDialog, setReceiveDialog] = useState<PurchaseOrder | null>(null);
@@ -509,6 +524,8 @@ export default function PembelianPage() {
     })));
     setBuySource("shopee");
     setBuyShopeeNo("");
+    setBuyInvoiceFile(null);
+    setBuyInvoicePreview(null);
     setBuySupplierId(autoSupplierId);
     setBuyWarehouseId("");
     setBuyNote("");
@@ -592,8 +609,25 @@ export default function PembelianPage() {
 
       if (!res.ok) throw new Error();
       const newOrder = await res.json();
+
+      // Upload invoice image kalau source=wa
+      if (buySource === "wa" && buyInvoiceFile) {
+        const fd = new FormData();
+        fd.append("file", buyInvoiceFile);
+        const upRes = await fetch(`/api/purchase-orders/${newOrder.id}/upload?kind=invoice`, {
+          method: "POST",
+          body: fd,
+        });
+        if (!upRes.ok) {
+          const err = await upRes.json().catch(() => ({}));
+          toast.error(`PO dibuat tapi upload invoice gagal: ${err.error ?? "unknown"}`);
+        }
+      }
+
       setSelected(new Set());
       setBulkDialog(null);
+      setBuyInvoiceFile(null);
+      setBuyInvoicePreview(null);
       setTab("sudah-beli");
       setOrdersPage(1);
       toast.success(`PO ${newOrder.poNumber} dibuat — ${itemsPayload.length} SKU`);
@@ -648,6 +682,33 @@ export default function PembelianPage() {
     } catch {
       toast.error("Gagal batalkan PO");
     }
+  }
+
+  // Upload bukti bayar
+  async function handleUploadPaymentProof() {
+    if (!paymentProofDialog || !paymentProofFile) return;
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", paymentProofFile);
+      const res = await fetch(`/api/purchase-orders/${paymentProofDialog.id}/upload?kind=proof`, {
+        method: "POST",
+        body: fd,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error ?? "Upload gagal");
+      }
+      if (paymentProofPreview) URL.revokeObjectURL(paymentProofPreview);
+      setPaymentProofDialog(null);
+      setPaymentProofFile(null);
+      setPaymentProofPreview(null);
+      toast.success("Bukti bayar diupload");
+      fetchOrders();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Upload gagal");
+    }
+    setSubmitting(false);
   }
 
   // Save invoice
@@ -840,7 +901,27 @@ export default function PembelianPage() {
           </TableCell>
           {showActions && (
             <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-              <div className="flex gap-1 justify-center">
+              <div className="flex gap-1 justify-center items-center">
+                {po.invoiceImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setImagePreview({ url: po.invoiceImageUrl!, title: `Invoice ${po.poNumber}` })}
+                    className="text-muted-foreground hover:text-primary p-1"
+                    title="Lihat foto invoice"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {po.paymentProofUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setImagePreview({ url: po.paymentProofUrl!, title: `Bukti Bayar ${po.poNumber}` })}
+                    className="text-emerald-600 hover:text-emerald-700 p-1"
+                    title="Lihat bukti bayar"
+                  >
+                    <Wallet className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {po.status === "ORDERED" && (
                   <Button size="sm" variant="outline" className="text-amber-600 border-amber-300 hover:bg-amber-50" onClick={() => handleMarkPaid(po)} title="Tandai sudah bayar">
                     Bayar
@@ -854,6 +935,11 @@ export default function PembelianPage() {
                 <Button size="sm" variant="outline" onClick={() => { setInvoiceDialog(po); setInvoiceAmount(String(po.totalInvoice ?? "")); }} title="Input invoice">
                   <Receipt className="h-3.5 w-3.5" />
                 </Button>
+                {po.totalInvoice != null && !po.paymentProofUrl && (
+                  <Button size="sm" variant="outline" className="text-emerald-600 border-emerald-300 hover:bg-emerald-50" onClick={() => { setPaymentProofDialog(po); setPaymentProofFile(null); setPaymentProofPreview(null); }} title="Upload bukti bayar">
+                    <Wallet className="h-3.5 w-3.5 mr-1" />Bukti
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={() => handleCancel(po)} title="Batalkan">
                   <X className="h-3.5 w-3.5" />
                 </Button>
@@ -1733,6 +1819,31 @@ export default function PembelianPage() {
                   <p className={`text-[10px] ${buyShopeeNo.length === 14 ? "text-green-600" : "text-muted-foreground"}`}>{buyShopeeNo.length}/14 karakter</p>
                 </div>
               )}
+              {buySource === "wa" && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Foto Invoice *</Label>
+                  <Input
+                    type="file"
+                    accept="image/png,image/jpeg,image/jpg,image/webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setBuyInvoiceFile(f);
+                      if (buyInvoicePreview) URL.revokeObjectURL(buyInvoicePreview);
+                      setBuyInvoicePreview(f ? URL.createObjectURL(f) : null);
+                    }}
+                    className="h-9 text-xs"
+                  />
+                  {buyInvoicePreview && (
+                    <button
+                      type="button"
+                      onClick={() => setImagePreview({ url: buyInvoicePreview, title: "Preview Invoice" })}
+                      className="block"
+                    >
+                      <img src={buyInvoicePreview} alt="Preview invoice" className="h-12 rounded border border-border/40" />
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label className="text-xs">Catatan</Label>
                 <Input placeholder="Opsional" value={buyNote} onChange={(e) => setBuyNote(e.target.value)} className="h-9" />
@@ -1822,6 +1933,7 @@ export default function PembelianPage() {
               if (!buySupplierId) errors.push("Supplier wajib dipilih");
               if (!buyWarehouseId) errors.push("Gudang tujuan wajib dipilih");
               if (buySource === "shopee" && buyShopeeNo.length !== 14) errors.push("No. Pesanan Shopee harus 14 karakter");
+              if (buySource === "wa" && !buyInvoiceFile) errors.push("Foto invoice wajib diupload untuk PO WA");
               const missingLinks = bulkDialog.filter(item => (buyLinksCount[item.productId] ?? 0) < 1);
               if (missingLinks.length > 0) errors.push(`${missingLinks.length} produk belum punya 3 link CO (klik nama produk untuk tambah)`);
               const canSubmit = errors.length === 0;
@@ -1981,6 +2093,63 @@ export default function PembelianPage() {
           </div>
         );
       })()}
+
+      {/* Bukti Bayar dialog */}
+      {paymentProofDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPaymentProofDialog(null)}>
+          <div className="bg-background rounded-lg p-6 max-w-md w-full mx-4" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-semibold mb-1">Upload Bukti Bayar</h2>
+            <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{paymentProofDialog.poNumber}</span></p>
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Foto Bukti Transfer / Pembayaran *</Label>
+                <Input
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setPaymentProofFile(f);
+                    if (paymentProofPreview) URL.revokeObjectURL(paymentProofPreview);
+                    setPaymentProofPreview(f ? URL.createObjectURL(f) : null);
+                  }}
+                  className="h-9 text-xs"
+                />
+                <p className="text-[10px] text-muted-foreground">JPG, PNG, atau WebP. Maksimal 5MB.</p>
+              </div>
+              {paymentProofPreview && (
+                <button
+                  type="button"
+                  onClick={() => setImagePreview({ url: paymentProofPreview, title: "Preview Bukti Bayar" })}
+                  className="block"
+                >
+                  <img src={paymentProofPreview} alt="Preview bukti bayar" className="max-h-48 rounded border border-border/40" />
+                </button>
+              )}
+              <div className="flex gap-2 pt-2">
+                <Button onClick={handleUploadPaymentProof} disabled={submitting || !paymentProofFile} className="flex-1">
+                  {submitting ? "Mengupload..." : "Upload"}
+                </Button>
+                <Button variant="outline" onClick={() => setPaymentProofDialog(null)}>Batal</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Image preview lightbox */}
+      {imagePreview && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4" onClick={() => setImagePreview(null)}>
+          <div className="max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-2 text-white">
+              <p className="text-sm font-medium">{imagePreview.title}</p>
+              <button onClick={() => setImagePreview(null)} className="p-1 hover:bg-white/10 rounded" title="Tutup">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <img src={imagePreview.url} alt={imagePreview.title} className="w-full max-h-[80vh] object-contain rounded" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

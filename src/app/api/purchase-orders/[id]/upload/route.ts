@@ -1,0 +1,95 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin, PO_BUCKET } from "@/lib/supabase";
+
+export const maxDuration = 30;
+
+const ALLOWED_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const MAX_BYTES = 5 * 1024 * 1024; // 5MB
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const { searchParams } = new URL(request.url);
+    const kind = searchParams.get("kind");
+
+    if (kind !== "invoice" && kind !== "proof") {
+      return NextResponse.json(
+        { error: "Query 'kind' harus 'invoice' atau 'proof'" },
+        { status: 400 }
+      );
+    }
+
+    const po = await prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!po) {
+      return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
+    }
+
+    const formData = await request.formData();
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "File wajib diupload" }, { status: 400 });
+    }
+
+    if (!ALLOWED_MIME.has(file.type)) {
+      return NextResponse.json(
+        { error: "Format harus JPG, PNG, atau WebP" },
+        { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_BYTES) {
+      return NextResponse.json(
+        { error: "Maksimal 5MB" },
+        { status: 400 }
+      );
+    }
+
+    const ext = file.type === "image/png"
+      ? "png"
+      : file.type === "image/webp"
+      ? "webp"
+      : "jpg";
+    const path = `${id}/${kind}-${Date.now()}.${ext}`;
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const supabase = getSupabaseAdmin();
+    const { error: uploadErr } = await supabase.storage
+      .from(PO_BUCKET)
+      .upload(path, buffer, {
+        contentType: file.type,
+        upsert: false,
+      });
+
+    if (uploadErr) {
+      console.error("Supabase upload error:", uploadErr);
+      return NextResponse.json(
+        { error: `Upload gagal: ${uploadErr.message}` },
+        { status: 500 }
+      );
+    }
+
+    const { data: publicData } = supabase.storage
+      .from(PO_BUCKET)
+      .getPublicUrl(path);
+    const publicUrl = publicData.publicUrl;
+
+    const updated = await prisma.purchaseOrder.update({
+      where: { id },
+      data: kind === "invoice"
+        ? { invoiceImageUrl: publicUrl }
+        : { paymentProofUrl: publicUrl },
+    });
+
+    return NextResponse.json({ ok: true, url: publicUrl, po: updated });
+  } catch (error) {
+    console.error("PO upload error:", error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Upload gagal" },
+      { status: 500 }
+    );
+  }
+}

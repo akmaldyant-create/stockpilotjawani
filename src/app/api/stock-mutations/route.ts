@@ -46,8 +46,9 @@ export async function GET(request: NextRequest) {
       orderBy: [{ date: "desc" }, { product: { sku: "asc" } }],
     }),
     prisma.$queryRaw<Array<{ total_hpp_out: number }>>`
-      SELECT COALESCE(SUM(sm."outQty" * hpp.avg_hpp), 0)::float AS total_hpp_out
+      SELECT COALESCE(SUM(sm."outQty" * COALESCE(p."manualHpp", hpp.avg_hpp, 0)), 0)::float AS total_hpp_out
       FROM "StockMutation" sm
+      JOIN "Product" p ON p.id = sm."productId"
       LEFT JOIN (
         SELECT poi."productId",
                SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))

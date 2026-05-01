@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     >`
       SELECT p.id, p.sku, p.name, p.category, p.unit,
              COALESCE(s.total_stock, 0)::int AS "totalStock",
-             COALESCE(h.avg_hpp, 0)::float AS hpp
+             COALESCE(p."manualHpp", h.avg_hpp, 0)::float AS hpp
       FROM "Product" p
       LEFT JOIN (
         SELECT "productId", SUM(quantity)::int AS total_stock

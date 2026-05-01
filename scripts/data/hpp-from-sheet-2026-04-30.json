@@ -1,314 +1,5058 @@
 [
-
-  {"sku":"KCM-SPC","hpp":3500},
-  {"sku":"RMT-HYD","hpp":7000},
-  {"sku":"KCM-KOTFACI","hpp":7273},
-  {"sku":"KCM-VSL-41-50(+125","hpp":10250},
-  {"sku":"KEC-ANL","hpp":28900},
-  {"sku":"KCM-FCI-HITAM  60+ (+3)","hpp":15000},
-  {"sku":"KCM-OVL-51-60(+2)","hpp":7688},
-  {"sku":"KCM-BCL-HITAM 41-50 (+125)","hpp":10190},
-  {"sku":"KCM-OVL-60+(+4)","hpp":10250},
-  {"sku":"KCM-GRD-Coklat,60+(+3)","hpp":34500},
-  {"sku":"KCM-VSL-30-40(+1)","hpp":10250},
-  {"sku":"KCM-FCI-COKLAT 41-50 (+125)","hpp":15000},
-  {"sku":"KCM-OVL-41-50(+125)","hpp":7688},
-  {"sku":"OTM-BLG-1 Liter","hpp":18000},
-  {"sku":"KCM-DIL-51-60(+2)","hpp":17500},
-  {"sku":"PKN-IRS-HITAM","hpp":67400},
-  {"sku":"KCM-FCI-UNGU 30-40 (+1)","hpp":15000},
-  {"sku":"KCM-PRVS-Ungu, 30-40 (+1)","hpp":8000},
-  {"sku":"KCM-VSB-51-60(+2)","hpp":10250},
-  {"sku":"KCM-OVB-60+(+3)","hpp":10250},
-  {"sku":"KCM-BCL-UNGU 30-40 (+1)","hpp":10190},
-  {"sku":"KCM-MKL-HITAM 60+ (+3)","hpp":35000},
-  {"sku":"KCM-NKL-41-50+125","hpp":21000},
-  {"sku":"KCM-FLP-Abu,30-40(+1)","hpp":10000},
-  {"sku":"KCM-MKL-HITAM 50-60 (+2)","hpp":35000},
-  {"sku":"KCM-NBL-41-50(+125)","hpp":16000},
-  {"sku":"KCM-DIL-Baru.41-50(+125)","hpp":9250},
-  {"sku":"PKN-HJZ-M1","hpp":8000},
-  {"sku":"PKN-HJZ-M11","hpp":8000},
-  {"sku":"PKN-HJZ-M13","hpp":8000},
-  {"sku":"PKN-HJZ-M5","hpp":8000},
-  {"sku":"AKS-KOTZIK","hpp":2099},
-  {"sku":"KCM-VSB-41-50(+125)","hpp":10250},
-  {"sku":"KCM-OVL-30-40(+1)","hpp":7688},
-  {"sku":"KCM-OVB-41-50(+150)","hpp":10250},
-  {"sku":"KCM-VSB-30-40(+1)","hpp":10250},
-  {"sku":"KCM-VSB-60+(+3)","hpp":10250},
-  {"sku":"KCM-OVB-30-40(+1)","hpp":10250},
-  {"sku":"BNDL-MDISI3-V1-ISI 3","hpp":28500},
-  {"sku":"KSH-MRB","hpp":999},
-  {"sku":"RMT-TERBE","hpp":11000},
-  {"sku":"KCM-DIL-30-40(+1)","hpp":17500},
-  {"sku":"KEC-SCL","hpp":22500},
-  {"sku":"OTM-BLG-500 ML","hpp":12000},
-  {"sku":"KSH-KIK","hpp":3500},
-  {"sku":"RMT-LHL-Ultra Night","hpp":52500},
-  {"sku":"PKN-KDS-SOYA","hpp":69750},
-  {"sku":"KEC-MHS","hpp":38000},
-  {"sku":"KEC-ZLA-BLACK 08","hpp":5500},
-  {"sku":"KSH-PCT","hpp":62500},
-  {"sku":"KCM-DIL-41-50(+125)","hpp":17500},
-  {"sku":"FUR-AMZ-Gold, Sholawat","hpp":35000},
-  {"sku":"KEC-ZLA-BROWN 07","hpp":5500},
-  {"sku":"FUR-AMH-Hitam, Allah","hpp":35000},
-  {"sku":"FUR-AMH-Hitam, Muhammad","hpp":35000},
-  {"sku":"FUR-AMZ-Gold, Muhammad","hpp":35000},
-  {"sku":"KCM-RGM-30-40(+1)","hpp":34000},
-  {"sku":"KCM-RGR-41-50(+150)","hpp":34000},
-  {"sku":"KCM-RGU-30-40(+1)","hpp":34000},
-  {"sku":"FUR-AMZ-Gold, Allah","hpp":35000},
-  {"sku":"KCM-RGR-30-40(+1)","hpp":34000},
-  {"sku":"KEC-CHT","hpp":30000},
-  {"sku":"KEC-CR-Hitam Coklat","hpp":55000},
-  {"sku":"AKS-KOTCLO","hpp":4000},
-  {"sku":"KCM-WDY-Navy,60(+3)","hpp":13600},
-  {"sku":"RMT-WCT","hpp":15000},
-  {"sku":"KCM-RGR-51-60(+2)","hpp":34000},
-  {"sku":"RMT-SPM-PEL ABU","hpp":48000},
-  {"sku":"KCM-RGU-41-50(+150)","hpp":34000},
-  {"sku":"KCM-WDY-Navy,41-50(+125)","hpp":13600},
-  {"sku":"KEC-CAA","hpp":11600},
-  {"sku":"KEC-SPH-Hitam","hpp":45000},
-  {"sku":"KEC-HEG","hpp":40000},
-  {"sku":"PKN-KLG-BLACK WHITE","hpp":54000},
-  {"sku":"AKS-KOTMIL","hpp":11751},
-  {"sku":"KCM-BCL-HITAM 30-40 (+1)","hpp":10190},
-  {"sku":"KEC-CCW","hpp":6000},
-  {"sku":"KEC-SNC","hpp":11900},
-  {"sku":"AKS-ISG-Insyirah 60CM","hpp":18000},
-  {"sku":"FUR-AMH-Hitam, Sholawat","hpp":35000},
-  {"sku":"KCM-ARC-Coklat,41-50(+125)","hpp":15200},
-  {"sku":"PKN-KFT-HITAM","hpp":69825},
-  {"sku":"AKS-SFC","hpp":20000},
-  {"sku":"KCM-VER-HITAM 41-50 (+125)","hpp":42000},
-  {"sku":"PKN-KLG-BLACK CREAM","hpp":54000},
-  {"sku":"KCM-CVR-SILVER 60+ (+3)","hpp":36000},
-  {"sku":"BTL-CFD-Coklat Cream","hpp":34000},
-  {"sku":"KCM-DIL-60+","hpp":9250},
-  {"sku":"KCM-VER-HITAM 30-40 (+1)","hpp":42000},
-  {"sku":"OTM-CRL","hpp":35000},
-  {"sku":"AKS-ISG-Sholawat 60CM","hpp":18000},
-  {"sku":"AKS-NZK-CINCIN SILVER","hpp":30000},
-  {"sku":"KCM-VER-PINK 30-40 (+1)","hpp":42000},
-  {"sku":"KSH-PCO","hpp":38000},
-  {"sku":"KCM-CVR-SILVER 50-60 (+2)","hpp":36000},
-  {"sku":"KCM-VYL-Gold,30-40(+1)","hpp":18000},
-  {"sku":"KEC-CR-Kopi","hpp":55000},
-  {"sku":"KEC-QLG","hpp":27000},
-  {"sku":"RMT-SOD","hpp":40000},
-  {"sku":"KCM-ARC-Coklat,60+(+3)","hpp":15200},
-  {"sku":"KCM-ARC-Hitam,51-60(+2)","hpp":15200},
-  {"sku":"KCM-OLH-Coklat","hpp":23000},
-  {"sku":"KCM-VYL-Gold,41-50(+125)","hpp":18000},
-  {"sku":"KCM-WDY-Hijau,60(+3)","hpp":13600},
-  {"sku":"KEC-ZLA-BROWN 08","hpp":5500},
-  {"sku":"AKS-ISG-Sholawat 45CM","hpp":15000},
-  {"sku":"KCM-ARC-Hitam,60+(+3)","hpp":15200},
-  {"sku":"KCM-OLH-Hitam","hpp":23000},
-  {"sku":"KCM-WDY-Navy,30-40(+1)","hpp":13600},
-  {"sku":"PKN-NBL-PINK","hpp":95000},
-  {"sku":"KCM-MKL-GRAY DOFF 41-50 (+125)","hpp":35000},
-  {"sku":"KEC-YRS","hpp":7666},
-  {"sku":"KCM-ARC-Hitam,30-40(+1)","hpp":15200},
-  {"sku":"KCM-CVR-SILVER 41-50 (+125)","hpp":36000},
-  {"sku":"KCM-PCL-COKLAT 30-40 (+1)","hpp":17000},
-  {"sku":"AKS-LRA-ROSE BOW","hpp":3800},
-  {"sku":"KCM-ELC-51-60(+2)","hpp":33700},
-  {"sku":"KCM-LTL-30-40(+1)","hpp":10000},
-  {"sku":"KCM-VER-HITAM 50-60 (+2)","hpp":42000},
-  {"sku":"PKN-OSK-STANDAR CAPPUCINO","hpp":57000},
-  {"sku":"PKN-RAN-MAROON","hpp":72000},
-  {"sku":"AKS-ISG-Bismillah 60CM","hpp":18000},
-  {"sku":"KCM-ELA-51-60(+2)","hpp":33700},
-  {"sku":"KCM-VYL-Gold,51-60(+2)","hpp":18000},
-  {"sku":"PKN-KNIT-Hitam","hpp":39000},
-  {"sku":"PKN-NBL-BLUE","hpp":95000},
-  {"sku":"RMT-SPM-PEL PUTIH","hpp":48000},
-  {"sku":"KCM-ARC-Hitam,41-50(+125)","hpp":15200},
-  {"sku":"KCM-MKL-GRAY TRANSPARANT 30-40 (+1)","hpp":35000},
-  {"sku":"KCM-VRSL-Putih","hpp":18399},
-  {"sku":"KCM-VYL-Hitam,30-40(+1)","hpp":18000},
-  {"sku":"PKN-KNIT-Cream","hpp":39000},
-  {"sku":"AKS-ISG-Bismillah 45CM","hpp":15000},
-  {"sku":"AKS-ISG-Insyirah 45CM","hpp":15000},
-  {"sku":"AKS-KOTKOK","hpp":2099},
-  {"sku":"KCM-CRL-60+(+3)","hpp":37000},
-  {"sku":"KCM-ELA-60+(+3)","hpp":33700},
-  {"sku":"KEC-AWD","hpp":24000},
-  {"sku":"KEC-CR-Hitam","hpp":55000},
-  {"sku":"KSH-RLJ","hpp":39000},
-  {"sku":"PKN-RAN-MAHOGANI","hpp":72000},
-  {"sku":"AKS-LRA-ROYAL DIAMOND","hpp":5300},
-  {"sku":"AKS-MLN-60 CM","hpp":45000},
-  {"sku":"KCM-FCI-HITAM 30-40 (+1)","hpp":15000},
-  {"sku":"KCM-GRD-Coklat,30-40(+1)","hpp":34500},
-  {"sku":"KCM-NKL-30-40 +1","hpp":21000},
-  {"sku":"KCM-WDY-Navy,51-60(+2)","hpp":13600},
-  {"sku":"KEC-VTL","hpp":35000},
-  {"sku":"PKN-CSE-JUMBO HITAM","hpp":73000},
-  {"sku":"PKN-KDS-KIM","hpp":45000},
-  {"sku":"PKN-KDS-RUNA","hpp":45000},
-  {"sku":"AKS-KOTLRA","hpp":12000},
-  {"sku":"AKS-LRA-MOON SILVER","hpp":3500},
-  {"sku":"AKS-MLN-45 cm","hpp":39500},
-  {"sku":"KCM-CRL-41-50(+125)","hpp":37000},
-  {"sku":"KCM-MKL-GRAY TRANSPARANT 60+ (+3)","hpp":35000},
-  {"sku":"KCM-NBL-30-40(+1)","hpp":16000},
-  {"sku":"KCM-RGM-60+(+3)","hpp":34000},
-  {"sku":"KSH-NTT","hpp":23803},
-  {"sku":"LMP-DLU","hpp":85000},
-  {"sku":"LMP-SFE","hpp":45000},
-  {"sku":"PKN-OSK-STANDAR ESSPRESO","hpp":57000},
-  {"sku":"SKT-BRG","hpp":10000},
-  {"sku":"AKS-ZRA-Hitam","hpp":16800},
-  {"sku":"KCM-ARC-cOKLAT,51-60(+2)","hpp":15200},
-  {"sku":"KCM-BRL-Hitam, 60+ (+3)","hpp":34000},
-  {"sku":"KCM-CVR-UNGU 60+ (+3)","hpp":36000},
-  {"sku":"KEC-FRT","hpp":25500},
-  {"sku":"KSH-CPC","hpp":48000},
-  {"sku":"KSH-NUTDT-30pcs","hpp":37000},
-  {"sku":"PKN-KNIT-Burgundy","hpp":39000},
-  {"sku":"RMT-GNC","hpp":37500},
-  {"sku":"AKS-LRA-MOON GOLD","hpp":3500},
-  {"sku":"AKS-ZRA-Khaki","hpp":16800},
-  {"sku":"KCM-BOR-GOLD PINK 50-60 (+2)","hpp":70000},
-  {"sku":"KCM-CRL-30-40(+1)","hpp":37000},
-  {"sku":"KCM-CVR-GOLD 60+ (+3)","hpp":36000},
-  {"sku":"KCM-JVA-GOLD LENSA BENING +3","hpp":37000},
-  {"sku":"KCM-VRSL-Hitam","hpp":10000},
-  {"sku":"KCM-WDY-Hijau,30-40(+1)","hpp":13600},
-  {"sku":"KEC-CRN-Coklat Gelap","hpp":5555},
-  {"sku":"KEC-SPH-Coklat","hpp":45000},
-  {"sku":"PKN-FLOW-SAKURA","hpp":47900},
-  {"sku":"PKN-FLOW-TULIP","hpp":47900},
-  {"sku":"PKN-IRS-MOCA","hpp":67400},
-  {"sku":"PKN-KDS-LISA","hpp":45000},
-  {"sku":"PKN-VLF-Cream,M","hpp":54000},
-  {"sku":"PKN-VLF-Cream,S","hpp":54000},
-  {"sku":"PKN-ZRW-Army,JUMBO","hpp":55000},
-  {"sku":"AKS-KOA-HITAM","hpp":8500},
-  {"sku":"FUR-LMK","hpp":12000},
-  {"sku":"KCM-BOR-GOLD COKLAT60+ (+3)","hpp":70000},
-  {"sku":"KCM-CVR-UNGU 30-40 (+1)","hpp":36000},
-  {"sku":"KCM-CVR-UNGU 41-50 (+125)","hpp":36000},
-  {"sku":"KCM-CVR-UNGU 50-60 (+2)","hpp":36000},
-  {"sku":"KCM-ELC-41-50(+125)","hpp":33700},
-  {"sku":"KCM-ELC-60+(+3)","hpp":33700},
-  {"sku":"KCM-JVA-GOLD LENSA BENING +2","hpp":37000},
-  {"sku":"KCM-JVA-HITAM LENSA BENING +2","hpp":37000},
-  {"sku":"KCM-WDY-Hijau,41-50(+125)","hpp":13600},
-  {"sku":"KSH-SLP","hpp":26499},
-  {"sku":"PKN-KNIT-Tiramisu","hpp":39000},
-  {"sku":"PKN-OSK-JUMBO ESSPRESO","hpp":63000},
-  {"sku":"PKN-RAN-ARMY","hpp":72000},
-  {"sku":"PKN-ZRW-STANDAR,GREY","hpp":55000},
-  {"sku":"RMT-ULR-Beat/Scoopy/Genio","hpp":30000},
-  {"sku":"AKS-NZK-GELANG SILVER","hpp":35000},
-  {"sku":"FUR-CPH","hpp":34000},
-  {"sku":"KCM-BOR-GOLD PINK 30-40 (+1)","hpp":70000},
-  {"sku":"KCM-DIL-Coklat,41-50(+125)","hpp":15000},
-  {"sku":"KCM-JVA-HITAM LENSA BENING +125","hpp":37000},
-  {"sku":"KCM-PCL-COKLAT 60+ (+3)","hpp":17000},
-  {"sku":"KEC-FLK","hpp":18700},
-  {"sku":"KEC-YSC","hpp":26500},
-  {"sku":"PKN-CMF-ABU MUDA","hpp":18398},
-  {"sku":"PKN-SBN-HITAM","hpp":90000},
-  {"sku":"PKN-SBN-NAVY","hpp":90000},
-  {"sku":"PKN-VLF-Hitam,S","hpp":54000},
-  {"sku":"RMT-HYG","hpp":20000},
-  {"sku":"AKS-KOA-KOMBINASI","hpp":8500},
-  {"sku":"AKS-MRV-Hitam","hpp":105000},
-  {"sku":"AKS-NZK-CINCIN EMAS","hpp":30000},
-  {"sku":"AKS-NZK-CINCIN HITAM","hpp":30000},
-  {"sku":"KCM-BOR-GOLD PINK 60+ (+3)","hpp":70000},
-  {"sku":"KCM-BRL-Hitam, 51-60 (+2)","hpp":34000},
-  {"sku":"KCM-JVA-HITAM LENSA HITAM +3","hpp":37000},
-  {"sku":"KCM-PVL-41-50(+150),hitam","hpp":34000},
-  {"sku":"PKN-BEL-ARMY","hpp":69000},
-  {"sku":"PKN-BEL-PINK","hpp":69000},
-  {"sku":"PKN-SBN-COKLAT","hpp":90000},
-  {"sku":"PKN-SBN-PUTIH","hpp":90000},
-  {"sku":"PKN-TFK-MOCCA","hpp":79000},
-  {"sku":"RMT-ULR-Vario 125/150","hpp":30000},
-  {"sku":"KCM-BRL-HIJAU, 60+ (+3)","hpp":34000},
-  {"sku":"KCM-BRL-Hitam, 30-40 (+1)","hpp":34000},
-  {"sku":"KCM-CRL-51-60(+2)","hpp":37000},
-  {"sku":"KCM-DLX-41-50 +125","hpp":15750},
-  {"sku":"KCM-DLX-50-60 +2","hpp":15750},
-  {"sku":"KCM-ELR-SILVER 41-50 (+125)","hpp":29000},
-  {"sku":"KCM-FCI-HITAM  60+ (+4)","hpp":15000},
-  {"sku":"KCM-JVA-GOLD LENSA COKLAT +2","hpp":37000},
-  {"sku":"KCM-JVA-HITAM LENSA BENING +3","hpp":37000},
-  {"sku":"KCM-RGM-41-50(+150)","hpp":34000},
-  {"sku":"KCM-SFL-HITAM","hpp":24000},
-  {"sku":"KCM-SRL-GREY 60+ (+3)","hpp":17000},
-  {"sku":"KCM-YVL-HITAM 51-60 (+2)","hpp":15000},
-  {"sku":"KEC-BMI","hpp":19750},
-  {"sku":"KEC-CRN-Hitam","hpp":5555},
-  {"sku":"KEC-FDY-NO1","hpp":28000},
-  {"sku":"KEC-SNL","hpp":5500},
-  {"sku":"KSH-DTS","hpp":25000},
-  {"sku":"PKN-AVN-COKLAT BATA","hpp":70000},
-  {"sku":"PKN-BEL-TOSCA","hpp":69000},
-  {"sku":"PKN-CSE-JUMBO ABU","hpp":73000},
-  {"sku":"PKN-CSE-SUPER JUMBO ABU","hpp":73000},
-  {"sku":"PKN-CSE-SUPER JUMBO HITAM","hpp":73000},
-  {"sku":"PKN-HJZ-M10","hpp":8000},
-  {"sku":"PKN-HSN-EMERALD","hpp":67500},
-  {"sku":"PKN-INK-Small","hpp":80270},
-  {"sku":"PKN-INK-XLarge","hpp":80250},
-  {"sku":"PKN-NBL-LATTE","hpp":95000},
-  {"sku":"PKN-OSK-JUMBO CAPPUCINO","hpp":63000},
-  {"sku":"PKN-SPR-Dusty,3XL","hpp":67000},
-  {"sku":"PKN-SPR-Hitam,M/L","hpp":64000},
-  {"sku":"PKN-TBT","hpp":20000},
-  {"sku":"PKN-ZRW-Hitam,JUMBO","hpp":55000},
-  {"sku":"RMT-ESF","hpp":22500},
-  {"sku":"RMT-ZCSR","hpp":15000},
-  {"sku":"SKT-TCL-Pembersih","hpp":55000},
-  {"sku":"AKS-MRV-Khaki","hpp":105000},
-  {"sku":"KCM-BOR-GOLD COKLAT 50-60 (+2)","hpp":70000},
-  {"sku":"KCM-BRL-HIJAU, 51-60 (+2)","hpp":34000},
-  {"sku":"KCM-CVR-GOLD 30-40 (+1)","hpp":36000},
-  {"sku":"KCM-CVR-GOLD 50-60 (+2)","hpp":36000},
-  {"sku":"KCM-DIL-Coklat,60+(+3)","hpp":15000},
-  {"sku":"KCM-JVA-GOLD LENSA COKLAT +3","hpp":37000},
-  {"sku":"KCM-JVA-HITAM LENSA BENING +1","hpp":37000},
-  {"sku":"KCM-JVA-HITAM LENSA HITAM +125","hpp":37000},
-  {"sku":"KCM-PVL-51-60(+2),hitam","hpp":34000},
-  {"sku":"KCM-PVL-60+(+3),hitam","hpp":34000},
-  {"sku":"KCM-SFL-BENING","hpp":24000},
-  {"sku":"KCM-SRL-HITAM 41 - 50 (+125)","hpp":17000},
-  {"sku":"KCM-SRL-HITAM 60+ (+3)","hpp":17000},
-  {"sku":"KCM-YVL-COKLAT 41-50 (+125)","hpp":15000},
-  {"sku":"KCM-YVL-COKLAT 51-60 (+2)","hpp":15000},
-  {"sku":"KCM-YVL-HITAM 60+ (+3)","hpp":15000},
-  {"sku":"KEC-FLR","hpp":11000},
-  {"sku":"KEC-MLV","hpp":33500},
-  {"sku":"KEC-NTR-LAVENDER","hpp":7600},
-  {"sku":"KEC-YGS","hpp":55800},
-  {"sku":"OTM-KCM","hpp":35000},
-  {"sku":"OTM-PHM","hpp":33000},
-  {"sku":"PKN-AUR-DENIM STANDAR","hpp":85000},
-  {"sku":"PKN-AUR-HITAM STANDAR","hpp":85000},
-  {"sku":"PKN-BEL-SAGE","hpp":69000},
-  {"sku":"PKN-IRS-ABU","hpp":67400},
-  {"sku":"PKN-MLA-ETHNIC","hpp":40000},
-  {"sku":"PKN-MRW-DIVA HIJAU LUMUT","hpp":67000},
-  {"sku":"PKN-OSK-STANDAR SODA","hpp":57000},
-  {"sku":"PKN-SLN-STANDAR BUNGA","hpp":79500},
-  {"sku":"PKN-SPR-Abu Tua,3XL","hpp":67000},
-  {"sku":"PKN-SPR-Dusty,2XL","hpp":64000},
-  {"sku":"PKN-SPR-Dusty,M/L","hpp":64000},
-  {"sku":"PKN-TFK-ARMY","hpp":79000},
-  {"sku":"PKN-ZRW-Grey,JUMBO","hpp":55000},
-  {"sku":"PKN-ZRW-STANDAR,ARMY","hpp":55000},
-  {"sku":"PKN-ZRW-STANDAR,HITAM","hpp":55000},
-  {"sku":"RMT-BZM-COKALE","hpp":21000},
-  {"sku":"RMT-FLM-ABU","hpp":18890},
-  {"sku":"RMT-KUMA","hpp":13000},
-  {"sku":"AKS-NZK-GELANG EMAS","hpp":35000}
+  {
+    "sku": "KCM-SPC",
+    "hpp": 3500
+  },
+  {
+    "sku": "RMT-HYD",
+    "hpp": 7000
+  },
+  {
+    "sku": "KCM-KOTFACI",
+    "hpp": 7273
+  },
+  {
+    "sku": "KCM-VSL-41-50(+125",
+    "hpp": 10250
+  },
+  {
+    "sku": "KEC-ANL",
+    "hpp": 28900
+  },
+  {
+    "sku": "KCM-FCI-HITAM  60+ (+3)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-OVL-51-60(+2)",
+    "hpp": 7688
+  },
+  {
+    "sku": "KCM-BCL-HITAM 41-50 (+125)",
+    "hpp": 10190
+  },
+  {
+    "sku": "KCM-OVL-60+(+4)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-GRD-Coklat,60+(+3)",
+    "hpp": 34500
+  },
+  {
+    "sku": "KCM-VSL-30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-FCI-COKLAT 41-50 (+125)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-OVL-41-50(+125)",
+    "hpp": 7688
+  },
+  {
+    "sku": "OTM-BLG-1 Liter",
+    "hpp": 18000
+  },
+  {
+    "sku": "KCM-DIL-51-60(+2)",
+    "hpp": 17500
+  },
+  {
+    "sku": "PKN-IRS-HITAM",
+    "hpp": 67400
+  },
+  {
+    "sku": "KCM-FCI-UNGU 30-40 (+1)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-PRVS-Ungu, 30-40 (+1)",
+    "hpp": 8000
+  },
+  {
+    "sku": "KCM-VSB-51-60(+2)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-60+(+3)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-BCL-UNGU 30-40 (+1)",
+    "hpp": 10190
+  },
+  {
+    "sku": "KCM-MKL-HITAM 60+ (+3)",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-NKL-41-50+125",
+    "hpp": 21000
+  },
+  {
+    "sku": "KCM-FLP-Abu,30-40(+1)",
+    "hpp": 10000
+  },
+  {
+    "sku": "KCM-MKL-HITAM 50-60 (+2)",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-NBL-41-50(+125)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-DIL-Baru.41-50(+125)",
+    "hpp": 9250
+  },
+  {
+    "sku": "PKN-HJZ-M1",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M11",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M13",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M5",
+    "hpp": 8000
+  },
+  {
+    "sku": "AKS-KOTZIK",
+    "hpp": 2099
+  },
+  {
+    "sku": "KCM-VSB-41-50(+125)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVL-30-40(+1)",
+    "hpp": 7688
+  },
+  {
+    "sku": "KCM-OVB-41-50(+150)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-60+(+3)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "BNDL-MDISI3-V1-ISI 3",
+    "hpp": 28500
+  },
+  {
+    "sku": "KSH-MRB",
+    "hpp": 999
+  },
+  {
+    "sku": "RMT-TERBE",
+    "hpp": 11000
+  },
+  {
+    "sku": "KCM-DIL-30-40(+1)",
+    "hpp": 17500
+  },
+  {
+    "sku": "KEC-SCL",
+    "hpp": 22500
+  },
+  {
+    "sku": "OTM-BLG-500 ML",
+    "hpp": 12000
+  },
+  {
+    "sku": "KSH-KIK",
+    "hpp": 3500
+  },
+  {
+    "sku": "RMT-LHL-Ultra Night",
+    "hpp": 52500
+  },
+  {
+    "sku": "PKN-KDS-SOYA",
+    "hpp": 69750
+  },
+  {
+    "sku": "KEC-MHS",
+    "hpp": 38000
+  },
+  {
+    "sku": "KEC-ZLA-BLACK 08",
+    "hpp": 5500
+  },
+  {
+    "sku": "KSH-PCT",
+    "hpp": 62500
+  },
+  {
+    "sku": "KCM-DIL-41-50(+125)",
+    "hpp": 17500
+  },
+  {
+    "sku": "FUR-AMZ-Gold, Sholawat",
+    "hpp": 35000
+  },
+  {
+    "sku": "KEC-ZLA-BROWN 07",
+    "hpp": 5500
+  },
+  {
+    "sku": "FUR-AMH-Hitam, Allah",
+    "hpp": 35000
+  },
+  {
+    "sku": "FUR-AMH-Hitam, Muhammad",
+    "hpp": 35000
+  },
+  {
+    "sku": "FUR-AMZ-Gold, Muhammad",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-RGM-30-40(+1)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-RGR-41-50(+150)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-RGU-30-40(+1)",
+    "hpp": 34000
+  },
+  {
+    "sku": "FUR-AMZ-Gold, Allah",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-RGR-30-40(+1)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KEC-CHT",
+    "hpp": 30000
+  },
+  {
+    "sku": "KEC-CR-Hitam Coklat",
+    "hpp": 55000
+  },
+  {
+    "sku": "AKS-KOTCLO",
+    "hpp": 4000
+  },
+  {
+    "sku": "KCM-WDY-Navy,60(+3)",
+    "hpp": 13600
+  },
+  {
+    "sku": "RMT-WCT",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-RGR-51-60(+2)",
+    "hpp": 34000
+  },
+  {
+    "sku": "RMT-SPM-PEL ABU",
+    "hpp": 48000
+  },
+  {
+    "sku": "KCM-RGU-41-50(+150)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-WDY-Navy,41-50(+125)",
+    "hpp": 13600
+  },
+  {
+    "sku": "KEC-CAA",
+    "hpp": 11600
+  },
+  {
+    "sku": "KEC-SPH-Hitam",
+    "hpp": 45000
+  },
+  {
+    "sku": "KEC-HEG",
+    "hpp": 40000
+  },
+  {
+    "sku": "PKN-KLG-BLACK WHITE",
+    "hpp": 54000
+  },
+  {
+    "sku": "AKS-KOTMIL",
+    "hpp": 11751
+  },
+  {
+    "sku": "KCM-BCL-HITAM 30-40 (+1)",
+    "hpp": 10190
+  },
+  {
+    "sku": "KEC-CCW",
+    "hpp": 6000
+  },
+  {
+    "sku": "KEC-SNC",
+    "hpp": 11900
+  },
+  {
+    "sku": "AKS-ISG-Insyirah 60CM",
+    "hpp": 18000
+  },
+  {
+    "sku": "FUR-AMH-Hitam, Sholawat",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-ARC-Coklat,41-50(+125)",
+    "hpp": 15200
+  },
+  {
+    "sku": "PKN-KFT-HITAM",
+    "hpp": 69825
+  },
+  {
+    "sku": "AKS-SFC",
+    "hpp": 20000
+  },
+  {
+    "sku": "KCM-VER-HITAM 41-50 (+125)",
+    "hpp": 42000
+  },
+  {
+    "sku": "PKN-KLG-BLACK CREAM",
+    "hpp": 54000
+  },
+  {
+    "sku": "KCM-CVR-SILVER 60+ (+3)",
+    "hpp": 36000
+  },
+  {
+    "sku": "BTL-CFD-Coklat Cream",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-DIL-60+",
+    "hpp": 9250
+  },
+  {
+    "sku": "KCM-VER-HITAM 30-40 (+1)",
+    "hpp": 42000
+  },
+  {
+    "sku": "OTM-CRL",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-ISG-Sholawat 60CM",
+    "hpp": 18000
+  },
+  {
+    "sku": "AKS-NZK-CINCIN SILVER",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-VER-PINK 30-40 (+1)",
+    "hpp": 42000
+  },
+  {
+    "sku": "KSH-PCO",
+    "hpp": 38000
+  },
+  {
+    "sku": "KCM-CVR-SILVER 50-60 (+2)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-VYL-Gold,30-40(+1)",
+    "hpp": 18000
+  },
+  {
+    "sku": "KEC-CR-Kopi",
+    "hpp": 55000
+  },
+  {
+    "sku": "KEC-QLG",
+    "hpp": 27000
+  },
+  {
+    "sku": "RMT-SOD",
+    "hpp": 40000
+  },
+  {
+    "sku": "KCM-ARC-Coklat,60+(+3)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-ARC-Hitam,51-60(+2)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-OLH-Coklat",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-VYL-Gold,41-50(+125)",
+    "hpp": 18000
+  },
+  {
+    "sku": "KCM-WDY-Hijau,60(+3)",
+    "hpp": 13600
+  },
+  {
+    "sku": "KEC-ZLA-BROWN 08",
+    "hpp": 5500
+  },
+  {
+    "sku": "AKS-ISG-Sholawat 45CM",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-ARC-Hitam,60+(+3)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-OLH-Hitam",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-WDY-Navy,30-40(+1)",
+    "hpp": 13600
+  },
+  {
+    "sku": "PKN-NBL-PINK",
+    "hpp": 95000
+  },
+  {
+    "sku": "KCM-MKL-GRAY DOFF 41-50 (+125)",
+    "hpp": 35000
+  },
+  {
+    "sku": "KEC-YRS",
+    "hpp": 7666
+  },
+  {
+    "sku": "KCM-ARC-Hitam,30-40(+1)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-CVR-SILVER 41-50 (+125)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-PCL-COKLAT 30-40 (+1)",
+    "hpp": 17000
+  },
+  {
+    "sku": "AKS-LRA-ROSE BOW",
+    "hpp": 3800
+  },
+  {
+    "sku": "KCM-ELC-51-60(+2)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-LTL-30-40(+1)",
+    "hpp": 10000
+  },
+  {
+    "sku": "KCM-VER-HITAM 50-60 (+2)",
+    "hpp": 42000
+  },
+  {
+    "sku": "PKN-OSK-STANDAR CAPPUCINO",
+    "hpp": 57000
+  },
+  {
+    "sku": "PKN-RAN-MAROON",
+    "hpp": 72000
+  },
+  {
+    "sku": "AKS-ISG-Bismillah 60CM",
+    "hpp": 18000
+  },
+  {
+    "sku": "KCM-ELA-51-60(+2)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-VYL-Gold,51-60(+2)",
+    "hpp": 18000
+  },
+  {
+    "sku": "PKN-KNIT-Hitam",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-NBL-BLUE",
+    "hpp": 95000
+  },
+  {
+    "sku": "RMT-SPM-PEL PUTIH",
+    "hpp": 48000
+  },
+  {
+    "sku": "KCM-ARC-Hitam,41-50(+125)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-MKL-GRAY TRANSPARANT 30-40 (+1)",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-VRSL-Putih",
+    "hpp": 18399
+  },
+  {
+    "sku": "KCM-VYL-Hitam,30-40(+1)",
+    "hpp": 18000
+  },
+  {
+    "sku": "PKN-KNIT-Cream",
+    "hpp": 39000
+  },
+  {
+    "sku": "AKS-ISG-Bismillah 45CM",
+    "hpp": 15000
+  },
+  {
+    "sku": "AKS-ISG-Insyirah 45CM",
+    "hpp": 15000
+  },
+  {
+    "sku": "AKS-KOTKOK",
+    "hpp": 2099
+  },
+  {
+    "sku": "KCM-CRL-60+(+3)",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-ELA-60+(+3)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KEC-AWD",
+    "hpp": 24000
+  },
+  {
+    "sku": "KEC-CR-Hitam",
+    "hpp": 55000
+  },
+  {
+    "sku": "KSH-RLJ",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-RAN-MAHOGANI",
+    "hpp": 72000
+  },
+  {
+    "sku": "AKS-LRA-ROYAL DIAMOND",
+    "hpp": 5300
+  },
+  {
+    "sku": "AKS-MLN-60 CM",
+    "hpp": 45000
+  },
+  {
+    "sku": "KCM-FCI-HITAM 30-40 (+1)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-GRD-Coklat,30-40(+1)",
+    "hpp": 34500
+  },
+  {
+    "sku": "KCM-NKL-30-40 +1",
+    "hpp": 21000
+  },
+  {
+    "sku": "KCM-WDY-Navy,51-60(+2)",
+    "hpp": 13600
+  },
+  {
+    "sku": "KEC-VTL",
+    "hpp": 35000
+  },
+  {
+    "sku": "PKN-CSE-JUMBO HITAM",
+    "hpp": 73000
+  },
+  {
+    "sku": "PKN-KDS-KIM",
+    "hpp": 45000
+  },
+  {
+    "sku": "PKN-KDS-RUNA",
+    "hpp": 45000
+  },
+  {
+    "sku": "AKS-KOTLRA",
+    "hpp": 12000
+  },
+  {
+    "sku": "AKS-LRA-MOON SILVER",
+    "hpp": 3500
+  },
+  {
+    "sku": "AKS-MLN-45 cm",
+    "hpp": 39500
+  },
+  {
+    "sku": "KCM-CRL-41-50(+125)",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-MKL-GRAY TRANSPARANT 60+ (+3)",
+    "hpp": 35000
+  },
+  {
+    "sku": "KCM-NBL-30-40(+1)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-RGM-60+(+3)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KSH-NTT",
+    "hpp": 23803
+  },
+  {
+    "sku": "LMP-DLU",
+    "hpp": 85000
+  },
+  {
+    "sku": "LMP-SFE",
+    "hpp": 45000
+  },
+  {
+    "sku": "PKN-OSK-STANDAR ESSPRESO",
+    "hpp": 57000
+  },
+  {
+    "sku": "SKT-BRG",
+    "hpp": 10000
+  },
+  {
+    "sku": "AKS-ZRA-Hitam",
+    "hpp": 16800
+  },
+  {
+    "sku": "KCM-ARC-cOKLAT,51-60(+2)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-BRL-Hitam, 60+ (+3)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-CVR-UNGU 60+ (+3)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KEC-FRT",
+    "hpp": 25500
+  },
+  {
+    "sku": "KSH-CPC",
+    "hpp": 48000
+  },
+  {
+    "sku": "KSH-NUTDT-30pcs",
+    "hpp": 37000
+  },
+  {
+    "sku": "PKN-KNIT-Burgundy",
+    "hpp": 39000
+  },
+  {
+    "sku": "RMT-GNC",
+    "hpp": 37500
+  },
+  {
+    "sku": "AKS-LRA-MOON GOLD",
+    "hpp": 3500
+  },
+  {
+    "sku": "AKS-ZRA-Khaki",
+    "hpp": 16800
+  },
+  {
+    "sku": "KCM-BOR-GOLD PINK 50-60 (+2)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-CRL-30-40(+1)",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-CVR-GOLD 60+ (+3)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA BENING +3",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-VRSL-Hitam",
+    "hpp": 10000
+  },
+  {
+    "sku": "KCM-WDY-Hijau,30-40(+1)",
+    "hpp": 13600
+  },
+  {
+    "sku": "KEC-CRN-Coklat Gelap",
+    "hpp": 5555
+  },
+  {
+    "sku": "KEC-SPH-Coklat",
+    "hpp": 45000
+  },
+  {
+    "sku": "PKN-FLOW-SAKURA",
+    "hpp": 47900
+  },
+  {
+    "sku": "PKN-FLOW-TULIP",
+    "hpp": 47900
+  },
+  {
+    "sku": "PKN-IRS-MOCA",
+    "hpp": 67400
+  },
+  {
+    "sku": "PKN-KDS-LISA",
+    "hpp": 45000
+  },
+  {
+    "sku": "PKN-VLF-Cream,M",
+    "hpp": 54000
+  },
+  {
+    "sku": "PKN-VLF-Cream,S",
+    "hpp": 54000
+  },
+  {
+    "sku": "PKN-ZRW-Army,JUMBO",
+    "hpp": 55000
+  },
+  {
+    "sku": "AKS-KOA-HITAM",
+    "hpp": 8500
+  },
+  {
+    "sku": "FUR-LMK",
+    "hpp": 12000
+  },
+  {
+    "sku": "KCM-BOR-GOLD COKLAT60+ (+3)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-CVR-UNGU 30-40 (+1)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-CVR-UNGU 41-50 (+125)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-CVR-UNGU 50-60 (+2)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-ELC-41-50(+125)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-ELC-60+(+3)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA BENING +2",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA BENING +2",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-WDY-Hijau,41-50(+125)",
+    "hpp": 13600
+  },
+  {
+    "sku": "KSH-SLP",
+    "hpp": 26499
+  },
+  {
+    "sku": "PKN-KNIT-Tiramisu",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-OSK-JUMBO ESSPRESO",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-RAN-ARMY",
+    "hpp": 72000
+  },
+  {
+    "sku": "PKN-ZRW-STANDAR,GREY",
+    "hpp": 55000
+  },
+  {
+    "sku": "RMT-ULR-Beat/Scoopy/Genio",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-NZK-GELANG SILVER",
+    "hpp": 35000
+  },
+  {
+    "sku": "FUR-CPH",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-BOR-GOLD PINK 30-40 (+1)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-DIL-Coklat,41-50(+125)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA BENING +125",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-PCL-COKLAT 60+ (+3)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KEC-FLK",
+    "hpp": 18700
+  },
+  {
+    "sku": "KEC-YSC",
+    "hpp": 26500
+  },
+  {
+    "sku": "PKN-CMF-ABU MUDA",
+    "hpp": 18398
+  },
+  {
+    "sku": "PKN-SBN-HITAM",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-SBN-NAVY",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-VLF-Hitam,S",
+    "hpp": 54000
+  },
+  {
+    "sku": "RMT-HYG",
+    "hpp": 20000
+  },
+  {
+    "sku": "AKS-KOA-KOMBINASI",
+    "hpp": 8500
+  },
+  {
+    "sku": "AKS-MRV-Hitam",
+    "hpp": 105000
+  },
+  {
+    "sku": "AKS-NZK-CINCIN EMAS",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-NZK-CINCIN HITAM",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-BOR-GOLD PINK 60+ (+3)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-BRL-Hitam, 51-60 (+2)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA HITAM +3",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-PVL-41-50(+150),hitam",
+    "hpp": 34000
+  },
+  {
+    "sku": "PKN-BEL-ARMY",
+    "hpp": 69000
+  },
+  {
+    "sku": "PKN-BEL-PINK",
+    "hpp": 69000
+  },
+  {
+    "sku": "PKN-SBN-COKLAT",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-SBN-PUTIH",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-TFK-MOCCA",
+    "hpp": 79000
+  },
+  {
+    "sku": "RMT-ULR-Vario 125/150",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-BRL-HIJAU, 60+ (+3)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-BRL-Hitam, 30-40 (+1)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-CRL-51-60(+2)",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-DLX-41-50 +125",
+    "hpp": 15750
+  },
+  {
+    "sku": "KCM-DLX-50-60 +2",
+    "hpp": 15750
+  },
+  {
+    "sku": "KCM-ELR-SILVER 41-50 (+125)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-FCI-HITAM  60+ (+4)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA COKLAT +2",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA BENING +3",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-RGM-41-50(+150)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-SFL-HITAM",
+    "hpp": 24000
+  },
+  {
+    "sku": "KCM-SRL-GREY 60+ (+3)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-YVL-HITAM 51-60 (+2)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KEC-BMI",
+    "hpp": 19750
+  },
+  {
+    "sku": "KEC-CRN-Hitam",
+    "hpp": 5555
+  },
+  {
+    "sku": "KEC-FDY-NO1",
+    "hpp": 28000
+  },
+  {
+    "sku": "KEC-SNL",
+    "hpp": 5500
+  },
+  {
+    "sku": "KSH-DTS",
+    "hpp": 25000
+  },
+  {
+    "sku": "PKN-AVN-COKLAT BATA",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-BEL-TOSCA",
+    "hpp": 69000
+  },
+  {
+    "sku": "PKN-CSE-JUMBO ABU",
+    "hpp": 73000
+  },
+  {
+    "sku": "PKN-CSE-SUPER JUMBO ABU",
+    "hpp": 73000
+  },
+  {
+    "sku": "PKN-CSE-SUPER JUMBO HITAM",
+    "hpp": 73000
+  },
+  {
+    "sku": "PKN-HJZ-M10",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HSN-EMERALD",
+    "hpp": 67500
+  },
+  {
+    "sku": "PKN-INK-Small",
+    "hpp": 80270
+  },
+  {
+    "sku": "PKN-INK-XLarge",
+    "hpp": 80250
+  },
+  {
+    "sku": "PKN-NBL-LATTE",
+    "hpp": 95000
+  },
+  {
+    "sku": "PKN-OSK-JUMBO CAPPUCINO",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SPR-Dusty,3XL",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-SPR-Hitam,M/L",
+    "hpp": 64000
+  },
+  {
+    "sku": "PKN-TBT",
+    "hpp": 20000
+  },
+  {
+    "sku": "PKN-ZRW-Hitam,JUMBO",
+    "hpp": 55000
+  },
+  {
+    "sku": "RMT-ESF",
+    "hpp": 22500
+  },
+  {
+    "sku": "RMT-ZCSR",
+    "hpp": 15000
+  },
+  {
+    "sku": "SKT-TCL-Pembersih",
+    "hpp": 55000
+  },
+  {
+    "sku": "AKS-MRV-Khaki",
+    "hpp": 105000
+  },
+  {
+    "sku": "KCM-BOR-GOLD COKLAT 50-60 (+2)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-BRL-HIJAU, 51-60 (+2)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-CVR-GOLD 30-40 (+1)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-CVR-GOLD 50-60 (+2)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-DIL-Coklat,60+(+3)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA COKLAT +3",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA BENING +1",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA HITAM +125",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-PVL-51-60(+2),hitam",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-PVL-60+(+3),hitam",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-SFL-BENING",
+    "hpp": 24000
+  },
+  {
+    "sku": "KCM-SRL-HITAM 41 - 50 (+125)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-HITAM 60+ (+3)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-YVL-COKLAT 41-50 (+125)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-YVL-COKLAT 51-60 (+2)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-YVL-HITAM 60+ (+3)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KEC-FLR",
+    "hpp": 11000
+  },
+  {
+    "sku": "KEC-MLV",
+    "hpp": 33500
+  },
+  {
+    "sku": "KEC-NTR-LAVENDER",
+    "hpp": 7600
+  },
+  {
+    "sku": "KEC-YGS",
+    "hpp": 55800
+  },
+  {
+    "sku": "OTM-KCM",
+    "hpp": 35000
+  },
+  {
+    "sku": "OTM-PHM",
+    "hpp": 33000
+  },
+  {
+    "sku": "PKN-AUR-DENIM STANDAR",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AUR-HITAM STANDAR",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-BEL-SAGE",
+    "hpp": 69000
+  },
+  {
+    "sku": "PKN-IRS-ABU",
+    "hpp": 67400
+  },
+  {
+    "sku": "PKN-MLA-ETHNIC",
+    "hpp": 40000
+  },
+  {
+    "sku": "PKN-MRW-DIVA HIJAU LUMUT",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-OSK-STANDAR SODA",
+    "hpp": 57000
+  },
+  {
+    "sku": "PKN-SLN-STANDAR BUNGA",
+    "hpp": 79500
+  },
+  {
+    "sku": "PKN-SPR-Abu Tua,3XL",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-SPR-Dusty,2XL",
+    "hpp": 64000
+  },
+  {
+    "sku": "PKN-SPR-Dusty,M/L",
+    "hpp": 64000
+  },
+  {
+    "sku": "PKN-TFK-ARMY",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-ZRW-Grey,JUMBO",
+    "hpp": 55000
+  },
+  {
+    "sku": "PKN-ZRW-STANDAR,ARMY",
+    "hpp": 55000
+  },
+  {
+    "sku": "PKN-ZRW-STANDAR,HITAM",
+    "hpp": 55000
+  },
+  {
+    "sku": "RMT-BZM-COKALE",
+    "hpp": 21000
+  },
+  {
+    "sku": "RMT-FLM-ABU",
+    "hpp": 18890
+  },
+  {
+    "sku": "RMT-KUMA",
+    "hpp": 13000
+  },
+  {
+    "sku": "AKS-NZK-GELANG EMAS",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-ZIO-FULL PERMATA",
+    "hpp": 39000
+  },
+  {
+    "sku": "AKS-ZIO-PERMATA HIJAU",
+    "hpp": 39000
+  },
+  {
+    "sku": "BTL-CFD-Hitam Kuning",
+    "hpp": 34000
+  },
+  {
+    "sku": "FUR-BBS-Kutu Kasur",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-ARC-Coklat,30-40(+1)",
+    "hpp": 15200
+  },
+  {
+    "sku": "KCM-DIL-Coklat,51-60(+2)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-DLX-60+ +3",
+    "hpp": 15750
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA COKLAT +125",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-OVB-LAMA,30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-SFL-ABU",
+    "hpp": 24000
+  },
+  {
+    "sku": "KCM-SRL-COKLAT 60+ (+3)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-VSL-LAMA,51-60(+2)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSL-LAMA,60+(+3)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-YVL-HITAM 30-40 (+1)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KEC-CAC",
+    "hpp": 10000
+  },
+  {
+    "sku": "KEC-JCE",
+    "hpp": 25000
+  },
+  {
+    "sku": "OTM-BSM",
+    "hpp": 32000
+  },
+  {
+    "sku": "PKN-AVN-BIRU",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-AZS-HITAM 3-5 TAHUN",
+    "hpp": 49000
+  },
+  {
+    "sku": "PKN-AZS-MAROON 3-5 TAHUN",
+    "hpp": 49000
+  },
+  {
+    "sku": "PKN-AZS-NAVY 3-5 TAHUN",
+    "hpp": 49000
+  },
+  {
+    "sku": "PKN-DWN-MAGENTA",
+    "hpp": 112000
+  },
+  {
+    "sku": "PKN-INK-Medium",
+    "hpp": 80250
+  },
+  {
+    "sku": "PKN-LRS-BRONZE",
+    "hpp": 55000
+  },
+  {
+    "sku": "PKN-MRE-HITAM",
+    "hpp": 60000
+  },
+  {
+    "sku": "PKN-MRW-DIVA HITAM",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-NFS-HITAM STANDAR",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-OSK-JUMBO SODA",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SAR-SNOW",
+    "hpp": 76900
+  },
+  {
+    "sku": "PKN-SPR-Abu Tua,2XL",
+    "hpp": 64000
+  },
+  {
+    "sku": "PKN-SPR-Abu Tua,M/L",
+    "hpp": 64000
+  },
+  {
+    "sku": "PKN-SYK-HITAM",
+    "hpp": 68000
+  },
+  {
+    "sku": "PRL-MDC",
+    "hpp": 17000
+  },
+  {
+    "sku": "RMT-FLM-GOLD",
+    "hpp": 18890
+  },
+  {
+    "sku": "RMT-ZCSR-1 KG",
+    "hpp": 30000
+  },
+  {
+    "sku": "SSR-SPW",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-AXH",
+    "hpp": 34200
+  },
+  {
+    "sku": "AKS-FLR-UNGU",
+    "hpp": 11000
+  },
+  {
+    "sku": "AKS-GLM-COKLAT",
+    "hpp": 25000
+  },
+  {
+    "sku": "AKS-GLM-KRIM",
+    "hpp": 25000
+  },
+  {
+    "sku": "AKS-QTX-GOLD",
+    "hpp": 29000
+  },
+  {
+    "sku": "AKS-TRY-CREAM",
+    "hpp": 46000
+  },
+  {
+    "sku": "AKS-TRY-HITAM",
+    "hpp": 46000
+  },
+  {
+    "sku": "AKS-ZIO-PERMATA BIRU",
+    "hpp": 39000
+  },
+  {
+    "sku": "FUR-DGG",
+    "hpp": 13000
+  },
+  {
+    "sku": "KCM-DLX-30-40 +1",
+    "hpp": 15750
+  },
+  {
+    "sku": "KCM-ELR-GOLD 41-50 (+125)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-HYL-HIJAU 60+ (+3)",
+    "hpp": 8500
+  },
+  {
+    "sku": "KCM-VSL-LAMA, 41-50(+125)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-YVL-GREY 60+ (+3)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KEC-AHS-IBS HIJAU",
+    "hpp": 43000
+  },
+  {
+    "sku": "KEC-CHM",
+    "hpp": 22000
+  },
+  {
+    "sku": "KEC-GEA",
+    "hpp": 7500
+  },
+  {
+    "sku": "KEC-GHR",
+    "hpp": 14000
+  },
+  {
+    "sku": "KEC-IVY",
+    "hpp": 24500
+  },
+  {
+    "sku": "KEC-MKM",
+    "hpp": 22000
+  },
+  {
+    "sku": "KSH-SGW",
+    "hpp": 35000
+  },
+  {
+    "sku": "KSH-TMV",
+    "hpp": 31000
+  },
+  {
+    "sku": "OTM-ELN",
+    "hpp": 32000
+  },
+  {
+    "sku": "OTM-EVS",
+    "hpp": 25000
+  },
+  {
+    "sku": "PKN-AUR-HITAM JUMBO",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AUR-PUTIH JUMBO",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-BTQ-BUNGA HITAM",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-CSE-SUPER JUMBO CREAM",
+    "hpp": 73000
+  },
+  {
+    "sku": "PKN-FZA-BURGUNDY 3-5 TAHUN",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-GRM-MAROON",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-IND-NAVY",
+    "hpp": 100000
+  },
+  {
+    "sku": "PKN-INK-Large",
+    "hpp": 80250
+  },
+  {
+    "sku": "PKN-MDN-SALUR MOCCA",
+    "hpp": 76000
+  },
+  {
+    "sku": "PKN-MLV-PUTIH",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-MRE-MAROON",
+    "hpp": 60000
+  },
+  {
+    "sku": "PKN-NFS-DENIM STANDAR",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-SLN-STANDAR DAUN",
+    "hpp": 79500
+  },
+  {
+    "sku": "PKN-SLN-STANDAR PIRAMID",
+    "hpp": 79500
+  },
+  {
+    "sku": "PKN-SPR-Hitam,2XL",
+    "hpp": 64000
+  },
+  {
+    "sku": "PKN-SRW-HITAM",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SYK-BLUE",
+    "hpp": 68000
+  },
+  {
+    "sku": "PKN-VRL-MINT MIX",
+    "hpp": 138000
+  },
+  {
+    "sku": "PKN-VRL-NAVY MIX",
+    "hpp": 138000
+  },
+  {
+    "sku": "PKN-ZAY-HIJAU STANDAR",
+    "hpp": 99000
+  },
+  {
+    "sku": "PKN-ZAY-MAROON STANDAR",
+    "hpp": 99000
+  },
+  {
+    "sku": "PKN-ZYS-CREAM L",
+    "hpp": 28000
+  },
+  {
+    "sku": "RMT-BZM-HIJAU",
+    "hpp": 21000
+  },
+  {
+    "sku": "RMT-DTP-BIRU",
+    "hpp": 10000
+  },
+  {
+    "sku": "RMT-FUR",
+    "hpp": 45000
+  },
+  {
+    "sku": "RMT-OXB",
+    "hpp": 21000
+  },
+  {
+    "sku": "RMT-POLKUL",
+    "hpp": 34000
+  },
+  {
+    "sku": "RMT-PVM-OREN 2A",
+    "hpp": 24500
+  },
+  {
+    "sku": "RMT-RBR",
+    "hpp": 19938
+  },
+  {
+    "sku": "RMT-TLW-UNGU",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-ULR-Motor Bebek/Vario 110",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-ULR-Nmax Lama (2019 Kebawah) / PCX",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-ULR-Vario 160",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-BML-Hitam,Leher",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-BMP-Hitam,Punggung",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-CZF-ZFold7,Hitam",
+    "hpp": 139000
+  },
+  {
+    "sku": "AKS-DKP-Cream",
+    "hpp": 22000
+  },
+  {
+    "sku": "AKS-DKP-Hitam",
+    "hpp": 22000
+  },
+  {
+    "sku": "AKS-FNY",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-GLM-HITAM",
+    "hpp": 25000
+  },
+  {
+    "sku": "AKS-HCS-IP 14 PRO",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 14 PRO MAX",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 15",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 15 PRO",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 16",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-KOA-COKLAT",
+    "hpp": 8500
+  },
+  {
+    "sku": "AKS-KPT-ANGKASA HITAM",
+    "hpp": 43000
+  },
+  {
+    "sku": "AKS-KPT-KA'BAH ANAK",
+    "hpp": 43000
+  },
+  {
+    "sku": "AKS-KPT-KUDA PINK",
+    "hpp": 43000
+  },
+  {
+    "sku": "AKS-MRV-Red Wine",
+    "hpp": 105000
+  },
+  {
+    "sku": "AKS-NLA-HITAM PUTIH",
+    "hpp": 38500
+  },
+  {
+    "sku": "AKS-RNS-MOCCA",
+    "hpp": 33500
+  },
+  {
+    "sku": "AKS-SCI-IPHONE 16 PRO MAX",
+    "hpp": 35900
+  },
+  {
+    "sku": "AKS-VLG-Abu-Abu",
+    "hpp": 25000
+  },
+  {
+    "sku": "AKS-ZBL-Hitam",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-DIL-Baru,30-40(+1)",
+    "hpp": 9250
+  },
+  {
+    "sku": "KCM-ELC-30-40(+1)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA BENING +125",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-KLP",
+    "hpp": 33000
+  },
+  {
+    "sku": "KCM-OVL-LAMA,51-60(+2)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVL-LAMA,60+(+3)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-PRVS-Hitam, 30-40 (+1)",
+    "hpp": 8000
+  },
+  {
+    "sku": "KCM-PVL-51-60(+2)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-PVL-60+(+3)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-YVL-COKLAT 60+ (+3)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-YVL-GREY 51-60 (+2)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KEC-FDY-NO2",
+    "hpp": 28000
+  },
+  {
+    "sku": "KEC-HATO-Hitam Alami",
+    "hpp": 56000
+  },
+  {
+    "sku": "KEC-KN-N12",
+    "hpp": 9000
+  },
+  {
+    "sku": "KEC-KN-N26",
+    "hpp": 9000
+  },
+  {
+    "sku": "KEC-KN-N30",
+    "hpp": 9000
+  },
+  {
+    "sku": "KEC-NAIL",
+    "hpp": 26000
+  },
+  {
+    "sku": "KEC-SEGUV",
+    "hpp": 18480
+  },
+  {
+    "sku": "KEC-YMC",
+    "hpp": 56000
+  },
+  {
+    "sku": "KSH-CYNHAN",
+    "hpp": 20000
+  },
+  {
+    "sku": "KSH-NRL",
+    "hpp": 25000
+  },
+  {
+    "sku": "KSH-TUMTEH",
+    "hpp": 24500
+  },
+  {
+    "sku": "KSH-WRB-Abu-Abu",
+    "hpp": 25000
+  },
+  {
+    "sku": "PKN-ALK-HITAM",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-ALN-COFFE",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AUR-DENIM JUMBO",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AUR-PUTIH",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AZS-HITAM 6-8 TAHUN",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BGS-WHITE",
+    "hpp": 109000
+  },
+  {
+    "sku": "PKN-CSE-JUMBO CREAM",
+    "hpp": 73000
+  },
+  {
+    "sku": "PKN-DWN-OCEAN",
+    "hpp": 112000
+  },
+  {
+    "sku": "PKN-FLOW-LILY",
+    "hpp": 47900
+  },
+  {
+    "sku": "PKN-HSN-BURGUNDY",
+    "hpp": 67500
+  },
+  {
+    "sku": "PKN-HSN-COASTAL BLUE",
+    "hpp": 67500
+  },
+  {
+    "sku": "PKN-MKN",
+    "hpp": 56000
+  },
+  {
+    "sku": "PKN-MRW-DIVA JOTOL",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-MRW-DIVA NAVY",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-NFA-COKLAT SUSU",
+    "hpp": 158000
+  },
+  {
+    "sku": "PKN-NFA-SAGE",
+    "hpp": 158000
+  },
+  {
+    "sku": "PKN-SLN-JUMBO BUNGA",
+    "hpp": 79500
+  },
+  {
+    "sku": "PKN-SPR-Hitam,3XL",
+    "hpp": 67000
+  },
+  {
+    "sku": "PKN-SRK-COKSU",
+    "hpp": 90600
+  },
+  {
+    "sku": "PKN-SYK-MINT",
+    "hpp": 68000
+  },
+  {
+    "sku": "PKN-ZAY-NAVY STANDAR",
+    "hpp": 99000
+  },
+  {
+    "sku": "PKN-ZYS-HITAM L",
+    "hpp": 28000
+  },
+  {
+    "sku": "PRT-ECP",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-DTP-UNGU",
+    "hpp": 10000
+  },
+  {
+    "sku": "RMT-FAF",
+    "hpp": 44066
+  },
+  {
+    "sku": "RMT-FLEXKEM",
+    "hpp": 17900
+  },
+  {
+    "sku": "RMT-SLB",
+    "hpp": 8000
+  },
+  {
+    "sku": "RMT-SPM",
+    "hpp": 21000
+  },
+  {
+    "sku": "RMT-ULR-Nmax New (2020 Ke Atas)",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-VSV",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-BML-Abu-Abu,Leher",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-BMP-Abu-Abu,Punggung",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-BYI-Lion",
+    "hpp": 37000
+  },
+  {
+    "sku": "AKS-CLF-Pembersih Komedo",
+    "hpp": 37000
+  },
+  {
+    "sku": "AKS-CZF-ZFold5,Gold",
+    "hpp": 139000
+  },
+  {
+    "sku": "AKS-CZF-ZFold6,Gold",
+    "hpp": 139000
+  },
+  {
+    "sku": "AKS-CZF-ZFold7,Gold",
+    "hpp": 139000
+  },
+  {
+    "sku": "AKS-EDP-Biru",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-EDP-Pink",
+    "hpp": 30000
+  },
+  {
+    "sku": "AKS-FLR-BIRU",
+    "hpp": 11000
+  },
+  {
+    "sku": "AKS-FLR-PINK",
+    "hpp": 11000
+  },
+  {
+    "sku": "AKS-GLF",
+    "hpp": 32000
+  },
+  {
+    "sku": "AKS-HCS-IP 11",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 11 PRO",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 11 PRO MAX",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 14",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 15 PRO MAX",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 16 PRO",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-HCS-IP 16 PRO MAX",
+    "hpp": 55200
+  },
+  {
+    "sku": "AKS-KPT-KUDA BIRU",
+    "hpp": 43000
+  },
+  {
+    "sku": "AKS-KSP",
+    "hpp": 9000
+  },
+  {
+    "sku": "AKS-MRV-Grey",
+    "hpp": 105000
+  },
+  {
+    "sku": "AKS-NLA-BIRU PUTIH",
+    "hpp": 38500
+  },
+  {
+    "sku": "AKS-NLA-COKLAT PUTIH",
+    "hpp": 38500
+  },
+  {
+    "sku": "AKS-NZK-GELANG HITAM",
+    "hpp": 35000
+  },
+  {
+    "sku": "AKS-OHT-Hitam",
+    "hpp": 20000
+  },
+  {
+    "sku": "AKS-PFR",
+    "hpp": 40000
+  },
+  {
+    "sku": "AKS-PHT-Hitam",
+    "hpp": 2000
+  },
+  {
+    "sku": "AKS-PHT-Putih",
+    "hpp": 2000
+  },
+  {
+    "sku": "AKS-PST",
+    "hpp": 70000
+  },
+  {
+    "sku": "AKS-QTX-ROSE GOLD",
+    "hpp": 29000
+  },
+  {
+    "sku": "AKS-QTX-SILVER",
+    "hpp": 29000
+  },
+  {
+    "sku": "AKS-RNS-HITAM",
+    "hpp": 33500
+  },
+  {
+    "sku": "AKS-RNS-PUTIH",
+    "hpp": 33500
+  },
+  {
+    "sku": "AKS-SCI-IPHONE 16",
+    "hpp": 35900
+  },
+  {
+    "sku": "AKS-SJS",
+    "hpp": 10000
+  },
+  {
+    "sku": "AKS-SNS-Biru",
+    "hpp": 15000
+  },
+  {
+    "sku": "AKS-SNS-Hitam",
+    "hpp": 15000
+  },
+  {
+    "sku": "AKS-SNS-Orange",
+    "hpp": 15000
+  },
+  {
+    "sku": "AKS-SOB-BIRU",
+    "hpp": 21000
+  },
+  {
+    "sku": "AKS-SOB-HITAM",
+    "hpp": 21000
+  },
+  {
+    "sku": "AKS-SOB-PINK",
+    "hpp": 21000
+  },
+  {
+    "sku": "AKS-SOB-PUTIH",
+    "hpp": 21000
+  },
+  {
+    "sku": "AKS-STM",
+    "hpp": 20000
+  },
+  {
+    "sku": "AKS-TKA",
+    "hpp": 1000
+  },
+  {
+    "sku": "AKS-TRY-PUTIH",
+    "hpp": 46000
+  },
+  {
+    "sku": "AKS-TVL-Biru",
+    "hpp": 16000
+  },
+  {
+    "sku": "AKS-ZBL-Pink",
+    "hpp": 37000
+  },
+  {
+    "sku": "BNDL-BRAZILIANSET-V1",
+    "hpp": 23800
+  },
+  {
+    "sku": "BNDL-CYNDINALSET-V1-CYNDINAL HAIR MASK",
+    "hpp": 13548
+  },
+  {
+    "sku": "BNDL-MDISI5-V1-ISI 5",
+    "hpp": 51000
+  },
+  {
+    "sku": "FSN-IRS-BRU",
+    "hpp": 55750
+  },
+  {
+    "sku": "FSN-IRS-MAR",
+    "hpp": 55750
+  },
+  {
+    "sku": "FUR-ANT",
+    "hpp": 39000
+  },
+  {
+    "sku": "FUR-ETP-Beige",
+    "hpp": 195000
+  },
+  {
+    "sku": "FUR-ETP-Putih",
+    "hpp": 195000
+  },
+  {
+    "sku": "FUR-FLD-ABU - ABU",
+    "hpp": 25000
+  },
+  {
+    "sku": "FUR-FLD-PINK",
+    "hpp": 25000
+  },
+  {
+    "sku": "FUR-WBA",
+    "hpp": 40000
+  },
+  {
+    "sku": "KCM-ACL-30-40(+1)",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-ACL-41-50(+150)",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-ACL-51-60(+2)",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-ACL-60+(+3)",
+    "hpp": 30000
+  },
+  {
+    "sku": "KCM-ARL-HTM-3040",
+    "hpp": 15966
+  },
+  {
+    "sku": "KCM-ARL-HTM-4150",
+    "hpp": 15966
+  },
+  {
+    "sku": "KCM-ARL-HTM-5160",
+    "hpp": 15966
+  },
+  {
+    "sku": "KCM-ARL-ORN-3040",
+    "hpp": 15966
+  },
+  {
+    "sku": "KCM-ARL-ORN-4150",
+    "hpp": 15966
+  },
+  {
+    "sku": "KCM-ARL-ORN-60",
+    "hpp": 15966
+  },
+  {
+    "sku": "KCM-BOR-GOLD COKLAT 30-40 (+1)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-BOR-GOLD COKLAT 41-50 (+125)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-BOR-GOLD PINK 41-50 (+125)",
+    "hpp": 70000
+  },
+  {
+    "sku": "KCM-BOX",
+    "hpp": 7000
+  },
+  {
+    "sku": "KCM-BRL-HIAJU, 41-50 (+125)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-BRL-HIJAU, 30-40 (+1)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-BRL-Hitam, 41-50 (+125)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-BTLSEM",
+    "hpp": 832
+  },
+  {
+    "sku": "KCM-BYL-HTM-3040",
+    "hpp": 31063
+  },
+  {
+    "sku": "KCM-BYL-HTM-4150",
+    "hpp": 31063
+  },
+  {
+    "sku": "KCM-BYL-HTM-5160",
+    "hpp": 31063
+  },
+  {
+    "sku": "KCM-BYL-MRH-5160",
+    "hpp": 33320
+  },
+  {
+    "sku": "KCM-CSA-BNG-4150",
+    "hpp": 5571
+  },
+  {
+    "sku": "KCM-CSA-BNG-60",
+    "hpp": 5571
+  },
+  {
+    "sku": "KCM-CSA-TEA-3040",
+    "hpp": 5571
+  },
+  {
+    "sku": "KCM-CSA-TEA-4150",
+    "hpp": 5571
+  },
+  {
+    "sku": "KCM-CSA-TEA-5160",
+    "hpp": 5571
+  },
+  {
+    "sku": "KCM-CSA-TEA-60",
+    "hpp": 5571
+  },
+  {
+    "sku": "KCM-CVR-GOLD 41-50 (+125)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-CVR-SILVER 30-40 (+1)",
+    "hpp": 36000
+  },
+  {
+    "sku": "KCM-DFL-LEO-3040",
+    "hpp": 19094
+  },
+  {
+    "sku": "KCM-DFL-LEO-5160",
+    "hpp": 19094
+  },
+  {
+    "sku": "KCM-DIL-Baru,51-60(+2)",
+    "hpp": 9250
+  },
+  {
+    "sku": "KCM-DIL-Baru,60+(+3)",
+    "hpp": 9250
+  },
+  {
+    "sku": "KCM-DIL-Coklat,30-40(+1)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-ELA-30-40(+1)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-ELA-41-50(+125)",
+    "hpp": 33700
+  },
+  {
+    "sku": "KCM-ELR-GOLD 30-40 (+1)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-ELR-GOLD 50-60 (+2)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-ELR-GOLD 60+ (+3)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-ELR-GRD-PINK",
+    "hpp": 6119
+  },
+  {
+    "sku": "KCM-ELR-GRD-TEA",
+    "hpp": 6119
+  },
+  {
+    "sku": "KCM-ELR-SILVER 30-40 (+1)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-ELR-SILVER 50-60 (+2)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-ELR-SILVER 60+ (+3)",
+    "hpp": 29000
+  },
+  {
+    "sku": "KCM-ELV-Abu, 41-50(+125)",
+    "hpp": 59000
+  },
+  {
+    "sku": "KCM-ELV-Abu,60+(+225)",
+    "hpp": 59000
+  },
+  {
+    "sku": "KCM-FRM-3040",
+    "hpp": 34600
+  },
+  {
+    "sku": "KCM-FXL-HTM-3040",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-FXL-HTM-4150",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-FXL-HTM-60",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-FXL-UNG-3040",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-FXL-UNG-4150",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-FXL-UNG-5160",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-FXL-UNG-60",
+    "hpp": 18330
+  },
+  {
+    "sku": "KCM-GDL-BNGHTM",
+    "hpp": 14611
+  },
+  {
+    "sku": "KCM-GDL-BNGPINK",
+    "hpp": 14611
+  },
+  {
+    "sku": "KCM-GLD-GLD-5160",
+    "hpp": 19836
+  },
+  {
+    "sku": "KCM-GLD-HTM-3040",
+    "hpp": 19836
+  },
+  {
+    "sku": "KCM-GLD-SLV-3040",
+    "hpp": 19836
+  },
+  {
+    "sku": "KCM-HBR-30-40",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-HBR-41-50",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-HBR-51-60",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-HBR-60+",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-HGR-30-40",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-HGR-41-50",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-HGR-51-60",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-HGR-60+",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-HRB-30-40(+1)",
+    "hpp": 11500
+  },
+  {
+    "sku": "KCM-HRB-41-50(+125)",
+    "hpp": 11500
+  },
+  {
+    "sku": "KCM-HRB-51-60(+2)",
+    "hpp": 11500
+  },
+  {
+    "sku": "KCM-HRB-60+(+3)",
+    "hpp": 11500
+  },
+  {
+    "sku": "KCM-HYL-HIJAU 30-40 (+1)",
+    "hpp": 8500
+  },
+  {
+    "sku": "KCM-HYL-HIJAU 41-50 (+125)",
+    "hpp": 8500
+  },
+  {
+    "sku": "KCM-HYL-HIJAU 50-60 (+2)",
+    "hpp": 8500
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA BENING +1",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-GOLD LENSA COKLAT +1",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA HITAM +1",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-JVA-HITAM LENSA HITAM +2",
+    "hpp": 37000
+  },
+  {
+    "sku": "KCM-KYY-PTH-TRA-30",
+    "hpp": 23250
+  },
+  {
+    "sku": "KCM-LGL-3040",
+    "hpp": 30186
+  },
+  {
+    "sku": "KCM-LGL-4150",
+    "hpp": 30186
+  },
+  {
+    "sku": "KCM-LGL-60",
+    "hpp": 30186
+  },
+  {
+    "sku": "KCM-LKT-4150",
+    "hpp": 34224
+  },
+  {
+    "sku": "KCM-LKT-5160",
+    "hpp": 34224
+  },
+  {
+    "sku": "KCM-LMB-30-40",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-LMB-41-50",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-LMB-51-60",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-LMB-60+",
+    "hpp": 10500
+  },
+  {
+    "sku": "KCM-LMN-30-40",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-LMN-41-50",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-LMN-51-60",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-LMN-60+",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-MRD-30-40(+1)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-MRD-41-50(+125)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-MRD-51-60(+2)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-MRD-60+(+3)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-MTL-CRM-3040",
+    "hpp": 44610
+  },
+  {
+    "sku": "KCM-MTL-CRM-60",
+    "hpp": 41999
+  },
+  {
+    "sku": "KCM-NBL-60+(+350)",
+    "hpp": 16000
+  },
+  {
+    "sku": "KCM-NRL-HTM-41-50",
+    "hpp": 10350
+  },
+  {
+    "sku": "KCM-NRL-SLV-41-50",
+    "hpp": 10550
+  },
+  {
+    "sku": "KCM-NWA-CKL-4150",
+    "hpp": 25047
+  },
+  {
+    "sku": "KCM-NXS-Hitam",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-OPL-COKLAT",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-OPL-HTM",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-OVB-41-50(+225)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-4150",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-51-60(+275)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-5160",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-60+(+350)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-60+(+4)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,41-50(+150)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,41-50(+225)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,51-60(+250)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,51-60(+275)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,60+(+3)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,60+(+350)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVB-LAMA,60+(+4)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVL-LAMA,30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVL-LAMA,41-50(+125)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-OVL-LAMA,60+(+4)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-PCL-HITAM 30-40 (+1)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-POC-Coklat",
+    "hpp": 21000
+  },
+  {
+    "sku": "KCM-POC-Hitam",
+    "hpp": 21000
+  },
+  {
+    "sku": "KCM-PRL-30-40(+1)",
+    "hpp": 47000
+  },
+  {
+    "sku": "KCM-PRL-41-50(+125)",
+    "hpp": 47000
+  },
+  {
+    "sku": "KCM-PRL-51-60(+2)",
+    "hpp": 47000
+  },
+  {
+    "sku": "KCM-PRL-60+(+3)",
+    "hpp": 47000
+  },
+  {
+    "sku": "KCM-PSL-CKL-3040",
+    "hpp": 24399
+  },
+  {
+    "sku": "KCM-PSL-CKL-4150",
+    "hpp": 24399
+  },
+  {
+    "sku": "KCM-PSL-HTM-3040",
+    "hpp": 24399
+  },
+  {
+    "sku": "KCM-PSL-HTM-4150",
+    "hpp": 24399
+  },
+  {
+    "sku": "KCM-PSL-HTM-5160",
+    "hpp": 24399
+  },
+  {
+    "sku": "KCM-PVL-30-40(+1)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-PVL-30-40(+1),hitam",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-PVL-41-50(+150)",
+    "hpp": 34000
+  },
+  {
+    "sku": "KCM-RLL-EMS-4150",
+    "hpp": 18700
+  },
+  {
+    "sku": "KCM-RLL-EMS-5160",
+    "hpp": 18700
+  },
+  {
+    "sku": "KCM-RLL-SLV-3040",
+    "hpp": 18600
+  },
+  {
+    "sku": "KCM-RLL-SLV-4150",
+    "hpp": 18600
+  },
+  {
+    "sku": "KCM-RLL-SLV-60",
+    "hpp": 18600
+  },
+  {
+    "sku": "KCM-RNL-MH-5160",
+    "hpp": 34181
+  },
+  {
+    "sku": "KCM-SML",
+    "hpp": 26000
+  },
+  {
+    "sku": "KCM-SNL-CKL-3040",
+    "hpp": 17284
+  },
+  {
+    "sku": "KCM-SNL-HTM-3040",
+    "hpp": 17284
+  },
+  {
+    "sku": "KCM-SNL-HTM-4150",
+    "hpp": 17284
+  },
+  {
+    "sku": "KCM-SRL-COKLAT 30 - 40 (+1)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-COKLAT 41 - 50 (+125)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-COKLAT 50 - 60 (+2)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-GREY 30 - 40 (+1)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-GREY 41 - 50 (+125)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-GREY 50 - 60 (+2)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-HITAM 30 - 40 (+1)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-SRL-HITAM 50 - 60 (+2)",
+    "hpp": 17000
+  },
+  {
+    "sku": "KCM-STL-HTM-4150",
+    "hpp": 15970
+  },
+  {
+    "sku": "KCM-TES-TESTING 1",
+    "hpp": 8000
+  },
+  {
+    "sku": "KCM-TES-TESTING 2",
+    "hpp": 4000
+  },
+  {
+    "sku": "KCM-TLP-Hitam",
+    "hpp": 19500
+  },
+  {
+    "sku": "KCM-TLP-Putih",
+    "hpp": 19500
+  },
+  {
+    "sku": "KCM-URG-HG-3040",
+    "hpp": 13301
+  },
+  {
+    "sku": "KCM-URG-HG-4150",
+    "hpp": 13301
+  },
+  {
+    "sku": "KCM-URG-HG-5160",
+    "hpp": 13301
+  },
+  {
+    "sku": "KCM-URG-HM-3040",
+    "hpp": 13301
+  },
+  {
+    "sku": "KCM-URG-HM-4150",
+    "hpp": 13033
+  },
+  {
+    "sku": "KCM-URG-OG-60",
+    "hpp": 13301
+  },
+  {
+    "sku": "KCM-VSB-41-50(+150)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-51-60(+225)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-60+(+350)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-LAMA,30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-LAMA,41-50(+125)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-LAMA,41-50(+150)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-LAMA,51-60(+2)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-LAMA,60+(+3)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-LAMA,60+(+350)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSB-Lama,51-60(+225)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VSL-LAMA,30-40(+1)",
+    "hpp": 10250
+  },
+  {
+    "sku": "KCM-VTL-ABU-3040",
+    "hpp": 15063
+  },
+  {
+    "sku": "KCM-VTL-ABU-4150",
+    "hpp": 15063
+  },
+  {
+    "sku": "KCM-VTL-HTM-3040",
+    "hpp": 15063
+  },
+  {
+    "sku": "KCM-VTL-HTM-4150",
+    "hpp": 15063
+  },
+  {
+    "sku": "KCM-VTL-HTM-60",
+    "hpp": 15063
+  },
+  {
+    "sku": "KCM-VTL-KNG-3040",
+    "hpp": 15063
+  },
+  {
+    "sku": "KCM-VTL-MRMD-3040",
+    "hpp": 19099
+  },
+  {
+    "sku": "KCM-VTL-MRMD-4150",
+    "hpp": 19099
+  },
+  {
+    "sku": "KCM-VTR-BRW-4150",
+    "hpp": 9545
+  },
+  {
+    "sku": "KCM-VTR-TRA-3040",
+    "hpp": 9545
+  },
+  {
+    "sku": "KCM-VZL-30-40(+1)",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-VZL-41-50(+125)",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-VZL-51-60(+2)",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-VZL-60+(+3)",
+    "hpp": 23000
+  },
+  {
+    "sku": "KCM-YVL-COKLAT 30-40 (+1)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-YVL-GREY 30-40 (+1)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-YVL-GREY 41-50 (+125)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-YVL-HITAM 41-50 (+125)",
+    "hpp": 15000
+  },
+  {
+    "sku": "KCM-ZTL-ABU-3040",
+    "hpp": 15900
+  },
+  {
+    "sku": "KCM-ZTL-MRHM-3040",
+    "hpp": 15900
+  },
+  {
+    "sku": "KCM-ZTL-MRHM-60",
+    "hpp": 15900
+  },
+  {
+    "sku": "KCM-ZTL-UNGU-3040",
+    "hpp": 15900
+  },
+  {
+    "sku": "KCM-ZTL-UNGU-4150",
+    "hpp": 15900
+  },
+  {
+    "sku": "KCN-TNB-DB",
+    "hpp": 7638
+  },
+  {
+    "sku": "KCN-TNB-LB",
+    "hpp": 7638
+  },
+  {
+    "sku": "KEC-AHS-IBS FORMEN",
+    "hpp": 43000
+  },
+  {
+    "sku": "KEC-CUA",
+    "hpp": 18000
+  },
+  {
+    "sku": "KEC-CUR",
+    "hpp": 99000
+  },
+  {
+    "sku": "KEC-DVG",
+    "hpp": 19500
+  },
+  {
+    "sku": "KEC-DYB",
+    "hpp": 22000
+  },
+  {
+    "sku": "KEC-FDY-CO4",
+    "hpp": 28000
+  },
+  {
+    "sku": "KEC-FML",
+    "hpp": 17500
+  },
+  {
+    "sku": "KEC-HATO-Coklat Gelap",
+    "hpp": 56000
+  },
+  {
+    "sku": "KEC-KLM",
+    "hpp": 22000
+  },
+  {
+    "sku": "KEC-LRG",
+    "hpp": 27000
+  },
+  {
+    "sku": "KEC-NTR-KASTURI",
+    "hpp": 7600
+  },
+  {
+    "sku": "KEC-NTR-ORIGINAL",
+    "hpp": 7600
+  },
+  {
+    "sku": "KEC-NTR-STAWBERRY",
+    "hpp": 7600
+  },
+  {
+    "sku": "KEC-SEVI-Coklat Tua",
+    "hpp": 33000
+  },
+  {
+    "sku": "KEC-SEVI-Hitam",
+    "hpp": 33000
+  },
+  {
+    "sku": "KSH-CKA",
+    "hpp": 8000
+  },
+  {
+    "sku": "KSH-CONCEALER-HTM",
+    "hpp": 55000
+  },
+  {
+    "sku": "KSH-CONCEALER-HTMCK",
+    "hpp": 55000
+  },
+  {
+    "sku": "KSH-CONCEALER-KOPI",
+    "hpp": 55000
+  },
+  {
+    "sku": "KSH-ERC-Pembersih",
+    "hpp": 65000
+  },
+  {
+    "sku": "KSH-EYR",
+    "hpp": 59000
+  },
+  {
+    "sku": "KSH-FLX",
+    "hpp": 50000
+  },
+  {
+    "sku": "KSH-GIN",
+    "hpp": 20000
+  },
+  {
+    "sku": "KSH-GNJ",
+    "hpp": 80000
+  },
+  {
+    "sku": "KSH-GRQ",
+    "hpp": 16500
+  },
+  {
+    "sku": "KSH-KDP-Pilek dan Hidung Tersumbat",
+    "hpp": 21000
+  },
+  {
+    "sku": "KSH-KNP",
+    "hpp": 10000
+  },
+  {
+    "sku": "KSH-KRL",
+    "hpp": 25000
+  },
+  {
+    "sku": "KSH-MMW",
+    "hpp": 28000
+  },
+  {
+    "sku": "KSH-NFN-Nanas",
+    "hpp": 26000
+  },
+  {
+    "sku": "KSH-OCT",
+    "hpp": 75000
+  },
+  {
+    "sku": "KSH-PLG",
+    "hpp": 15000
+  },
+  {
+    "sku": "KSH-SKR-BARU",
+    "hpp": 16075
+  },
+  {
+    "sku": "KSH-SKR-LAMA",
+    "hpp": 13075
+  },
+  {
+    "sku": "KSH-SPL",
+    "hpp": 8000
+  },
+  {
+    "sku": "KSH-SSH",
+    "hpp": 53100
+  },
+  {
+    "sku": "KSH-SSM",
+    "hpp": 8000
+  },
+  {
+    "sku": "KSH-WRB-Cream",
+    "hpp": 25000
+  },
+  {
+    "sku": "KSH-YJI",
+    "hpp": 25000
+  },
+  {
+    "sku": "LMP-LML",
+    "hpp": 21000
+  },
+  {
+    "sku": "OTM-BLG-250 ML",
+    "hpp": 10000
+  },
+  {
+    "sku": "OTM-BRZ-Carnauba",
+    "hpp": 15000
+  },
+  {
+    "sku": "OTM-DYT-3.5 Liter",
+    "hpp": 22888
+  },
+  {
+    "sku": "OTM-DYT-5 Liter",
+    "hpp": 34888
+  },
+  {
+    "sku": "OTM-UJ-Beat",
+    "hpp": 85000
+  },
+  {
+    "sku": "OTM-UJ-Gear",
+    "hpp": 85000
+  },
+  {
+    "sku": "OTM-UJ-Jupiter",
+    "hpp": 85000
+  },
+  {
+    "sku": "OTM-UJ-Lexi XL",
+    "hpp": 85000
+  },
+  {
+    "sku": "OTM-UJ-Medium",
+    "hpp": 85000
+  },
+  {
+    "sku": "OTM-UJ-NMAX",
+    "hpp": 85000
+  },
+  {
+    "sku": "PERKANTOR-BATAA-AA",
+    "hpp": 3000
+  },
+  {
+    "sku": "PERKANTOR-BATAA-AAA",
+    "hpp": 3000
+  },
+  {
+    "sku": "PERKANTOR-BBM-Beli Sendiri",
+    "hpp": 105000
+  },
+  {
+    "sku": "PERKANTOR-BRNBES-BRANDING, 22X12X10",
+    "hpp": 3600
+  },
+  {
+    "sku": "PERKANTOR-BRNKEC-BRANDING, 18X8X7",
+    "hpp": 3100
+  },
+  {
+    "sku": "PERKANTOR-BUKKAN-Garis",
+    "hpp": 5900
+  },
+  {
+    "sku": "PERKANTOR-BUKKAN-Non Garis",
+    "hpp": 4750
+  },
+  {
+    "sku": "PERKANTOR-DOBLETAPE",
+    "hpp": 5500
+  },
+  {
+    "sku": "PERKANTOR-ERAS",
+    "hpp": 2500
+  },
+  {
+    "sku": "PERKANTOR-ISOLA-Kecil",
+    "hpp": 1500
+  },
+  {
+    "sku": "PERKANTOR-KBK-KECIL 12X6X6",
+    "hpp": 300
+  },
+  {
+    "sku": "PERKANTOR-KERTASA4-A4",
+    "hpp": 38000
+  },
+  {
+    "sku": "PERKANTOR-LABEL",
+    "hpp": 3710
+  },
+  {
+    "sku": "PERKANTOR-LAMP-18 WATT",
+    "hpp": 33000
+  },
+  {
+    "sku": "PERKANTOR-MATERAI-10K",
+    "hpp": 10000
+  },
+  {
+    "sku": "PERKANTOR-PENBLAC-Hitam",
+    "hpp": 1000
+  },
+  {
+    "sku": "PERKANTOR-PENWAR-Warna",
+    "hpp": 2500
+  },
+  {
+    "sku": "PERKANTOR-PINES",
+    "hpp": 3500
+  },
+  {
+    "sku": "PERKANTOR-SPIDOL-Hitam",
+    "hpp": 12874
+  },
+  {
+    "sku": "PERKANTOR-TALIRAF",
+    "hpp": 6000
+  },
+  {
+    "sku": "PERKANTOR-TEMPER-IPHONE 11",
+    "hpp": 8000
+  },
+  {
+    "sku": "PERKANTOR-THER-Roll",
+    "hpp": 50000
+  },
+  {
+    "sku": "PERKANTOR-THX",
+    "hpp": 200
+  },
+  {
+    "sku": "PERKANTOR-Tambahkan Produk",
+    "hpp": 1500
+  },
+  {
+    "sku": "PERKANTOR-Tambahkan Produk-Warna Warni",
+    "hpp": 5000
+  },
+  {
+    "sku": "PKN-ABY-ARM",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ABY-HTM",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ALK-CHOCO",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-ALK-IVORY",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-ALN-BEIGE",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-ALN-HITAM",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-ALZ-ARMY",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-ALZ-MAROON",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-ALZ-MUSTARD",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-ALZ-NAVY",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-ASM-GREY",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ASM-HIJAU",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ASM-HITAM",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ASM-MERAH",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-AUR-MOCCA JUMBO",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AUR-MOCCA STANDAR",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-AVN-PINK",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-AZS-MAROON 6-8 TAHUN",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-AZS-NAVY 6-8 TAHUN",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, 3XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, 4XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, 5XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, 6XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, M/L",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, XL/XXL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Cream, XS/S",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, 3XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, 4XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, 5XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, 6XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, 7XL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, M/L",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, XL/XXL",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BBO-Hitam, XS/S",
+    "hpp": 59000
+  },
+  {
+    "sku": "PKN-BGS-BLACK",
+    "hpp": 109000
+  },
+  {
+    "sku": "PKN-BGS-BLACK LEOPARD",
+    "hpp": 109000
+  },
+  {
+    "sku": "PKN-BGS-LEOPARD",
+    "hpp": 109000
+  },
+  {
+    "sku": "PKN-BTQ-BUNGA NAVY",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-CLJAK-Pink,Jumbo",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-CLJAK-Pink,Reguler",
+    "hpp": 38000
+  },
+  {
+    "sku": "PKN-CLJAK-Putih,Reguler",
+    "hpp": 38000
+  },
+  {
+    "sku": "PKN-DND-CEMARA",
+    "hpp": 110000
+  },
+  {
+    "sku": "PKN-DND-MADONGAN SAKURA",
+    "hpp": 110000
+  },
+  {
+    "sku": "PKN-DRS-Cream",
+    "hpp": 79900
+  },
+  {
+    "sku": "PKN-DRS-Denim",
+    "hpp": 79900
+  },
+  {
+    "sku": "PKN-DRS-Hitam",
+    "hpp": 79900
+  },
+  {
+    "sku": "PKN-DTF",
+    "hpp": 6000
+  },
+  {
+    "sku": "PKN-DWN-SUNSHINE",
+    "hpp": 112000
+  },
+  {
+    "sku": "PKN-DWN-TROPICAL",
+    "hpp": 112000
+  },
+  {
+    "sku": "PKN-ETB-BIRU",
+    "hpp": 55200
+  },
+  {
+    "sku": "PKN-ETB-COKLAT",
+    "hpp": 55200
+  },
+  {
+    "sku": "PKN-ETB-HITAM",
+    "hpp": 55200
+  },
+  {
+    "sku": "PKN-ETB-MERAH",
+    "hpp": 55200
+  },
+  {
+    "sku": "PKN-FLR-HITAM JUMBO",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-FLR-HITAM STANDAR",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-FLR-MILO JUMBO",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-FLR-MILO STANDAR",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-FLR-PUTIH JUMBO",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-FLR-PUTIH STANDAR",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-FLS-BIRU",
+    "hpp": 50700
+  },
+  {
+    "sku": "PKN-FLS-HITAM",
+    "hpp": 50700
+  },
+  {
+    "sku": "PKN-FLS-LIME",
+    "hpp": 50700
+  },
+  {
+    "sku": "PKN-FLS-PINK",
+    "hpp": 50700
+  },
+  {
+    "sku": "PKN-FZA-HITAM 3-5 TAHUN",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-FZA-MAHOGANY 3-5 TAHUN",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-GLV-Cream",
+    "hpp": 20000
+  },
+  {
+    "sku": "PKN-GLV-Pink",
+    "hpp": 20000
+  },
+  {
+    "sku": "PKN-GML-Abu Abu Muda",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Abu Abu Tua",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Army",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Biru Denim",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Coklat",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Coklat Bata",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Coklat Caramel",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Coklat Muda",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Dusty Pink",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Hijau Sage",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Hitam",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Merah Maron",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Mustard",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Olive",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GML-Putih",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GRM-ARMY",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GRM-NAVY",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GRM-PUTIH",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GZA-Coklat",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GZA-Hijau Botol",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-GZA-Ungu Tua",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-HIJ",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M12",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M14",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M15",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M16",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M2",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M3",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M4",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M6",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M7",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M8",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HJZ-M9",
+    "hpp": 8000
+  },
+  {
+    "sku": "PKN-HLA-GRAY",
+    "hpp": 89322
+  },
+  {
+    "sku": "PKN-HSN-HITAM",
+    "hpp": 67500
+  },
+  {
+    "sku": "PKN-IND-MILO",
+    "hpp": 100000
+  },
+  {
+    "sku": "PKN-IND-PURPLE",
+    "hpp": 100000
+  },
+  {
+    "sku": "PKN-IND-SAGE",
+    "hpp": 100000
+  },
+  {
+    "sku": "PKN-JSH-Coklat",
+    "hpp": 80000
+  },
+  {
+    "sku": "PKN-JSH-Hitam",
+    "hpp": 80000
+  },
+  {
+    "sku": "PKN-KAD-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KBL-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KDI-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KDI-Hitam, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KDI-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KDI-Putih, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KDP-Putih, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KDS-L",
+    "hpp": 12000
+  },
+  {
+    "sku": "PKN-KDS-MIA",
+    "hpp": 65000
+  },
+  {
+    "sku": "PKN-KDS-XL",
+    "hpp": 12000
+  },
+  {
+    "sku": "PKN-KG1-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG1-Hitam, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG1-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG1-Hitam, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KG2-Hitam, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG2-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG2-Hitam, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KG2-Putih, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG2-Putih, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KG2-Putih, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KGD-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KGD-Putih, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KGP-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KGT-Hitam, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KJM-5XL, Navy",
+    "hpp": 55000
+  },
+  {
+    "sku": "PKN-KLB-Beige, XL, Lengan Pendek",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-KLB-Choco, XL, Lengan Pendek",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-KLB-Hitam, XL, Lengan Pendek",
+    "hpp": 50000
+  },
+  {
+    "sku": "PKN-KLG-NAVY WHITE",
+    "hpp": 54000
+  },
+  {
+    "sku": "PKN-KMN-MAROON",
+    "hpp": 61000
+  },
+  {
+    "sku": "PKN-KMN-NAVY",
+    "hpp": 61000
+  },
+  {
+    "sku": "PKN-KMN-ORANGE",
+    "hpp": 61000
+  },
+  {
+    "sku": "PKN-KMN-UNGU",
+    "hpp": 61000
+  },
+  {
+    "sku": "PKN-KN5-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KN5-Hitam, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KN5-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KN5-Hitam, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KPH-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KPO-Hitam, L",
+    "hpp": 22000
+  },
+  {
+    "sku": "PKN-KPO-Hitam, XL",
+    "hpp": 22000
+  },
+  {
+    "sku": "PKN-KPO-L",
+    "hpp": 12000
+  },
+  {
+    "sku": "PKN-KPO-Putih, L",
+    "hpp": 22000
+  },
+  {
+    "sku": "PKN-KPO-Putih, XL",
+    "hpp": 22000
+  },
+  {
+    "sku": "PKN-KPO-XL",
+    "hpp": 12000
+  },
+  {
+    "sku": "PKN-KRC-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSU-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSU-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSU-Putih, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSY-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSY-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSY-Putih, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KSY-Putih, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KTH-Hitam, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KTH-Hitam, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KTH-Putih, M",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KTH-Putih, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KV1-Hitam, L, Lengan Panjang",
+    "hpp": 58000
+  },
+  {
+    "sku": "PKN-KV1-Hitam, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Hitam, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Hitam, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KV1-Putih, L, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Putih, M, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Putih, S, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Putih, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-KV1-Putih, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-KVS-Putih, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KVV-Hitam, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KVV-Hitam, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KVV-Putih, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KVV-Putih, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KVV-Putih, XXL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-KWS-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-LMI-EMERALD BLUE",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-LMI-HITAM",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-LMI-MAROON",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-LMI-MILO",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-LNZ-Hijau",
+    "hpp": 21000
+  },
+  {
+    "sku": "PKN-LNZ-Navy",
+    "hpp": 21000
+  },
+  {
+    "sku": "PKN-LRS-IVORY",
+    "hpp": 55000
+  },
+  {
+    "sku": "PKN-LRS-TAUPE",
+    "hpp": 55000
+  },
+  {
+    "sku": "PKN-LVO-Abu-Abu",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-LVO-Biru",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-LVO-Hitam",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-LVO-Pink",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-MDN-SALUR HITAM",
+    "hpp": 76000
+  },
+  {
+    "sku": "PKN-MDN-SALUR MAHOGANI",
+    "hpp": 76000
+  },
+  {
+    "sku": "PKN-MLA-CREAM",
+    "hpp": 40000
+  },
+  {
+    "sku": "PKN-MLA-MARBLE",
+    "hpp": 40000
+  },
+  {
+    "sku": "PKN-MLV-LAVENDER",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-MLV-SAGE",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-MLV-TERACOTA",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-MMF-Hitam, Reguler",
+    "hpp": 60000
+  },
+  {
+    "sku": "PKN-MMF-Hitam,M",
+    "hpp": 60000
+  },
+  {
+    "sku": "PKN-MOLL-EARTH",
+    "hpp": 62000
+  },
+  {
+    "sku": "PKN-MOLL-SEA",
+    "hpp": 62000
+  },
+  {
+    "sku": "PKN-MOLL-SUN",
+    "hpp": 62000
+  },
+  {
+    "sku": "PKN-MOLL-WINTER",
+    "hpp": 62000
+  },
+  {
+    "sku": "PKN-MRE-BIRU",
+    "hpp": 60000
+  },
+  {
+    "sku": "PKN-NFA-LILAC",
+    "hpp": 158000
+  },
+  {
+    "sku": "PKN-NFS-DENIM JUMBO",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-NFS-HITAM JUMBO",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-NFS-MAROON JUMBO",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-NFS-MAROON STANDAR",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-NFS-PUTIH JUMBO",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-NFS-PUTIH STANDAR",
+    "hpp": 79000
+  },
+  {
+    "sku": "PKN-NSD-AMBER",
+    "hpp": 37000
+  },
+  {
+    "sku": "PKN-NSD-DAISY",
+    "hpp": 37000
+  },
+  {
+    "sku": "PKN-NSD-OLIVE",
+    "hpp": 37000
+  },
+  {
+    "sku": "PKN-NSD-ROSE",
+    "hpp": 37000
+  },
+  {
+    "sku": "PKN-NVA-HITAM",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-NVA-MAROON",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-NVA-MINT",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-NVA-PINK",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-RFN-NAURA COKSU",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-RFN-NAURA HITAM",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-RFN-NAURA NAVY",
+    "hpp": 85000
+  },
+  {
+    "sku": "PKN-RKL-Hitam,Jumbo XXL",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-RKL-Hitam,Reguler L",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-RQY-HITAM",
+    "hpp": 75900
+  },
+  {
+    "sku": "PKN-RQY-LATTE",
+    "hpp": 75900
+  },
+  {
+    "sku": "PKN-RQY-MILO",
+    "hpp": 75900
+  },
+  {
+    "sku": "PKN-SAR-MILO",
+    "hpp": 76900
+  },
+  {
+    "sku": "PKN-SAR-MINDIGHT",
+    "hpp": 76900
+  },
+  {
+    "sku": "PKN-SAS-HITAM",
+    "hpp": 79600
+  },
+  {
+    "sku": "PKN-SAS-LIME",
+    "hpp": 79600
+  },
+  {
+    "sku": "PKN-SAS-MUSTARD",
+    "hpp": 79600
+  },
+  {
+    "sku": "PKN-SHD-Hitam",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-SHD-Merah",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-SHD-Moca",
+    "hpp": 90000
+  },
+  {
+    "sku": "PKN-SLF-Cream, 7XL",
+    "hpp": 40000
+  },
+  {
+    "sku": "PKN-SLF-Hitam, 7XL",
+    "hpp": 40000
+  },
+  {
+    "sku": "PKN-SLN-JUMBO DAUN",
+    "hpp": 79500
+  },
+  {
+    "sku": "PKN-SLN-JUMBO PIRAMID",
+    "hpp": 79500
+  },
+  {
+    "sku": "PKN-SLT-Hitam,2XL",
+    "hpp": 16250
+  },
+  {
+    "sku": "PKN-SRK-HITAM",
+    "hpp": 90600
+  },
+  {
+    "sku": "PKN-SRK-NAVY",
+    "hpp": 90600
+  },
+  {
+    "sku": "PKN-SRK-PUTIH",
+    "hpp": 90600
+  },
+  {
+    "sku": "PKN-SRN-JUMBO,HITAM",
+    "hpp": 54560
+  },
+  {
+    "sku": "PKN-SRN-JUMBO,IVORY",
+    "hpp": 54560
+  },
+  {
+    "sku": "PKN-SRN-JUMBO,MOCCA",
+    "hpp": 54560
+  },
+  {
+    "sku": "PKN-SRN-STANDAR,HITAM",
+    "hpp": 54560
+  },
+  {
+    "sku": "PKN-SRN-STANDAR,IVORY",
+    "hpp": 54560
+  },
+  {
+    "sku": "PKN-SRN-STANDAR,MOCCA",
+    "hpp": 54560
+  },
+  {
+    "sku": "PKN-SRW-HITAM JUMBO",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SRW-MOCCA",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SRW-MOCCA JUMBO",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SRW-PUTIH",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-SRW-PUTIH JUMBO",
+    "hpp": 63000
+  },
+  {
+    "sku": "PKN-TMR-AMIRA",
+    "hpp": 84500
+  },
+  {
+    "sku": "PKN-TMR-SAFIRA",
+    "hpp": 84500
+  },
+  {
+    "sku": "PKN-TMR-SANIA",
+    "hpp": 84500
+  },
+  {
+    "sku": "PKN-TMR-ZAHIRA",
+    "hpp": 84500
+  },
+  {
+    "sku": "PKN-TUL-Coklat",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-TUL-Dusti Pink",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-TUL-Hitam",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-UES",
+    "hpp": 33000
+  },
+  {
+    "sku": "PKN-UES-Ijo Botol",
+    "hpp": 33000
+  },
+  {
+    "sku": "PKN-UES-Navy",
+    "hpp": 33000
+  },
+  {
+    "sku": "PKN-VRA-Abu-Abu",
+    "hpp": 56000
+  },
+  {
+    "sku": "PKN-VRA-Hitam",
+    "hpp": 56000
+  },
+  {
+    "sku": "PKN-VRA-Maroon",
+    "hpp": 56000
+  },
+  {
+    "sku": "PKN-VRD-Hitam, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRD-Hitam, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRD-Hitam, XXL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRD-Putih, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRD-Putih, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRD-Putih, XXL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRL-CREAM MIX",
+    "hpp": 138000
+  },
+  {
+    "sku": "PKN-VRR-Hitam, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRR-Putih, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRR-Putih, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VRR-Putih, XXL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VST-Hitam, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VST-Hitam, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VST-Hitam, XXL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VST-Putih, L",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VST-Putih, XL",
+    "hpp": 36000
+  },
+  {
+    "sku": "PKN-VTR-Hitam, XL, Lengan Pendek",
+    "hpp": 48000
+  },
+  {
+    "sku": "PKN-VTR-Hitam, XXL, Lengan Pendek",
+    "hpp": 53000
+  },
+  {
+    "sku": "PKN-WIN-Marble",
+    "hpp": 39000
+  },
+  {
+    "sku": "PKN-ZAY-HITAM STANDAR",
+    "hpp": 99000
+  },
+  {
+    "sku": "PKN-ZHR-HITAM",
+    "hpp": 72000
+  },
+  {
+    "sku": "PKN-ZHR-MAROON",
+    "hpp": 72000
+  },
+  {
+    "sku": "PKN-ZHR-NAVY",
+    "hpp": 72000
+  },
+  {
+    "sku": "PKN-ZLN-BRISHA",
+    "hpp": 65000
+  },
+  {
+    "sku": "PKN-ZLN-RENATA",
+    "hpp": 65000
+  },
+  {
+    "sku": "PKN-ZLN-RORA",
+    "hpp": 65000
+  },
+  {
+    "sku": "PKN-ZLN-SWEET BLUE",
+    "hpp": 65000
+  },
+  {
+    "sku": "PKN-ZYD-PANJANG HITAM L",
+    "hpp": 53500
+  },
+  {
+    "sku": "PKN-ZYD-PANJANG HITAM XL",
+    "hpp": 53500
+  },
+  {
+    "sku": "PKN-ZYD-PANJANG MAROON L",
+    "hpp": 53500
+  },
+  {
+    "sku": "PKN-ZYD-PANJANG MAROON XL",
+    "hpp": 53500
+  },
+  {
+    "sku": "PKN-ZYD-PANJANG PUTIH L",
+    "hpp": 53500
+  },
+  {
+    "sku": "PKN-ZYD-PANJANG PUTIH XL",
+    "hpp": 53500
+  },
+  {
+    "sku": "PKN-ZYL-ABU,XL",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ZYL-HITAM,,XL",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ZYL-MAROON,XL",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ZYL-NAVY,XL",
+    "hpp": 70000
+  },
+  {
+    "sku": "PKN-ZYS-NAVY L",
+    "hpp": 28000
+  },
+  {
+    "sku": "PKN-ZYS-PUTIH L",
+    "hpp": 28000
+  },
+  {
+    "sku": "PRLKTR-BEL",
+    "hpp": 20899
+  },
+  {
+    "sku": "PRLKTR-CASE-Iphone 11",
+    "hpp": 12500
+  },
+  {
+    "sku": "PRLKTR-CHARGER-IPHONE 11",
+    "hpp": 65000
+  },
+  {
+    "sku": "PRLKTR-GANHELM",
+    "hpp": 30500
+  },
+  {
+    "sku": "PRLKTR-GANTUNG",
+    "hpp": 91000
+  },
+  {
+    "sku": "PRLKTR-HANGER",
+    "hpp": 1800
+  },
+  {
+    "sku": "PRLKTR-KRKC",
+    "hpp": 5150
+  },
+  {
+    "sku": "PRLKTR-KURSI-Abu-Abu",
+    "hpp": 246016
+  },
+  {
+    "sku": "PRLKTR-KURSI-Hitam",
+    "hpp": 320000
+  },
+  {
+    "sku": "PRLKTR-LACI",
+    "hpp": 30005
+  },
+  {
+    "sku": "PRLKTR-LAMPKAN-Host Live",
+    "hpp": 139000
+  },
+  {
+    "sku": "PRLKTR-MAP",
+    "hpp": 13520
+  },
+  {
+    "sku": "PRLKTR-MEJA",
+    "hpp": 643000
+  },
+  {
+    "sku": "PRLKTR-MICKAN-Host Live",
+    "hpp": 192900
+  },
+  {
+    "sku": "PRLKTR-MOUS",
+    "hpp": 280420
+  },
+  {
+    "sku": "PRLKTR-MOUS-Adver Sep",
+    "hpp": 70150
+  },
+  {
+    "sku": "PRLKTR-PEMBUB",
+    "hpp": 71000
+  },
+  {
+    "sku": "PRLKTR-PMPAIR",
+    "hpp": 1038020
+  },
+  {
+    "sku": "PRLKTR-SCAN",
+    "hpp": 391499
+  },
+  {
+    "sku": "PRT-AQP-100x200x50",
+    "hpp": 46000
+  },
+  {
+    "sku": "PRT-AQP-300x200x100",
+    "hpp": 114000
+  },
+  {
+    "sku": "PRT-AQP-300x270x85",
+    "hpp": 114000
+  },
+  {
+    "sku": "PRT-BSG-Pencabut Rumput",
+    "hpp": 21000
+  },
+  {
+    "sku": "PRT-BTP",
+    "hpp": 2000
+  },
+  {
+    "sku": "PRT-FGU-Pelindung Tanaman, 2x3",
+    "hpp": 60000
+  },
+  {
+    "sku": "PRT-GRP",
+    "hpp": 45000
+  },
+  {
+    "sku": "PRT-JAL-16 Lubang",
+    "hpp": 23000
+  },
+  {
+    "sku": "PRT-JAL-20 Lubang",
+    "hpp": 30000
+  },
+  {
+    "sku": "PRT-JAL-8 Lubang",
+    "hpp": 18000
+  },
+  {
+    "sku": "PRT-NPC",
+    "hpp": 13000
+  },
+  {
+    "sku": "PRT-SMP",
+    "hpp": 50000
+  },
+  {
+    "sku": "PRT-USM-Paranet, 2x3",
+    "hpp": 55000
+  },
+  {
+    "sku": "PRT-USM-Paranet, 3x3",
+    "hpp": 68000
+  },
+  {
+    "sku": "PRT-USM-Paranet, 3x4",
+    "hpp": 90000
+  },
+  {
+    "sku": "RMT-ACG",
+    "hpp": 43000
+  },
+  {
+    "sku": "RMT-ADR-Abu Abu",
+    "hpp": 119000
+  },
+  {
+    "sku": "RMT-ADR-Biru",
+    "hpp": 119000
+  },
+  {
+    "sku": "RMT-ADR-Biru Dongker",
+    "hpp": 119000
+  },
+  {
+    "sku": "RMT-ALR",
+    "hpp": 10000
+  },
+  {
+    "sku": "RMT-APL",
+    "hpp": 45000
+  },
+  {
+    "sku": "RMT-ARO-ABU",
+    "hpp": 39000
+  },
+  {
+    "sku": "RMT-ARO-HTM",
+    "hpp": 39000
+  },
+  {
+    "sku": "RMT-AUP",
+    "hpp": 33000
+  },
+  {
+    "sku": "RMT-BNL-Abu-abu",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-BNL-Hitam",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-BNL-Tosca",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-BSB-Pink",
+    "hpp": 34000
+  },
+  {
+    "sku": "RMT-BSK",
+    "hpp": 70000
+  },
+  {
+    "sku": "RMT-BUK-Hitam",
+    "hpp": 4000
+  },
+  {
+    "sku": "RMT-BZM-BIRU 1",
+    "hpp": 21000
+  },
+  {
+    "sku": "RMT-CFP-Hitam",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-CFP-Tosca",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-CHC",
+    "hpp": 22000
+  },
+  {
+    "sku": "RMT-CKH",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-CLP-Cream, Besar",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-CLP-Navy, Besar",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-CVT-Biru",
+    "hpp": 32000
+  },
+  {
+    "sku": "RMT-CVT-Putih",
+    "hpp": 32000
+  },
+  {
+    "sku": "RMT-CZR-Putih",
+    "hpp": 13000
+  },
+  {
+    "sku": "RMT-DEN",
+    "hpp": 13000
+  },
+  {
+    "sku": "RMT-DPT-Catur",
+    "hpp": 6000
+  },
+  {
+    "sku": "RMT-DPT-Hitam",
+    "hpp": 6000
+  },
+  {
+    "sku": "RMT-DPT-Maroon",
+    "hpp": 6000
+  },
+  {
+    "sku": "RMT-DRL-Saluran Air",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-DTM",
+    "hpp": 50000
+  },
+  {
+    "sku": "RMT-EBO",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-FCB",
+    "hpp": 50000
+  },
+  {
+    "sku": "RMT-FLX",
+    "hpp": 11500
+  },
+  {
+    "sku": "RMT-FWT",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-HGP",
+    "hpp": 49000
+  },
+  {
+    "sku": "RMT-HLK-Pink",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-HYD-Biru",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-HYD-Hijau",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-JRM",
+    "hpp": 5000
+  },
+  {
+    "sku": "RMT-LHT",
+    "hpp": 31000
+  },
+  {
+    "sku": "RMT-LMC",
+    "hpp": 8800
+  },
+  {
+    "sku": "RMT-LZP",
+    "hpp": 10000
+  },
+  {
+    "sku": "RMT-MCL",
+    "hpp": 40000
+  },
+  {
+    "sku": "RMT-MGP",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-MJH",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-NCR",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-NGP",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-OBG-13",
+    "hpp": 15000
+  },
+  {
+    "sku": "RMT-PANPENG-Putih",
+    "hpp": 48000
+  },
+  {
+    "sku": "RMT-PEL-Kasur",
+    "hpp": 36000
+  },
+  {
+    "sku": "RMT-PML",
+    "hpp": 80000
+  },
+  {
+    "sku": "RMT-PNK-Pisau",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-PPE",
+    "hpp": 10000
+  },
+  {
+    "sku": "RMT-PSP-Abu-abu",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-PSP-Hitam",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-PSP-Pink",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-PSP-Ungu",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-PVM-ABU 2A",
+    "hpp": 24500
+  },
+  {
+    "sku": "RMT-PVM-BIRU 2A",
+    "hpp": 24500
+  },
+  {
+    "sku": "RMT-PVM-HIJAU 2A",
+    "hpp": 24500
+  },
+  {
+    "sku": "RMT-PWA-Furniture",
+    "hpp": 15000
+  },
+  {
+    "sku": "RMT-QPC",
+    "hpp": 181000
+  },
+  {
+    "sku": "RMT-RDF",
+    "hpp": 8000
+  },
+  {
+    "sku": "RMT-RFB-Abu Abu",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-RFB-Merah",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-RFV-Abu Abu",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-RFV-Hitam",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-RFV-Merah",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-RFV-Putih",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-RMC",
+    "hpp": 45000
+  },
+  {
+    "sku": "RMT-RSK",
+    "hpp": 114000
+  },
+  {
+    "sku": "RMT-SCC",
+    "hpp": 25000
+  },
+  {
+    "sku": "RMT-SCF-Jumbo, Abu Abu",
+    "hpp": 48000
+  },
+  {
+    "sku": "RMT-SCF-Jumbo, Hitam",
+    "hpp": 48000
+  },
+  {
+    "sku": "RMT-SFX",
+    "hpp": 23000
+  },
+  {
+    "sku": "RMT-SILIKA",
+    "hpp": 34
+  },
+  {
+    "sku": "RMT-SKD",
+    "hpp": 35500
+  },
+  {
+    "sku": "RMT-SLG-Nebula",
+    "hpp": 80000
+  },
+  {
+    "sku": "RMT-SNT-Besar",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-SPR-Abu - Abu",
+    "hpp": 4500
+  },
+  {
+    "sku": "RMT-SPR-Hitam",
+    "hpp": 4500
+  },
+  {
+    "sku": "RMT-SPR-Merah",
+    "hpp": 4500
+  },
+  {
+    "sku": "RMT-SPR-Putih",
+    "hpp": 4500
+  },
+  {
+    "sku": "RMT-SRK-Kuromi",
+    "hpp": 48000
+  },
+  {
+    "sku": "RMT-SRK-Micky",
+    "hpp": 48000
+  },
+  {
+    "sku": "RMT-SRT",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-STO",
+    "hpp": 35000
+  },
+  {
+    "sku": "RMT-SUS",
+    "hpp": 45000
+  },
+  {
+    "sku": "RMT-SWF",
+    "hpp": 46000
+  },
+  {
+    "sku": "RMT-SWT",
+    "hpp": 80000
+  },
+  {
+    "sku": "RMT-TCT-PUTIH",
+    "hpp": 15161
+  },
+  {
+    "sku": "RMT-TRVG-Abu-Abu,6in1",
+    "hpp": 27000
+  },
+  {
+    "sku": "RMT-TSD",
+    "hpp": 31000
+  },
+  {
+    "sku": "RMT-TWG",
+    "hpp": 20000
+  },
+  {
+    "sku": "RMT-TWS",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-ULR-Aerox",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-ULR-Lainnya",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-ULR-Mio",
+    "hpp": 30000
+  },
+  {
+    "sku": "RMT-UNK-Dapur",
+    "hpp": 47000
+  },
+  {
+    "sku": "RMT-UNK-Mesin Cuci",
+    "hpp": 22000
+  },
+  {
+    "sku": "RMT-URB-Hitam",
+    "hpp": 43000
+  },
+  {
+    "sku": "RMT-USP-Hijau",
+    "hpp": 50000
+  },
+  {
+    "sku": "RMT-USP-Navy",
+    "hpp": 50000
+  },
+  {
+    "sku": "RMT-VFM",
+    "hpp": 60000
+  },
+  {
+    "sku": "RMT-VPE",
+    "hpp": 30000
+  },
+  {
+    "sku": "KSH-CYN",
+    "hpp": 11550
+  }
 ]

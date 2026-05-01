@@ -32,6 +32,7 @@ model Product {
   reorderEnabled Boolean @default(true)
   leadTimeDays  Int      @default(5)
   safetyStock   Int      @default(0)
+  manualHpp     Float?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

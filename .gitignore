@@ -47,3 +47,4 @@ next-env.d.ts
 test-import.csv
 
 .vercel
+.env*.local

@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 
 export const maxDuration = 30;
 
 // GET — List SO sessions (with optional pagination)
 export async function GET(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
-    const warehouseId = searchParams.get("warehouseId");
+    const warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
     const paginated = pageParam !== null || limitParam !== null;
@@ -89,11 +93,20 @@ export async function GET(request: NextRequest) {
 // POST — Create SO session
 export async function POST(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json();
-    const { warehouseId } = body;
+    const requestedWh: string | undefined = body.warehouseId;
+    const warehouseId = access.role === "WAREHOUSE_STAFF"
+      ? access.warehouseId!
+      : requestedWh;
 
     if (!warehouseId) {
       return NextResponse.json({ error: "warehouseId wajib" }, { status: 400 });
+    }
+    if (!canAccessWarehouse(access, warehouseId)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const today = new Date();

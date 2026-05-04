@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess } from "@/lib/access";
 
 export async function GET() {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const where: Record<string, unknown> = { isActive: true };
+    if (access.role === "WAREHOUSE_STAFF" && access.warehouseId) {
+      where.id = access.warehouseId;
+    }
+
     const warehouses = await prisma.warehouse.findMany({
-      where: { isActive: true },
+      where,
       orderBy: { name: "asc" },
     });
     return NextResponse.json(warehouses);

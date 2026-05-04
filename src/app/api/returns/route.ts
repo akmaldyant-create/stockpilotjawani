@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
+import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -16,6 +17,9 @@ type ReturnItemInput = { productId: string; quantity: number };
  */
 export async function POST(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json() as {
       resi?: string;
       condition?: "GOOD" | "DAMAGED" | "DIFFERENT";
@@ -63,6 +67,10 @@ export async function POST(request: NextRequest) {
         warehouseId = warehouseId ?? order.warehouseId;
         channel = channel ?? order.channel;
       }
+    }
+
+    if (warehouseId && !canAccessWarehouse(access, warehouseId)) {
+      return NextResponse.json({ error: "Resi tidak ditemukan & warehouse/channel tidak disertakan" }, { status: 404 });
     }
 
     const returnLog = await prisma.returnLog.create({
@@ -136,7 +144,11 @@ interface MergedRow {
  */
 export async function GET(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
+    const scopeWh = scopedWarehouseId(access, searchParams.get("warehouseId"));
     const statusFilter = searchParams.get("status") ?? "all";
     const condition = searchParams.get("condition");
     const channel = searchParams.get("channel");
@@ -154,6 +166,7 @@ export async function GET(request: NextRequest) {
 
     if (wantReceived) {
       const where: Record<string, unknown> = {};
+      if (scopeWh) where.warehouseId = scopeWh;
       if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") where.condition = condition;
       if (channel) where.channel = channel;
       if (search) where.resi = { contains: search, mode: "insensitive" };
@@ -188,6 +201,7 @@ export async function GET(request: NextRequest) {
     if (wantPending && !condition) {
       // Kalau filter condition aktif, pending nggak relevan (pending belum punya kondisi)
       const where: Record<string, unknown> = { receivedAt: null };
+      if (scopeWh) where.warehouseId = scopeWh;
       if (channel) where.channel = channel;
       if (search) where.resi = { contains: search, mode: "insensitive" };
       if (dateFrom || dateTo) {

@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { LogOut } from "lucide-react";
 import { LogoMark } from "@/components/logo";
-import { signOut } from "next-auth/react";
-import { navItems } from "@/lib/nav-items";
+import { signOut, useSession } from "next-auth/react";
+import { navItems, filterNavForRole } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 
 const ALERT_MAP: Record<string, keyof ReturnType<typeof useSidebarAlerts>> = {
@@ -18,6 +18,8 @@ const ALERT_MAP: Record<string, keyof ReturnType<typeof useSidebarAlerts>> = {
 export function Sidebar() {
   const pathname = usePathname();
   const alerts = useSidebarAlerts();
+  const { data: session } = useSession();
+  const items = filterNavForRole(navItems, session?.user?.role);
 
   return (
     <aside className="hidden md:flex md:w-52 md:flex-col md:fixed md:inset-y-0 z-40 bg-[oklch(0.22_0.05_150)] text-white">
@@ -26,7 +28,7 @@ export function Sidebar() {
         <span className="font-semibold text-[15px] tracking-tight">StockPilot</span>
       </div>
       <nav className="flex-1 space-y-0.5 px-2 py-2 overflow-auto">
-        {navItems.map((item, idx) => {
+        {items.map((item, idx) => {
           if ("divider" in item) {
             return <div key={`div-${idx}`} className="my-1.5 border-t border-white/10 mx-2" />;
           }

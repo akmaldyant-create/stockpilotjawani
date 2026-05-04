@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow } from "@/lib/stock-mutation";
-import { getServerSession } from "next-auth";
+import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 
 /**
  * POST /api/packing-scan — Scan resi barcode, confirm packing, record outflow
  */
 export async function POST(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { resi, packedByName, swaps } = await request.json() as {
       resi?: string;
       packedByName?: string;
@@ -32,7 +35,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (!order) {
+    if (!order || !canAccessWarehouse(access, order.warehouseId)) {
       return NextResponse.json({ error: "Resi tidak ditemukan dalam sistem" }, { status: 404 });
     }
 
@@ -47,11 +50,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Order sudah dibatalkan" }, { status: 410 });
     }
 
-    // Get current user
-    const session = await getServerSession();
-    const userId = session?.user?.email
-      ? (await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } }))?.id
-      : null;
+    const userId = access.userId;
 
     // Apply swaps first (if any): update item.productId + save originalProductId
     if (swapList.length > 0) {
@@ -138,9 +137,12 @@ export async function POST(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") ?? "PENDING";
-    const warehouseId = searchParams.get("warehouseId");
+    const warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
     const channel = searchParams.get("channel");
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess, canAccessWarehouse } from "@/lib/access";
 
 export const maxDuration = 15;
 
@@ -8,6 +9,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { id } = await params;
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search") ?? "";
@@ -33,7 +37,7 @@ export async function GET(
     },
   });
 
-  if (!opname) {
+  if (!opname || !canAccessWarehouse(access, opname.warehouseId)) {
     return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
   }
 
@@ -46,7 +50,15 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
+    const opnameRow = await prisma.stockOpname.findUnique({ where: { id }, select: { warehouseId: true } });
+    if (!opnameRow || !canAccessWarehouse(access, opnameRow.warehouseId)) {
+      return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
+    }
+
     const body = await request.json();
     const { items } = body; // [{ id: itemId, physicalQty, note }]
 

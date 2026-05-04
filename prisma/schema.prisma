@@ -13,11 +13,21 @@ model User {
   name           String
   email          String   @unique
   hashedPassword String
+  role           UserRole @default(OWNER)
+  warehouseId    String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  stockMovements  StockMovement[]
+  warehouse        Warehouse? @relation(fields: [warehouseId], references: [id])
+  stockMovements   StockMovement[]
   scannedOutbounds OutboundOrder[]
+
+  @@index([warehouseId])
+}
+
+enum UserRole {
+  OWNER
+  WAREHOUSE_STAFF
 }
 
 model Product {
@@ -76,6 +86,7 @@ model Warehouse {
   outboundOrders  OutboundOrder[]
   returnLogs      ReturnLog[]
   pendingReturns  PendingReturn[]
+  users           User[]
 }
 
 model Inventory {

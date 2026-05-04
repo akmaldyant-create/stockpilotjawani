@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess, canAccessWarehouse } from "@/lib/access";
 
 export const maxDuration = 30;
 
@@ -9,6 +10,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
 
     const opname = await prisma.stockOpname.findUnique({
@@ -16,7 +20,7 @@ export async function POST(
       include: { items: true },
     });
 
-    if (!opname) {
+    if (!opname || !canAccessWarehouse(access, opname.warehouseId)) {
       return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
     }
 

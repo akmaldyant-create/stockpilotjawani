@@ -1,0 +1,51 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
+
+const STAFF_ALLOWED_PREFIXES = [
+  "/packing-scan",
+  "/stock-opname",
+  "/api/packing-scan",
+  "/api/returns",
+  "/api/opname",
+];
+
+const PUBLIC_PREFIXES = ["/api/auth", "/login"];
+
+function isStaffAllowed(pathname: string): boolean {
+  if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return true;
+  return STAFF_ALLOWED_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+}
+
+export async function middleware(req: NextRequest) {
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+  const { pathname } = req.nextUrl;
+
+  if (!token) {
+    if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) {
+      return NextResponse.next();
+    }
+    const loginUrl = new URL("/login", req.url);
+    loginUrl.searchParams.set("callbackUrl", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (token.role === "WAREHOUSE_STAFF") {
+    if (!isStaffAllowed(pathname)) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/packing-scan", req.url));
+    }
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+  ],
+};

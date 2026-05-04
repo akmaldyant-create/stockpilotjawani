@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess, canAccessWarehouse } from "@/lib/access";
 
 /**
  * GET /api/returns/lookup?resi=X
@@ -9,6 +10,9 @@ import { prisma } from "@/lib/prisma";
  */
 export async function GET(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
     const resi = (searchParams.get("resi") ?? "").replace(/^'/, "").trim();
     if (!resi) {
@@ -24,6 +28,9 @@ export async function GET(request: NextRequest) {
     });
 
     if (pending && !pending.receivedAt) {
+      if (!canAccessWarehouse(access, pending.warehouseId)) {
+        return NextResponse.json({ error: "Resi tidak ditemukan" }, { status: 404 });
+      }
       return NextResponse.json({
         source: "pending_return",
         resi: pending.resi,
@@ -54,7 +61,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    if (!order) {
+    if (!order || !canAccessWarehouse(access, order.warehouseId)) {
       return NextResponse.json({ error: "Resi tidak ditemukan" }, { status: 404 });
     }
     if (order.status !== "SCANNED") {

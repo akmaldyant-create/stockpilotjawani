@@ -17,15 +17,15 @@ import {
 } from "lucide-react";
 
 export type NavItem =
-  | { href: string; label: string; icon: LucideIcon }
+  | { href: string; label: string; icon: LucideIcon; staffAllowed?: boolean }
   | { divider: true };
 
 export const navItems: NavItem[] = [
   // Operasional harian
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/packing-scan", label: "Packing Scan", icon: ScanBarcode },
-  { href: "/packing-scan/riwayat", label: "Riwayat Packing", icon: History },
-  { href: "/packing-scan/retur", label: "Retur", icon: Undo2 },
+  { href: "/packing-scan", label: "Packing Scan", icon: ScanBarcode, staffAllowed: true },
+  { href: "/packing-scan/riwayat", label: "Riwayat Packing", icon: History, staffAllowed: true },
+  { href: "/packing-scan/retur", label: "Retur", icon: Undo2, staffAllowed: true },
   { href: "/upload", label: "Quick Upload", icon: Upload },
 
   { divider: true },
@@ -34,7 +34,7 @@ export const navItems: NavItem[] = [
   { href: "/inventory", label: "Stok", icon: Warehouse },
   { href: "/products", label: "Produk", icon: Package },
   { href: "/mutasi", label: "Mutasi Stok", icon: Activity },
-  { href: "/stock-opname", label: "Stock Opname", icon: ClipboardCheck },
+  { href: "/stock-opname", label: "Stock Opname", icon: ClipboardCheck, staffAllowed: true },
 
   { divider: true },
 
@@ -49,3 +49,26 @@ export const navItems: NavItem[] = [
   { href: "/import", label: "Import Data", icon: FileUp },
   { href: "/panduan", label: "Panduan", icon: BookOpen },
 ];
+
+/**
+ * Filter nav items by role. Removes divider runs (consecutive/leading/trailing) after filtering.
+ */
+export function filterNavForRole(items: NavItem[], role: string | undefined): NavItem[] {
+  const visible = role === "WAREHOUSE_STAFF"
+    ? items.filter((i) => "divider" in i || i.staffAllowed)
+    : items;
+  // collapse adjacent dividers + trim
+  const out: NavItem[] = [];
+  for (const it of visible) {
+    if ("divider" in it) {
+      if (out.length === 0) continue;
+      const last = out[out.length - 1];
+      if ("divider" in last) continue;
+      out.push(it);
+    } else {
+      out.push(it);
+    }
+  }
+  while (out.length && "divider" in out[out.length - 1]) out.pop();
+  return out;
+}

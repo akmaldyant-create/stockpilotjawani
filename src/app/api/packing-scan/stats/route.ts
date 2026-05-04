@@ -1,20 +1,27 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess } from "@/lib/access";
 
 export async function GET() {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const scopeWh = access.role === "WAREHOUSE_STAFF" ? access.warehouseId! : undefined;
+    const baseWhere = scopeWh ? { warehouseId: scopeWh } : {};
+
     const [pending, scannedToday, byWarehouse] = await Promise.all([
-      prisma.outboundOrder.count({ where: { status: "PENDING" } }),
+      prisma.outboundOrder.count({ where: { ...baseWhere, status: "PENDING" } }),
       prisma.outboundOrder.count({
-        where: { status: "SCANNED", scannedAt: { gte: today } },
+        where: { ...baseWhere, status: "SCANNED", scannedAt: { gte: today } },
       }),
       prisma.outboundOrder.groupBy({
         by: ["warehouseId", "status"],
         _count: true,
-        where: { status: { in: ["PENDING", "SCANNED"] } },
+        where: { ...baseWhere, status: { in: ["PENDING", "SCANNED"] } },
       }),
     ]);
 

@@ -22,12 +22,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Plus, Search, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { formatRp } from "@/lib/format";
 
 type SortKey = "sku" | "name" | "category" | "hpp" | "totalStock";
 type SortDir = "asc" | "desc";
+
+const PAGE_SIZE = 50;
 
 interface Product {
   id: string;
@@ -57,7 +59,7 @@ export default function ProductsPage() {
     setLoading(true);
     const params = new URLSearchParams({
       page: page.toString(),
-      limit: "20",
+      limit: PAGE_SIZE.toString(),
       sortKey,
       sortDir,
     });
@@ -198,14 +200,49 @@ export default function ProductsPage() {
       </Card>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-1.5">
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </Button>
-          <span className="text-[11px] text-muted-foreground tabular-nums px-1.5">{page} / {totalPages}</span>
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Button>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-muted-foreground tabular-nums">
+            {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} dari {total} produk
+          </span>
+          <div className="flex gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              disabled={page === 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              Sebelumnya
+            </Button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 2)
+              .map((p, idx, arr) => {
+                const prev = arr[idx - 1];
+                const showEllipsis = prev != null && p - prev > 1;
+                return (
+                  <span key={p} className="flex items-center">
+                    {showEllipsis && <span className="px-1 text-[11px] text-muted-foreground">…</span>}
+                    <Button
+                      variant={p === page ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 min-w-[28px] px-0 text-[11px]"
+                      onClick={() => setPage(p)}
+                    >
+                      {p}
+                    </Button>
+                  </span>
+                );
+              })}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Berikutnya
+            </Button>
+          </div>
         </div>
       )}
     </div>

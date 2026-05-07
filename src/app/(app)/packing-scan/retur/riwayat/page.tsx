@@ -18,7 +18,7 @@ import { toast } from "sonner";
 const STATUS_LABELS: Record<string, string> = {
   all: "Semua status",
   received: "Diterima",
-  pending: "Sampai gudang",
+  pending: "Belum diterima",
 };
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -103,7 +103,7 @@ export default function RiwayatReturPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Retur</h1>
           <p className="text-[12px] text-muted-foreground tabular-nums">
-            {total} total · {receivedCount} diterima · {pendingCount} sampai gudang
+            {total} total · {receivedCount} diterima · {pendingCount} belum diterima
           </p>
         </div>
         <Link href="/packing-scan/retur">
@@ -133,7 +133,7 @@ export default function RiwayatReturPage() {
           <SelectContent>
             <SelectItem value="all">Semua status</SelectItem>
             <SelectItem value="received">Diterima</SelectItem>
-            <SelectItem value="pending">Sampai gudang</SelectItem>
+            <SelectItem value="pending">Belum diterima</SelectItem>
           </SelectContent>
         </Select>
         <Select value={condition} onValueChange={(v) => { setCondition(v ?? ""); setPage(1); }}>
@@ -211,7 +211,7 @@ export default function RiwayatReturPage() {
                     {r.kind === "received" ? (
                       <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-[10px] px-1.5 py-0 h-4">Diterima</Badge>
                     ) : (
-                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Sampai</Badge>
+                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Belum</Badge>
                     )}
                   </TableCell>
                   <TableCell>

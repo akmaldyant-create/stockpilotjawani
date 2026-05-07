@@ -7,6 +7,18 @@ export const maxDuration = 60;
 const RTS_RANGE_DAYS = 60;
 const PAGE_TIMEOUT_MS = 20_000;
 
+// Tiap ekspedisi pakai pod_code beda buat nandain paket lagi/udah retur ke shipper.
+// Yang masuk pending: R10 (Mengantar in-transit), 402 (di counter Mengantar),
+// RETURN TO SHIPPER (di FM wilayah), Return POD Scan (udah di gudang Havana),
+// Returned to Sender (NinjaXpress dll). Yang di-skip: CR1, POD, 401, dst.
+const ALLOWED_POD_CODES = new Set([
+  "R10",
+  "402",
+  "RETURN TO SHIPPER",
+  "Return POD Scan",
+  "Returned to Sender",
+]);
+
 // Bearer auth untuk cron dari Vercel (CRON_SECRET). Manual trigger UI pakai POST tanpa auth check.
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -147,9 +159,9 @@ async function doSync() {
   const unmappedNames = new Set<string>();
 
   for (const order of allOrders) {
-    // Filter: hanya paket yang udah sampai gudang shipper (siap di-scan).
-    // Skip yang masih di jalan, di counter Mengantar (402), atau noise DELIVERED ke buyer.
-    if (order.pod_code !== "Return POD Scan") { stats.skippedNotArrived++; continue; }
+    // Filter: pod_code harus salah satu dari ALLOWED_POD_CODES (5 status retur per ekspedisi).
+    // Skip CR1 (RETUR ORIGIN), POD (delivered ke buyer), 401 (gateway transit), dll.
+    if (!order.pod_code || !ALLOWED_POD_CODES.has(order.pod_code)) { stats.skippedNotArrived++; continue; }
 
     const resi = (order.cnote_no ?? "").replace(/^'/, "").trim();
     if (!resi) { stats.skippedNoResi++; continue; }

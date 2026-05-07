@@ -424,6 +424,7 @@ model PendingReturn {
   warehouseId  String
   rawItemName  String?  // GOODS_DESC asli
   syncedAt     DateTime @default(now())
+  arrivedAt    DateTime? // tanggal paket sampai gudang shipper (dari lastStatusChange API, pod_code=Return POD Scan)
   receivedAt   DateTime?
   receivedReturnLogId String? @unique
 
@@ -434,6 +435,7 @@ model PendingReturn {
   @@index([warehouseId])
   @@index([receivedAt])
   @@index([syncedAt])
+  @@index([arrivedAt])
 }
 
 model PendingReturnItem {

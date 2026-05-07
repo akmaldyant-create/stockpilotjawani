@@ -208,7 +208,7 @@ export async function GET(request: NextRequest) {
         const range: Record<string, Date> = {};
         if (dateFrom) range.gte = new Date(dateFrom);
         if (dateTo) range.lte = new Date(dateTo);
-        where.syncedAt = range;
+        where.arrivedAt = range;
       }
       const rows = await prisma.pendingReturn.findMany({
         where,
@@ -216,7 +216,7 @@ export async function GET(request: NextRequest) {
           items: { include: { product: { select: { sku: true, name: true } } } },
           warehouse: { select: { name: true } },
         },
-        orderBy: { syncedAt: "desc" },
+        orderBy: [{ arrivedAt: "desc" }, { syncedAt: "desc" }],
       });
       pendingRows = rows.map((r) => ({
         kind: "pending",
@@ -224,7 +224,7 @@ export async function GET(request: NextRequest) {
         resi: r.resi,
         channel: r.channel,
         warehouseName: r.warehouse.name,
-        createdAt: r.syncedAt.toISOString(),
+        createdAt: (r.arrivedAt ?? r.syncedAt).toISOString(),
         condition: null,
         packedByName: null,
         notes: null,

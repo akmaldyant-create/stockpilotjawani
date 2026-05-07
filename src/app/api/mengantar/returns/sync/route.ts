@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 
@@ -6,6 +6,14 @@ export const maxDuration = 60;
 
 const RTS_RANGE_DAYS = 60;
 const PAGE_TIMEOUT_MS = 20_000;
+
+// Bearer auth untuk cron dari Vercel (CRON_SECRET). Manual trigger UI pakai POST tanpa auth check.
+function isAuthorized(req: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return true;
+  const auth = req.headers.get("authorization");
+  return auth === `Bearer ${secret}`;
+}
 
 function parseSingleProduct(desc: string): { name: string; qty: number } {
   const match = desc.match(/\((\d+)\s*Pcs\)\s*$/i);
@@ -42,6 +50,9 @@ interface MengantarOrder {
   GOODS_DESC: string;
   SHIPPER_NAME: string;
   createdAt: string;
+  pod_code?: string;
+  status?: string;
+  lastStatusChange?: string;
 }
 
 interface MengantarResponse {
@@ -77,6 +88,7 @@ interface PendingReturnDraft {
   resi: string;
   warehouseId: string;
   rawItemName: string;
+  arrivedAt: Date;
   items: { productId: string; quantity: number }[];
 }
 
@@ -126,6 +138,7 @@ async function doSync() {
     fetched: allOrders.length,
     upserted: 0,
     deleted: 0,
+    skippedNotArrived: 0,
     skippedNoResi: 0,
     skippedNoWarehouse: 0,
     skippedNoMapping: 0,
@@ -134,12 +147,19 @@ async function doSync() {
   const unmappedNames = new Set<string>();
 
   for (const order of allOrders) {
+    // Filter: hanya paket yang udah sampai gudang shipper (siap di-scan).
+    // Skip yang masih di jalan, di counter Mengantar (402), atau noise DELIVERED ke buyer.
+    if (order.pod_code !== "Return POD Scan") { stats.skippedNotArrived++; continue; }
+
     const resi = (order.cnote_no ?? "").replace(/^'/, "").trim();
     if (!resi) { stats.skippedNoResi++; continue; }
 
     const warehouseName = parseOriginToWarehouse(order.SHIPPER_NAME ?? "");
     const warehouseId = warehouseName ? warehouseByName.get(warehouseName) : null;
     if (!warehouseId) { stats.skippedNoWarehouse++; continue; }
+
+    const arrivedAtRaw = order.lastStatusChange ? new Date(order.lastStatusChange) : null;
+    const arrivedAt = arrivedAtRaw && !isNaN(arrivedAtRaw.getTime()) ? arrivedAtRaw : new Date();
 
     const goodsDesc = (order.GOODS_DESC ?? "").trim();
     const parsedProducts = goodsDesc ? parseGoodsDescription(goodsDesc) : [];
@@ -148,6 +168,7 @@ async function doSync() {
       resi,
       warehouseId,
       rawItemName: goodsDesc,
+      arrivedAt,
       items: [],
     };
 
@@ -246,6 +267,7 @@ async function doSync() {
               warehouseId: draft.warehouseId,
               rawItemName: draft.rawItemName || null,
               syncedAt: new Date(),
+              arrivedAt: draft.arrivedAt,
               items: { create: draft.items },
             },
           })
@@ -268,6 +290,7 @@ async function doSync() {
               channel: "mengantar",
               warehouseId: draft.warehouseId,
               rawItemName: draft.rawItemName || null,
+              arrivedAt: draft.arrivedAt,
               items: { create: draft.items },
             },
           })
@@ -282,6 +305,23 @@ async function doSync() {
 }
 
 export async function POST() {
+  try {
+    const stats = await doSync();
+    return NextResponse.json({ success: true, ...stats });
+  } catch (error) {
+    console.error("Mengantar RTS sync error:", error);
+    return NextResponse.json(
+      { error: "Sync gagal: " + (error instanceof Error ? error.message : "Unknown") },
+      { status: 500 }
+    );
+  }
+}
+
+// GET handler dipakai sama Vercel Cron (default trigger pake GET). Auth via CRON_SECRET.
+export async function GET(request: NextRequest) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const stats = await doSync();
     return NextResponse.json({ success: true, ...stats });

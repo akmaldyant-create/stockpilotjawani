@@ -46,13 +46,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Item retur kosong" }, { status: 400 });
     }
 
-    // Auto-lookup kalau warehouse/channel nggak dikirim dari client.
-    // Cek PendingReturn dulu (Mengantar RTS), baru OutboundOrder.
+    // Reject double-scan (universal): resi yang sudah ada di ReturnLog tidak boleh dipindai 2x.
+    const existingLog = await prisma.returnLog.findUnique({
+      where: { resi },
+      select: { id: true },
+    });
+    if (existingLog) {
+      return NextResponse.json(
+        { error: "Resi sudah pernah di-scan retur, tidak boleh dipindai dua kali" },
+        { status: 409 }
+      );
+    }
+
+    // Resolve warehouse/channel via lookup (PendingReturn dulu, OutboundOrder fallback).
+    const pending = await prisma.pendingReturn.findUnique({
+      where: { resi },
+      select: { id: true, warehouseId: true, channel: true, receivedAt: true },
+    });
     if (!warehouseId || !channel) {
-      const pending = await prisma.pendingReturn.findUnique({
-        where: { resi },
-        select: { warehouseId: true, channel: true },
-      });
       if (pending) {
         warehouseId = warehouseId ?? pending.warehouseId;
         channel = channel ?? pending.channel;
@@ -66,6 +77,22 @@ export async function POST(request: NextRequest) {
         }
         warehouseId = warehouseId ?? order.warehouseId;
         channel = channel ?? order.channel;
+      }
+    }
+
+    // Mengantar wajib lewat pipeline RTS — tidak boleh scan tanpa PendingReturn dari sync.
+    if (channel === "mengantar") {
+      if (!pending) {
+        return NextResponse.json(
+          { error: "Paket retur Mengantar belum tercatat di pipeline RTS. Trigger Sync RTS dulu, baru scan." },
+          { status: 400 }
+        );
+      }
+      if (pending.receivedAt) {
+        return NextResponse.json(
+          { error: "Paket retur ini sudah pernah di-scan sebelumnya" },
+          { status: 409 }
+        );
       }
     }
 
@@ -92,10 +119,6 @@ export async function POST(request: NextRequest) {
     });
 
     // Link PendingReturn → mark sebagai diterima
-    const pending = await prisma.pendingReturn.findUnique({
-      where: { resi },
-      select: { id: true, receivedAt: true },
-    });
     if (pending && !pending.receivedAt) {
       await prisma.pendingReturn.update({
         where: { id: pending.id },

@@ -381,7 +381,7 @@ enum ReturnCondition {
 
 model ReturnLog {
   id           String          @id @default(cuid())
-  resi         String
+  resi         String          @unique
   channel      String          // "mengantar" | "shopee" | "tiktok" | dll
   warehouseId  String
   condition    ReturnCondition
@@ -392,7 +392,6 @@ model ReturnLog {
   warehouse Warehouse        @relation(fields: [warehouseId], references: [id])
   items     ReturnLogItem[]
 
-  @@index([resi])
   @@index([condition])
   @@index([createdAt])
   @@index([warehouseId])

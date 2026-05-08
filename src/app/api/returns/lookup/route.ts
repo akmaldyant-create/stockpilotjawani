@@ -19,6 +19,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Resi kosong" }, { status: 400 });
     }
 
+    // Reject double-scan early (universal): kalau sudah ada ReturnLog untuk resi ini, blok di lookup.
+    const existingLog = await prisma.returnLog.findUnique({
+      where: { resi },
+      select: { id: true },
+    });
+    if (existingLog) {
+      return NextResponse.json(
+        { error: "Resi ini sudah pernah di-scan retur sebelumnya." },
+        { status: 409 }
+      );
+    }
+
     const pending = await prisma.pendingReturn.findUnique({
       where: { resi },
       include: {

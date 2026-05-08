@@ -180,6 +180,7 @@ export async function GET(request: NextRequest) {
     const dateTo = searchParams.get("dateTo");
     const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
     const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50")));
+    const sortDir = searchParams.get("sortDir") === "asc" ? "asc" : "desc";
 
     const wantReceived = statusFilter === "all" || statusFilter === "received";
     const wantPending = statusFilter === "all" || statusFilter === "pending";
@@ -255,8 +256,9 @@ export async function GET(request: NextRequest) {
       }));
     }
 
+    const dirMul = sortDir === "asc" ? 1 : -1;
     const merged = [...receivedRows, ...pendingRows].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => dirMul * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     );
     const total = merged.length;
     const totalPages = Math.max(1, Math.ceil(total / limit));

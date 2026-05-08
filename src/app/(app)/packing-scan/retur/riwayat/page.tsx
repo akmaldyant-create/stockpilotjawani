@@ -12,8 +12,32 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Search, ArrowLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { toast } from "sonner";
+
+const SLA_DAYS = 7;
+
+function SortIcon({ active, dir }: { active: boolean; dir: "asc" | "desc" }) {
+  if (!active) return <ArrowUpDown className="h-3 w-3 ml-1 inline opacity-30" />;
+  return dir === "asc"
+    ? <ArrowUp className="h-3 w-3 ml-1 inline text-primary" />
+    : <ArrowDown className="h-3 w-3 ml-1 inline text-primary" />;
+}
+
+function renderSLA(createdAt: string) {
+  // Hitung pakai date-only biar tidak off-by-one karena jam
+  const arrived = new Date(createdAt);
+  arrived.setHours(0, 0, 0, 0);
+  const deadline = new Date(arrived);
+  deadline.setDate(deadline.getDate() + SLA_DAYS);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((deadline.getTime() - today.getTime()) / 86400000);
+  if (days > 3) return <span className="text-emerald-700 font-medium">{days} hari lagi</span>;
+  if (days > 0) return <span className="text-amber-700 font-medium">{days} hari lagi</span>;
+  if (days === 0) return <span className="text-orange-700 font-medium">Hari terakhir</span>;
+  return <span className="text-red-700 font-medium">Lewat {Math.abs(days)} hari</span>;
+}
 
 const STATUS_LABELS: Record<string, string> = {
   all: "Semua status",
@@ -62,16 +86,29 @@ export default function RiwayatReturPage() {
   const [status, setStatus] = useState<string>("");
   const [condition, setCondition] = useState<string>("");
   const [channel, setChannel] = useState<string>("");
+  const [warehouseId, setWarehouseId] = useState<string>("");
+  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+  useEffect(() => {
+    fetch("/api/warehouses")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) setWarehouses(data.map((w) => ({ id: w.id, name: w.name })));
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchRows = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({ page: page.toString() });
+    const params = new URLSearchParams({ page: page.toString(), sortDir });
     if (search) params.set("search", search);
     if (status && status !== "all") params.set("status", status);
     if (condition && condition !== "all") params.set("condition", condition);
     if (channel && channel !== "all") params.set("channel", channel);
+    if (warehouseId && warehouseId !== "all") params.set("warehouseId", warehouseId);
     if (dateFrom) params.set("dateFrom", dateFrom);
     if (dateTo) params.set("dateTo", dateTo);
     try {
@@ -86,7 +123,7 @@ export default function RiwayatReturPage() {
       toast.error("Gagal memuat data");
     }
     setLoading(false);
-  }, [page, search, status, condition, channel, dateFrom, dateTo]);
+  }, [page, search, status, condition, channel, warehouseId, sortDir, dateFrom, dateTo]);
 
   useEffect(() => { fetchRows(); }, [fetchRows]);
 
@@ -163,6 +200,22 @@ export default function RiwayatReturPage() {
             <SelectItem value="scalev">Scalev</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v ?? ""); setPage(1); }}>
+          <SelectTrigger className="w-[120px] h-8 text-[12px]">
+            <SelectValue placeholder="Gudang">
+              {(v: string | null) => {
+                if (!v || v === "all") return "Semua gudang";
+                return warehouses.find((w) => w.id === v)?.name ?? "Gudang";
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua gudang</SelectItem>
+            {warehouses.map((w) => (
+              <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Input
           type="date"
           value={dateFrom}
@@ -182,12 +235,23 @@ export default function RiwayatReturPage() {
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
               <TableRow className="bg-muted/30 hover:bg-muted/30">
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
+                <TableHead
+                  className="text-[10px] font-medium uppercase tracking-wide cursor-pointer select-none"
+                  onClick={() => { setSortDir((d) => d === "asc" ? "desc" : "asc"); setPage(1); }}
+                >
+                  Tanggal<SortIcon active dir={sortDir} />
+                </TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Resi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Channel</TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Kondisi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
+                <TableHead
+                  className="text-[10px] font-medium uppercase tracking-wide cursor-pointer select-none whitespace-nowrap"
+                  onClick={() => { setSortDir((d) => d === "asc" ? "desc" : "asc"); setPage(1); }}
+                >
+                  SLA<SortIcon active dir={sortDir} />
+                </TableHead>
                 <TableHead className="text-[10px] font-medium uppercase tracking-wide">Produk</TableHead>
                 <TableHead className="hidden lg:table-cell text-[10px] font-medium uppercase tracking-wide">Packer</TableHead>
                 <TableHead className="hidden lg:table-cell text-[10px] font-medium uppercase tracking-wide">Catatan</TableHead>
@@ -195,9 +259,9 @@ export default function RiwayatReturPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={9} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={10} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={9} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada retur</TableCell></TableRow>
+                <TableRow><TableCell colSpan={10} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada retur</TableCell></TableRow>
               ) : rows.map((r) => (
                 <TableRow key={`${r.kind}-${r.id}`}>
                   <TableCell className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
@@ -226,6 +290,7 @@ export default function RiwayatReturPage() {
                     )}
                   </TableCell>
                   <TableCell className="hidden md:table-cell text-[12px]">{r.warehouseName}</TableCell>
+                  <TableCell className="text-[11px] whitespace-nowrap tabular-nums">{renderSLA(r.createdAt)}</TableCell>
                   <TableCell className="text-[11px]">
                     {r.items.length === 0
                       ? <span className="text-muted-foreground italic">—</span>

@@ -170,8 +170,13 @@ async function doSync() {
     const warehouseId = warehouseName ? warehouseByName.get(warehouseName) : null;
     if (!warehouseId) { stats.skippedNoWarehouse++; continue; }
 
+    // Mengantar API tag waktu pakai marker "Z" (UTC) tapi nilainya sebenarnya WIB.
+    // Geser -7 jam supaya Date object benar-benar UTC, dan display toLocaleString("id")
+    // balik ke WIB persis cocok dengan dashboard Mengantar.
     const arrivedAtRaw = order.lastStatusChange ? new Date(order.lastStatusChange) : null;
-    const arrivedAt = arrivedAtRaw && !isNaN(arrivedAtRaw.getTime()) ? arrivedAtRaw : new Date();
+    const arrivedAt = arrivedAtRaw && !isNaN(arrivedAtRaw.getTime())
+      ? new Date(arrivedAtRaw.getTime() - 7 * 3600 * 1000)
+      : new Date();
 
     const goodsDesc = (order.GOODS_DESC ?? "").trim();
     const parsedProducts = goodsDesc ? parseGoodsDescription(goodsDesc) : [];

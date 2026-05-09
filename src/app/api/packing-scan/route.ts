@@ -89,24 +89,28 @@ export async function POST(request: NextRequest) {
       order.items = refreshed as typeof order.items;
     }
 
-    // Record outflow for each item (using possibly-swapped productId) and mark as scanned
+    // Record outflow for each item (using possibly-swapped productId) and mark as scanned.
+    // Wrap dalam transaction biar atomic: kalau fail di tengah, semua outflow dirollback
+    // dan order tetap PENDING (bisa retry tanpa risiko double-outflow).
     const now = new Date();
-    for (const item of order.items) {
-      await recordOutflow(item.productId, order.warehouseId, now, item.quantity);
-    }
-
-    // orderDate di-set ulang ke tanggal scan (sebelumnya placeholder dari upload).
-    // Ini mencerminkan "kapan barang benar-benar keluar".
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    await prisma.outboundOrder.update({
-      where: { id: order.id },
-      data: {
-        status: "SCANNED",
-        scannedAt: now,
-        scannedById: userId,
-        packedByName: cleanPacker,
-        orderDate: today,
-      },
+    await prisma.$transaction(async (tx) => {
+      for (const item of order.items) {
+        await recordOutflow(item.productId, order.warehouseId, now, item.quantity, tx);
+      }
+      await tx.outboundOrder.update({
+        where: { id: order.id },
+        data: {
+          status: "SCANNED",
+          scannedAt: now,
+          scannedById: userId,
+          packedByName: cleanPacker,
+          orderDate: today,
+        },
+      });
+    }, {
+      timeout: 30_000,
+      maxWait: 5_000,
     });
 
     return NextResponse.json({

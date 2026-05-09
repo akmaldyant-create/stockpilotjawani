@@ -253,9 +253,15 @@ async function doSync(opts: SyncOpts = {}) {
     );
   }
 
-  // Batch fetch all existing pending in one query (split: ones in API range + ones matched by resi)
+  // Batch fetch:
+  //  - existingInRange: pending dalam scope syncedAt >= startDate (untuk cleanup)
+  //  - existingByResi: pending matched by resi dari API (untuk partition logic)
+  //  - existingReturnLogs: ReturnLog yang sudah ada untuk resi-resi dari API.
+  //    Kalau ResturnLog ada, artinya resi sudah pernah di-scan → PendingReturn baru
+  //    yang dibuat (atau di-update) harus langsung di-mark received biar tidak muncul
+  //    sebagai duplikat di Riwayat Retur.
   const apiResiList = Array.from(draftMap.keys());
-  const [existingInRange, existingByResi] = await Promise.all([
+  const [existingInRange, existingByResi, existingReturnLogs] = await Promise.all([
     prisma.pendingReturn.findMany({
       where: {
         channel: "mengantar",
@@ -270,25 +276,36 @@ async function doSync(opts: SyncOpts = {}) {
           select: { id: true, resi: true, receivedAt: true },
         })
       : Promise.resolve([]),
+    apiResiList.length > 0
+      ? prisma.returnLog.findMany({
+          where: { resi: { in: apiResiList } },
+          select: { id: true, resi: true, createdAt: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const existingByResiMap = new Map(existingByResi.map((p) => [p.resi, p]));
+  const returnLogByResi = new Map(existingReturnLogs.map((l) => [l.resi, l]));
 
   // Partition drafts:
-  //  - toCreate: resi baru (belum ada di DB)
+  //  - toCreate: resi baru (belum ada di DB) — kalau ada ReturnLog, langsung mark received
   //  - toFullUpdate: existing + lastStatusChange (= arrivedAt) >= freshCutoff (rebuild items)
   //  - toTouch: existing + arrivedAt lama (cuma update syncedAt biar tetap ke-track di scope cleanup)
   //  - skip: existing dengan receivedAt set (jejak — jangan ganggu)
-  const toCreate: PendingReturnDraft[] = [];
-  const toFullUpdate: { id: string; draft: PendingReturnDraft }[] = [];
+  type CreateEntry = { draft: PendingReturnDraft; markReceivedFrom?: { id: string; createdAt: Date } };
+  type UpdateEntry = { id: string; draft: PendingReturnDraft; markReceivedFrom?: { id: string; createdAt: Date } };
+  const toCreate: CreateEntry[] = [];
+  const toFullUpdate: UpdateEntry[] = [];
   const toTouchIds: string[] = [];
   for (const draft of draftMap.values()) {
     const existing = existingByResiMap.get(draft.resi);
     if (existing?.receivedAt) continue; // jejak — jangan ganggu
+    const log = returnLogByResi.get(draft.resi);
+    const markReceivedFrom = log ? { id: log.id, createdAt: log.createdAt } : undefined;
     if (!existing) {
-      toCreate.push(draft);
-    } else if (draft.arrivedAt.getTime() >= freshCutoffMs) {
-      toFullUpdate.push({ id: existing.id, draft });
+      toCreate.push({ draft, markReceivedFrom });
+    } else if (draft.arrivedAt.getTime() >= freshCutoffMs || markReceivedFrom) {
+      toFullUpdate.push({ id: existing.id, draft, markReceivedFrom });
     } else {
       toTouchIds.push(existing.id);
     }
@@ -301,7 +318,7 @@ async function doSync(opts: SyncOpts = {}) {
     for (let i = 0; i < toCreate.length; i += CHUNK) {
       const chunk = toCreate.slice(i, i + CHUNK);
       await Promise.all(
-        chunk.map((draft) =>
+        chunk.map(({ draft, markReceivedFrom }) =>
           prisma.pendingReturn.create({
             data: {
               resi: draft.resi,
@@ -309,6 +326,9 @@ async function doSync(opts: SyncOpts = {}) {
               warehouseId: draft.warehouseId,
               rawItemName: draft.rawItemName || null,
               arrivedAt: draft.arrivedAt,
+              ...(markReceivedFrom
+                ? { receivedAt: markReceivedFrom.createdAt, receivedReturnLogId: markReceivedFrom.id }
+                : {}),
               items: { create: draft.items },
             },
           })
@@ -318,7 +338,8 @@ async function doSync(opts: SyncOpts = {}) {
     stats.created = toCreate.length;
   }
 
-  // Full update: rebuild items + arrivedAt + rawItemName untuk resi yang fresh updates (≤ freshHours)
+  // Full update: rebuild items + arrivedAt + rawItemName untuk resi yang fresh updates (≤ freshHours).
+  // Kalau ReturnLog ada untuk resi ini, sekalian mark received di update yang sama.
   if (toFullUpdate.length > 0) {
     await prisma.pendingReturnItem.deleteMany({
       where: { pendingReturnId: { in: toFullUpdate.map((u) => u.id) } },
@@ -327,7 +348,7 @@ async function doSync(opts: SyncOpts = {}) {
     for (let i = 0; i < toFullUpdate.length; i += CHUNK) {
       const chunk = toFullUpdate.slice(i, i + CHUNK);
       await Promise.all(
-        chunk.map(({ id, draft }) =>
+        chunk.map(({ id, draft, markReceivedFrom }) =>
           prisma.pendingReturn.update({
             where: { id },
             data: {
@@ -336,6 +357,9 @@ async function doSync(opts: SyncOpts = {}) {
               rawItemName: draft.rawItemName || null,
               syncedAt: new Date(),
               arrivedAt: draft.arrivedAt,
+              ...(markReceivedFrom
+                ? { receivedAt: markReceivedFrom.createdAt, receivedReturnLogId: markReceivedFrom.id }
+                : {}),
               items: { create: draft.items },
             },
           })

@@ -40,47 +40,56 @@ export async function POST(
     const today = new Date();
     const dateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
-    // Process each item with difference
-    let adjustedCount = 0;
-    for (const item of opname.items) {
-      if (item.difference !== null && item.difference !== 0) {
-        // Update Inventory to physical qty
-        await prisma.inventory.upsert({
-          where: {
-            productId_warehouseId: { productId: item.productId, warehouseId: opname.warehouseId },
-          },
-          create: { productId: item.productId, warehouseId: opname.warehouseId, quantity: item.physicalQty! },
-          update: { quantity: item.physicalQty! },
-        });
+    // Wrap dalam transaction biar atomic — kalau fail di tengah, semua adjustments
+    // di-rollback dan SO tetap status DRAFT (bisa retry tanpa risiko double-adjust).
+    const adjustedCount = await prisma.$transaction(async (tx) => {
+      let count = 0;
+      for (const item of opname.items) {
+        if (item.difference !== null && item.difference !== 0) {
+          // Update Inventory to physical qty
+          await tx.inventory.upsert({
+            where: {
+              productId_warehouseId: { productId: item.productId, warehouseId: opname.warehouseId },
+            },
+            create: { productId: item.productId, warehouseId: opname.warehouseId, quantity: item.physicalQty! },
+            update: { quantity: item.physicalQty! },
+          });
 
-        // Create StockSnapshot
-        await prisma.stockSnapshot.upsert({
-          where: {
-            productId_warehouseId_date: { productId: item.productId, warehouseId: opname.warehouseId, date: dateOnly },
-          },
-          create: { productId: item.productId, warehouseId: opname.warehouseId, date: dateOnly, quantity: item.physicalQty! },
-          update: { quantity: item.physicalQty! },
-        });
+          // Create StockSnapshot
+          await tx.stockSnapshot.upsert({
+            where: {
+              productId_warehouseId_date: { productId: item.productId, warehouseId: opname.warehouseId, date: dateOnly },
+            },
+            create: { productId: item.productId, warehouseId: opname.warehouseId, date: dateOnly, quantity: item.physicalQty! },
+            update: { quantity: item.physicalQty! },
+          });
 
-        // Create StockMovement for audit
-        await prisma.stockMovement.create({
-          data: {
-            productId: item.productId,
-            warehouseId: opname.warehouseId,
-            type: "ADJUSTMENT",
-            quantity: item.difference,
-            note: `Stock Opname: sistem ${item.systemQty}, fisik ${item.physicalQty}, selisih ${item.difference > 0 ? "+" : ""}${item.difference}`,
-          },
-        });
+          // Create StockMovement for audit
+          await tx.stockMovement.create({
+            data: {
+              productId: item.productId,
+              warehouseId: opname.warehouseId,
+              type: "ADJUSTMENT",
+              quantity: item.difference,
+              note: `Stock Opname: sistem ${item.systemQty}, fisik ${item.physicalQty}, selisih ${item.difference > 0 ? "+" : ""}${item.difference}`,
+            },
+          });
 
-        adjustedCount++;
+          count++;
+        }
       }
-    }
 
-    // Mark SO as completed
-    await prisma.stockOpname.update({
-      where: { id },
-      data: { status: "COMPLETED", completedAt: new Date() },
+      // Mark SO as completed (di dalam transaction yg sama)
+      await tx.stockOpname.update({
+        where: { id },
+        data: { status: "COMPLETED", completedAt: new Date() },
+      });
+
+      return count;
+    }, {
+      // Beri timeout ample biar bisa handle SO besar (ratusan items × 3 ops per item).
+      timeout: 60_000,
+      maxWait: 5_000,
     });
 
     return NextResponse.json({

@@ -4,10 +4,12 @@ import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 
 export const maxDuration = 300;
 
-// Window: ambil RTS dengan createdAt 30 hari terakhir (atau dari BACKFILL_CUTOFF kalau lebih awal).
+// Window: ambil RTS dengan createdAt 60 hari terakhir (atau dari BACKFILL_CUTOFF kalau lebih awal).
 // Sebelum BACKFILL_CUTOFF dianggap irrelevant — paket retur yang dibuat sebelum tanggal ini
 // asumsinya sudah ditangani manual atau tidak relevan dengan operasional saat ini.
-const RTS_RANGE_DAYS = 30;
+// 60 hari biar paket yang createdAt-nya lama tapi baru RTS sekarang masih ke-catch
+// (API Mengantar cuma support filter dateRange by createdAt, bukan lastStatusChange).
+const RTS_RANGE_DAYS = 60;
 const BACKFILL_CUTOFF = new Date("2026-04-08T00:00:00.000Z");
 
 // Window untuk daily incremental: hanya upsert resi dengan lastStatusChange dalam 48 jam terakhir.

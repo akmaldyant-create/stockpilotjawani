@@ -91,26 +91,31 @@ export async function POST(request: NextRequest) {
 
     const mutDate = date ? new Date(date) : new Date();
 
-    if (type === "out") {
-      await recordOutflow(productId, warehouseId, mutDate, quantity);
-    } else if (type === "in") {
-      await recordInflow(productId, warehouseId, mutDate, quantity);
-    } else {
+    if (type !== "in" && type !== "out") {
       return NextResponse.json({ error: "Type harus 'in' atau 'out'" }, { status: 400 });
     }
 
-    // Log note if provided
-    if (note) {
-      await prisma.stockMovement.create({
-        data: {
-          productId,
-          warehouseId,
-          type: type === "out" ? "OUT" : "IN",
-          quantity: type === "out" ? -quantity : quantity,
-          note: `Manual: ${note}`,
-        },
-      });
-    }
+    // Wrap inflow/outflow + audit log dalam transaction biar atomic.
+    // Sebelumnya: kalau recordInflow sukses tapi StockMovement.create fail,
+    // stok berubah tanpa audit trail.
+    await prisma.$transaction(async (tx) => {
+      if (type === "out") {
+        await recordOutflow(productId, warehouseId, mutDate, quantity, tx);
+      } else {
+        await recordInflow(productId, warehouseId, mutDate, quantity, tx);
+      }
+      if (note) {
+        await tx.stockMovement.create({
+          data: {
+            productId,
+            warehouseId,
+            type: type === "out" ? "OUT" : "IN",
+            quantity: type === "out" ? -quantity : quantity,
+            note: `Manual: ${note}`,
+          },
+        });
+      }
+    });
 
     return NextResponse.json({ ok: true, type, qty: quantity });
   } catch (error) {

@@ -14,16 +14,25 @@ export async function reverseOutflowsInRange(from: Date, to: Date) {
   const existingMutations = await prisma.stockMutation.findMany({
     where: { date: { gte: from, lte: toEnd }, outQty: { gt: 0 } },
   });
-  for (const mut of existingMutations) {
-    await prisma.inventory.upsert({
-      where: { productId_warehouseId: { productId: mut.productId, warehouseId: mut.warehouseId } },
-      create: { productId: mut.productId, warehouseId: mut.warehouseId, quantity: mut.outQty },
-      update: { quantity: { increment: mut.outQty } },
-    });
-    await prisma.stockMutation.update({
-      where: { id: mut.id },
-      data: { outQty: 0 },
-    });
+
+  // Reverse per chunk biar atomic per batch (kalau fail di tengah, partial commit
+  // sudah ada untuk batch sebelumnya — tradeoff antara atomicity total vs timeout risk).
+  const CHUNK = 50;
+  for (let i = 0; i < existingMutations.length; i += CHUNK) {
+    const chunk = existingMutations.slice(i, i + CHUNK);
+    await prisma.$transaction(
+      chunk.flatMap((mut) => [
+        prisma.inventory.upsert({
+          where: { productId_warehouseId: { productId: mut.productId, warehouseId: mut.warehouseId } },
+          create: { productId: mut.productId, warehouseId: mut.warehouseId, quantity: mut.outQty },
+          update: { quantity: { increment: mut.outQty } },
+        }),
+        prisma.stockMutation.update({
+          where: { id: mut.id },
+          data: { outQty: 0 },
+        }),
+      ])
+    );
   }
 }
 
@@ -252,25 +261,34 @@ export async function upsertDailySales(
   salesMap: Map<string, { productId: string; date: Date; qty: number }>,
   channel: string,
 ): Promise<number> {
-  let salesProcessed = 0;
-  for (const sale of salesMap.values()) {
-    await prisma.dailySales.upsert({
-      where: {
-        productId_date_channel: { productId: sale.productId, date: sale.date, channel },
-      },
-      create: {
-        productId: sale.productId,
-        date: sale.date,
-        channel,
-        quantity: sale.qty,
-      },
-      update: {
-        quantity: { increment: sale.qty },
-      },
-    });
-    salesProcessed++;
+  const sales = [...salesMap.values()];
+
+  // Chunked transactions: per CHUNK sales jadi 1 atomic batch.
+  // Atomic per chunk (bukan total) — kompromi antara safety dan timeout untuk
+  // upload besar (ribuan rows).
+  const CHUNK = 100;
+  for (let i = 0; i < sales.length; i += CHUNK) {
+    const chunk = sales.slice(i, i + CHUNK);
+    await prisma.$transaction(
+      chunk.map((sale) =>
+        prisma.dailySales.upsert({
+          where: {
+            productId_date_channel: { productId: sale.productId, date: sale.date, channel },
+          },
+          create: {
+            productId: sale.productId,
+            date: sale.date,
+            channel,
+            quantity: sale.qty,
+          },
+          update: {
+            quantity: { increment: sale.qty },
+          },
+        })
+      )
+    );
   }
-  return salesProcessed;
+  return sales.length;
 }
 
 export interface OutboundOrderEntry {
@@ -307,24 +325,43 @@ export async function processOutflowOrOutbound(opts: {
         select: { resi: true },
       })).map((o) => o.resi)
     );
-    for (const order of outboundMap.values()) {
-      if (existingResis.has(order.resi)) { pendingSkipped++; continue; }
-      await prisma.outboundOrder.create({
-        data: {
-          resi: order.resi,
-          channel,
-          warehouseId: order.warehouseId,
-          orderDate: order.orderDate,
-          rawItemName: order.rawItemName,
-          items: { create: order.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) },
-        },
-      });
-      pendingCreated++;
+    const toCreate = [...outboundMap.values()].filter((o) => {
+      if (existingResis.has(o.resi)) { pendingSkipped++; return false; }
+      return true;
+    });
+
+    // Chunked transactions: per CHUNK orders jadi 1 atomic batch (parallel within chunk).
+    const CHUNK = 25;
+    for (let i = 0; i < toCreate.length; i += CHUNK) {
+      const chunk = toCreate.slice(i, i + CHUNK);
+      await prisma.$transaction(
+        chunk.map((order) =>
+          prisma.outboundOrder.create({
+            data: {
+              resi: order.resi,
+              channel,
+              warehouseId: order.warehouseId,
+              orderDate: order.orderDate,
+              rawItemName: order.rawItemName,
+              items: { create: order.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) },
+            },
+          })
+        )
+      );
+      pendingCreated += chunk.length;
     }
   } else {
-    for (const out of outflowMap.values()) {
-      await recordOutflow(out.productId, out.warehouseId, out.date, out.qty);
-      outflowProcessed++;
+    // Outflow direct: chunked transactions, recordOutflow dengan tx.
+    const outflows = [...outflowMap.values()];
+    const CHUNK = 25;
+    for (let i = 0; i < outflows.length; i += CHUNK) {
+      const chunk = outflows.slice(i, i + CHUNK);
+      await prisma.$transaction(async (tx) => {
+        for (const out of chunk) {
+          await recordOutflow(out.productId, out.warehouseId, out.date, out.qty, tx);
+        }
+      }, { timeout: 30_000 });
+      outflowProcessed += chunk.length;
     }
   }
 

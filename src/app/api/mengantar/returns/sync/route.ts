@@ -19,17 +19,29 @@ const DEFAULT_FRESH_HOURS = 48;
 
 const PAGE_TIMEOUT_MS = 20_000;
 
-// Tiap ekspedisi pakai pod_code beda buat nandain paket lagi/udah retur ke shipper.
-// Yang masuk pending: R10 (Mengantar in-transit), 402 (di counter Mengantar),
-// RETURN TO SHIPPER (di FM wilayah), Return POD Scan (udah di gudang Havana),
-// Returned to Sender (NinjaXpress dll). Yang di-skip: CR1, POD, 401, dst.
-const ALLOWED_POD_CODES = new Set([
-  "R10",
-  "402",
-  "RETURN TO SHIPPER",
-  "Return POD Scan",
-  "Returned to Sender",
-]);
+// Filter "sampai gudang shipper" per ekspedisi — hasil verifikasi via tracking_id.history:
+//
+//   J&T:        pod_code "402"                      — last event "[RTS] Package returned to seller"
+//   SiCepat:    pod_code "RETURN TO SHIPPER"        — last event "Paket di kembalikan di [gudang]"
+//   iDexpress:  pod_code "Return POD Scan"          — last event "Return package has been received by HAVANA STORE"
+//   Ninja:      pod_code "Returned to Sender"       — last event "[RTS] Returned to Sender"
+//   JNE:        pod_code "R10"                      — masih di pipeline retur, dianggap = bakal sampai (per keputusan user)
+//   Lion:       pod_code "POD" AND status "RTS"     — last event "Paketmu telah sampai di tujuan & diterima oleh [Nama] (KAR)"
+//                                                     (Lion pakai "POD" buat semua paket, butuh combo filter)
+//
+// Yang di-skip: CR1, POD (DELIVERED ke buyer), 401 (DELIVERY RETURN gateway), dst.
+function isReturnAtWarehouse(o: { courier?: string; pod_code?: string; status?: string }): boolean {
+  const c = o.courier ?? "";
+  const p = o.pod_code ?? "";
+  const s = o.status ?? "";
+  if (c === "JT" && p === "402") return true;
+  if (c === "SiCepat" && p === "RETURN TO SHIPPER") return true;
+  if (c === "iDexpress" && p === "Return POD Scan") return true;
+  if (c === "Ninja" && p === "Returned to Sender") return true;
+  if (c === "JNE" && p === "R10") return true;
+  if (c === "lion" && p === "POD" && s === "RTS") return true;
+  return false;
+}
 
 // Bearer auth untuk cron dari Vercel (CRON_SECRET). Manual trigger UI pakai POST tanpa auth check.
 function isAuthorized(req: NextRequest): boolean {
@@ -74,6 +86,7 @@ interface MengantarOrder {
   GOODS_DESC: string;
   SHIPPER_NAME: string;
   createdAt: string;
+  courier?: string;
   pod_code?: string;
   status?: string;
   lastStatusChange?: string;
@@ -188,9 +201,8 @@ async function doSync(opts: SyncOpts = {}) {
   const unmappedNames = new Set<string>();
 
   for (const order of allOrders) {
-    // Filter: pod_code harus salah satu dari ALLOWED_POD_CODES (5 status retur per ekspedisi).
-    // Skip CR1 (RETUR ORIGIN), POD (delivered ke buyer), 401 (gateway transit), dll.
-    if (!order.pod_code || !ALLOWED_POD_CODES.has(order.pod_code)) { stats.skippedNotArrived++; continue; }
+    // Filter: cuma resi yang sudah/akan sampai gudang shipper per ekspedisi (lihat isReturnAtWarehouse).
+    if (!isReturnAtWarehouse(order)) { stats.skippedNotArrived++; continue; }
 
     const resi = (order.cnote_no ?? "").replace(/^'/, "").trim();
     if (!resi) { stats.skippedNoResi++; continue; }

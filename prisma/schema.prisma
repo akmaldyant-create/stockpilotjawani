@@ -101,6 +101,7 @@ model Inventory {
   @@unique([productId, warehouseId])
   @@index([warehouseId])
   @@index([productId])
+  @@index([warehouseId, productId])
 }
 
 model DailySales {
@@ -152,6 +153,7 @@ model StockMovement {
 
   @@index([productId])
   @@index([warehouseId])
+  @@index([userId])
   @@index([createdAt])
   @@index([type])
 }
@@ -220,6 +222,7 @@ model PurchaseOrder {
   @@index([poNumber])
   @@index([orderDate])
   @@index([supplierId])
+  @@index([warehouseId])
 }
 
 model PurchaseOrderItem {
@@ -304,6 +307,7 @@ model StockOpname {
 
   @@index([warehouseId])
   @@index([status])
+  @@index([warehouseId, status])
 }
 
 model StockOpnameItem {

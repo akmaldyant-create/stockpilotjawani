@@ -478,23 +478,30 @@ export default function ReturScanPage() {
               )}
             </div>
 
-            {/* Manual mode: pilih warehouse + channel */}
+            {/* Manual mode: pilih warehouse + channel.
+                Untuk STAFF (warehouses cuma 1, scope-nya), gudang ditampilkan static — auto-set ke gudang mereka. */}
             {preview.source === "manual" ? (
               <div className="grid grid-cols-2 gap-2">
                 <div className="min-w-0">
                   <label className="text-xs text-muted-foreground">Gudang</label>
-                  <Select value={preview.warehouseId} onValueChange={(v) => updateWarehouse(v ?? "")}>
-                    <SelectTrigger className="h-9 mt-0.5 w-full">
-                      <SelectValue placeholder="Pilih gudang">
-                        {(v: string | null) => warehouses.find((w) => w.id === v)?.name ?? "Pilih gudang"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {warehouses.map((w) => (
-                        <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {warehouses.length <= 1 ? (
+                    <div className="h-9 mt-0.5 px-3 flex items-center text-sm bg-muted/40 rounded-md border border-input">
+                      {preview.warehouse || warehouses[0]?.name || "—"}
+                    </div>
+                  ) : (
+                    <Select value={preview.warehouseId} onValueChange={(v) => updateWarehouse(v ?? "")}>
+                      <SelectTrigger className="h-9 mt-0.5 w-full">
+                        <SelectValue placeholder="Pilih gudang">
+                          {(v: string | null) => warehouses.find((w) => w.id === v)?.name ?? "Pilih gudang"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {warehouses.map((w) => (
+                          <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 <div className="min-w-0">
                   <label className="text-xs text-muted-foreground">Channel</label>

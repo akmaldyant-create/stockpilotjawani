@@ -4,7 +4,17 @@ import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 
 export const maxDuration = 300;
 
-const RTS_RANGE_DAYS = 60;
+// Window: ambil RTS dengan createdAt 30 hari terakhir (atau dari BACKFILL_CUTOFF kalau lebih awal).
+// Sebelum BACKFILL_CUTOFF dianggap irrelevant — paket retur yang dibuat sebelum tanggal ini
+// asumsinya sudah ditangani manual atau tidak relevan dengan operasional saat ini.
+const RTS_RANGE_DAYS = 30;
+const BACKFILL_CUTOFF = new Date("2026-04-08T00:00:00.000Z");
+
+// Window untuk daily incremental: hanya upsert resi dengan lastStatusChange dalam 48 jam terakhir.
+// Resi yang masih di pipeline RTS tapi tidak update >48h hanya disentuh syncedAt-nya (cheap update).
+// Bisa di-override via query param ?freshHours=N.
+const DEFAULT_FRESH_HOURS = 48;
+
 const PAGE_TIMEOUT_MS = 20_000;
 
 // Tiap ekspedisi pakai pod_code beda buat nandain paket lagi/udah retur ke shipper.
@@ -104,18 +114,31 @@ interface PendingReturnDraft {
   items: { productId: string; quantity: number }[];
 }
 
-async function doSync() {
+interface SyncOpts {
+  /** Backfill mode: upsert SEMUA resi tanpa filter freshHours. Default false (incremental). */
+  backfill?: boolean;
+  /** Window jam untuk dianggap "fresh" (perlu re-upsert). Default 48 jam. Diabaikan kalau backfill=true. */
+  freshHours?: number;
+}
+
+async function doSync(opts: SyncOpts = {}) {
   const apiKey = process.env.MENGANTAR_API_KEY;
   const baseUrl = process.env.MENGANTAR_BASE_URL;
   if (!apiKey || !baseUrl) {
     throw new Error("Mengantar API key/base URL belum di-set di env");
   }
 
+  const isBackfill = !!opts.backfill;
+  const freshHours = opts.freshHours ?? DEFAULT_FRESH_HOURS;
+  const freshCutoffMs = isBackfill ? 0 : Date.now() - freshHours * 3600 * 1000;
+
   const t0 = Date.now();
   const now = new Date();
   const endDate = new Date(now);
   const startDate = new Date(now);
   startDate.setDate(startDate.getDate() - RTS_RANGE_DAYS);
+  // Clamp ke BACKFILL_CUTOFF — jangan tarik lebih awal dari cutoff.
+  if (startDate < BACKFILL_CUTOFF) startDate.setTime(BACKFILL_CUTOFF.getTime());
 
   const allOrders: MengantarOrder[] = [];
   const MAX_PAGES = 200;
@@ -148,7 +171,11 @@ async function doSync() {
   const draftMap = new Map<string, PendingReturnDraft>();
   const stats = {
     fetched: allOrders.length,
-    upserted: 0,
+    mode: isBackfill ? "backfill" : "incremental",
+    freshHours,
+    created: 0,
+    fullUpdated: 0,
+    touched: 0,
     deleted: 0,
     skippedNotArrived: 0,
     skippedNoResi: 0,
@@ -245,18 +272,28 @@ async function doSync() {
 
   const existingByResiMap = new Map(existingByResi.map((p) => [p.resi, p]));
 
-  // Partition drafts: skip already-received, update existing, create new
+  // Partition drafts:
+  //  - toCreate: resi baru (belum ada di DB)
+  //  - toFullUpdate: existing + lastStatusChange (= arrivedAt) >= freshCutoff (rebuild items)
+  //  - toTouch: existing + arrivedAt lama (cuma update syncedAt biar tetap ke-track di scope cleanup)
+  //  - skip: existing dengan receivedAt set (jejak — jangan ganggu)
   const toCreate: PendingReturnDraft[] = [];
-  const toUpdate: { id: string; draft: PendingReturnDraft }[] = [];
+  const toFullUpdate: { id: string; draft: PendingReturnDraft }[] = [];
+  const toTouchIds: string[] = [];
   for (const draft of draftMap.values()) {
     const existing = existingByResiMap.get(draft.resi);
     if (existing?.receivedAt) continue; // jejak — jangan ganggu
-    if (existing) toUpdate.push({ id: existing.id, draft });
-    else toCreate.push(draft);
+    if (!existing) {
+      toCreate.push(draft);
+    } else if (draft.arrivedAt.getTime() >= freshCutoffMs) {
+      toFullUpdate.push({ id: existing.id, draft });
+    } else {
+      toTouchIds.push(existing.id);
+    }
   }
 
   // Eksekusi paling penting dulu: create row baru. Kalau sync timeout di tengah
-  // jalan, data baru sudah masuk DB — tinggal update + delete yang skip.
+  // jalan, data baru sudah masuk DB — sisanya tinggal next-cron.
   if (toCreate.length > 0) {
     const CHUNK = 10;
     for (let i = 0; i < toCreate.length; i += CHUNK) {
@@ -276,17 +313,17 @@ async function doSync() {
         )
       );
     }
-    stats.upserted += toCreate.length;
+    stats.created = toCreate.length;
   }
 
-  // Update existing pending (delete items lama, recreate fresh)
-  if (toUpdate.length > 0) {
+  // Full update: rebuild items + arrivedAt + rawItemName untuk resi yang fresh updates (≤ freshHours)
+  if (toFullUpdate.length > 0) {
     await prisma.pendingReturnItem.deleteMany({
-      where: { pendingReturnId: { in: toUpdate.map((u) => u.id) } },
+      where: { pendingReturnId: { in: toFullUpdate.map((u) => u.id) } },
     });
     const CHUNK = 10;
-    for (let i = 0; i < toUpdate.length; i += CHUNK) {
-      const chunk = toUpdate.slice(i, i + CHUNK);
+    for (let i = 0; i < toFullUpdate.length; i += CHUNK) {
+      const chunk = toFullUpdate.slice(i, i + CHUNK);
       await Promise.all(
         chunk.map(({ id, draft }) =>
           prisma.pendingReturn.update({
@@ -303,7 +340,18 @@ async function doSync() {
         )
       );
     }
-    stats.upserted += toUpdate.length;
+    stats.fullUpdated = toFullUpdate.length;
+  }
+
+  // Light touch: cuma update syncedAt buat resi lama yang masih di pipeline RTS API tapi
+  // tidak ada update status terbaru. Tujuan: keep existingInRange comprehensive untuk
+  // cleanup logic (kalau syncedAt jadi stale > 30 hari, resi-nya jadi tidak terlacak).
+  if (toTouchIds.length > 0) {
+    await prisma.pendingReturn.updateMany({
+      where: { id: { in: toTouchIds } },
+      data: { syncedAt: new Date() },
+    });
+    stats.touched = toTouchIds.length;
   }
 
   // Cleanup terakhir: delete row stale (resi hilang dari API). Prioritas paling
@@ -317,13 +365,21 @@ async function doSync() {
     stats.deleted = toDelete.length;
   }
 
-  console.log(`[rts-sync] done in ${Date.now() - t0}ms — fetched=${stats.fetched} upserted=${stats.upserted} deleted=${stats.deleted}`);
+  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} touched=${stats.touched} deleted=${stats.deleted}`);
   return stats;
 }
 
-export async function POST() {
+function parseSyncOpts(req: NextRequest): SyncOpts {
+  const { searchParams } = new URL(req.url);
+  const backfill = searchParams.get("backfill") === "1";
+  const freshHoursRaw = searchParams.get("freshHours");
+  const freshHours = freshHoursRaw ? Math.max(1, parseInt(freshHoursRaw)) : undefined;
+  return { backfill, freshHours };
+}
+
+export async function POST(request: NextRequest) {
   try {
-    const stats = await doSync();
+    const stats = await doSync(parseSyncOpts(request));
     return NextResponse.json({ success: true, ...stats });
   } catch (error) {
     console.error("Mengantar RTS sync error:", error);
@@ -340,7 +396,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const stats = await doSync();
+    const stats = await doSync(parseSyncOpts(request));
     return NextResponse.json({ success: true, ...stats });
   } catch (error) {
     console.error("Mengantar RTS sync error:", error);

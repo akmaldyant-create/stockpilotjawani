@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const RTS_RANGE_DAYS = 60;
 const PAGE_TIMEOUT_MS = 20_000;
@@ -243,18 +243,7 @@ async function doSync() {
       : Promise.resolve([]),
   ]);
 
-  const apiResiSet = new Set(apiResiList);
-  const toDelete = existingInRange.filter((p) => !apiResiSet.has(p.resi));
-
   const existingByResiMap = new Map(existingByResi.map((p) => [p.resi, p]));
-
-  // Delete stale pending (not in API anymore, still un-received)
-  if (toDelete.length > 0) {
-    await prisma.pendingReturn.deleteMany({
-      where: { id: { in: toDelete.map((p) => p.id) } },
-    });
-    stats.deleted = toDelete.length;
-  }
 
   // Partition drafts: skip already-received, update existing, create new
   const toCreate: PendingReturnDraft[] = [];
@@ -266,12 +255,35 @@ async function doSync() {
     else toCreate.push(draft);
   }
 
-  // Bulk delete items for updates, then update parent + recreate items
+  // Eksekusi paling penting dulu: create row baru. Kalau sync timeout di tengah
+  // jalan, data baru sudah masuk DB — tinggal update + delete yang skip.
+  if (toCreate.length > 0) {
+    const CHUNK = 10;
+    for (let i = 0; i < toCreate.length; i += CHUNK) {
+      const chunk = toCreate.slice(i, i + CHUNK);
+      await Promise.all(
+        chunk.map((draft) =>
+          prisma.pendingReturn.create({
+            data: {
+              resi: draft.resi,
+              channel: "mengantar",
+              warehouseId: draft.warehouseId,
+              rawItemName: draft.rawItemName || null,
+              arrivedAt: draft.arrivedAt,
+              items: { create: draft.items },
+            },
+          })
+        )
+      );
+    }
+    stats.upserted += toCreate.length;
+  }
+
+  // Update existing pending (delete items lama, recreate fresh)
   if (toUpdate.length > 0) {
     await prisma.pendingReturnItem.deleteMany({
       where: { pendingReturnId: { in: toUpdate.map((u) => u.id) } },
     });
-    // Run updates in parallel chunks (10 at a time) to avoid pool starvation
     const CHUNK = 10;
     for (let i = 0; i < toUpdate.length; i += CHUNK) {
       const chunk = toUpdate.slice(i, i + CHUNK);
@@ -294,27 +306,15 @@ async function doSync() {
     stats.upserted += toUpdate.length;
   }
 
-  // Bulk create new pending (parallel chunks)
-  if (toCreate.length > 0) {
-    const CHUNK = 10;
-    for (let i = 0; i < toCreate.length; i += CHUNK) {
-      const chunk = toCreate.slice(i, i + CHUNK);
-      await Promise.all(
-        chunk.map((draft) =>
-          prisma.pendingReturn.create({
-            data: {
-              resi: draft.resi,
-              channel: "mengantar",
-              warehouseId: draft.warehouseId,
-              rawItemName: draft.rawItemName || null,
-              arrivedAt: draft.arrivedAt,
-              items: { create: draft.items },
-            },
-          })
-        )
-      );
-    }
-    stats.upserted += toCreate.length;
+  // Cleanup terakhir: delete row stale (resi hilang dari API). Prioritas paling
+  // rendah — kalau timeout sebelum ini, cleanup di-skip (cuma noise di pending list).
+  const apiResiSet = new Set(apiResiList);
+  const toDelete = existingInRange.filter((p) => !apiResiSet.has(p.resi));
+  if (toDelete.length > 0) {
+    await prisma.pendingReturn.deleteMany({
+      where: { id: { in: toDelete.map((p) => p.id) } },
+    });
+    stats.deleted = toDelete.length;
   }
 
   console.log(`[rts-sync] done in ${Date.now() - t0}ms — fetched=${stats.fetched} upserted=${stats.upserted} deleted=${stats.deleted}`);

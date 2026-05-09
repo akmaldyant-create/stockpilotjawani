@@ -100,39 +100,50 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Resi tidak ditemukan & warehouse/channel tidak disertakan" }, { status: 404 });
     }
 
-    const returnLog = await prisma.returnLog.create({
-      data: {
-        resi,
-        channel: channel!,
-        warehouseId: warehouseId!,
-        condition,
-        packedByName,
-        notes,
-        items: {
-          create: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+    // Wrap multi-step writes dalam transaction:
+    //  1. Create ReturnLog (+ items)
+    //  2. Link PendingReturn ke ReturnLog (mark received)
+    //  3. recordInflow per item (cuma untuk GOOD/DIFFERENT)
+    // Fail di tengah = semua dirollback. Retry aman.
+    const returnLog = await prisma.$transaction(async (tx) => {
+      const log = await tx.returnLog.create({
+        data: {
+          resi,
+          channel: channel!,
+          warehouseId: warehouseId!,
+          condition,
+          packedByName,
+          notes,
+          items: {
+            create: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          },
         },
-      },
-      include: {
-        items: { include: { product: { select: { sku: true, name: true } } } },
-        warehouse: { select: { name: true } },
-      },
-    });
-
-    // Link PendingReturn → mark sebagai diterima
-    if (pending && !pending.receivedAt) {
-      await prisma.pendingReturn.update({
-        where: { id: pending.id },
-        data: { receivedAt: new Date(), receivedReturnLogId: returnLog.id },
+        include: {
+          items: { include: { product: { select: { sku: true, name: true } } } },
+          warehouse: { select: { name: true } },
+        },
       });
-    }
 
-    // GOOD = barang sesuai resi balik; DIFFERENT = barang beda tapi tetap masuk stok
-    if (condition === "GOOD" || condition === "DIFFERENT") {
-      const now = new Date();
-      for (const item of items) {
-        await recordInflow(item.productId, warehouseId!, now, item.quantity);
+      if (pending && !pending.receivedAt) {
+        await tx.pendingReturn.update({
+          where: { id: pending.id },
+          data: { receivedAt: new Date(), receivedReturnLogId: log.id },
+        });
       }
-    }
+
+      // GOOD = barang sesuai resi balik; DIFFERENT = barang beda tapi tetap masuk stok
+      if (condition === "GOOD" || condition === "DIFFERENT") {
+        const now = new Date();
+        for (const item of items) {
+          await recordInflow(item.productId, warehouseId!, now, item.quantity, tx);
+        }
+      }
+
+      return log;
+    }, {
+      timeout: 30_000,
+      maxWait: 5_000,
+    });
 
     return NextResponse.json({ success: true, returnLog }, { status: 201 });
   } catch (error) {

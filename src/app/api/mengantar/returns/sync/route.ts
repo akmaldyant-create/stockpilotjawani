@@ -285,7 +285,12 @@ async function doSync(opts: SyncOpts = {}) {
     apiResiList.length > 0
       ? prisma.pendingReturn.findMany({
           where: { resi: { in: apiResiList } },
-          select: { id: true, resi: true, receivedAt: true },
+          select: {
+            id: true,
+            resi: true,
+            receivedAt: true,
+            _count: { select: { items: true } },
+          },
         })
       : Promise.resolve([]),
     apiResiList.length > 0
@@ -301,8 +306,9 @@ async function doSync(opts: SyncOpts = {}) {
 
   // Partition drafts:
   //  - toCreate: resi baru (belum ada di DB) — kalau ada ReturnLog, langsung mark received
-  //  - toFullUpdate: existing + lastStatusChange (= arrivedAt) >= freshCutoff (rebuild items)
-  //  - toTouch: existing + arrivedAt lama (cuma update syncedAt biar tetap ke-track di scope cleanup)
+  //  - toFullUpdate: existing + (arrivedAt fresh ATAU items existing kosong tapi draft punya items
+  //    [self-heal: mapping baru ditambah, rebuild items lama] ATAU markReceivedFrom)
+  //  - toTouch: existing dengan items sudah lengkap dan arrivedAt lama (cuma update syncedAt)
   //  - skip: existing dengan receivedAt set (jejak — jangan ganggu)
   type CreateEntry = { draft: PendingReturnDraft; markReceivedFrom?: { id: string; createdAt: Date } };
   type UpdateEntry = { id: string; draft: PendingReturnDraft; markReceivedFrom?: { id: string; createdAt: Date } };
@@ -316,10 +322,14 @@ async function doSync(opts: SyncOpts = {}) {
     const markReceivedFrom = log ? { id: log.id, createdAt: log.createdAt } : undefined;
     if (!existing) {
       toCreate.push({ draft, markReceivedFrom });
-    } else if (draft.arrivedAt.getTime() >= freshCutoffMs || markReceivedFrom) {
-      toFullUpdate.push({ id: existing.id, draft, markReceivedFrom });
     } else {
-      toTouchIds.push(existing.id);
+      const isFresh = draft.arrivedAt.getTime() >= freshCutoffMs;
+      const itemsIncomplete = existing._count.items === 0 && draft.items.length > 0;
+      if (isFresh || markReceivedFrom || itemsIncomplete) {
+        toFullUpdate.push({ id: existing.id, draft, markReceivedFrom });
+      } else {
+        toTouchIds.push(existing.id);
+      }
     }
   }
 

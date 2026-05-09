@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { reverseOutflowsInRange, upsertDailySales, processOutflowOrOutbound } from "@/lib/upload-helpers";
+import { bulkUpsertUnmappedShopeeItems } from "@/lib/bulk-unmapped";
 
 export const maxDuration = 30;
 
@@ -192,14 +193,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Save unmapped items
-    for (const item of unmappedItems) {
-      await prisma.unmappedShopeeItem.upsert({
-        where: { skuInduk_namaVariasi: { skuInduk: item.skuInduk, namaVariasi: item.namaVariasi } },
-        create: { skuInduk: item.skuInduk, namaVariasi: item.namaVariasi, orderCount: 1 },
-        update: { orderCount: { increment: 1 }, lastSeen: new Date() },
-      });
-    }
+    // Save unmapped items (bulk — 3 queries instead of N)
+    await bulkUpsertUnmappedShopeeItems(unmappedItems);
     results.unmappedCount = unmappedItems.length;
 
     // Bulk insert pending rows (parking lot)

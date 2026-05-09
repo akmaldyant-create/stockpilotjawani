@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
+import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 
 export const maxDuration = 60;
 
@@ -161,14 +162,8 @@ async function doSync(dateParam: string | null) {
     }
   }
 
-  // 4. Save unmapped items
-  for (const name of unmappedSet) {
-    await prisma.unmappedItem.upsert({
-      where: { itemName_source: { itemName: name, source: "scalev" } },
-      create: { itemName: name, source: "scalev", orderCount: 1 },
-      update: { orderCount: { increment: 1 }, lastSeen: new Date() },
-    });
-  }
+  // 4. Save unmapped items (bulk — 3 queries instead of N)
+  await bulkUpsertUnmappedItems(unmappedSet, "scalev");
   if (pendingParkingRows.length > 0) {
     await prisma.pendingScalevSale.createMany({ data: pendingParkingRows });
   }

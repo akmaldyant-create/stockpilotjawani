@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
+import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 
 export const maxDuration = 300;
 
@@ -252,18 +253,8 @@ async function doSync(opts: SyncOpts = {}) {
     draftMap.set(resi, draft);
   }
 
-  // Bulk upsert unmapped items
-  if (unmappedNames.size > 0) {
-    await Promise.all(
-      Array.from(unmappedNames).map((name) =>
-        prisma.unmappedItem.upsert({
-          where: { itemName_source: { itemName: name, source: "mengantar" } },
-          create: { itemName: name, source: "mengantar", orderCount: 1 },
-          update: { orderCount: { increment: 1 }, lastSeen: new Date() },
-        })
-      )
-    );
-  }
+  // Bulk upsert unmapped items (3 queries total, not N)
+  await bulkUpsertUnmappedItems(unmappedNames, "mengantar");
 
   // Batch fetch:
   //  - existingInRange: pending dalam scope syncedAt >= startDate (untuk cleanup)

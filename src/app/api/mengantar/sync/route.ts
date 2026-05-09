@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { processOutflowOrOutbound } from "@/lib/upload-helpers";
+import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 
 // Bearer auth untuk cron dari Vercel (CRON_SECRET). Dev tanpa secret = allowed.
 // Manual trigger dari UI pakai POST — tidak kena auth check ini.
@@ -184,14 +185,8 @@ async function doSync() {
       if (!matchedAny) stats.skippedNoMapping++;
     }
 
-    // 4. Save unmapped items
-    for (const name of unmappedNames) {
-      await prisma.unmappedItem.upsert({
-        where: { itemName_source: { itemName: name, source: "mengantar" } },
-        create: { itemName: name, source: "mengantar", orderCount: 1 },
-        update: { orderCount: { increment: 1 }, lastSeen: new Date() },
-      });
-    }
+    // 4. Save unmapped items (bulk — 3 queries instead of N)
+    await bulkUpsertUnmappedItems(unmappedNames, "mengantar");
 
     // 5. Delete-by-diff: hapus PENDING mengantar (30 hari scope) yang TIDAK ada di hasil API
     const apiResiSet = new Set(outboundMap.keys());

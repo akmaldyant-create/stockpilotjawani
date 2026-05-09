@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { upsertDailySales, flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
+import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 
 export const maxDuration = 30;
 
@@ -86,13 +87,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (unmappedItems.length > 0) {
-      for (const itemName of unmappedItems) {
-        await prisma.unmappedItem.upsert({
-          where: { itemName_source: { itemName, source: "scalev" } },
-          create: { itemName, source: "scalev", orderCount: 1 },
-          update: { orderCount: { increment: 1 }, lastSeen: new Date() },
-        });
-      }
+      await bulkUpsertUnmappedItems(unmappedItems, "scalev");
     }
 
     function matchProducts(itemName: string) {

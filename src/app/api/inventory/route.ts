@@ -26,6 +26,16 @@ export async function GET(request: NextRequest) {
       },
     };
 
+    // Cuma select kolom yang dipake page (lihat InventoryItem di page.tsx).
+    // include: product:true sebelumnya load 15+ kolom — drop description, imageUrl,
+    // leadTimeDays, safetyStock, manualHpp, isActive, timestamps. Egress turun ~90%.
+    const selectShape = {
+      id: true,
+      quantity: true,
+      product: { select: { id: true, sku: true, name: true, category: true, unit: true } },
+      warehouse: { select: { id: true, name: true } },
+    } as const;
+
     if (paginated) {
       const page = Math.max(1, parseInt(pageParam ?? "1") || 1);
       const limit = Math.max(1, Math.min(200, parseInt(limitParam ?? "50") || 50));
@@ -34,7 +44,7 @@ export async function GET(request: NextRequest) {
       const [inventory, total] = await Promise.all([
         prisma.inventory.findMany({
           where,
-          include: { product: true, warehouse: true },
+          select: selectShape,
           orderBy: { product: { name: "asc" } },
           skip,
           take: limit,
@@ -47,7 +57,7 @@ export async function GET(request: NextRequest) {
 
     const inventory = await prisma.inventory.findMany({
       where,
-      include: { product: true, warehouse: true },
+      select: selectShape,
       orderBy: { product: { name: "asc" } },
     });
 

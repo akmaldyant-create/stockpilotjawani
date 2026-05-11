@@ -37,13 +37,21 @@ export async function GET(request: NextRequest) {
     : Prisma.empty;
 
   const [mutations, hppOutRows] = await Promise.all([
+    // Slim select — page cuma render date, inQty, outQty, product.sku/name, warehouse.name.
+    // Drop product.category dan warehouse.id (declared di interface tapi gak dirender).
+    // Safety cap 10k row buat protect kalau user kasih date range gede.
     prisma.stockMutation.findMany({
       where,
-      include: {
-        product: { select: { sku: true, name: true, category: true } },
-        warehouse: { select: { id: true, name: true } },
+      select: {
+        id: true,
+        date: true,
+        inQty: true,
+        outQty: true,
+        product: { select: { sku: true, name: true } },
+        warehouse: { select: { name: true } },
       },
       orderBy: [{ date: "desc" }, { product: { sku: "asc" } }],
+      take: 10000,
     }),
     prisma.$queryRaw<Array<{ total_hpp_out: number }>>`
       SELECT COALESCE(SUM(sm."outQty" * COALESCE(p."manualHpp", hpp.avg_hpp, 0)), 0)::float AS total_hpp_out

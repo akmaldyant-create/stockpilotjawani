@@ -18,8 +18,8 @@ interface Mutation {
   date: string;
   inQty: number;
   outQty: number;
-  product: { sku: string; name: string; category: string | null };
-  warehouse: { id: string; name: string };
+  product: { sku: string; name: string };
+  warehouse: { name: string };
 }
 
 interface Summary {

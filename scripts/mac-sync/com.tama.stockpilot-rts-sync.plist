@@ -10,6 +10,7 @@
   <array>
     <string>/opt/homebrew/bin/npx</string>
     <string>tsx</string>
+    <string>--env-file=.env</string>
     <string>--env-file=.env.local</string>
     <string>scripts/mac-sync/rts-sync.ts</string>
   </array>

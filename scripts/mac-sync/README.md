@@ -19,12 +19,13 @@ Vercel cron tetap jalan sebagai backup (handle 48h fresh window di plan Hobby).
    npx prisma generate
    ```
 
-3. Setup env. Copy `.env.local` dari dev machine ke repo root. Minimum yang dibutuhin:
+3. Setup env. Copy `.env` + `.env.local` dari dev machine ke repo root. Required vars:
    ```
-   DATABASE_URL=postgres://...      # Supabase pooler URL
-   MENGANTAR_API_KEY=API-...
+   DATABASE_URL=postgres://...      # Supabase pooler URL — biasanya di .env
+   MENGANTAR_API_KEY=API-...        # di .env.local
    MENGANTAR_BASE_URL=https://api-public.mengantar.com
    ```
+   Plist pakai dua `--env-file` flags untuk load dua file.
 
 4. Install plist:
    ```bash

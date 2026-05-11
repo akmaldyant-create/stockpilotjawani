@@ -24,8 +24,12 @@ Vercel cron tetap jalan sebagai backup (handle 48h fresh window di plan Hobby).
    DATABASE_URL=postgres://...      # Supabase pooler URL — biasanya di .env
    MENGANTAR_API_KEY=API-...        # di .env.local
    MENGANTAR_BASE_URL=https://api-public.mengantar.com
+   FONNTE_API_TOKEN=...             # untuk error notif WA, di .env.local
    ```
    Plist pakai dua `--env-file` flags untuk load dua file.
+
+   **WA notif:** kalau sync crash, script kirim WA ke `6281388309274` via Fonnte.
+   Hardcoded di `rts-sync.ts` — ganti target di sana kalau perlu.
 
 4. Install plist:
    ```bash

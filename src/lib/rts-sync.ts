@@ -8,7 +8,7 @@ import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 // 60 hari biar paket yang createdAt-nya lama tapi baru RTS sekarang masih ke-catch
 // (API Mengantar cuma support filter dateRange by createdAt, bukan lastStatusChange).
 const RTS_RANGE_DAYS = 60;
-export const DEFAULT_BACKFILL_CUTOFF = new Date("2026-04-08T00:00:00.000Z");
+export const DEFAULT_BACKFILL_CUTOFF = new Date("2026-03-01T00:00:00.000Z");
 
 // Window untuk daily incremental: hanya upsert resi dengan lastStatusChange dalam 48 jam terakhir.
 // Resi yang masih di pipeline RTS tapi tidak update >48h hanya disentuh syncedAt-nya (cheap update).

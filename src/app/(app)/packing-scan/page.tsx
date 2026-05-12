@@ -138,7 +138,16 @@ export default function PackingScanPage() {
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
   useEffect(() => {
-    fetch("/api/warehouses").then(r => r.json()).then(d => { if (Array.isArray(d)) setWarehouses(d); }).catch(() => {});
+    fetch("/api/warehouses").then(r => r.json()).then(d => {
+      if (!Array.isArray(d)) return;
+      setWarehouses(d);
+      // Staff scoped ke 1 warehouse → auto-set packer "Packer {nama gudang}"
+      // selama belum ada packer tersimpan di localStorage.
+      if (d.length === 1) {
+        const saved = typeof window !== "undefined" ? localStorage.getItem("stockpilot.packerName") : null;
+        if (!saved) setPackerName(`Packer ${d[0].name}`);
+      }
+    }).catch(() => {});
   }, []);
 
   const fetchPending = useCallback(async () => {

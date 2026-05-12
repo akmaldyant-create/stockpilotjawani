@@ -8,6 +8,8 @@ const STAFF_ALLOWED_PREFIXES = [
   "/api/packing-scan",
   "/api/returns",
   "/api/opname",
+  "/api/packers",
+  "/api/warehouses",
 ];
 
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];

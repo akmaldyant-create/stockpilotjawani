@@ -13,6 +13,7 @@ import {
   ScanBarcode,
   Undo2,
   History,
+  Store,
   LucideIcon,
 } from "lucide-react";
 
@@ -46,6 +47,7 @@ export const navItems: NavItem[] = [
 
   // Konfigurasi
   { href: "/mapping", label: "Mapping", icon: Link2 },
+  { href: "/settings/scalev-stores", label: "Toko Scalev", icon: Store },
   { href: "/import", label: "Import Data", icon: FileUp },
   { href: "/panduan", label: "Panduan", icon: BookOpen },
 ];

@@ -1,0 +1,27 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export const maxDuration = 10;
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await request.json();
+
+    const data: { requireMapping?: boolean } = {};
+    if (typeof body.requireMapping === "boolean") data.requireMapping = body.requireMapping;
+
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
+    }
+
+    const updated = await prisma.scalevStore.update({ where: { id }, data });
+    return NextResponse.json(updated);
+  } catch (error) {
+    console.error("PATCH /api/scalev-stores/[id] error:", error);
+    return NextResponse.json({ error: "Update failed" }, { status: 500 });
+  }
+}

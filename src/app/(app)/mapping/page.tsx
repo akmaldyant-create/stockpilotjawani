@@ -116,7 +116,7 @@ export default function MappingPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [mappingsRes, productsRes, unmappedRes, shopeeMappingsRes, unmappedShopeeRes, unmappedMengantarRes, gudangMappingsRes, unmappedGudangRes, warehousesRes, pendingRes, pendingShopeeRes] = await Promise.all([
+      const [mappingsRes, productsRes, unmappedRes, shopeeMappingsRes, unmappedShopeeRes, unmappedMengantarRes, gudangMappingsRes, unmappedGudangRes, warehousesRes, pendingRes, pendingShopeeRes, scalevVariantsRes] = await Promise.all([
         fetch("/api/scalev-mapping"),
         fetch("/api/products/lite"),
         fetch("/api/unmapped-items?source=scalev"),
@@ -128,6 +128,7 @@ export default function MappingPage() {
         fetch("/api/warehouses"),
         fetch("/api/pending-scalev-sales"),
         fetch("/api/pending-shopee-orders"),
+        fetch("/api/scalev-variants?unmappedOnly=true&requireMapping=true"),
       ]);
       const mappingsData = await mappingsRes.json();
       const productsData = await productsRes.json();
@@ -172,17 +173,33 @@ export default function MappingPage() {
       setProducts(Array.isArray(productsData) ? productsData : []);
       setShopeeMappings(Array.isArray(shopeeMappingsData) ? shopeeMappingsData : []);
 
-      // Load unmapped Scalev items from DB
-      if (Array.isArray(unmappedData) && unmappedData.length > 0) {
-        const mappedNames = new Set(
-          (Array.isArray(mappingsData) ? mappingsData : []).map((m: Mapping) => m.itemName.toLowerCase())
-        );
-        const stillUnmapped = unmappedData
+      // Load unmapped Scalev items: variant API (proactive, dari toko wajib-mapping)
+      // adalah source utama; fallback ke UnmappedItem (reactive dari CSV upload) kalo
+      // user belum sync variants.
+      const variantsPayload = await scalevVariantsRes.json().catch(() => ({ variants: [] }));
+      const variantNames: string[] = Array.isArray(variantsPayload?.variants)
+        ? variantsPayload.variants
+            .map((v: { variantName?: string }) => v.variantName)
+            .filter((n: unknown): n is string => typeof n === "string" && n.length > 0)
+        : [];
+
+      const mappedNames = new Set(
+        (Array.isArray(mappingsData) ? mappingsData : []).map((m: Mapping) => m.itemName.toLowerCase())
+      );
+
+      let scalevUnmapped: string[];
+      if (variantNames.length > 0) {
+        // Variant API udah filter unmappedOnly=true + requireMapping=true, langsung pakai
+        scalevUnmapped = Array.from(new Set(variantNames));
+      } else if (Array.isArray(unmappedData) && unmappedData.length > 0) {
+        scalevUnmapped = unmappedData
           .map((u: { itemName: string }) => u.itemName)
           .filter((name: string) => !mappedNames.has(name.toLowerCase()));
-        setUnmatchedItems(stillUnmapped);
-        if (stillUnmapped.length > 0) setTab("unmapped");
+      } else {
+        scalevUnmapped = [];
       }
+      setUnmatchedItems(scalevUnmapped);
+      if (scalevUnmapped.length > 0) setTab("unmapped");
 
       // Load unmapped Shopee items from DB
       if (Array.isArray(unmappedShopeeData) && unmappedShopeeData.length > 0) {

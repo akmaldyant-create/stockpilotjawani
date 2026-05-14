@@ -35,12 +35,18 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const source = searchParams.get("source"); // "scalev" | "mengantar" | "gudang" | null (all)
+    const storeOn = searchParams.get("storeOn") === "true"; // filter ke toko Scalev yg requireMapping=true
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
     const paginated = pageParam !== null || limitParam !== null;
 
     const where: Record<string, unknown> = {};
     if (source) where.source = source;
+    if (storeOn) {
+      // Cuma row yang punya storeId AND store.requireMapping=true.
+      // Item legacy tanpa storeId tersembunyi sampai cron re-fetch (yang akan tag storeId).
+      where.store = { requireMapping: true };
+    }
 
     if (paginated) {
       const page = Math.max(1, parseInt(pageParam ?? "1") || 1);

@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 export async function bulkUpsertUnmappedItems(
   itemNames: Iterable<string>,
   source: string,
+  storeId?: string | null,
 ) {
   const names = [...new Set(itemNames)].filter((n) => n && n.trim());
   if (names.length === 0) return { updated: 0, created: 0 };
@@ -34,13 +35,14 @@ export async function bulkUpsertUnmappedItems(
       data: {
         orderCount: { increment: 1 },
         lastSeen: new Date(),
+        ...(storeId ? { storeId } : {}),
       },
     });
   }
 
   if (toCreate.length > 0) {
     await prisma.unmappedItem.createMany({
-      data: toCreate.map((itemName) => ({ itemName, source, orderCount: 1 })),
+      data: toCreate.map((itemName) => ({ itemName, source, orderCount: 1, storeId: storeId ?? null })),
       skipDuplicates: true,
     });
   }

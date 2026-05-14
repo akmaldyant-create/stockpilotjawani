@@ -176,6 +176,52 @@ export async function listStores(
   return all;
 }
 
+export type ScalevOrderRaw = {
+  id: number; // Scalev internal order ID — pakai sebagai dedup key
+  order_id: string; // human readable
+  status: string;
+  confirmed_time: string | null;
+  platform?: string;
+  final_variants?: Record<string, number>; // variantName → qty
+  store?: { id: number; name: string };
+};
+
+export async function listOrders(
+  opts: {
+    store_id: number;
+    confirmed_time_since?: string; // ISO 8601
+    confirmed_time_until?: string;
+    status?: string;
+  }
+): Promise<ScalevOrderRaw[]> {
+  // Status sales valid (mirror CSV upload route)
+  const VALID_STATUSES = ["confirmed", "in_process", "ready", "shipped", "shipped_rts", "completed"];
+  const statuses = opts.status ? [opts.status] : VALID_STATUSES;
+
+  const all: ScalevOrderRaw[] = [];
+  for (const status of statuses) {
+    let lastId: number | undefined;
+    while (true) {
+      const args: Record<string, unknown> = {
+        store_id: String(opts.store_id),
+        page_size: 25,
+        status,
+        columns: "order_id,final_variants,store,status,confirmed_time,platform",
+      };
+      if (opts.confirmed_time_since) args.confirmed_time_since = opts.confirmed_time_since;
+      if (opts.confirmed_time_until) args.confirmed_time_until = opts.confirmed_time_until;
+      if (lastId != null) args.last_id = lastId;
+
+      const env = await callMcp<McpEnvelope<ScalevPage<ScalevOrderRaw>>>("list_order", args);
+      const page = env.data;
+      all.push(...page.results);
+      if (!page.has_next || page.last_id == null || page.results.length === 0) break;
+      lastId = page.last_id;
+    }
+  }
+  return all;
+}
+
 export async function listStoresProducts(
   storeId: number,
   opts: { item_type?: "physical" | "digital" | "course" } = {}

@@ -170,12 +170,16 @@ model UnmappedItem {
   id         String   @id @default(cuid())
   itemName   String
   source     String   @default("scalev") // "scalev" | "mengantar"
+  storeId    String?  // FK ke ScalevStore (untuk Scalev source — diisi dari cron)
   lastSeen   DateTime @default(now())
   orderCount Int      @default(1)
+
+  store ScalevStore? @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
   @@unique([itemName, source])
   @@index([itemName])
   @@index([source])
+  @@index([storeId])
 }
 
 enum POStatus {
@@ -530,18 +534,22 @@ model ScalevMapping {
 }
 
 model ScalevStore {
-  id             String    @id @default(cuid())
-  scalevStoreId  Int       @unique
-  businessId     Int
-  name           String
-  customDomain   String?
-  logoUrl        String?
-  requireMapping Boolean   @default(false)
-  lastSyncedAt   DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  scalevStoreId   Int       @unique
+  businessId      Int
+  name            String
+  customDomain    String?
+  logoUrl         String?
+  requireMapping  Boolean   @default(false)
+  lastSyncedAt    DateTime?
+  lastOrderSyncAt DateTime? // cron: timestamp last successful order pull
 
-  variants ScalevStoreVariant[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  variants      ScalevStoreVariant[]
+  unmappedItems UnmappedItem[]
+  syncedOrders  SyncedScalevOrder[]
 
   @@index([requireMapping])
 }
@@ -573,4 +581,20 @@ model ScalevStoreVariant {
   @@id([storeId, variantId])
   @@index([storeId])
   @@index([variantId])
+}
+
+// Tracking order yang udah di-process cron (idempotency).
+// Skip kalau scalevOrderId udah ada — gak double-count meskipun cron jalan ulang
+// atau range overlap dengan CSV upload.
+model SyncedScalevOrder {
+  id            String   @id @default(cuid())
+  scalevOrderId String   @unique
+  storeId       String
+  status        String
+  syncedAt      DateTime @default(now())
+
+  store ScalevStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@index([syncedAt])
 }

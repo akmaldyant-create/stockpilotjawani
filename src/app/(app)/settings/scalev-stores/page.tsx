@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { RefreshCw, Download, Check, X } from "lucide-react";
+import { RefreshCw, Download } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 
@@ -127,8 +127,8 @@ export default function ScalevStoresSettingsPage() {
         <div>
           <h1 className="text-2xl font-semibold">Toko Scalev</h1>
           <p className="text-sm text-muted-foreground">
-            Aktifin &quot;wajib mapping&quot; buat toko yang jual produk fisik. Variant dari toko ini
-            akan muncul di halaman Mapping.
+            Toggle On = cron harian akan pull order dari toko ini + item yang belum mapping muncul di halaman Mapping.
+            Toggle Off = toko di-skip total (gak ke-fetch).
           </p>
         </div>
         <Button onClick={handleSyncStores} disabled={syncingStores}>
@@ -187,23 +187,22 @@ export default function ScalevStoresSettingsPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        size="sm"
-                        variant={s.requireMapping ? "default" : "outline"}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={s.requireMapping}
                         onClick={() => handleToggle(s)}
                         disabled={togglePending.has(s.id)}
-                        className="h-7"
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
+                          s.requireMapping ? "bg-emerald-600" : "bg-gray-300"
+                        }`}
                       >
-                        {s.requireMapping ? (
-                          <>
-                            <Check className="mr-1 h-3 w-3" /> Wajib
-                          </>
-                        ) : (
-                          <>
-                            <X className="mr-1 h-3 w-3" /> Tidak
-                          </>
-                        )}
-                      </Button>
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                            s.requireMapping ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {s.lastSyncedAt ? formatDate(s.lastSyncedAt) : "—"}

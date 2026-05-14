@@ -12,9 +12,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { RefreshCw, Download } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/format";
 
 interface ScalevStoreRow {
   id: string;
@@ -24,15 +23,12 @@ interface ScalevStoreRow {
   customDomain: string | null;
   logoUrl: string | null;
   requireMapping: boolean;
-  lastSyncedAt: string | null;
-  counts: { mapped: number; unmapped: number; total: number };
 }
 
 export default function ScalevStoresSettingsPage() {
   const [stores, setStores] = useState<ScalevStoreRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncingStores, setSyncingStores] = useState(false);
-  const [syncingVariants, setSyncingVariants] = useState<Set<string>>(new Set());
   const [togglePending, setTogglePending] = useState<Set<string>>(new Set());
 
   const fetchStores = useCallback(async () => {
@@ -93,33 +89,7 @@ export default function ScalevStoresSettingsPage() {
     }
   };
 
-  const handleSyncVariants = async (store: ScalevStoreRow) => {
-    setSyncingVariants((prev) => new Set(prev).add(store.id));
-    try {
-      const res = await fetch(`/api/scalev-stores/${store.id}/sync-variants`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Sync produk gagal");
-      toast.success(
-        `${store.name}: ${data.productCount} produk, ${data.variantCount} variant tersimpan`
-      );
-      await fetchStores();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Sync produk gagal");
-    } finally {
-      setSyncingVariants((prev) => {
-        const n = new Set(prev);
-        n.delete(store.id);
-        return n;
-      });
-    }
-  };
-
   const totalRequire = stores.filter((s) => s.requireMapping).length;
-  const totalUnmapped = stores
-    .filter((s) => s.requireMapping)
-    .reduce((sum, s) => sum + s.counts.unmapped, 0);
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -127,8 +97,7 @@ export default function ScalevStoresSettingsPage() {
         <div>
           <h1 className="text-2xl font-semibold">Toko Scalev</h1>
           <p className="text-sm text-muted-foreground">
-            Toggle On = cron harian akan pull order dari toko ini + item yang belum mapping muncul di halaman Mapping.
-            Toggle Off = toko di-skip total (gak ke-fetch).
+            Toggle On = cron harian pull order dari toko ini. Off = di-skip total.
           </p>
         </div>
         <Button onClick={handleSyncStores} disabled={syncingStores}>
@@ -140,9 +109,6 @@ export default function ScalevStoresSettingsPage() {
       <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
         <Badge variant="outline">{stores.length} toko terdaftar</Badge>
         <Badge variant="outline">{totalRequire} wajib mapping</Badge>
-        {totalUnmapped > 0 && (
-          <Badge variant="destructive">{totalUnmapped} variant belum mapping</Badge>
-        )}
       </div>
 
       <Card>
@@ -159,12 +125,7 @@ export default function ScalevStoresSettingsPage() {
                 <TableRow>
                   <TableHead>Nama Toko</TableHead>
                   <TableHead>Business</TableHead>
-                  <TableHead className="text-right">Variant</TableHead>
-                  <TableHead className="text-right">Mapped</TableHead>
-                  <TableHead className="text-right">Belum</TableHead>
                   <TableHead>Wajib Mapping</TableHead>
-                  <TableHead>Last Sync</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -177,15 +138,6 @@ export default function ScalevStoresSettingsPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-muted-foreground">{s.businessId}</TableCell>
-                    <TableCell className="text-right">{s.counts.total}</TableCell>
-                    <TableCell className="text-right text-emerald-600">{s.counts.mapped}</TableCell>
-                    <TableCell className="text-right">
-                      {s.counts.unmapped > 0 ? (
-                        <span className="text-red-600 font-medium">{s.counts.unmapped}</span>
-                      ) : (
-                        <span className="text-muted-foreground">0</span>
-                      )}
-                    </TableCell>
                     <TableCell>
                       <button
                         type="button"
@@ -203,23 +155,6 @@ export default function ScalevStoresSettingsPage() {
                           }`}
                         />
                       </button>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {s.lastSyncedAt ? formatDate(s.lastSyncedAt) : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleSyncVariants(s)}
-                        disabled={syncingVariants.has(s.id)}
-                        className="h-7"
-                      >
-                        <Download
-                          className={`mr-1 h-3 w-3 ${syncingVariants.has(s.id) ? "animate-pulse" : ""}`}
-                        />
-                        Sync produk
-                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

@@ -61,6 +61,7 @@ model Product {
   outboundOrderItemOriginals OutboundOrderItem[] @relation("OutboundOrderItemOriginalProduct")
   returnLogItems     ReturnLogItem[]
   pendingReturnItems PendingReturnItem[]
+  mengantarOrderItems MengantarOrderItem[]
   @@index([sku])
   @@index([name])
   @@index([category])
@@ -534,67 +535,68 @@ model ScalevMapping {
 }
 
 model ScalevStore {
-  id              String    @id @default(cuid())
-  scalevStoreId   Int       @unique
-  businessId      Int
-  name            String
-  customDomain    String?
-  logoUrl         String?
-  requireMapping  Boolean   @default(false)
-  lastSyncedAt    DateTime?
-  lastOrderSyncAt DateTime? // cron: timestamp last successful order pull
+  id             String   @id @default(cuid())
+  scalevStoreId  Int      @unique
+  businessId     Int
+  name           String
+  customDomain   String?
+  logoUrl        String?
+  requireMapping Boolean  @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  variants      ScalevStoreVariant[]
   unmappedItems UnmappedItem[]
-  syncedOrders  SyncedScalevOrder[]
 
   @@index([requireMapping])
 }
 
-model ScalevVariant {
-  id              String   @id @default(cuid())
-  scalevVariantId Int      @unique
-  scalevProductId Int
-  variantName     String
-  productName     String
-  itemType        String
-  lastSeenAt      DateTime @default(now())
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+model MengantarOrder {
+  id               String    @id
+  orderId          String?
+  cnoteNo          String?
+  courier          String?
+  status           String
+  statusClass      String
+  receiverPhone    String
+  receiverName     String?
+  receiverCity     String?
+  receiverRegion   String?
+  goodsDesc        String?
+  codAmount        Int       @default(0)
+  createdAt        DateTime
+  lastStatusChange DateTime?
+  syncedAt         DateTime  @default(now())
 
-  stores ScalevStoreVariant[]
+  items MengantarOrderItem[]
 
-  @@index([scalevProductId])
-  @@index([variantName])
+  @@index([receiverPhone, createdAt])
+  @@index([statusClass, createdAt])
+  @@index([createdAt])
 }
 
-model ScalevStoreVariant {
-  storeId   String
-  variantId String
-
-  store   ScalevStore   @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  variant ScalevVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
-
-  @@id([storeId, variantId])
-  @@index([storeId])
-  @@index([variantId])
-}
-
-// Tracking order yang udah di-process cron (idempotency).
-// Skip kalau scalevOrderId udah ada — gak double-count meskipun cron jalan ulang
-// atau range overlap dengan CSV upload.
-model SyncedScalevOrder {
+model MengantarOrderItem {
   id            String   @id @default(cuid())
-  scalevOrderId String   @unique
-  storeId       String
-  status        String
-  syncedAt      DateTime @default(now())
+  orderId       String
+  productId     String?
+  rawItemName   String
+  quantity      Int      @default(1)
+  skuInduk      String?
+  receiverPhone String
+  createdAt     DateTime
+  statusClass   String
 
-  store ScalevStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order   MengantarOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
 
-  @@index([storeId])
-  @@index([syncedAt])
+  @@index([productId, createdAt])
+  @@index([receiverPhone, createdAt])
+  @@index([skuInduk, receiverPhone, createdAt])
+  @@index([statusClass])
+}
+
+model MengantarSyncState {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

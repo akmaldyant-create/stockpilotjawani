@@ -171,11 +171,6 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
       await prisma.pendingScalevSale.createMany({ data: pendingRowsForStore });
     }
 
-    await prisma.scalevStore.update({
-      where: { id: store.id },
-      data: { lastOrderSyncAt: new Date() },
-    });
-
     stats.perStore.push({
       name: store.name,
       storeId: store.scalevStoreId,

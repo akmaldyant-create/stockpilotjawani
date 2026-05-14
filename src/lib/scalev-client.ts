@@ -13,23 +13,6 @@ export type ScalevStoreRaw = {
   custom_domain?: { id: number; full_url: string; is_verified: boolean } | null;
 };
 
-export type ScalevVariantRaw = {
-  id: number;
-  name: string;
-  display?: string | null;
-  fullname?: string | null;
-};
-
-export type ScalevProductRaw = {
-  id: number;
-  name: string;
-  display: string;
-  item_type: "physical" | "digital" | "course";
-  item_type_name?: string;
-  variant_count?: number;
-  variants?: ScalevVariantRaw[];
-};
-
 type ScalevPage<T> = {
   has_next: boolean;
   last_id: number | null;
@@ -222,26 +205,3 @@ export async function listOrders(
   return all;
 }
 
-export async function listStoresProducts(
-  storeId: number,
-  opts: { item_type?: "physical" | "digital" | "course" } = {}
-): Promise<ScalevProductRaw[]> {
-  const all: ScalevProductRaw[] = [];
-  let lastId: number | undefined;
-
-  while (true) {
-    const args: Record<string, unknown> = { store_id: storeId, page_size: 25 };
-    if (opts.item_type) args.item_type = opts.item_type;
-    if (lastId != null) args.last_id = lastId;
-
-    const env = await callMcp<McpEnvelope<ScalevPage<ScalevProductRaw>>>(
-      "list_stores_products",
-      args
-    );
-    const page = env.data;
-    all.push(...page.results);
-    if (!page.has_next || page.last_id == null || page.results.length === 0) break;
-    lastId = page.last_id;
-  }
-  return all;
-}

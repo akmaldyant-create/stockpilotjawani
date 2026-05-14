@@ -124,10 +124,6 @@ async function main() {
     if (pendingRows.length > 0) {
       await prisma.pendingScalevSale.createMany({ data: pendingRows });
     }
-    await prisma.scalevStore.update({
-      where: { id: store.id },
-      data: { lastOrderSyncAt: new Date() },
-    });
   }
 
   const createRows = [...salesMap.values()].map((s) => ({

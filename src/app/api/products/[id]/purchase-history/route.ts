@@ -24,8 +24,11 @@ export async function GET(
     orderBy: { purchaseOrder: { orderDate: "desc" } },
   });
 
-  // Calculate HPP (weighted average) from RECEIVED POs only
+  // Calculate HPP (weighted average): prefer RECEIVED POs;
+  // fallback to non-CANCELLED if product has no RECEIVED yet (better than 0)
   const receivedItems = items.filter((i) => i.purchaseOrder.status === "RECEIVED");
+  const nonCancelledItems = items.filter((i) => i.purchaseOrder.status !== "CANCELLED");
+  const sourceItems = receivedItems.length > 0 ? receivedItems : nonCancelledItems;
 
   let hpp = 0;
   let lowestPrice = 0;
@@ -33,7 +36,7 @@ export async function GET(
   let totalCost = 0;
   let totalQty = 0;
 
-  for (const item of receivedItems) {
+  for (const item of sourceItems) {
     const price = item.adjustedPrice ?? item.buyPrice;
     const qty = item.receivedQty ?? item.quantity;
     totalCost += price * qty;
@@ -46,8 +49,8 @@ export async function GET(
     hpp = totalCost / totalQty;
   }
 
-  if (receivedItems.length > 0) {
-    const latest = receivedItems[0];
+  if (sourceItems.length > 0) {
+    const latest = sourceItems[0];
     lastPrice = latest.adjustedPrice ?? latest.buyPrice;
   }
 

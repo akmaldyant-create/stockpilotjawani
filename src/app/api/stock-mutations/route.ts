@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
                / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0) AS avg_hpp
         FROM "PurchaseOrderItem" poi
         JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
-        WHERE po.status != 'CANCELLED'
+        WHERE po.status = 'RECEIVED'
         GROUP BY poi."productId"
       ) hpp ON hpp."productId" = sm."productId"
       WHERE sm.date >= ${dateGte}

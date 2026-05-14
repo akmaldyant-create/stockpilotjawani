@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
     // HPP weighted avg: SUM(price * qty) / SUM(qty)
     //   price = COALESCE(adjustedPrice, buyPrice)
     //   qty = COALESCE(receivedQty, quantity)
-    //   excluding CANCELLED POs
+    //   Prefer RECEIVED POs; fallback to non-CANCELLED if product has no RECEIVED yet
     const rows = await prisma.$queryRaw<
       Array<{
         id: string;
@@ -72,8 +72,16 @@ export async function GET(request: NextRequest) {
       ) s ON s."productId" = p.id
       LEFT JOIN (
         SELECT poi."productId",
-               SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
-               / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0) AS avg_hpp
+               COALESCE(
+                 SUM(CASE WHEN po.status = 'RECEIVED'
+                          THEN COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity)
+                          END)
+                 / NULLIF(SUM(CASE WHEN po.status = 'RECEIVED'
+                                   THEN COALESCE(poi."receivedQty", poi.quantity)
+                                   END), 0),
+                 SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
+                 / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0)
+               ) AS avg_hpp
         FROM "PurchaseOrderItem" poi
         JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
         WHERE po.status != 'CANCELLED'

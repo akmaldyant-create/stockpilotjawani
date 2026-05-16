@@ -99,21 +99,26 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     else mappingLookup.set(key, [entry]);
   }
 
-  // 3. Idempotent replace: hapus row Scalev untuk tanggal target sekali aja sebelum re-insert
-  const del = await prisma.dailySales.deleteMany({
-    where: { channel: "scalev", date: targetDate },
-  });
-  stats.deletedRows = del.count;
-
-  // Aggregate sales across all On stores
+  // Aggregate sales across all On stores. Fetch + agregasi dilakukan di luar transaction
+  // (Scalev fetch bisa 4 menit; transaction panjang = connection pool issue).
+  // Delete + insert akan di-bungkus transaction pendek di akhir biar atomic.
   const salesMap = new Map<string, { productId: string; date: Date; qty: number }>();
 
   // 4. Loop per On store: fetch + process
   for (const store of onStores) {
-    const orders = await listOrders({
+    const rawOrders = await listOrders({
       store_id: store.scalevStoreId,
       confirmed_time_since: startUtc.toISOString(),
       confirmed_time_until: endUtc.toISOString(),
+    });
+
+    // Scalev MCP `list_order` filter confirmed_time_*-nya ga reliable — sering bocor
+    // return order dari hari lain. Client-side filter lagi biar match dashboard Scalev
+    // (yang count by created_at, tapi praktiknya hampir match by confirmed_time juga).
+    const orders = rawOrders.filter((o) => {
+      if (!o.confirmed_time) return false;
+      const ct = new Date(o.confirmed_time);
+      return ct >= startUtc && ct <= endUtc;
     });
 
     stats.fetched += orders.length;
@@ -180,16 +185,28 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     });
   }
 
-  // 5. Insert DailySales (aggregated across all On stores)
+  // 5. Atomic replace: delete + insert di satu transaction pendek.
+  // Bug history: dulu deleteMany jalan di awal (sebelum fetch 4 menit), createMany di akhir.
+  // Kalau 2 sync race / flush concurrent insert duluan → createMany kena unique constraint
+  // → ROLLBACK insert TAPI delete sudah commit duluan → data hilang. Sekarang atomic.
   const createRows = [...salesMap.values()].map((s) => ({
     productId: s.productId,
     date: s.date,
     channel: "scalev",
     quantity: s.qty,
   }));
-  if (createRows.length > 0) {
-    await prisma.dailySales.createMany({ data: createRows });
-  }
+  await prisma.$transaction(
+    async (tx) => {
+      const del = await tx.dailySales.deleteMany({
+        where: { channel: "scalev", date: targetDate },
+      });
+      stats.deletedRows = del.count;
+      if (createRows.length > 0) {
+        await tx.dailySales.createMany({ data: createRows });
+      }
+    },
+    { timeout: 30_000 }
+  );
   stats.insertedRows = createRows.length;
   stats.processed = createRows.length;
 

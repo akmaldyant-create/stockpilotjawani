@@ -21,8 +21,8 @@ function isStaffAllowed(pathname: string): boolean {
   );
 }
 
-export async function middleware(req: NextRequest) {
-  // Bypass middleware untuk Vercel cron (Bearer CRON_SECRET). Auth dicek di route level.
+export async function proxy(req: NextRequest) {
+  // Bypass proxy untuk Vercel cron (Bearer CRON_SECRET). Auth dicek di route level.
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret) {
     const auth = req.headers.get("authorization");

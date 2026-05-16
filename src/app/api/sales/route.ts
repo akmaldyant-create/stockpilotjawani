@@ -61,6 +61,20 @@ export async function GET() {
       ORDER BY date DESC
     `;
 
+    // Aggregate total harian buat chart 14 hari (semua produk + semua channel).
+    const dailyTotalRows = await prisma.$queryRaw<Array<{
+      date: string;
+      quantity: number;
+    }>>`
+      SELECT
+        TO_CHAR(date, 'YYYY-MM-DD') AS date,
+        SUM(quantity)::int AS quantity
+      FROM "DailySales"
+      WHERE date >= ${fourteenDaysAgo}
+      GROUP BY date
+    `;
+    const dailyTotalMap = new Map(dailyTotalRows.map((r) => [r.date, r.quantity]));
+
     // Set dates yang ada data — buat compute missingDates.
     const presentDates = new Set<string>(dailyRows.map((r) => r.date));
 
@@ -129,12 +143,15 @@ export async function GET() {
 
     // Missing dates: 14 hari terakhir yang sama sekali nggak ada row DailySales.
     // Exclude hari ini (belum tentu sync — cron jalan besok pagi).
+    // Sekaligus susun dailyTotals[] ordered (oldest → newest) buat chart, fill 0 untuk hari kosong.
     const missingDates: string[] = [];
+    const dailyTotals: { date: string; quantity: number }[] = [];
     for (let i = 14; i >= 1; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
       const key = d.toISOString().split("T")[0];
       if (!presentDates.has(key)) missingDates.push(key);
+      dailyTotals.push({ date: key, quantity: dailyTotalMap.get(key) ?? 0 });
     }
 
     return NextResponse.json({
@@ -147,6 +164,7 @@ export async function GET() {
         productCount: products.length,
       },
       missingDates,
+      dailyTotals,
     });
   } catch (error) {
     console.error("Sales API error:", error);

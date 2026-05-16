@@ -64,6 +64,62 @@ interface SalesOverall {
   productCount: number;
 }
 
+interface DailyTotal {
+  date: string;
+  quantity: number;
+}
+
+function SalesChart({ data }: { data: DailyTotal[] }) {
+  const max = Math.max(...data.map((d) => d.quantity), 1);
+  return (
+    <Card className="rounded-2xl border border-border/60">
+      <CardHeader className="pb-2 pt-3 px-3.5">
+        <CardTitle className="text-[13px] font-semibold flex items-center gap-1.5">
+          <BarChart3 className="h-3.5 w-3.5 text-primary" />
+          Trend Sales 14 Hari
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="px-3.5 pb-3">
+        <div className="flex items-end gap-1 sm:gap-1.5 h-[140px]">
+          {data.map((d) => {
+            const h = (d.quantity / max) * 100;
+            return (
+              <div
+                key={d.date}
+                className="group relative flex-1 flex flex-col items-end justify-end h-full"
+              >
+                <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none bg-foreground text-background text-[10px] font-medium px-1.5 py-0.5 rounded whitespace-nowrap z-10">
+                  {formatDate(d.date, false)}: {d.quantity.toLocaleString()}
+                </div>
+                <div
+                  className={`w-full rounded-t transition-colors ${
+                    d.quantity === 0
+                      ? "bg-muted border-t border-dashed border-border/60"
+                      : "bg-primary/70 group-hover:bg-primary"
+                  }`}
+                  style={{
+                    height: d.quantity === 0 ? "2px" : `${Math.max(h, 4)}%`,
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex gap-1 sm:gap-1.5 mt-1.5">
+          {data.map((d) => (
+            <div
+              key={d.date}
+              className="flex-1 text-center text-[9px] text-muted-foreground tabular-nums"
+            >
+              {d.date.slice(8, 10)}/{d.date.slice(5, 7)}
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function TrendBadge({ percent }: { percent: number }) {
   if (Math.abs(percent) < 1) {
     return (
@@ -92,6 +148,7 @@ export default function SalesPage() {
     categories: SalesCategory[];
     overall: SalesOverall;
     missingDates?: string[];
+    dailyTotals?: DailyTotal[];
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -254,6 +311,11 @@ export default function SalesPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Daily Sales Chart */}
+          {data.dailyTotals && data.dailyTotals.length > 0 && (
+            <SalesChart data={data.dailyTotals} />
+          )}
 
           {/* Category Summary */}
           {data.categories.length > 0 && (

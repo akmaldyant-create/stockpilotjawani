@@ -137,6 +137,12 @@ export default function ReturScanPage() {
     setSearchLoading(true);
     try {
       const res = await fetch(`/api/products?search=${encodeURIComponent(q)}&limit=10`);
+      if (!res.ok) {
+        setProductResults([]);
+        if (res.status === 403) toast.error("Akun ini tidak punya akses cari produk. Hubungi admin.");
+        else toast.error(`Gagal cari produk (${res.status})`);
+        return;
+      }
       const data = await res.json();
       const rows: ProductSearchResult[] = (data.products ?? []).map((p: { id: string; sku: string; name: string }) => ({
         id: p.id, sku: p.sku, name: p.name,
@@ -144,6 +150,7 @@ export default function ReturScanPage() {
       setProductResults(rows);
     } catch {
       setProductResults([]);
+      toast.error("Gagal cari produk — cek koneksi");
     }
     setSearchLoading(false);
   }, []);

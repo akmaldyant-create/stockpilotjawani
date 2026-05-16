@@ -12,13 +12,27 @@ const STAFF_ALLOWED_PREFIXES = [
   "/api/warehouses",
 ];
 
+// Path read-only buat staff: cuma method GET yang lolos.
+// Dipakai supaya retur manual bisa search produk tanpa membuka POST/PUT/DELETE.
+const STAFF_READONLY_GET_PREFIXES = ["/api/products"];
+
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
-function isStaffAllowed(pathname: string): boolean {
+function isStaffAllowed(pathname: string, method: string): boolean {
   if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return true;
-  return STAFF_ALLOWED_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`)
-  );
+  if (
+    STAFF_ALLOWED_PREFIXES.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    )
+  ) {
+    return true;
+  }
+  if (method === "GET") {
+    return STAFF_READONLY_GET_PREFIXES.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    );
+  }
+  return false;
 }
 
 export async function proxy(req: NextRequest) {
@@ -42,7 +56,7 @@ export async function proxy(req: NextRequest) {
   }
 
   if (token.role === "WAREHOUSE_STAFF") {
-    if (!isStaffAllowed(pathname)) {
+    if (!isStaffAllowed(pathname, req.method)) {
       if (pathname.startsWith("/api/")) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }

@@ -113,6 +113,14 @@ export default function MappingPage() {
   const addSkuPrefix = CATEGORIES.find(c => c.label === addCategory)?.code ?? "";
   const addFullSku = addSkuPrefix ? `${addSkuPrefix}-${addSkuSuffix}` : addSkuSuffix;
 
+  // Bulk-add SKU ke beberapa item Scalev sekaligus (mapped tab, channel scalev)
+  const [selectedItemNames, setSelectedItemNames] = useState<Set<string>>(new Set());
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+  const [bulkStaged, setBulkStaged] = useState<{ productId: string; sku: string; name: string; qtyPerOrder: number }[]>([]);
+  const [bulkProductSearch, setBulkProductSearch] = useState("");
+  const [bulkDropdownOpen, setBulkDropdownOpen] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
@@ -355,6 +363,98 @@ export default function MappingPage() {
     setSearch(itemName);
     setTab("unmapped");
     toast.success(`"${itemName}" siap di-edit — ubah lalu klik Simpan`);
+  }
+
+  // Bulk-add SKU ke beberapa item Scalev terpilih
+  function toggleItemSelection(itemName: string) {
+    setSelectedItemNames((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemName)) next.delete(itemName);
+      else next.add(itemName);
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    setSelectedItemNames(new Set());
+  }
+
+  function stageBulkProduct(product: Product) {
+    setBulkStaged((prev) => {
+      if (prev.some((s) => s.productId === product.id)) return prev;
+      return [...prev, { productId: product.id, sku: product.sku, name: product.name, qtyPerOrder: 1 }];
+    });
+    setBulkProductSearch("");
+    setBulkDropdownOpen(false);
+  }
+
+  function unstageBulkProduct(productId: string) {
+    setBulkStaged((prev) => prev.filter((s) => s.productId !== productId));
+  }
+
+  function updateBulkStagedQty(productId: string, qty: number) {
+    setBulkStaged((prev) => prev.map((s) => s.productId === productId ? { ...s, qtyPerOrder: Math.max(1, qty) } : s));
+  }
+
+  function openBulkDialog() {
+    if (selectedItemNames.size === 0) {
+      toast.error("Centang minimal satu item dulu");
+      return;
+    }
+    setBulkStaged([]);
+    setBulkProductSearch("");
+    setBulkDialogOpen(true);
+  }
+
+  function closeBulkDialog() {
+    setBulkDialogOpen(false);
+    setBulkStaged([]);
+    setBulkProductSearch("");
+    setBulkDropdownOpen(false);
+  }
+
+  async function commitBulkMapping() {
+    if (bulkStaged.length === 0) {
+      toast.error("Pilih minimal satu SKU dulu");
+      return;
+    }
+    const itemNames = Array.from(selectedItemNames);
+    if (itemNames.length === 0) return;
+
+    setBulkSaving(true);
+    try {
+      const payload = {
+        mappings: itemNames.flatMap((itemName) =>
+          bulkStaged.map((s) => ({ itemName, productId: s.productId, qtyPerOrder: s.qtyPerOrder }))
+        ),
+      };
+      const res = await fetch("/api/scalev-mapping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error();
+      const result = await res.json().catch(() => ({}));
+
+      // Refresh mappings from server
+      const mappingsRes = await fetch("/api/scalev-mapping");
+      const mappingsData = await mappingsRes.json();
+      setMappings(Array.isArray(mappingsData) ? mappingsData : []);
+
+      const total = typeof result.created === "number" ? result.created : payload.mappings.length;
+      const flushed = typeof result.flushed === "number" ? result.flushed : 0;
+      if (flushed > 0) {
+        toast.success(`${total} mapping diproses (${bulkStaged.length} SKU × ${itemNames.length} item) + ${flushed} sales lama auto-import`);
+      } else {
+        toast.success(`${total} mapping diproses (${bulkStaged.length} SKU × ${itemNames.length} item)`);
+      }
+
+      clearSelection();
+      closeBulkDialog();
+    } catch {
+      toast.error("Gagal menyimpan bulk mapping");
+    }
+    setBulkSaving(false);
   }
 
   // Shopee mapping functions
@@ -1161,58 +1261,106 @@ export default function MappingPage() {
                 if (existing) existing.push(m);
                 else grouped.set(m.itemName, [m]);
               }
+              const visibleItemNames = [...grouped.keys()];
+              const allSelected = visibleItemNames.length > 0 && visibleItemNames.every((n) => selectedItemNames.has(n));
+              const someSelected = !allSelected && visibleItemNames.some((n) => selectedItemNames.has(n));
+              const toggleAllVisible = () => {
+                setSelectedItemNames((prev) => {
+                  const next = new Set(prev);
+                  if (allSelected) {
+                    for (const n of visibleItemNames) next.delete(n);
+                  } else {
+                    for (const n of visibleItemNames) next.add(n);
+                  }
+                  return next;
+                });
+              };
               return (
-                <div className="max-h-[600px] overflow-auto rounded-md border border-border/40">
-                  <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent bg-muted/30">
-                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Item Name (Scalev)</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-center">Qty/Order</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {[...grouped.entries()].map(([itemName, items]) =>
-                        items.map((m, idx) => (
-                          <TableRow key={m.id} className="hover:bg-muted/30">
-                            <TableCell className="text-sm">
-                              {idx === 0 && (
-                                <div className="flex items-center gap-1.5">
-                                  <span>{m.itemName}</span>
-                                  {items.length > 1 && <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[10px]">Bundle ({items.length})</Badge>}
-                                  <button
-                                    onClick={() => editMapping(itemName)}
-                                    className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
-                                    title="Edit mapping"
-                                  >
-                                    <Pencil className="h-3 w-3" />Edit
-                                  </button>
-                                </div>
-                              )}
-                            </TableCell>
-                            <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
-                            <TableCell className="text-sm text-muted-foreground">{m.product.name}</TableCell>
-                            <TableCell className="text-center">
-                              <Badge variant="secondary">{m.qtyPerOrder}</Badge>
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => deleteMapping(m.id, m.itemName)}
-                                className="text-red-500 hover:text-red-700"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                <>
+                  {selectedItemNames.size > 0 && (
+                    <div className="mb-3 flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
+                      <span className="text-sm font-medium">{selectedItemNames.size} item dipilih</span>
+                      <Button size="sm" onClick={openBulkDialog} className="text-xs gap-1">
+                        <Plus className="h-3 w-3" />Tambah SKU ke item terpilih
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={clearSelection} className="text-xs ml-auto">
+                        <X className="h-3 w-3 mr-1" />Batalkan pilihan
+                      </Button>
+                    </div>
+                  )}
+                  <div className="max-h-[600px] overflow-auto rounded-md border border-border/40">
+                    <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent bg-muted/30">
+                          <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-10">
+                            <input
+                              type="checkbox"
+                              aria-label="Pilih semua item terlihat"
+                              checked={allSelected}
+                              ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                              onChange={toggleAllVisible}
+                              className="h-4 w-4 cursor-pointer accent-primary"
+                            />
+                          </TableHead>
+                          <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Item Name (Scalev)</TableHead>
+                          <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU</TableHead>
+                          <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
+                          <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-center">Qty/Order</TableHead>
+                          <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {[...grouped.entries()].map(([itemName, items]) =>
+                          items.map((m, idx) => (
+                            <TableRow key={m.id} className="hover:bg-muted/30">
+                              <TableCell className="align-top">
+                                {idx === 0 && (
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Pilih ${itemName}`}
+                                    checked={selectedItemNames.has(itemName)}
+                                    onChange={() => toggleItemSelection(itemName)}
+                                    className="h-4 w-4 cursor-pointer accent-primary"
+                                  />
+                                )}
+                              </TableCell>
+                              <TableCell className="text-sm">
+                                {idx === 0 && (
+                                  <div className="flex items-center gap-1.5">
+                                    <span>{m.itemName}</span>
+                                    {items.length > 1 && <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[10px]">Bundle ({items.length})</Badge>}
+                                    <button
+                                      onClick={() => editMapping(itemName)}
+                                      className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
+                                      title="Edit mapping"
+                                    >
+                                      <Pencil className="h-3 w-3" />Edit
+                                    </button>
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
+                              <TableCell className="text-sm text-muted-foreground">{m.product.name}</TableCell>
+                              <TableCell className="text-center">
+                                <Badge variant="secondary">{m.qtyPerOrder}</Badge>
+                              </TableCell>
+                              <TableCell>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => deleteMapping(m.id, m.itemName)}
+                                  className="text-red-500 hover:text-red-700"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
               );
             })()}
           </CardContent>
@@ -1287,6 +1435,126 @@ export default function MappingPage() {
           </div>
         </div>
       )}
+
+      {/* Bulk-Add SKU Dialog (Scalev mapped tab) */}
+      {bulkDialogOpen && (() => {
+        const itemNames = Array.from(selectedItemNames);
+        const q = bulkProductSearch.toLowerCase().trim();
+        const filteredProducts = q
+          ? products.filter((p) => p.sku.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)).slice(0, 30)
+          : products.slice(0, 30);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={closeBulkDialog}>
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-lg font-bold mb-1">Tambah SKU ke {itemNames.length} item terpilih</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                SKU yang ditambah akan di-append ke setiap item — mapping existing tetap aman.
+              </p>
+
+              {/* Daftar item terpilih */}
+              <div className="space-y-1.5 mb-4">
+                <Label className="text-xs">Item terpilih</Label>
+                <div className="flex flex-wrap gap-1 max-h-24 overflow-auto rounded-md border border-border/40 bg-muted/20 p-2">
+                  {itemNames.map((name) => (
+                    <Badge key={name} variant="secondary" className="text-[11px] font-normal">{name}</Badge>
+                  ))}
+                </div>
+              </div>
+
+              {/* Product picker */}
+              <div className="space-y-1.5 mb-4">
+                <Label className="text-xs">Pilih produk untuk ditambahkan</Label>
+                <div className="relative">
+                  <Input
+                    placeholder="Ketik SKU atau nama produk..."
+                    value={bulkProductSearch}
+                    onChange={(e) => { setBulkProductSearch(e.target.value); setBulkDropdownOpen(true); }}
+                    onFocus={() => setBulkDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setBulkDropdownOpen(false), 200)}
+                    className="h-9 text-sm"
+                  />
+                  {bulkDropdownOpen && (
+                    <div className="absolute z-50 mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-56 overflow-auto">
+                      {filteredProducts.length === 0 ? (
+                        <div className="p-3 text-sm text-muted-foreground">Tidak ditemukan</div>
+                      ) : filteredProducts.map((p) => {
+                        const alreadyStaged = bulkStaged.some((s) => s.productId === p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className={`w-full text-left px-3 py-2 text-sm hover:bg-muted/50 flex items-center gap-2 border-b border-border/30 last:border-0 ${alreadyStaged ? "opacity-40" : ""}`}
+                            onClick={() => { if (!alreadyStaged) stageBulkProduct(p); }}
+                            disabled={alreadyStaged}
+                          >
+                            <span className="font-mono text-xs text-primary shrink-0">{p.sku}</span>
+                            <span className="truncate text-muted-foreground">{p.name}</span>
+                            {alreadyStaged && <Check className="h-3 w-3 text-green-600 ml-auto shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Staged SKUs */}
+              <div className="space-y-1.5 mb-4">
+                <Label className="text-xs">SKU yang akan ditambahkan ({bulkStaged.length})</Label>
+                {bulkStaged.length === 0 ? (
+                  <div className="rounded-md border border-dashed border-border/40 py-4 text-center text-xs text-muted-foreground">
+                    Belum ada SKU dipilih
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {bulkStaged.map((s) => (
+                      <div key={s.productId} className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5">
+                        <span className="font-mono text-xs text-primary shrink-0">{s.sku}</span>
+                        <span className="text-xs text-muted-foreground truncate flex-1">{s.name}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Label className="text-[11px] text-muted-foreground">Qty</Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={s.qtyPerOrder}
+                            onChange={(e) => updateBulkStagedQty(s.productId, parseInt(e.target.value) || 1)}
+                            className="h-7 w-14 text-xs text-center"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => unstageBulkProduct(s.productId)}
+                          className="text-red-400 hover:text-red-600 shrink-0"
+                          aria-label="Hapus"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {bulkStaged.length > 0 && itemNames.length > 0 && (
+                <p className="text-xs text-muted-foreground mb-3">
+                  Total: {bulkStaged.length} SKU × {itemNames.length} item = <span className="font-medium text-foreground">{bulkStaged.length * itemNames.length} mapping</span> akan diproses.
+                </p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={commitBulkMapping}
+                  disabled={bulkSaving || bulkStaged.length === 0}
+                  className="flex-1"
+                >
+                  {bulkSaving ? "Menyimpan..." : <><Check className="mr-1 h-4 w-4" />Simpan</>}
+                </Button>
+                <Button variant="outline" onClick={closeBulkDialog} disabled={bulkSaving}>Batal</Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

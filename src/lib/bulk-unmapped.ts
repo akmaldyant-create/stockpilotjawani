@@ -59,7 +59,7 @@ export async function bulkUpsertUnmappedShopeeItems(
   const seen = new Set<string>();
   const uniquePairs: { skuInduk: string; namaVariasi: string }[] = [];
   for (const p of pairs) {
-    if (!p.skuInduk || !p.namaVariasi) continue;
+    if (!p.skuInduk) continue;
     const key = `${p.skuInduk}|||${p.namaVariasi}`;
     if (seen.has(key)) continue;
     seen.add(key);

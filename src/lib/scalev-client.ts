@@ -30,6 +30,7 @@ class ScalevError extends Error {
 }
 
 let cachedSessionId: string | null = null;
+let pendingSessionInit: Promise<string> | null = null;
 
 function authHeaders(): HeadersInit {
   if (!TOKEN) throw new ScalevError("SCALEV_API_KEY belum di-set di env");
@@ -75,8 +76,19 @@ async function initializeSession(): Promise<string> {
 
 async function getSession(): Promise<string> {
   if (cachedSessionId) return cachedSessionId;
-  cachedSessionId = await initializeSession();
-  return cachedSessionId;
+  // Single-flight: kalau ada init yang lagi jalan, semua caller paralel nunggu Promise yang sama
+  // (kalau ga, parallel listOrders bakal trigger N initializeSession sekaligus → MCP overload).
+  if (pendingSessionInit) return pendingSessionInit;
+  pendingSessionInit = (async () => {
+    try {
+      const sid = await initializeSession();
+      cachedSessionId = sid;
+      return sid;
+    } finally {
+      pendingSessionInit = null;
+    }
+  })();
+  return pendingSessionInit;
 }
 
 function parseMaybeSse(text: string): { result?: { content: { text: string }[] }; error?: { message?: string } } {
@@ -171,36 +183,35 @@ export type ScalevOrderRaw = {
 
 export async function listOrders(
   opts: {
-    store_id: number;
+    store_id?: number; // optional — kalau dikosongin, MCP return semua store user
     confirmed_time_since?: string; // ISO 8601
     confirmed_time_until?: string;
     status?: string;
   }
 ): Promise<ScalevOrderRaw[]> {
-  // Status sales valid (mirror CSV upload route)
-  const VALID_STATUSES = ["confirmed", "in_process", "ready", "shipped", "shipped_rts", "completed"];
-  const statuses = opts.status ? [opts.status] : VALID_STATUSES;
-
+  // page_size hard max 25 per Scalev MCP API. page_size > 25 = silent reject / server error.
+  // Status filter dihilangkan: MCP return all statuses dalam 1 paginate loop — sebelumnya
+  // kita loop 6 status sequential = 6x request count untuk hasil yang sama (client-side
+  // filter VALID_SALES_STATUSES tetap jalan di sync route).
+  // Status `opts.status` masih di-respect kalau caller explicit minta.
   const all: ScalevOrderRaw[] = [];
-  for (const status of statuses) {
-    let lastId: number | undefined;
-    while (true) {
-      const args: Record<string, unknown> = {
-        store_id: String(opts.store_id),
-        page_size: 25,
-        status,
-        columns: "order_id,final_variants,store,status,confirmed_time,platform",
-      };
-      if (opts.confirmed_time_since) args.confirmed_time_since = opts.confirmed_time_since;
-      if (opts.confirmed_time_until) args.confirmed_time_until = opts.confirmed_time_until;
-      if (lastId != null) args.last_id = lastId;
+  let lastId: number | undefined;
+  while (true) {
+    const args: Record<string, unknown> = {
+      page_size: 25,
+      columns: "order_id,final_variants,store,status,confirmed_time,platform",
+    };
+    if (opts.store_id != null) args.store_id = String(opts.store_id);
+    if (opts.status) args.status = opts.status;
+    if (opts.confirmed_time_since) args.confirmed_time_since = opts.confirmed_time_since;
+    if (opts.confirmed_time_until) args.confirmed_time_until = opts.confirmed_time_until;
+    if (lastId != null) args.last_id = lastId;
 
-      const env = await callMcp<McpEnvelope<ScalevPage<ScalevOrderRaw>>>("list_order", args);
-      const page = env.data;
-      all.push(...page.results);
-      if (!page.has_next || page.last_id == null || page.results.length === 0) break;
-      lastId = page.last_id;
-    }
+    const env = await callMcp<McpEnvelope<ScalevPage<ScalevOrderRaw>>>("list_order", args);
+    const page = env.data;
+    all.push(...page.results);
+    if (!page.has_next || page.last_id == null || page.results.length === 0) break;
+    lastId = page.last_id;
   }
   return all;
 }

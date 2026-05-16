@@ -100,43 +100,73 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
   }
 
   // Aggregate sales across all On stores. Fetch + agregasi dilakukan di luar transaction
-  // (Scalev fetch bisa 4 menit; transaction panjang = connection pool issue).
+  // (transaction panjang = connection pool issue).
   // Delete + insert akan di-bungkus transaction pendek di akhir biar atomic.
   const salesMap = new Map<string, { productId: string; date: Date; qty: number }>();
 
-  // 4. Loop per On store: fetch + process
+  // 4. Fetch SEMUA order user untuk window 1 hari dalam 1 paginate loop (tanpa store_id
+  // filter). Sebelumnya kita fetch per-store × 6 status = 42 round-trip MCP. Sekarang
+  // 1 stream, group by store.id client-side. Skip toko yang ga `requireMapping`.
+  const onStoreIds = new Set(onStores.map((s) => s.scalevStoreId));
+
+  const rawAllOrders = await listOrders({
+    confirmed_time_since: startUtc.toISOString(),
+    confirmed_time_until: endUtc.toISOString(),
+  });
+
+  // Filter: window WIB benar (MCP date filter bocor) + cuma toko On.
+  const inWindowOnStore = rawAllOrders.filter((o) => {
+    if (!o.confirmed_time) return false;
+    const ct = new Date(o.confirmed_time);
+    if (ct < startUtc || ct > endUtc) return false;
+    const sid = o.store?.id;
+    return sid != null && onStoreIds.has(sid);
+  });
+
+  // Group by Scalev store ID
+  const ordersByStore = new Map<number, typeof inWindowOnStore>();
+  for (const o of inWindowOnStore) {
+    const sid = o.store!.id;
+    const arr = ordersByStore.get(sid) ?? [];
+    arr.push(o);
+    ordersByStore.set(sid, arr);
+  }
+
+  // 5. Process per-store (loop ringan, no MCP call lagi) → tulis unmapped + pending
+  const perStoreResults: Array<{
+    store: { id: string; scalevStoreId: number; name: string };
+    orderCount: number;
+    itemCount: number;
+    unmappedSet: Set<string>;
+    localSales: Map<string, { productId: string; date: Date; qty: number }>;
+    matchedForStore: Record<string, string>;
+    validStatus: number;
+    skippedStatus: number;
+    skippedNoVariants: number;
+  }> = [];
+
   for (const store of onStores) {
-    const rawOrders = await listOrders({
-      store_id: store.scalevStoreId,
-      confirmed_time_since: startUtc.toISOString(),
-      confirmed_time_until: endUtc.toISOString(),
-    });
-
-    // Scalev MCP `list_order` filter confirmed_time_*-nya ga reliable — sering bocor
-    // return order dari hari lain. Client-side filter lagi biar match dashboard Scalev
-    // (yang count by created_at, tapi praktiknya hampir match by confirmed_time juga).
-    const orders = rawOrders.filter((o) => {
-      if (!o.confirmed_time) return false;
-      const ct = new Date(o.confirmed_time);
-      return ct >= startUtc && ct <= endUtc;
-    });
-
-    stats.fetched += orders.length;
+    const orders = ordersByStore.get(store.scalevStoreId) ?? [];
 
     const unmappedSetForStore = new Set<string>();
     const pendingRowsForStore: { itemName: string; orderDate: Date; quantity: number; source: string }[] = [];
+    const matchedForStore: Record<string, string> = {};
+    const localSales = new Map<string, { productId: string; date: Date; qty: number }>();
     let itemCountForStore = 0;
+    let skippedStatus = 0;
+    let skippedNoVariants = 0;
+    let validStatus = 0;
 
     for (const order of orders) {
       const status = (order.status ?? "").toLowerCase().trim();
       if (!VALID_SALES_STATUSES.has(status)) {
-        stats.skippedStatus++;
+        skippedStatus++;
         continue;
       }
-      stats.validStatus++;
+      validStatus++;
       const variants = order.final_variants ?? {};
       if (Object.keys(variants).length === 0) {
-        stats.skippedNoVariants++;
+        skippedNoVariants++;
         continue;
       }
 
@@ -149,7 +179,6 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
         const products = mappingLookup.get(itemName.toLowerCase().trim());
         if (!products) {
           unmappedSetForStore.add(itemName);
-          if (!stats.unmapped.includes(itemName)) stats.unmapped.push(itemName);
           pendingRowsForStore.push({
             itemName,
             orderDate: targetDate,
@@ -158,30 +187,57 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
           });
           continue;
         }
-        stats.matched[itemName] = products.map((p) => p.sku).join(", ");
+        matchedForStore[itemName] = products.map((p) => p.sku).join(", ");
 
         for (const product of products) {
           const actualQty = qty * product.qtyPerOrder;
           const key = `${product.id}_${targetDate.toISOString()}`;
-          const existing = salesMap.get(key);
+          const existing = localSales.get(key);
           if (existing) existing.qty += actualQty;
-          else salesMap.set(key, { productId: product.id, date: targetDate, qty: actualQty });
+          else localSales.set(key, { productId: product.id, date: targetDate, qty: actualQty });
         }
       }
     }
 
-    // Persist unmapped + parking-lot tagged dengan storeId toko ini
     await bulkUpsertUnmappedItems(unmappedSetForStore, "scalev", store.id);
     if (pendingRowsForStore.length > 0) {
       await prisma.pendingScalevSale.createMany({ data: pendingRowsForStore });
     }
 
-    stats.perStore.push({
-      name: store.name,
-      storeId: store.scalevStoreId,
+    perStoreResults.push({
+      store,
       orderCount: orders.length,
       itemCount: itemCountForStore,
-      unmapped: unmappedSetForStore.size,
+      unmappedSet: unmappedSetForStore,
+      localSales,
+      matchedForStore,
+      validStatus,
+      skippedStatus,
+      skippedNoVariants,
+    });
+  }
+
+  // Merge per-store results into shared stats + salesMap (serial, fast).
+  for (const r of perStoreResults) {
+    stats.fetched += r.orderCount;
+    stats.validStatus += r.validStatus;
+    stats.skippedStatus += r.skippedStatus;
+    stats.skippedNoVariants += r.skippedNoVariants;
+    Object.assign(stats.matched, r.matchedForStore);
+    for (const name of r.unmappedSet) {
+      if (!stats.unmapped.includes(name)) stats.unmapped.push(name);
+    }
+    for (const [key, val] of r.localSales) {
+      const ex = salesMap.get(key);
+      if (ex) ex.qty += val.qty;
+      else salesMap.set(key, val);
+    }
+    stats.perStore.push({
+      name: r.store.name,
+      storeId: r.store.scalevStoreId,
+      orderCount: r.orderCount,
+      itemCount: r.itemCount,
+      unmapped: r.unmappedSet.size,
     });
   }
 

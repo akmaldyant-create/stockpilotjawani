@@ -330,7 +330,7 @@ export default function PembelianPage() {
       // ROP data (for Perlu Beli tab)
       const ropRes = await fetchWithRetry("/api/rop");
       const ropJson = await ropRes.json();
-      if (Array.isArray(ropJson)) setRopData(ropJson);
+      if (ropJson && Array.isArray(ropJson.items)) setRopData(ropJson.items);
 
       const lsRes = await fetchWithRetry("/api/products/last-suppliers");
       const lsJson = await lsRes.json();
@@ -358,7 +358,7 @@ export default function PembelianPage() {
     setOrdersPage(1);
   }, [tab, dateFrom, dateTo, debouncedSearch, activeStatusFilter]);
 
-  const refreshRop = () => fetch("/api/rop").then(r => r.json()).then(d => { if (Array.isArray(d)) setRopData(d); });
+  const refreshRop = () => fetch("/api/rop").then(r => r.json()).then(d => { if (d && Array.isArray(d.items)) setRopData(d.items); });
 
   // Filtered data
   const needToBuy = useMemo(() => {

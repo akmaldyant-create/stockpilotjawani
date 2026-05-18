@@ -27,6 +27,7 @@ import {
   Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatRp } from "@/lib/format";
 
 interface RopItem {
   productId: string;
@@ -75,6 +76,7 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
 
 export default function DashboardPage() {
   const [ropData, setRopData] = useState<RopItem[]>([]);
+  const [hppMap, setHppMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("status");
@@ -91,8 +93,9 @@ export default function DashboardPage() {
           const r = await fetch("/api/rop");
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           const data = await r.json();
-          if (Array.isArray(data)) {
-            setRopData(data);
+          if (data && Array.isArray(data.items)) {
+            setRopData(data.items);
+            setHppMap(data.hppMap ?? {});
             setLoading(false);
             return;
           }
@@ -132,11 +135,21 @@ export default function DashboardPage() {
       if (!res.ok) throw new Error();
       toast.success(nextEnabled ? "Reorder diaktifkan" : "Reorder di-pause");
       // Refresh ROP supaya status/orderQty di-recompute server-side
-      fetch("/api/rop").then((r) => r.json()).then((d) => { if (Array.isArray(d)) setRopData(d); });
+      fetch("/api/rop").then((r) => r.json()).then((d) => {
+        if (d && Array.isArray(d.items)) {
+          setRopData(d.items);
+          setHppMap(d.hppMap ?? {});
+        }
+      });
     } catch {
       toast.error("Gagal update — coba lagi");
       // Revert via refresh
-      fetch("/api/rop").then((r) => r.json()).then((d) => { if (Array.isArray(d)) setRopData(d); });
+      fetch("/api/rop").then((r) => r.json()).then((d) => {
+        if (d && Array.isArray(d.items)) {
+          setRopData(d.items);
+          setHppMap(d.hppMap ?? {});
+        }
+      });
     }
   }, []);
 
@@ -151,9 +164,15 @@ export default function DashboardPage() {
     });
   }, []);
 
-  const deadstockCount = ropData.filter((r) => r.totalStock > 0 && r.smartAvg === 0).length;
-  const alertCount = ropData.filter((r) => r.orderQty > 0).length;
-  const slowMovingCount = ropData.filter((r) => r.status === "SLOW_MOVING" || r.status === "OVERSTOCK").length;
+  const hppOf = (r: RopItem) => hppMap[r.productId] ?? 0;
+
+  const deadstockRows = ropData.filter((r) => r.totalStock > 0 && r.smartAvg === 0);
+  const alertRows = ropData.filter((r) => r.orderQty > 0);
+  const slowRows = ropData.filter((r) => r.status === "SLOW_MOVING" || r.status === "OVERSTOCK");
+
+  const deadstockCount = deadstockRows.length;
+  const alertCount = alertRows.length;
+  const slowMovingCount = slowRows.length;
   const pausedCount = ropData.filter((r) => r.status === "PAUSED").length;
   const resumeHintCount = ropData.filter((r) => r.resumeHint).length;
   const velocitySpikeCount = ropData.filter((r) => r.velocitySpikeHint).length;
@@ -165,6 +184,17 @@ export default function DashboardPage() {
       r.status !== "PAUSED" &&
       !(r.totalStock > 0 && r.smartAvg === 0)
   ).length;
+
+  // Estimasi nilai uang per kategori. Deadstock & Slow Moving = nilai stok mengendap.
+  // Perlu Beli = modal yang harus disiapkan (orderQty × hpp), bukan nilai stok.
+  const deadstockValue = deadstockRows.reduce((a, r) => a + r.totalStock * hppOf(r), 0);
+  const alertValue = alertRows.reduce((a, r) => a + r.orderQty * hppOf(r), 0);
+  const slowValue = slowRows.reduce((a, r) => a + r.totalStock * hppOf(r), 0);
+
+  // SKU yang relevan (stok/orderQty > 0) tapi HPP-nya 0 — belum dihitung di Est. Nilai.
+  const deadstockNoHpp = deadstockRows.filter((r) => hppOf(r) === 0 && r.totalStock > 0).length;
+  const alertNoHpp = alertRows.filter((r) => hppOf(r) === 0 && r.orderQty > 0).length;
+  const slowNoHpp = slowRows.filter((r) => hppOf(r) === 0 && r.totalStock > 0).length;
 
   const filteredAndSorted = useMemo(() => {
     let data = ropData;
@@ -264,18 +294,48 @@ export default function DashboardPage() {
               <CardContent className="py-3 px-3.5">
                 <p className={`text-[11px] font-medium tracking-wide uppercase ${deadstockCount > 0 ? "text-gray-600" : "text-muted-foreground"}`} title="Produk yang punya stok tapi WMA = 0 (tidak ada penjualan) — stok mengendap tanpa pergerakan">Deadstock</p>
                 <p className={`text-[22px] font-semibold mt-0.5 tabular-nums ${deadstockCount > 0 ? "text-gray-700" : ""}`}>{deadstockCount}</p>
+                {deadstockCount > 0 && (
+                  <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums" title="Total HPP × stok semua SKU deadstock">
+                    Est. Rp {formatRp(deadstockValue)}
+                  </p>
+                )}
+                {deadstockNoHpp > 0 && (
+                  <p className="text-[10px] text-amber-600 mt-0.5" title="SKU ini punya stok tapi HPP belum diisi (manualHpp kosong & tidak ada riwayat purchase order). Belum dihitung di Est. Nilai.">
+                    {deadstockNoHpp} SKU belum ada HPP
+                  </p>
+                )}
               </CardContent>
             </Card>
             <Card className={`rounded-2xl border ${alertCount > 0 ? "border-red-200 bg-red-50/50" : "border-border/60"}`}>
               <CardContent className="py-3 px-3.5">
                 <p className={`text-[11px] font-medium tracking-wide uppercase ${alertCount > 0 ? "text-red-600" : "text-muted-foreground"}`} title="Produk yang Order Qty > 0 — stok tidak cukup untuk memenuhi target days">Perlu Beli</p>
                 <p className={`text-[22px] font-semibold mt-0.5 tabular-nums ${alertCount > 0 ? "text-red-700" : ""}`}>{alertCount}</p>
+                {alertCount > 0 && (
+                  <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums" title="Total Order Qty × HPP — estimasi modal yang harus disiapkan">
+                    Est. Rp {formatRp(alertValue)}
+                  </p>
+                )}
+                {alertNoHpp > 0 && (
+                  <p className="text-[10px] text-amber-600 mt-0.5" title="SKU ini perlu dibeli tapi HPP belum diisi. Belum dihitung di Est. Nilai.">
+                    {alertNoHpp} SKU belum ada HPP
+                  </p>
+                )}
               </CardContent>
             </Card>
             <Card className={`rounded-2xl border ${slowMovingCount > 0 ? "border-amber-200 bg-amber-50/50" : "border-border/60"}`}>
               <CardContent className="py-3 px-3.5">
                 <p className={`text-[11px] font-medium tracking-wide uppercase ${slowMovingCount > 0 ? "text-amber-600" : "text-muted-foreground"}`} title="Produk dengan demand turun (falling) dan stok >20 hari, atau stok >30 hari — risiko dead stock">Slow Moving</p>
                 <p className={`text-[22px] font-semibold mt-0.5 tabular-nums ${slowMovingCount > 0 ? "text-amber-700" : ""}`}>{slowMovingCount}</p>
+                {slowMovingCount > 0 && (
+                  <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums" title="Total HPP × stok semua SKU slow moving / overstock">
+                    Est. Rp {formatRp(slowValue)}
+                  </p>
+                )}
+                {slowNoHpp > 0 && (
+                  <p className="text-[10px] text-amber-600 mt-0.5" title="SKU ini slow moving tapi HPP belum diisi. Belum dihitung di Est. Nilai.">
+                    {slowNoHpp} SKU belum ada HPP
+                  </p>
+                )}
               </CardContent>
             </Card>
             <Card className="rounded-2xl border border-border/60">

@@ -138,6 +138,7 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     orderCount: number;
     itemCount: number;
     unmappedSet: Set<string>;
+    pendingRows: { itemName: string; orderDate: Date; quantity: number; source: string }[];
     localSales: Map<string, { productId: string; date: Date; qty: number }>;
     matchedForStore: Record<string, string>;
     validStatus: number;
@@ -200,15 +201,17 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     }
 
     await bulkUpsertUnmappedItems(unmappedSetForStore, "scalev", store.id);
-    if (pendingRowsForStore.length > 0) {
-      await prisma.pendingScalevSale.createMany({ data: pendingRowsForStore });
-    }
+    // NOTE: pendingScalevSale insert dipindah ke atomic transaction setelah loop
+    // semua store. Kalau insert per-store di sini, sync re-run akan TAMBAH pending
+    // (createMany cuma append, gak delete dulu) → kena bug akumulasi qty saat
+    // flush dipanggil pas mapping dibuat.
 
     perStoreResults.push({
       store,
       orderCount: orders.length,
       itemCount: itemCountForStore,
       unmappedSet: unmappedSetForStore,
+      pendingRows: pendingRowsForStore,
       localSales,
       matchedForStore,
       validStatus,
@@ -217,7 +220,8 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     });
   }
 
-  // Merge per-store results into shared stats + salesMap (serial, fast).
+  // Merge per-store results into shared stats + salesMap + allPendingRows.
+  const allPendingRows: { itemName: string; orderDate: Date; quantity: number; source: string }[] = [];
   for (const r of perStoreResults) {
     stats.fetched += r.orderCount;
     stats.validStatus += r.validStatus;
@@ -232,6 +236,7 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
       if (ex) ex.qty += val.qty;
       else salesMap.set(key, val);
     }
+    allPendingRows.push(...r.pendingRows);
     stats.perStore.push({
       name: r.store.name,
       storeId: r.store.scalevStoreId,
@@ -241,7 +246,24 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     });
   }
 
-  // 5. Atomic replace: delete + insert di satu transaction pendek.
+  // 5a. Atomic replace PendingScalevSale untuk (source=scalev, orderDate=targetDate).
+  // Bug history: dulu createMany dipanggil per-store TANPA delete dulu. Kalau sync
+  // re-run untuk tgl yg sama dgn item yg belum ada mapping, pending rows menumpuk.
+  // Saat mapping akhirnya dibuat, flush summasi semua pending → DailySales qty melebihi
+  // angka sebenarnya. Sekarang atomic replace persis kayak DailySales.
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.pendingScalevSale.deleteMany({
+        where: { source: "scalev", orderDate: targetDate },
+      });
+      if (allPendingRows.length > 0) {
+        await tx.pendingScalevSale.createMany({ data: allPendingRows });
+      }
+    },
+    { timeout: 15_000 }
+  );
+
+  // 5b. Atomic replace DailySales channel=scalev untuk targetDate.
   // Bug history: dulu deleteMany jalan di awal (sebelum fetch 4 menit), createMany di akhir.
   // Kalau 2 sync race / flush concurrent insert duluan → createMany kena unique constraint
   // → ROLLBACK insert TAPI delete sudah commit duluan → data hilang. Sekarang atomic.

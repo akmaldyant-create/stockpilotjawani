@@ -1,8 +1,13 @@
-// Client untuk Scalev MCP HTTP endpoint (streamable HTTP transport).
-// Flow: initialize → grab mcp-session-id → tools/call dengan session header.
-// Session di-cache module-level; auto re-init kalo server reject sesi.
+// Client untuk Scalev REST API v3 (api.scalev.com/v3).
+// Auth: static Bearer SCALEV_API_KEY. Stateless — tidak ada session.
+//
+// History: dulu kita pakai MCP transport via mcp.scalev.id/mcp. Scalev rebrand
+// .id → .com dan endpoint MCP lama dimatikan tanpa redirect (cert expired → 526).
+// Endpoint MCP baru (mcp.scalev.com/mcp) pakai OAuth Dynamic Client Registration
+// yang butuh browser flow — tidak cocok untuk cron Vercel server-to-server.
+// Solusi: skip MCP, call REST v3 langsung. Token sama, transport beda.
 
-const MCP_URL = process.env.SCALEV_MCP_URL?.replace(/\\n$/, "").trim() ?? "https://mcp.scalev.id/mcp";
+const API_URL = process.env.SCALEV_API_URL?.replace(/\\n$/, "").trim() ?? "https://api.scalev.com/v3";
 const TOKEN = process.env.SCALEV_API_KEY?.replace(/\\n$/, "").trim();
 
 export type ScalevStoreRaw = {
@@ -12,164 +17,6 @@ export type ScalevStoreRaw = {
   logo?: string | null;
   custom_domain?: { id: number; full_url: string; is_verified: boolean } | null;
 };
-
-type ScalevPage<T> = {
-  has_next: boolean;
-  last_id: number | null;
-  page_size: number;
-  results: T[];
-};
-
-type McpEnvelope<T> = { code: number; data: T };
-
-class ScalevError extends Error {
-  constructor(message: string, public status?: number) {
-    super(message);
-    this.name = "ScalevError";
-  }
-}
-
-let cachedSessionId: string | null = null;
-let pendingSessionInit: Promise<string> | null = null;
-
-function authHeaders(): HeadersInit {
-  if (!TOKEN) throw new ScalevError("SCALEV_API_KEY belum di-set di env");
-  return {
-    Authorization: `Bearer ${TOKEN}`,
-    "Content-Type": "application/json",
-    Accept: "application/json, text/event-stream",
-  };
-}
-
-async function initializeSession(): Promise<string> {
-  const res = await fetch(MCP_URL, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: { name: "stockpilot", version: "1.0" },
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new ScalevError(`MCP initialize HTTP ${res.status}: ${body.slice(0, 200)}`, res.status);
-  }
-  const sessionId = res.headers.get("mcp-session-id");
-  if (!sessionId) throw new ScalevError("MCP initialize tidak return mcp-session-id");
-
-  // Acknowledge initialized (some MCP servers require this notification before tool calls)
-  await fetch(MCP_URL, {
-    method: "POST",
-    headers: { ...authHeaders(), "Mcp-Session-Id": sessionId },
-    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-  }).catch(() => undefined);
-
-  return sessionId;
-}
-
-async function getSession(): Promise<string> {
-  if (cachedSessionId) return cachedSessionId;
-  // Single-flight: kalau ada init yang lagi jalan, semua caller paralel nunggu Promise yang sama
-  // (kalau ga, parallel listOrders bakal trigger N initializeSession sekaligus → MCP overload).
-  if (pendingSessionInit) return pendingSessionInit;
-  pendingSessionInit = (async () => {
-    try {
-      const sid = await initializeSession();
-      cachedSessionId = sid;
-      return sid;
-    } finally {
-      pendingSessionInit = null;
-    }
-  })();
-  return pendingSessionInit;
-}
-
-function parseMaybeSse(text: string): { result?: { content: { text: string }[] }; error?: { message?: string } } {
-  const trimmed = text.trim();
-  if (trimmed.startsWith("{")) return JSON.parse(trimmed);
-
-  const dataLines = trimmed
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trim());
-
-  if (dataLines.length === 0) throw new ScalevError("Empty MCP response");
-  return JSON.parse(dataLines[dataLines.length - 1]);
-}
-
-async function callMcp<T>(toolName: string, args: Record<string, unknown>, retry = true): Promise<T> {
-  const sessionId = await getSession();
-
-  const res = await fetch(MCP_URL, {
-    method: "POST",
-    headers: { ...authHeaders(), "Mcp-Session-Id": sessionId },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: Date.now(),
-      method: "tools/call",
-      params: { name: toolName, arguments: args },
-    }),
-  });
-
-  if (res.status === 400 || res.status === 404) {
-    // Likely stale session; invalidate + retry once
-    cachedSessionId = null;
-    if (retry) return callMcp<T>(toolName, args, false);
-  }
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new ScalevError(`Scalev MCP ${toolName} HTTP ${res.status}: ${body.slice(0, 200)}`, res.status);
-  }
-
-  const text = await res.text();
-  const json = parseMaybeSse(text);
-
-  if (json.error) {
-    const msg = json.error.message ?? JSON.stringify(json.error);
-    // Auth error → token issue, surface clearly
-    if (/401|Invalid API key|Unauthorized/i.test(msg)) {
-      throw new ScalevError(`Scalev API key invalid — cek SCALEV_API_KEY di env. (${msg})`);
-    }
-    throw new ScalevError(`Scalev MCP ${toolName}: ${msg}`);
-  }
-
-  const content = json.result?.content?.[0];
-  if (!content || typeof content.text !== "string") {
-    throw new ScalevError(`Scalev MCP ${toolName} empty content`);
-  }
-  return JSON.parse(content.text) as T;
-}
-
-export async function listStores(
-  opts: { search?: string; page_size?: number; last_id?: number } = {}
-): Promise<ScalevStoreRaw[]> {
-  const all: ScalevStoreRaw[] = [];
-  let lastId: number | undefined = opts.last_id;
-
-  while (true) {
-    const args: Record<string, unknown> = { page_size: opts.page_size ?? 25 };
-    if (opts.search) args.search = opts.search;
-    if (lastId != null) args.last_id = lastId;
-
-    const env = await callMcp<McpEnvelope<ScalevPage<ScalevStoreRaw>>>(
-      "list_simplified_stores",
-      args
-    );
-    const page = env.data;
-    all.push(...page.results);
-    if (!page.has_next || page.last_id == null || page.results.length === 0) break;
-    lastId = page.last_id;
-  }
-  return all;
-}
 
 export type ScalevOrderRaw = {
   id: number; // Scalev internal order ID — pakai sebagai dedup key
@@ -181,38 +28,99 @@ export type ScalevOrderRaw = {
   store?: { id: number; name: string };
 };
 
-export async function listOrders(
-  opts: {
-    store_id?: number; // optional — kalau dikosongin, MCP return semua store user
-    confirmed_time_since?: string; // ISO 8601
-    confirmed_time_until?: string;
-    status?: string;
-  }
-): Promise<ScalevOrderRaw[]> {
-  // page_size hard max 25 per Scalev MCP API. page_size > 25 = silent reject / server error.
-  // Status filter dihilangkan: MCP return all statuses dalam 1 paginate loop — sebelumnya
-  // kita loop 6 status sequential = 6x request count untuk hasil yang sama (client-side
-  // filter VALID_SALES_STATUSES tetap jalan di sync route).
-  // Status `opts.status` masih di-respect kalau caller explicit minta.
-  const all: ScalevOrderRaw[] = [];
-  let lastId: number | undefined;
-  while (true) {
-    const args: Record<string, unknown> = {
-      page_size: 25,
-      columns: "order_id,final_variants,store,status,confirmed_time,platform",
-    };
-    if (opts.store_id != null) args.store_id = String(opts.store_id);
-    if (opts.status) args.status = opts.status;
-    if (opts.confirmed_time_since) args.confirmed_time_since = opts.confirmed_time_since;
-    if (opts.confirmed_time_until) args.confirmed_time_until = opts.confirmed_time_until;
-    if (lastId != null) args.last_id = lastId;
+type ScalevPage<T> = {
+  data: T[];
+  is_paginated: boolean;
+  has_next: boolean;
+  has_previous: boolean;
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  page_size: number;
+};
 
-    const env = await callMcp<McpEnvelope<ScalevPage<ScalevOrderRaw>>>("list_order", args);
-    const page = env.data;
-    all.push(...page.results);
-    if (!page.has_next || page.last_id == null || page.results.length === 0) break;
-    lastId = page.last_id;
+class ScalevError extends Error {
+  constructor(message: string, public status?: number) {
+    super(message);
+    this.name = "ScalevError";
+  }
+}
+
+function authHeaders(): HeadersInit {
+  if (!TOKEN) throw new ScalevError("SCALEV_API_KEY belum di-set di env");
+  return {
+    Authorization: `Bearer ${TOKEN}`,
+    Accept: "application/json",
+  };
+}
+
+async function apiGet<T>(path: string, query: Record<string, string | number | undefined>): Promise<T> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v == null) continue;
+    params.set(k, String(v));
+  }
+  const url = `${API_URL}${path}${params.size > 0 ? `?${params.toString()}` : ""}`;
+  const res = await fetch(url, { method: "GET", headers: authHeaders() });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    if (res.status === 401 || res.status === 403) {
+      throw new ScalevError(
+        `Scalev API auth gagal HTTP ${res.status} — cek SCALEV_API_KEY di env. ${body.slice(0, 200)}`,
+        res.status
+      );
+    }
+    throw new ScalevError(`Scalev API ${path} HTTP ${res.status}: ${body.slice(0, 200)}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+export async function listStores(
+  opts: { search?: string; page_size?: number } = {}
+): Promise<ScalevStoreRaw[]> {
+  const all: ScalevStoreRaw[] = [];
+  let nextCursor: string | undefined;
+  while (true) {
+    const page = await apiGet<ScalevPage<ScalevStoreRaw>>("/business-stores/simplified", {
+      page_size: opts.page_size ?? 25,
+      search: opts.search,
+      next_cursor: nextCursor,
+    });
+    all.push(...page.data);
+    if (!page.has_next || !page.next_cursor || page.data.length === 0) break;
+    nextCursor = page.next_cursor;
   }
   return all;
 }
 
+export async function listOrders(
+  opts: {
+    store_id?: number; // optional — kalau dikosongin, return semua store user
+    confirmed_time_since?: string; // ISO 8601
+    confirmed_time_until?: string;
+    status?: string;
+    product_id?: string;
+  }
+): Promise<ScalevOrderRaw[]> {
+  // Status filter dihilangkan di default: REST return all statuses dalam 1 paginate
+  // loop — client-side filter VALID_SALES_STATUSES tetap jalan di sync route.
+  // page_size max 25 per spec.
+  const all: ScalevOrderRaw[] = [];
+  let nextCursor: string | undefined;
+  while (true) {
+    const page = await apiGet<ScalevPage<ScalevOrderRaw>>("/orders", {
+      page_size: 25,
+      columns: "order_id,final_variants,store,status,confirmed_time,platform",
+      store_id: opts.store_id != null ? String(opts.store_id) : undefined,
+      status: opts.status,
+      product_id: opts.product_id,
+      confirmed_time_since: opts.confirmed_time_since,
+      confirmed_time_until: opts.confirmed_time_until,
+      next_cursor: nextCursor,
+    });
+    all.push(...page.data);
+    if (!page.has_next || !page.next_cursor || page.data.length === 0) break;
+    nextCursor = page.next_cursor;
+  }
+  return all;
+}

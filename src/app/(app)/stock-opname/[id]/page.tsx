@@ -9,8 +9,38 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Search, Printer } from "lucide-react";
 import { toast } from "sonner";
+
+// CSS lembar opname cetak (A4 multi-halaman). Lihat catatan: header tabel berulang
+// tiap halaman, baris tidak terpotong, kotak tulis tinggi untuk diisi tangan.
+const OPNAME_PRINT_CSS = `
+* { margin:0; padding:0; box-sizing:border-box; }
+@page { size:A4 portrait; margin:12mm; }
+body { font-family:'Inter',Arial,sans-serif; color:#1a2e1a; font-size:11px; }
+.header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; padding-bottom:10px; border-bottom:2px solid #15803d; }
+.header h1 { font-size:17px; color:#15803d; } .header .wh { font-size:13px; margin-top:3px; font-weight:600; }
+.header .meta { text-align:right; font-size:10px; color:#6b7c6b; line-height:1.5; } .header .meta strong { color:#1a2e1a; font-size:12px; }
+table { width:100%; border-collapse:collapse; }
+thead { display:table-header-group; }
+tr { page-break-inside:avoid; }
+th { background:#15803d; color:#fff; text-align:left; padding:6px 8px; font-size:10px; font-weight:600; border:1px solid #15803d; }
+td { padding:6px 8px; border:1px solid #d4ddd4; font-size:11px; vertical-align:top; word-break:break-word; }
+tbody tr:nth-child(even) { background:#f8faf8; }
+.sku { font-family:'Courier New',monospace; font-size:10px; color:#15803d; white-space:nowrap; }
+.c-no { width:34px; text-align:center; } .c-sku { width:110px; } .c-sys { width:70px; text-align:right; font-weight:600; }
+.c-fis, .c-sel { width:90px; text-align:center; }
+.writebox { height:30px; } tbody .writebox { border:1px solid #b8c4b8; background:#fff; }
+.sign-area { margin-top:36px; display:flex; justify-content:space-between; page-break-inside:avoid; }
+.sign-box { text-align:center; width:200px; } .sign-line { border-top:1px solid #1a2e1a; margin-top:50px; padding-top:4px; font-size:11px; }
+.footer { margin-top:20px; padding-top:10px; border-top:1px solid #e2e8e2; display:flex; justify-content:space-between; font-size:9px; color:#9ca39c; }
+@media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } th { background:#15803d !important; color:#fff !important; } }
+`;
+
+// Escape minimal untuk teks yang masuk ke HTML cetak (SKU/nama produk).
+function escHtml(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 interface OpnameItem {
   id: string;
@@ -93,9 +123,60 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
     setSaving(false);
   }
 
+  // Cetak lembar opname (semua SKU) untuk diisi tangan keliling gudang.
+  // Stok Sistem tercetak sebagai pembanding; kolom Stok Fisik & Selisih dikosongkan.
+  function printOpnameSheet() {
+    if (!opname) return;
+    const rows = [...opname.items].sort((a, b) => a.product.sku.localeCompare(b.product.sku));
+    if (rows.length === 0) { toast.error("Tidak ada produk untuk dicetak"); return; }
+
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) { toast.error("Popup diblokir — izinkan popup untuk mencetak"); return; }
+
+    const wh = escHtml(opname.warehouse.name);
+    const tgl = new Date(opname.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+    const cetak = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    const bodyRows = rows.map((it, i) => `<tr>
+      <td class="c-no">${i + 1}</td>
+      <td class="sku">${escHtml(it.product.sku)}</td>
+      <td>${escHtml(it.product.name)}</td>
+      <td class="c-sys">${it.systemQty}</td>
+      <td class="writebox c-fis"></td>
+      <td class="writebox c-sel"></td>
+    </tr>`).join("");
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Lembar Stock Opname - ${wh}</title>
+<style>${OPNAME_PRINT_CSS}</style></head><body>
+<div class="header">
+  <div><h1>Lembar Stock Opname</h1><p class="wh">${wh}</p></div>
+  <div class="meta">
+    <p>Tanggal SO: ${tgl}</p>
+    <p>Dicetak: ${cetak}</p>
+    <p>Total SKU: <strong>${rows.length}</strong></p>
+  </div>
+</div>
+<table>
+  <thead><tr>
+    <th class="c-no">No</th><th class="c-sku">SKU</th><th>Nama Produk</th>
+    <th class="c-sys">Stok Sistem</th><th class="c-fis">Stok Fisik</th><th class="c-sel">Selisih</th>
+  </tr></thead>
+  <tbody>${bodyRows}</tbody>
+</table>
+<div class="sign-area">
+  <div class="sign-box"><div class="sign-line">Dihitung oleh</div></div>
+  <div class="sign-box"><div class="sign-line">Diverifikasi oleh</div></div>
+</div>
+<div class="footer"><span>StockPilot — stockpilot.my.id</span><span>Lembar Stock Opname ${wh} | ${tgl}</span></div>
+<script>window.onload = function () { window.print(); }</script>
+</body></html>`);
+    printWindow.document.close();
+  }
+
   async function handleComplete() {
-    if (!confirm("Selesaikan SO? Stok akan di-update ke angka fisik. Tindakan ini tidak bisa dibatalkan.")) return;
-    if (!confirm("KONFIRMASI ULANG: Yakin selesaikan SO?")) return;
+    if (!confirm("Selesaikan SO? Produk yang DIISI akan menyesuaikan stok sistem; produk yang DIKOSONGKAN dianggap sudah sesuai (stok tidak diubah). Tindakan ini tidak bisa dibatalkan.")) return;
+    if (!confirm("KONFIRMASI ULANG: Yakin selesaikan SO sekarang?")) return;
     setCompleting(true);
     try {
       // Save first
@@ -145,16 +226,21 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             {isDraft ? <Badge className="bg-amber-100 text-amber-700 border-amber-200">Draft</Badge> : <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>}
           </p>
         </div>
-        {isDraft && (
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={handleSave} disabled={saving}>
-              {saving ? "Menyimpan..." : "Simpan Draft"}
-            </Button>
-            <Button onClick={handleComplete} disabled={completing || filledCount < totalItems} className="bg-green-600 hover:bg-green-700">
-              {completing ? "Menyelesaikan..." : "Selesaikan SO"}
-            </Button>
-          </div>
-        )}
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={printOpnameSheet}>
+            <Printer className="h-4 w-4 mr-1.5" /> Cetak Lembar
+          </Button>
+          {isDraft && (
+            <>
+              <Button variant="outline" onClick={handleSave} disabled={saving}>
+                {saving ? "Menyimpan..." : "Simpan Draft"}
+              </Button>
+              <Button onClick={handleComplete} disabled={completing} className="bg-green-600 hover:bg-green-700">
+                {completing ? "Menyelesaikan..." : "Selesaikan SO"}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Summary cards */}
@@ -165,14 +251,20 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             <p className="text-[22px] font-semibold tracking-tight mt-1">{totalItems}</p>
           </CardContent>
         </Card>
-        <Card className={`${filledCount < totalItems ? "border-amber-200 bg-amber-50/50" : "border-green-200 bg-green-50/50"}`}>
+        <Card className="border-border/60">
           <CardContent className="pt-5 pb-4">
             <p className="text-xs text-muted-foreground">Sudah Diisi</p>
             <p className="text-[22px] font-semibold tracking-tight mt-1">{filledCount} <span className="text-sm font-normal text-muted-foreground">/ {totalItems}</span></p>
             {isDraft && (
-              <div className="w-full bg-muted rounded-full h-2 mt-2">
-                <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${totalItems > 0 ? (filledCount / totalItems) * 100 : 0}%` }} />
-              </div>
+              <>
+                <div className="w-full bg-muted rounded-full h-2 mt-2">
+                  <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${totalItems > 0 ? (filledCount / totalItems) * 100 : 0}%` }} />
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1.5">Yang dikosongkan dianggap sesuai sistem</p>
+              </>
+            )}
+            {!isDraft && filledCount < totalItems && (
+              <p className="text-[11px] text-muted-foreground mt-1">Sisanya dianggap sesuai</p>
             )}
           </CardContent>
         </Card>

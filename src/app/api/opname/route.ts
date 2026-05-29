@@ -112,17 +112,10 @@ export async function POST(request: NextRequest) {
     const today = new Date();
     const dateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
-    // Load products relevant to this warehouse:
-    // 1. Has stock > 0 in this warehouse, OR
-    // 2. Has PO history targeted to this warehouse
-    const productsWithStock = await prisma.product.findMany({
-      where: {
-        isActive: true,
-        OR: [
-          { inventory: { some: { warehouseId, quantity: { not: 0 } } } },
-          { purchaseOrderItems: { some: { purchaseOrder: { warehouseId, status: { in: ["RECEIVED", "PAID", "ORDERED"] } } } } },
-        ],
-      },
+    // Load SEMUA produk aktif (termasuk yang stok 0 di gudang ini) supaya lembar opname
+    // benar-benar mencakup seluruh SKU dan ghost stock (fisik ada, sistem 0) ketahuan.
+    const activeProducts = await prisma.product.findMany({
+      where: { isActive: true },
       select: {
         id: true,
         inventory: {
@@ -133,19 +126,26 @@ export async function POST(request: NextRequest) {
       orderBy: { sku: "asc" },
     });
 
-    // Create SO + items in transaction
-    const opname = await prisma.stockOpname.create({
-      data: {
-        warehouseId,
-        date: dateOnly,
-        items: {
-          create: productsWithStock.map((p) => ({
-            productId: p.id,
-            systemQty: p.inventory[0]?.quantity ?? 0,
-          })),
-        },
+    // Buat SO parent lalu items via createMany (lebih cepat untuk ratusan/ribuan produk).
+    // Atomic: kalau createMany gagal, SO parent ikut di-rollback.
+    const opname = await prisma.$transaction(
+      async (tx) => {
+        const so = await tx.stockOpname.create({
+          data: { warehouseId, date: dateOnly },
+        });
+        if (activeProducts.length > 0) {
+          await tx.stockOpnameItem.createMany({
+            data: activeProducts.map((p) => ({
+              opnameId: so.id,
+              productId: p.id,
+              systemQty: p.inventory[0]?.quantity ?? 0,
+            })),
+          });
+        }
+        return so;
       },
-    });
+      { timeout: 20_000, maxWait: 5_000 }
+    );
 
     return NextResponse.json({ id: opname.id }, { status: 201 });
   } catch (error) {

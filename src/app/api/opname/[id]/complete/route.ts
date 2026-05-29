@@ -28,11 +28,13 @@ export async function POST(
       return NextResponse.json({ error: "SO sudah diselesaikan" }, { status: 400 });
     }
 
-    // Check all items filled
-    const unfilled = opname.items.filter((i) => i.physicalQty === null);
-    if (unfilled.length > 0) {
+    // SO kini mencakup semua produk aktif, jadi tidak wajib semua baris terisi.
+    // Baris kosong = dianggap sesuai sistem (tidak diadjust; di-skip oleh loop di bawah).
+    // Guard: minimal 1 produk harus diisi supaya SO tidak ter-finalize tanpa hasil.
+    const filled = opname.items.filter((i) => i.physicalQty !== null);
+    if (filled.length === 0) {
       return NextResponse.json(
-        { error: `${unfilled.length} produk belum diisi qty fisik` },
+        { error: "Belum ada qty fisik yang diisi. Isi minimal 1 produk dulu." },
         { status: 400 }
       );
     }

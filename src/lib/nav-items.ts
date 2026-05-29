@@ -14,6 +14,7 @@ import {
   Undo2,
   History,
   Store,
+  ShieldAlert,
   LucideIcon,
 } from "lucide-react";
 
@@ -50,6 +51,7 @@ export const navItems: NavItem[] = [
   { href: "/settings/scalev-stores", label: "Toko Scalev", icon: Store },
   { href: "/import", label: "Import Data", icon: FileUp },
   { href: "/panduan", label: "Panduan", icon: BookOpen },
+  { href: "/audit", label: "Audit Warehouse", icon: ShieldAlert },
 ];
 
 /**

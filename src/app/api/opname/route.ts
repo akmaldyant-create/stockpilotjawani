@@ -112,10 +112,21 @@ export async function POST(request: NextRequest) {
     const today = new Date();
     const dateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
-    // Load SEMUA produk aktif (termasuk yang stok 0 di gudang ini) supaya lembar opname
-    // benar-benar mencakup seluruh SKU dan ghost stock (fisik ada, sistem 0) ketahuan.
-    const activeProducts = await prisma.product.findMany({
-      where: { isActive: true },
+    // Scope SO ke produk yang benar-benar ditangani gudang ini (bukan seluruh katalog).
+    // Masuk SO kalau, di gudang ini, produk: punya stok sekarang, ATAU pernah ada mutasi
+    // stok (in/out), ATAU pernah dikirim (OutboundOrder), ATAU punya PO (termasuk yang
+    // belum diterima). Dengan begini barang yang stoknya habis tapi pernah ada PO/mutasi
+    // tetap ikut diopname, tanpa membanjiri SO dengan produk milik gudang lain.
+    const scopedProducts = await prisma.product.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { inventory: { some: { warehouseId, quantity: { not: 0 } } } },
+          { stockMutations: { some: { warehouseId } } },
+          { outboundOrderItems: { some: { outboundOrder: { warehouseId } } } },
+          { purchaseOrderItems: { some: { purchaseOrder: { warehouseId, status: { in: ["RECEIVED", "PAID", "ORDERED"] } } } } },
+        ],
+      },
       select: {
         id: true,
         inventory: {
@@ -133,9 +144,9 @@ export async function POST(request: NextRequest) {
         const so = await tx.stockOpname.create({
           data: { warehouseId, date: dateOnly },
         });
-        if (activeProducts.length > 0) {
+        if (scopedProducts.length > 0) {
           await tx.stockOpnameItem.createMany({
-            data: activeProducts.map((p) => ({
+            data: scopedProducts.map((p) => ({
               opnameId: so.id,
               productId: p.id,
               systemQty: p.inventory[0]?.quantity ?? 0,

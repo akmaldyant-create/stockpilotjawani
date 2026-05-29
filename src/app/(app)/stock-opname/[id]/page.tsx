@@ -214,28 +214,30 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => router.push("/stock-opname")}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div className="flex-1">
-          <h1 className="text-[22px] font-semibold tracking-tight">Stock Opname — {opname.warehouse.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {new Date(opname.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
-            {" • "}
-            {isDraft ? <Badge className="bg-amber-100 text-amber-700 border-amber-200">Draft</Badge> : <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>}
-          </p>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
+          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.push("/stock-opname")}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg md:text-[22px] font-semibold tracking-tight truncate">Stock Opname — {opname.warehouse.name}</h1>
+            <p className="text-sm text-muted-foreground">
+              {new Date(opname.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+              {" • "}
+              {isDraft ? <Badge className="bg-amber-100 text-amber-700 border-amber-200">Draft</Badge> : <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>}
+            </p>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={printOpnameSheet}>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={printOpnameSheet} className="flex-1 md:flex-none">
             <Printer className="h-4 w-4 mr-1.5" /> Cetak Lembar
           </Button>
           {isDraft && (
             <>
-              <Button variant="outline" onClick={handleSave} disabled={saving}>
+              <Button variant="outline" onClick={handleSave} disabled={saving} className="flex-1 md:flex-none">
                 {saving ? "Menyimpan..." : "Simpan Draft"}
               </Button>
-              <Button onClick={handleComplete} disabled={completing} className="bg-green-600 hover:bg-green-700">
+              <Button onClick={handleComplete} disabled={completing} className="flex-1 md:flex-none bg-green-600 hover:bg-green-700">
                 {completing ? "Menyelesaikan..." : "Selesaikan SO"}
               </Button>
             </>
@@ -297,12 +299,12 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b w-12">No</TableHead>
+                  <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-white border-b w-12">No</TableHead>
                   <TableHead className="sticky top-0 z-10 bg-white border-b">SKU</TableHead>
                   <TableHead className="sticky top-0 z-10 bg-white border-b">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Stok Sistem</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right w-28">Stok Fisik</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Selisih</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right whitespace-nowrap">Stok Sistem</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right w-24 sm:w-28">Stok Fisik</TableHead>
+                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-white border-b text-right">Selisih</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -314,25 +316,32 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
 
                   return (
                     <TableRow key={item.id} className={hasDiff ? "bg-amber-50/50" : ""}>
-                      <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
-                      <TableCell className="font-mono text-xs text-primary">{item.product.sku}</TableCell>
+                      <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell className="font-mono text-xs text-primary whitespace-nowrap">{item.product.sku}</TableCell>
                       <TableCell className="text-sm">{item.product.name}</TableCell>
                       <TableCell className="text-right font-medium">{item.systemQty}</TableCell>
                       <TableCell className="text-right">
                         {isDraft ? (
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             value={localVal}
                             onChange={(e) => setLocalQtys((prev) => ({ ...prev, [item.id]: e.target.value }))}
                             placeholder="-"
-                            className={`w-20 h-7 text-right text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-amber-400 bg-amber-50 font-semibold" : localVal !== "" ? "border-green-400 bg-green-50" : "border-input"}`}
+                            className={`w-20 h-8 text-right text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-amber-400 bg-amber-50 font-semibold" : localVal !== "" ? "border-green-400 bg-green-50" : "border-input"}`}
                           />
                         ) : (
                           <span className="font-medium">{item.physicalQty ?? "-"}</span>
                         )}
+                        {/* Selisih inline (mobile only; kolom Selisih disembunyikan di < md) */}
+                        {diff !== null && diff !== 0 && (
+                          <span className={`md:hidden block text-right text-[10px] font-semibold mt-0.5 ${diff < 0 ? "text-red-600" : "text-amber-600"}`}>
+                            selisih {(diff > 0 ? "+" : "") + diff}
+                          </span>
+                        )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="hidden md:table-cell text-right">
                         {diff !== null ? (
                           <span className={`font-semibold ${diff < 0 ? "text-red-600" : diff > 0 ? "text-amber-600" : "text-green-600"}`}>
                             {diff === 0 ? "0" : (diff > 0 ? "+" : "") + diff}

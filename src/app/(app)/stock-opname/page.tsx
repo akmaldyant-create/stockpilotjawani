@@ -71,12 +71,12 @@ export default function StockOpnamePage() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Stock Opname</h1>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Stock Opname</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Hitung stok fisik dan bandingkan dengan stok sistem</p>
         </div>
-        <Button onClick={() => setShowCreate(true)}>
+        <Button onClick={() => setShowCreate(true)} className="shrink-0">
           <Plus className="h-4 w-4 mr-1.5" />
           Mulai SO Baru
         </Button>
@@ -118,21 +118,22 @@ export default function StockOpnamePage() {
       ) : (
         <Card className="border-border/60">
           <CardContent className="p-0">
+            <div className="overflow-x-auto">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
+                  <TableHead className="text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">Tanggal</TableHead>
                   <TableHead className="text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
                   <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
                   <TableHead className="text-center text-[10px] font-medium uppercase tracking-wide">Progress</TableHead>
-                  <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Selisih</TableHead>
-                  <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Produk Beda</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide">Selisih</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">Produk Beda</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {opnames.map((o) => (
                   <TableRow key={o.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => router.push(`/stock-opname/${o.id}`)}>
-                    <TableCell className="text-[12px]">{formatDate(o.date)}</TableCell>
+                    <TableCell className="text-[12px] whitespace-nowrap">{formatDate(o.date)}</TableCell>
                     <TableCell><Badge variant="secondary">{o.warehouseName}</Badge></TableCell>
                     <TableCell>
                       {o.status === "DRAFT" ? (
@@ -149,14 +150,15 @@ export default function StockOpnamePage() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className={`text-right font-semibold ${o.totalDifference < 0 ? "text-red-600" : o.totalDifference > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                    <TableCell className={`hidden sm:table-cell text-right font-semibold ${o.totalDifference < 0 ? "text-red-600" : o.totalDifference > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
                       {o.totalDifference !== 0 ? (o.totalDifference > 0 ? "+" : "") + o.totalDifference : "-"}
                     </TableCell>
-                    <TableCell className="text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
+                    <TableCell className="hidden sm:table-cell text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         </Card>
       )}

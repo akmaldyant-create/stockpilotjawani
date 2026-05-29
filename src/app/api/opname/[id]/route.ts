@@ -87,3 +87,38 @@ export async function PUT(
     return NextResponse.json({ error: "Gagal menyimpan" }, { status: 500 });
   }
 }
+
+// DELETE — Hapus SO. Hanya DRAFT yang boleh dihapus; SO COMPLETED adalah
+// catatan audit (sudah menyesuaikan stok sistem) jadi tidak boleh dihapus.
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { id } = await params;
+    const opname = await prisma.stockOpname.findUnique({
+      where: { id },
+      select: { warehouseId: true, status: true },
+    });
+    if (!opname || !canAccessWarehouse(access, opname.warehouseId)) {
+      return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
+    }
+    if (opname.status === "COMPLETED") {
+      return NextResponse.json(
+        { error: "SO yang sudah selesai tidak bisa dihapus (catatan audit)" },
+        { status: 409 }
+      );
+    }
+
+    // Item ikut terhapus via onDelete: Cascade
+    await prisma.stockOpname.delete({ where: { id } });
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Delete SO error:", error);
+    return NextResponse.json({ error: "Gagal menghapus SO" }, { status: 500 });
+  }
+}

@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { ClipboardCheck, Plus } from "lucide-react";
+import { ClipboardCheck, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 
@@ -32,6 +32,7 @@ export default function StockOpnamePage() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedWarehouse, setSelectedWarehouse] = useState("");
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -65,6 +66,24 @@ export default function StockOpnamePage() {
       toast.error("Gagal membuat SO");
     }
     setCreating(false);
+  }
+
+  async function handleDelete(e: React.MouseEvent, o: OpnameSummary) {
+    e.stopPropagation();
+    if (!confirm(`Hapus draft SO ${o.warehouseName} (${formatDate(o.date)})? Tindakan ini tidak bisa dibatalkan.`)) return;
+    setDeletingId(o.id);
+    try {
+      const res = await fetch(`/api/opname/${o.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error);
+      }
+      toast.success("Draft SO dihapus");
+      fetchData();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Gagal menghapus SO");
+    }
+    setDeletingId(null);
   }
 
   const draftCount = opnames.filter(o => o.status === "DRAFT").length;
@@ -128,6 +147,7 @@ export default function StockOpnamePage() {
                   <TableHead className="text-center text-[10px] font-medium uppercase tracking-wide">Progress</TableHead>
                   <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide">Selisih</TableHead>
                   <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">Produk Beda</TableHead>
+                  <TableHead className="w-10"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -154,6 +174,20 @@ export default function StockOpnamePage() {
                       {o.totalDifference !== 0 ? (o.totalDifference > 0 ? "+" : "") + o.totalDifference : "-"}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
+                    <TableCell className="text-right">
+                      {o.status === "DRAFT" && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                          disabled={deletingId === o.id}
+                          onClick={(e) => handleDelete(e, o)}
+                          aria-label="Hapus draft SO"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

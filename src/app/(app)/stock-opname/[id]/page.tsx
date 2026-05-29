@@ -29,7 +29,7 @@ td { padding:6px 8px; border:1px solid #d4ddd4; font-size:11px; vertical-align:t
 tbody tr:nth-child(even) { background:#f8faf8; }
 .sku { font-family:'Courier New',monospace; font-size:10px; color:#15803d; white-space:nowrap; }
 .c-no { width:34px; text-align:center; } .c-sku { width:110px; } .c-sys { width:70px; text-align:right; font-weight:600; }
-.c-fis, .c-sel { width:90px; text-align:center; }
+.c-fis { width:110px; text-align:center; }
 .writebox { height:30px; } tbody .writebox { border:1px solid #b8c4b8; background:#fff; }
 .sign-area { margin-top:36px; display:flex; justify-content:space-between; page-break-inside:avoid; }
 .sign-box { text-align:center; width:200px; } .sign-line { border-top:1px solid #1a2e1a; margin-top:50px; padding-top:4px; font-size:11px; }
@@ -124,7 +124,8 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   }
 
   // Cetak lembar opname (semua SKU) untuk diisi tangan keliling gudang.
-  // Stok Sistem tercetak sebagai pembanding; kolom Stok Fisik & Selisih dikosongkan.
+  // Stok Sistem tercetak sebagai pembanding; kolom Stok Fisik dikosongkan untuk diisi tangan.
+  // Selisih sengaja tidak dicetak — dihitung otomatis oleh app saat staff input stok fisik.
   function printOpnameSheet() {
     if (!opname) return;
     const rows = [...opname.items].sort((a, b) => a.product.sku.localeCompare(b.product.sku));
@@ -143,7 +144,6 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       <td>${escHtml(it.product.name)}</td>
       <td class="c-sys">${it.systemQty}</td>
       <td class="writebox c-fis"></td>
-      <td class="writebox c-sel"></td>
     </tr>`).join("");
 
     printWindow.document.write(`<!DOCTYPE html>
@@ -160,7 +160,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
 <table>
   <thead><tr>
     <th class="c-no">No</th><th class="c-sku">SKU</th><th>Nama Produk</th>
-    <th class="c-sys">Stok Sistem</th><th class="c-fis">Stok Fisik</th><th class="c-sel">Selisih</th>
+    <th class="c-sys">Stok Sistem</th><th class="c-fis">Stok Fisik</th>
   </tr></thead>
   <tbody>${bodyRows}</tbody>
 </table>
@@ -208,7 +208,6 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   const totalItems = opname.items.length;
   const filledCount = Object.keys(localQtys).length;
   const diffItems = opname.items.filter((i) => i.difference !== null && i.difference !== 0);
-  const totalDiff = opname.items.reduce((s, i) => s + (i.difference ?? 0), 0);
   const isDraft = opname.status === "DRAFT";
 
   return (
@@ -246,7 +245,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
         <Card className="border-border/60">
           <CardContent className="pt-5 pb-4">
             <p className="text-xs text-muted-foreground">Total Produk</p>
@@ -274,14 +273,6 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
           <CardContent className="pt-5 pb-4">
             <p className={`text-xs ${diffItems.length > 0 ? "text-red-600" : "text-muted-foreground"}`}>Produk Berselisih</p>
             <p className={`text-[22px] font-semibold tracking-tight mt-1 ${diffItems.length > 0 ? "text-red-700" : ""}`}>{diffItems.length}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/60">
-          <CardContent className="pt-5 pb-4">
-            <p className="text-xs text-muted-foreground">Total Selisih</p>
-            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${totalDiff < 0 ? "text-red-600" : totalDiff > 0 ? "text-amber-600" : ""}`}>
-              {totalDiff !== 0 ? (totalDiff > 0 ? "+" : "") + totalDiff : "0"}
-            </p>
           </CardContent>
         </Card>
       </div>

@@ -1,24 +1,15 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { RefreshCw } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { RefreshCw, Search, Store as StoreIcon } from "lucide-react";
 import { toast } from "sonner";
 
 interface ScalevStoreRow {
   id: string;
   scalevStoreId: number;
-  businessId: number;
   name: string;
   customDomain: string | null;
   logoUrl: string | null;
@@ -30,6 +21,7 @@ export default function ScalevStoresSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [syncingStores, setSyncingStores] = useState(false);
   const [togglePending, setTogglePending] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
 
   const fetchStores = useCallback(async () => {
     setLoading(true);
@@ -73,13 +65,13 @@ export default function ScalevStoresSettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requireMapping: next }),
       });
-      if (!res.ok) throw new Error("Toggle gagal");
+      if (!res.ok) throw new Error("Gagal ubah status");
       setStores((prev) =>
         prev.map((s) => (s.id === store.id ? { ...s, requireMapping: next } : s))
       );
-      toast.success(`${store.name}: ${next ? "wajib mapping aktif" : "wajib mapping non-aktif"}`);
+      toast.success(`${store.name}: ${next ? "disinkron" : "dilewati dari sync"}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Toggle gagal");
+      toast.error(e instanceof Error ? e.message : "Gagal ubah status");
     } finally {
       setTogglePending((prev) => {
         const n = new Set(prev);
@@ -89,80 +81,115 @@ export default function ScalevStoresSettingsPage() {
     }
   };
 
-  const totalRequire = stores.filter((s) => s.requireMapping).length;
+  const totalOn = stores.filter((s) => s.requireMapping).length;
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = q
+      ? stores.filter((s) => s.name.toLowerCase().includes(q) || (s.customDomain ?? "").toLowerCase().includes(q))
+      : stores;
+    // toko yang disinkron di atas, lalu alfabet
+    return [...list].sort((a, b) => Number(b.requireMapping) - Number(a.requireMapping) || a.name.localeCompare(b.name));
+  }, [stores, search]);
 
   return (
-    <div className="space-y-4 p-4 md:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Toko Scalev</h1>
-          <p className="text-sm text-muted-foreground">
-            Toggle On = cron harian pull order dari toko ini. Off = di-skip total.
-          </p>
+    <div className="space-y-4 max-w-5xl">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-muted shrink-0">
+            <StoreIcon className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-tight">Toko Scalev</h1>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Toko yang <span className="font-medium text-emerald-600">aktif</span> ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
+            </p>
+          </div>
         </div>
-        <Button onClick={handleSyncStores} disabled={syncingStores}>
-          <RefreshCw className={`mr-2 h-4 w-4 ${syncingStores ? "animate-spin" : ""}`} />
-          Sync stores dari Scalev
+        <Button size="sm" onClick={handleSyncStores} disabled={syncingStores}>
+          <RefreshCw className={`mr-1.5 h-4 w-4 ${syncingStores ? "animate-spin" : ""}`} />
+          Sync dari Scalev
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
-        <Badge variant="outline">{stores.length} toko terdaftar</Badge>
-        <Badge variant="outline">{totalRequire} wajib mapping</Badge>
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative flex-1 min-w-[160px] max-w-xs">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            placeholder="Cari toko / domain..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-8 h-9 text-[13px] rounded-lg"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 ml-auto text-[12px]">
+          <Badge variant="outline" className="font-normal">{stores.length} toko</Badge>
+          <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 font-normal">{totalOn} aktif</Badge>
+        </div>
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>
-          ) : stores.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
-              Belum ada toko. Klik &quot;Sync stores dari Scalev&quot; di atas.
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nama Toko</TableHead>
-                  <TableHead>Business</TableHead>
-                  <TableHead>Wajib Mapping</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {stores.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">
-                      {s.name}
-                      {s.customDomain && (
-                        <div className="text-xs text-muted-foreground">{s.customDomain}</div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{s.businessId}</TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={s.requireMapping}
-                        onClick={() => handleToggle(s)}
-                        disabled={togglePending.has(s.id)}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                          s.requireMapping ? "bg-emerald-600" : "bg-gray-300"
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            s.requireMapping ? "translate-x-6" : "translate-x-1"
-                          }`}
-                        />
-                      </button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      {loading ? (
+        <div className="py-16 text-center text-sm text-muted-foreground">Memuat...</div>
+      ) : stores.length === 0 ? (
+        <div className="py-16 text-center text-sm text-muted-foreground">
+          Belum ada toko. Klik <span className="font-medium">&quot;Sync dari Scalev&quot;</span> di atas.
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="py-16 text-center text-sm text-muted-foreground">Toko tidak ditemukan.</div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filtered.map((s) => {
+            const on = s.requireMapping;
+            return (
+              <div
+                key={s.id}
+                className={`rounded-2xl border p-3.5 transition-colors ${
+                  on ? "border-emerald-200 bg-emerald-50/40" : "border-border/60 bg-card"
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {s.logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={s.logoUrl} alt={s.name} className="h-9 w-9 rounded-lg object-cover border border-border/60 shrink-0" />
+                  ) : (
+                    <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-sm font-semibold text-muted-foreground shrink-0">
+                      {s.name.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium text-sm truncate" title={s.name}>{s.name}</div>
+                    <div className="text-[11px] text-muted-foreground truncate" title={s.customDomain ?? ""}>
+                      {s.customDomain ?? `ID ${s.scalevStoreId}`}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className={`text-[11px] font-medium ${on ? "text-emerald-700" : "text-muted-foreground"}`}>
+                    {on ? "Disinkron" : "Dilewati"}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    onClick={() => handleToggle(s)}
+                    disabled={togglePending.has(s.id)}
+                    title={on ? "Matikan: lewati toko ini dari sync" : "Aktifkan: tarik order toko ini"}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
+                      on ? "bg-emerald-600" : "bg-gray-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        on ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

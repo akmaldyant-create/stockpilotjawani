@@ -20,7 +20,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const alerts = useSidebarAlerts();
   const { data: session } = useSession();
-  const items = filterNavForRole(navItems, session?.user?.role);
+  const items = filterNavForRole(navItems, session?.user?.role, session?.user?.allowedFeatures);
 
   return (
     <aside className="hidden md:flex md:w-52 md:flex-col md:fixed md:inset-y-0 z-40 bg-[oklch(0.22_0.05_150)] text-white">

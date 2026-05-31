@@ -20,7 +20,7 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const alerts = useSidebarAlerts();
   const { data: session } = useSession();
-  const items = filterNavForRole(navItems, session?.user?.role);
+  const items = filterNavForRole(navItems, session?.user?.role, session?.user?.allowedFeatures);
 
   return (
     <div className="flex h-full flex-col bg-[oklch(0.22_0.05_150)] text-white">

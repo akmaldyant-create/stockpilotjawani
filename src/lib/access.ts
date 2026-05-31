@@ -5,15 +5,20 @@ export type AccessSession = {
   userId: string;
   role: "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER";
   warehouseId: string | null;
+  allowedFeatures: string[];
+  isActive: boolean;
 };
 
 export async function getAccess(): Promise<AccessSession | null> {
   const session = await getServerSession(authOptions);
   if (!session?.user) return null;
+  if (!session.user.isActive) return null; // user nonaktif → tolak (semua route null-check → 401)
   return {
     userId: session.user.id,
     role: session.user.role,
     warehouseId: session.user.warehouseId,
+    allowedFeatures: session.user.allowedFeatures ?? [],
+    isActive: session.user.isActive,
   };
 }
 

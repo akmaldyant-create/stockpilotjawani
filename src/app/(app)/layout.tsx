@@ -11,7 +11,7 @@ export default async function AppLayout({
 }) {
   const session = await getServerSession(authOptions);
 
-  if (!session) {
+  if (!session || !session.user.isActive) {
     redirect("/login");
   }
 

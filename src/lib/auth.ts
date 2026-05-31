@@ -25,6 +25,7 @@ export const authOptions: NextAuthOptions = {
 
         const isValid = await compare(credentials.password, user.hashedPassword);
         if (!isValid) return null;
+        if (!user.isActive) return null; // user nonaktif gak bisa login
 
         return {
           id: user.id,
@@ -32,6 +33,8 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           role: user.role,
           warehouseId: user.warehouseId,
+          allowedFeatures: user.allowedFeatures,
+          isActive: user.isActive,
         };
       },
     }),
@@ -39,9 +42,24 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.id = user.id;
-        token.role = (user as { role: UserRole }).role;
-        token.warehouseId = (user as { warehouseId: string | null }).warehouseId;
+        token.id = (user as { id: string }).id;
+      }
+      // Re-fetch dari DB tiap invocation supaya perubahan role/fitur/nonaktif kepake
+      // tanpa harus login ulang (getServerSession di layout + getAccess jadi authoritative).
+      if (token.id) {
+        const db = await prisma.user.findUnique({
+          where: { id: token.id as string },
+          select: { role: true, warehouseId: true, allowedFeatures: true, isActive: true, name: true },
+        });
+        if (db) {
+          token.role = db.role;
+          token.warehouseId = db.warehouseId;
+          token.allowedFeatures = db.allowedFeatures;
+          token.isActive = db.isActive;
+          token.name = db.name;
+        } else {
+          token.isActive = false; // user dihapus → anggap nonaktif
+        }
       }
       return token;
     },
@@ -50,6 +68,9 @@ export const authOptions: NextAuthOptions = {
         session.user.id = token.id as string;
         session.user.role = token.role as UserRole;
         session.user.warehouseId = (token.warehouseId as string | null) ?? null;
+        session.user.allowedFeatures = (token.allowedFeatures as string[] | undefined) ?? [];
+        session.user.isActive = token.isActive !== false;
+        if (token.name) session.user.name = token.name as string;
       }
       return session;
     },

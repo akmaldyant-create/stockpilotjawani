@@ -15,6 +15,9 @@ model User {
   hashedPassword String
   role           UserRole @default(OWNER)
   warehouseId    String?
+  isActive        Boolean  @default(true)
+  allowedFeatures String[] @default([])
+  createdById     String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

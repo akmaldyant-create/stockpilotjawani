@@ -1,0 +1,287 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { useSession } from "next-auth/react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
+} from "@/components/ui/sheet";
+import { Users as UsersIcon, Plus, ShieldAlert } from "lucide-react";
+import { toast } from "sonner";
+import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
+
+type Role = "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER";
+
+interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  warehouseId: string | null;
+  warehouse: { id: string; name: string } | null;
+  isActive: boolean;
+  allowedFeatures: string[];
+}
+interface Wh { id: string; name: string }
+
+const ROLE_LABEL: Record<Role, string> = {
+  OWNER: "Owner",
+  WAREHOUSE_STAFF: "Staff Gudang",
+  HEAD_ADVERTISER: "Head Advertiser",
+};
+const ROLE_BADGE: Record<Role, string> = {
+  OWNER: "bg-foreground text-background",
+  WAREHOUSE_STAFF: "bg-blue-100 text-blue-700 border-blue-200",
+  HEAD_ADVERTISER: "bg-purple-100 text-purple-700 border-purple-200",
+};
+
+export default function UsersPage() {
+  const { data: session } = useSession();
+  const meId = session?.user?.id;
+  const isOwner = session?.user?.role === "OWNER";
+
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [warehouses, setWarehouses] = useState<Wh[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<UserRow | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // form state
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<Role>("WAREHOUSE_STAFF");
+  const [warehouseId, setWarehouseId] = useState("");
+  const [features, setFeatures] = useState<Set<string>>(new Set());
+  const [isActive, setIsActive] = useState(true);
+
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/users");
+      if (!r.ok) throw new Error();
+      setUsers(await r.json());
+    } catch {
+      toast.error("Gagal memuat daftar user");
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchUsers();
+    fetch("/api/warehouses").then((r) => (r.ok ? r.json() : [])).then(setWarehouses).catch(() => {});
+  }, [fetchUsers]);
+
+  function openCreate() {
+    setEditing(null);
+    setName(""); setEmail(""); setPassword("");
+    setRole("WAREHOUSE_STAFF"); setWarehouseId("");
+    setFeatures(new Set(ROLE_DEFAULT_FEATURES.WAREHOUSE_STAFF));
+    setIsActive(true);
+    setOpen(true);
+  }
+  function openEdit(u: UserRow) {
+    setEditing(u);
+    setName(u.name); setEmail(u.email); setPassword("");
+    setRole(u.role); setWarehouseId(u.warehouseId ?? "");
+    setFeatures(new Set(u.allowedFeatures.length > 0 ? u.allowedFeatures : ROLE_DEFAULT_FEATURES[u.role]));
+    setIsActive(u.isActive);
+    setOpen(true);
+  }
+  function changeRole(r: Role) {
+    setRole(r);
+    setFeatures(new Set(ROLE_DEFAULT_FEATURES[r])); // prefill default role saat ganti role
+  }
+  function toggleFeature(k: string) {
+    setFeatures((prev) => {
+      const n = new Set(prev);
+      if (n.has(k)) n.delete(k); else n.add(k);
+      return n;
+    });
+  }
+
+  async function save() {
+    if (!name.trim() || !email.trim()) { toast.error("Nama & email wajib diisi"); return; }
+    if (!editing && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
+    if (editing && password && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
+    if (role === "WAREHOUSE_STAFF" && !warehouseId) { toast.error("Staff gudang wajib pilih gudang"); return; }
+
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        name: name.trim(),
+        email: email.trim(),
+        role,
+        warehouseId: warehouseId || null,
+        allowedFeatures: role === "OWNER" ? [] : Array.from(features), // OWNER = akses penuh (default role)
+        isActive,
+      };
+      if (password) payload.password = password;
+
+      const res = editing
+        ? await fetch(`/api/users/${editing.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+        : await fetch("/api/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error);
+      toast.success(editing ? "User diperbarui" : "User dibuat");
+      setOpen(false);
+      fetchUsers();
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Gagal menyimpan");
+    }
+    setSaving(false);
+  }
+
+  if (session && !isOwner) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-20 text-center text-muted-foreground">
+        <ShieldAlert className="h-8 w-8" />
+        <p className="text-sm">Hanya Owner yang bisa mengelola pengguna.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-muted shrink-0">
+            <UsersIcon className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-tight">Pengguna</h1>
+            <p className="text-[12px] text-muted-foreground mt-0.5">Kelola akun, role, fitur yang bisa diakses, & status aktif</p>
+          </div>
+        </div>
+        <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Tambah Pengguna</Button>
+      </div>
+
+      <Card className="rounded-2xl border border-border/60">
+        <CardContent className="p-0">
+          <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Nama</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Gudang</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Aksi</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">Memuat...</TableCell></TableRow>
+              ) : users.length === 0 ? (
+                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">Belum ada user</TableCell></TableRow>
+              ) : users.map((u) => (
+                <TableRow key={u.id} className={u.isActive ? "" : "opacity-55"}>
+                  <TableCell className="font-medium">{u.name}{u.id === meId && <span className="text-[10px] text-muted-foreground ml-1">(kamu)</span>}</TableCell>
+                  <TableCell className="text-muted-foreground">{u.email}</TableCell>
+                  <TableCell><Badge className={`text-[10px] ${ROLE_BADGE[u.role]}`}>{ROLE_LABEL[u.role]}</Badge></TableCell>
+                  <TableCell>{u.warehouse?.name ?? "-"}</TableCell>
+                  <TableCell>
+                    {u.isActive
+                      ? <Badge className="text-[10px] bg-green-100 text-green-700 border-green-200">Aktif</Badge>
+                      : <Badge variant="outline" className="text-[10px]">Nonaktif</Badge>}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openEdit(u)}>Edit</Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{editing ? "Edit Pengguna" : "Tambah Pengguna"}</SheetTitle>
+          </SheetHeader>
+
+          <div className="space-y-4 px-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Nama</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Email</Label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">{editing ? "Reset Password" : "Password"}</Label>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9"
+                placeholder={editing ? "kosongkan kalau tidak diubah" : "min. 8 karakter"} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Role</Label>
+              <select value={role} onChange={(e) => changeRole(e.target.value as Role)}
+                className="w-full h-9 rounded-md border border-border bg-background px-2 text-sm">
+                <option value="OWNER">Owner</option>
+                <option value="WAREHOUSE_STAFF">Staff Gudang</option>
+                <option value="HEAD_ADVERTISER">Head Advertiser</option>
+              </select>
+            </div>
+            {role === "WAREHOUSE_STAFF" && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Gudang</Label>
+                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}
+                  className="w-full h-9 rounded-md border border-border bg-background px-2 text-sm">
+                  <option value="">— pilih gudang —</option>
+                  {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </div>
+            )}
+
+            {role === "OWNER" ? (
+              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Owner punya akses penuh ke semua fitur.</p>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Fitur yang bisa diakses</Label>
+                  <button type="button" className="text-[11px] text-primary hover:underline"
+                    onClick={() => setFeatures(new Set(ROLE_DEFAULT_FEATURES[role]))}>
+                    Reset ke default role
+                  </button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">Default mengikuti role; centang/uncentang untuk override.</p>
+                <div className="grid grid-cols-1 gap-1 rounded-md border border-border/60 p-2 max-h-64 overflow-y-auto">
+                  {FEATURES.map((f) => (
+                    <label key={f.key} className="flex items-center gap-2 text-sm px-1 py-1 rounded hover:bg-muted/50 cursor-pointer">
+                      <input type="checkbox" checked={features.has(f.key)} onChange={() => toggleFeature(f.key)} className="h-3.5 w-3.5" />
+                      {f.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {editing && (
+              <label className={`flex items-center gap-2 text-sm ${editing.id === meId ? "opacity-50" : "cursor-pointer"}`}>
+                <input type="checkbox" checked={isActive} disabled={editing.id === meId}
+                  onChange={(e) => setIsActive(e.target.checked)} className="h-3.5 w-3.5" />
+                Akun aktif {editing.id === meId && <span className="text-[10px] text-muted-foreground">(tidak bisa nonaktifkan diri sendiri)</span>}
+              </label>
+            )}
+          </div>
+
+          <SheetFooter>
+            <Button onClick={save} disabled={saving}>{saving ? "Menyimpan..." : editing ? "Simpan" : "Buat Pengguna"}</Button>
+            <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

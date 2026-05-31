@@ -9,6 +9,8 @@ declare module "next-auth" {
       email: string;
       role: UserRole;
       warehouseId: string | null;
+      allowedFeatures: string[];
+      isActive: boolean;
     };
   }
 
@@ -18,6 +20,8 @@ declare module "next-auth" {
     email: string;
     role: UserRole;
     warehouseId: string | null;
+    allowedFeatures: string[];
+    isActive: boolean;
   }
 }
 
@@ -26,5 +30,7 @@ declare module "next-auth/jwt" {
     id: string;
     role: UserRole;
     warehouseId: string | null;
+    allowedFeatures: string[];
+    isActive: boolean;
   }
 }

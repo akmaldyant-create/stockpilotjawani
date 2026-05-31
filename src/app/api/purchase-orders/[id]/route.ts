@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
+import { getAccess } from "@/lib/access";
 
 const includeAll = {
   supplier: true,
@@ -34,9 +35,33 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
     const { id } = await params;
     const body = await request.json();
-    const { status, totalInvoice, receivedItems, warehouseId } = body;
+    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo } = body;
+
+    const current = await prisma.purchaseOrder.findUnique({
+      where: { id },
+      select: { status: true, source: true, warehouseId: true },
+    });
+    if (!current) return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
+
+    // Guard transisi status (alur: PENDING_APPROVAL → APPROVED → ORDERED → PAID → RECEIVED)
+    if (status === "ORDERED" && current.status !== "APPROVED") {
+      return NextResponse.json({ error: "Hanya PO 'Siap Diorder' yang bisa ditandai diorder" }, { status: 400 });
+    }
+    if (status === "PAID" && current.status !== "ORDERED") {
+      return NextResponse.json({ error: "Hanya PO 'Belum Bayar' yang bisa ditandai dibayar" }, { status: 400 });
+    }
+    if (status === "RECEIVED" && current.status !== "PAID") {
+      return NextResponse.json({ error: "Hanya PO 'Sudah Bayar' yang bisa diterima" }, { status: 400 });
+    }
+    if (status === "CANCELLED" && current.status === "RECEIVED") {
+      return NextResponse.json({ error: "PO yang sudah diterima tidak bisa dibatalkan" }, { status: 400 });
+    }
 
     const data: Record<string, unknown> = {};
 
@@ -48,10 +73,7 @@ export async function PUT(
     // Untuk RECEIVED, hitung target warehouse dulu (perlu validasi sebelum masuk transaction).
     let targetWarehouseId: string | null = null;
     if (status === "RECEIVED") {
-      targetWarehouseId = warehouseId || (await prisma.purchaseOrder.findUnique({
-        where: { id },
-        select: { warehouseId: true },
-      }))?.warehouseId || null;
+      targetWarehouseId = warehouseId || current.warehouseId || null;
       if (!targetWarehouseId) {
         return NextResponse.json(
           { error: "Gudang tujuan wajib diisi untuk menerima barang" },
@@ -60,6 +82,18 @@ export async function PUT(
       }
       data.status = "RECEIVED";
       data.receivedDate = new Date();
+    } else if (status === "ORDERED") {
+      // APPROVED → ORDERED: OWNER benar-benar order ke supplier. Shopee wajib No. pesanan.
+      if (current.source === "shopee" && !(shopeeOrderNo && String(shopeeOrderNo).trim())) {
+        return NextResponse.json(
+          { error: "No. Pesanan Shopee wajib diisi untuk menandai diorder" },
+          { status: 400 }
+        );
+      }
+      data.status = "ORDERED";
+      if (shopeeOrderNo !== undefined) {
+        data.shopeeOrderNo = shopeeOrderNo ? String(shopeeOrderNo).trim() : null;
+      }
     } else if (status === "PAID") {
       data.status = "PAID";
     } else if (status === "CANCELLED") {
@@ -142,6 +176,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const { id } = await params;
     await prisma.purchaseOrder.delete({ where: { id } });
     return NextResponse.json({ ok: true });

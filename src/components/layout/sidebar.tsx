@@ -10,7 +10,8 @@ import { navItems, filterNavForRole } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 
 const ALERT_MAP: Record<string, keyof ReturnType<typeof useSidebarAlerts>> = {
-  "/pembelian": "pembelian",
+  "/pembelian": "siapDiorder",
+  "/approval": "pendingApprovals",
   "/inventory": "stokMinus",
   "/mapping": "mapping",
 };

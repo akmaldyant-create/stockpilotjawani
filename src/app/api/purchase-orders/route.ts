@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { getAccess } from "@/lib/access";
 
-const VALID_STATUSES = new Set(["ORDERED", "PAID", "RECEIVED", "CANCELLED"]);
+const VALID_STATUSES = new Set(["PENDING_APPROVAL", "APPROVED", "ORDERED", "PAID", "RECEIVED", "CANCELLED"]);
 
 export async function GET(request: NextRequest) {
   try {
@@ -24,11 +25,13 @@ export async function GET(request: NextRequest) {
         .split(",")
         .map((s) => s.trim().toUpperCase())
         .filter((s) => VALID_STATUSES.has(s)) as Array<
-        "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED"
+        "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED"
       >;
       if (list.length > 0) where.status = { in: list };
     } else if (singleStatus && VALID_STATUSES.has(singleStatus.toUpperCase())) {
       where.status = singleStatus.toUpperCase() as
+        | "PENDING_APPROVAL"
+        | "APPROVED"
         | "ORDERED"
         | "PAID"
         | "RECEIVED"
@@ -107,6 +110,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
     const body = await request.json();
     const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, items } = body;
 
@@ -136,6 +143,7 @@ export async function POST(request: NextRequest) {
       data: {
         poNumber,
         source,
+        status: "PENDING_APPROVAL",
         shopeeOrderNo: shopeeOrderNo || null,
         supplierId: supplierId || null,
         warehouseId: warehouseId || null,

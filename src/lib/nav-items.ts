@@ -15,11 +15,12 @@ import {
   History,
   Store,
   ShieldAlert,
+  ShieldCheck,
   LucideIcon,
 } from "lucide-react";
 
 export type NavItem =
-  | { href: string; label: string; icon: LucideIcon; staffAllowed?: boolean }
+  | { href: string; label: string; icon: LucideIcon; staffAllowed?: boolean; roles?: string[] }
   | { divider: true };
 
 export const navItems: NavItem[] = [
@@ -43,6 +44,7 @@ export const navItems: NavItem[] = [
   // Penjualan & pembelian
   { href: "/sales", label: "Sales", icon: ShoppingCart },
   { href: "/pembelian", label: "Pembelian", icon: ShoppingBag },
+  { href: "/approval", label: "Approval", icon: ShieldCheck, roles: ["OWNER", "HEAD_ADVERTISER"] },
 
   { divider: true },
 
@@ -58,9 +60,14 @@ export const navItems: NavItem[] = [
  * Filter nav items by role. Removes divider runs (consecutive/leading/trailing) after filtering.
  */
 export function filterNavForRole(items: NavItem[], role: string | undefined): NavItem[] {
-  const visible = role === "WAREHOUSE_STAFF"
-    ? items.filter((i) => "divider" in i || i.staffAllowed)
-    : items;
+  const isVisible = (i: NavItem): boolean => {
+    if ("divider" in i) return true;
+    if (role === "WAREHOUSE_STAFF") return !!i.staffAllowed;
+    if (role === "HEAD_ADVERTISER") return i.href === "/approval";
+    // OWNER / lainnya: semua, kecuali item ber-`roles` yang tidak mencantumkan role ini
+    return !i.roles || i.roles.includes(role ?? "");
+  };
+  const visible = items.filter(isVisible);
   // collapse adjacent dividers + trim
   const out: NavItem[] = [];
   for (const it of visible) {

@@ -21,6 +21,7 @@ model User {
   warehouse        Warehouse? @relation(fields: [warehouseId], references: [id])
   stockMovements   StockMovement[]
   scannedOutbounds OutboundOrder[]
+  approvedPurchaseOrders PurchaseOrder[] @relation("POApprover")
 
   @@index([warehouseId])
 }
@@ -28,6 +29,7 @@ model User {
 enum UserRole {
   OWNER
   WAREHOUSE_STAFF
+  HEAD_ADVERTISER
 }
 
 model Product {
@@ -184,10 +186,18 @@ model UnmappedItem {
 }
 
 enum POStatus {
+  PENDING_APPROVAL
+  APPROVED
   ORDERED
   PAID
   RECEIVED
   CANCELLED
+}
+
+enum ItemApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 model Supplier {
@@ -209,25 +219,29 @@ model PurchaseOrder {
   supplierId    String?
   warehouseId   String?
   note          String?
-  status        POStatus  @default(ORDERED)
+  status        POStatus  @default(PENDING_APPROVAL)
   orderDate     DateTime  @default(now())
   expectedDate  DateTime?
   receivedDate  DateTime?
   totalInvoice  Float?
   invoiceImageUrl  String?
   paymentProofUrl  String?
+  approvedById  String?
+  approvedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  supplier  Supplier?  @relation(fields: [supplierId], references: [id])
-  warehouse Warehouse? @relation(fields: [warehouseId], references: [id])
-  items     PurchaseOrderItem[]
+  supplier   Supplier?  @relation(fields: [supplierId], references: [id])
+  warehouse  Warehouse? @relation(fields: [warehouseId], references: [id])
+  approvedBy User?      @relation("POApprover", fields: [approvedById], references: [id])
+  items      PurchaseOrderItem[]
 
   @@index([status])
   @@index([poNumber])
   @@index([orderDate])
   @@index([supplierId])
   @@index([warehouseId])
+  @@index([approvedById])
 }
 
 model PurchaseOrderItem {
@@ -238,6 +252,9 @@ model PurchaseOrderItem {
   buyPrice        Float  @default(0)
   adjustedPrice   Float?
   receivedQty     Int?
+  approvalStatus  ItemApprovalStatus @default(PENDING)
+  approvedQty     Int?
+  rejectNote      String?
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id], onDelete: Cascade)

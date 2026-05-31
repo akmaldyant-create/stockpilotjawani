@@ -16,6 +16,8 @@ export async function GET() {
       scalevMappings,
       gudangMappings,
       shopeeMappings,
+      pendingApprovalCount,
+      approvedCount,
     ] = await Promise.all([
       calculateRop(),
       // Unique products with negative stock (not rows)
@@ -40,6 +42,8 @@ export async function GET() {
       prisma.scalevMapping.findMany({ select: { itemName: true } }),
       prisma.gudangMapping.findMany({ select: { gudangSku: true } }),
       prisma.shopeeMapping.findMany({ select: { skuInduk: true, namaVariasi: true } }),
+      prisma.purchaseOrder.count({ where: { status: "PENDING_APPROVAL" } }),
+      prisma.purchaseOrder.count({ where: { status: "APPROVED" } }),
     ]);
 
     // 1. Pembelian: products with orderQty > 0 (matches pembelian page)
@@ -60,9 +64,9 @@ export async function GET() {
 
     const mapping = scalevFresh.length + gudangFresh.length + shopeeFresh.length;
 
-    return NextResponse.json({ pembelian: needsReorder, stokMinus, mapping });
+    return NextResponse.json({ pembelian: needsReorder, stokMinus, mapping, pendingApprovals: pendingApprovalCount, siapDiorder: approvedCount });
   } catch (error) {
     console.error("Sidebar alerts error:", error);
-    return NextResponse.json({ pembelian: 0, stokMinus: 0, mapping: 0 }, { status: 500 });
+    return NextResponse.json({ pembelian: 0, stokMinus: 0, mapping: 0, pendingApprovals: 0, siapDiorder: 0 }, { status: 500 });
   }
 }

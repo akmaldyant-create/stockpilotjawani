@@ -44,6 +44,9 @@ interface POItem {
   buyPrice: number;
   adjustedPrice: number | null;
   receivedQty: number | null;
+  approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
+  approvedQty: number | null;
+  rejectNote: string | null;
   product: { id: string; sku: string; name: string; category: string | null };
 }
 
@@ -76,7 +79,7 @@ interface PurchaseOrder {
   supplier: SupplierType | null;
   warehouse: { id: string; name: string } | null;
   note: string | null;
-  status: "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
+  status: "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
   orderDate: string;
   expectedDate: string | null;
   receivedDate: string | null;
@@ -111,7 +114,7 @@ interface SupplierSkuDetail {
 interface SupplierRawPO {
   id: string;
   poNumber: string;
-  status: "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
+  status: "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
   orderDate: string;
   receivedDate: string | null;
   totalInvoice: number | null;
@@ -170,8 +173,8 @@ export default function PembelianPage() {
   const [ordersPage, setOrdersPage] = useState(1);
   const [ordersTotalPages, setOrdersTotalPages] = useState(1);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [poStats, setPoStats] = useState<{ ordered: number; paid: number; received: number; active: number }>({ ordered: 0, paid: 0, received: 0, active: 0 });
-  const [activeStatusFilter, setActiveStatusFilter] = useState<"all" | "ORDERED" | "PAID">("all");
+  const [poStats, setPoStats] = useState<{ pendingApproval: number; approved: number; ordered: number; paid: number; received: number; active: number }>({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
+  const [activeStatusFilter, setActiveStatusFilter] = useState<"all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID">("all");
   const [dateFrom, setDateFrom] = useState<string>(defaultDateFrom);
   const [dateTo, setDateTo] = useState<string>(todayStr);
   const [loading, setLoading] = useState(true);
@@ -286,7 +289,7 @@ export default function PembelianPage() {
       if (tab === "diterima") {
         statuses = "RECEIVED";
       } else if (activeStatusFilter === "all") {
-        statuses = "ORDERED,PAID";
+        statuses = "PENDING_APPROVAL,APPROVED,ORDERED,PAID";
       } else {
         statuses = activeStatusFilter;
       }
@@ -477,6 +480,19 @@ export default function PembelianPage() {
     else setSelected(new Set(needToBuy.map((r) => r.productId)));
   }
 
+  // Pilih / batal semua item dalam satu grup supplier (pengganti tombol "Beli Semua").
+  // Centang 1 grup lalu klik tombol "Beli" di atas → 1 PO untuk supplier itu.
+  function toggleSelectGroup(items: RopItem[]) {
+    const ids = items.map((i) => i.productId);
+    const allOn = ids.every((id) => selected.has(id));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allOn) ids.forEach((id) => next.delete(id));
+      else ids.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
   // Manual PO: convert selected products → RopItem format → open bulk dialog
   function confirmManualPicker() {
     if (manualSelected.size === 0) { toast.error("Pilih minimal 1 produk"); return; }
@@ -629,8 +645,9 @@ export default function PembelianPage() {
       setBuyInvoiceFile(null);
       setBuyInvoicePreview(null);
       setTab("sudah-beli");
+      setActiveStatusFilter("PENDING_APPROVAL");
       setOrdersPage(1);
-      toast.success(`PO ${newOrder.poNumber} dibuat — ${itemsPayload.length} SKU`);
+      toast.success(`PO ${newOrder.poNumber} dibuat — menunggu approval (${itemsPayload.length} SKU)`);
       refreshRop();
       fetchPoStats();
       // fetchOrders will run automatically due to tab/page change
@@ -664,6 +681,30 @@ export default function PembelianPage() {
       toast.error("Gagal update PO");
     }
     setSubmitting(false);
+  }
+
+  // APPROVED → ORDERED: OWNER tandai sudah diorder (isi No. Shopee kalau source shopee)
+  async function handleMarkOrdered(po: PurchaseOrder) {
+    let shopeeOrderNo: string | undefined;
+    if (po.source === "shopee") {
+      const input = window.prompt(`No. Pesanan Shopee untuk PO ${po.poNumber}:`, po.shopeeOrderNo ?? "");
+      if (input === null) return; // batal
+      if (!input.trim()) { toast.error("No. Pesanan Shopee wajib diisi"); return; }
+      shopeeOrderNo = input.trim();
+    }
+    try {
+      const res = await fetch(`/api/purchase-orders/${po.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ORDERED", shopeeOrderNo }),
+      });
+      if (!res.ok) throw new Error();
+      toast.success(`PO ${po.poNumber} ditandai sudah diorder`);
+      fetchOrders();
+      fetchPoStats();
+    } catch {
+      toast.error("Gagal menandai diorder");
+    }
   }
 
   // Cancel PO
@@ -831,6 +872,8 @@ export default function PembelianPage() {
 
   // Expandable PO row component
   const poStatusBadge: Record<string, { label: string; className: string }> = {
+    PENDING_APPROVAL: { label: "Menunggu Approval", className: "bg-purple-100 text-purple-700 border-purple-200" },
+    APPROVED: { label: "Siap Diorder", className: "bg-indigo-100 text-indigo-700 border-indigo-200" },
     ORDERED: { label: "Belum Bayar", className: "bg-blue-100 text-blue-700 border-blue-200" },
     PAID: { label: "Sudah Bayar", className: "bg-amber-100 text-amber-700 border-amber-200" },
     RECEIVED: { label: "Diterima", className: "bg-green-100 text-green-700 border-green-200" },
@@ -922,6 +965,11 @@ export default function PembelianPage() {
                     <Wallet className="h-3.5 w-3.5" />
                   </button>
                 )}
+                {po.status === "APPROVED" && (
+                  <Button size="sm" variant="outline" className="text-indigo-600 border-indigo-300 hover:bg-indigo-50" onClick={() => handleMarkOrdered(po)} title="Tandai sudah diorder ke supplier">
+                    {po.source === "shopee" ? "Isi No. Shopee" : "Tandai Diorder"}
+                  </Button>
+                )}
                 {po.status === "ORDERED" && (
                   <Button size="sm" variant="outline" className="text-amber-600 border-amber-300 hover:bg-amber-50" onClick={() => handleMarkPaid(po)} title="Tandai sudah bayar">
                     Bayar
@@ -932,17 +980,21 @@ export default function PembelianPage() {
                     <Check className="h-3.5 w-3.5 mr-1" />Terima
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => { setInvoiceDialog(po); setInvoiceAmount(String(po.totalInvoice ?? "")); }} title="Input invoice">
-                  <Receipt className="h-3.5 w-3.5" />
-                </Button>
-                {po.totalInvoice != null && !po.paymentProofUrl && (
+                {(po.status === "ORDERED" || po.status === "PAID") && (
+                  <Button size="sm" variant="outline" onClick={() => { setInvoiceDialog(po); setInvoiceAmount(String(po.totalInvoice ?? "")); }} title="Input invoice">
+                    <Receipt className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                {(po.status === "ORDERED" || po.status === "PAID") && po.totalInvoice != null && !po.paymentProofUrl && (
                   <Button size="sm" variant="outline" className="text-emerald-600 border-emerald-300 hover:bg-emerald-50" onClick={() => { setPaymentProofDialog(po); setPaymentProofFile(null); setPaymentProofPreview(null); }} title="Upload bukti bayar">
                     <Wallet className="h-3.5 w-3.5 mr-1" />Bukti
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={() => handleCancel(po)} title="Batalkan">
-                  <X className="h-3.5 w-3.5" />
-                </Button>
+                {po.status !== "RECEIVED" && po.status !== "CANCELLED" && (
+                  <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={() => handleCancel(po)} title="Batalkan">
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                )}
               </div>
             </TableCell>
           )}
@@ -1049,7 +1101,7 @@ export default function PembelianPage() {
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">PO Aktif</p>
-                <p className="text-[22px] font-semibold mt-0.5 leading-none tabular-nums text-amber-600">{poStats.active}</p>
+                <p className="text-[22px] font-semibold mt-0.5 leading-none tabular-nums text-amber-600">{poStats.pendingApproval + poStats.approved + poStats.active}</p>
               </div>
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100">
                 <Truck className="h-3.5 w-3.5 text-amber-600" />
@@ -1077,7 +1129,7 @@ export default function PembelianPage() {
         <div className="flex gap-0.5 bg-muted/80 rounded-lg p-0.5">
           {([
             ["perlu-beli", `Perlu Beli`, ropData.filter(r => r.orderQty > 0).length],
-            ["sudah-beli", `PO Aktif`, poStats.active],
+            ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
             ["diterima", `Diterima`, null],
             ["supplier", `Supplier`, suppliers.length],
           ] as [Tab, string, number | null][]).map(([key, label, count]) => (
@@ -1096,10 +1148,10 @@ export default function PembelianPage() {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
           <Input placeholder="Cari SKU / nama / PO..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-7 h-8 text-[12px] rounded-lg" />
         </div>
-        {tab === "perlu-beli" && selected.size > 0 && (
-          <Button onClick={() => openBulkDialog()} size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
+        {tab === "perlu-beli" && (
+          <Button onClick={() => openBulkDialog()} disabled={selected.size === 0} size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
             <ShoppingCart className="h-3 w-3 mr-1" />
-            Beli {selected.size} Produk
+            Beli{selected.size > 0 ? ` (${selected.size})` : ""}
           </Button>
         )}
         {tab === "perlu-beli" && (
@@ -1164,41 +1216,36 @@ export default function PembelianPage() {
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-right">WMA</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-right">PO Aktif</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Order Qty</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {needToBuy.length === 0 ? (
-                      <TableRow><TableCell colSpan={8} className="text-center py-12 text-muted-foreground">Semua stok tercukupi</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={7} className="text-center py-12 text-muted-foreground">Semua stok tercukupi</TableCell></TableRow>
                     ) : (
                       groupedNeedToBuy.map((group) => {
                         const groupKey = group.supplierId ?? "__none__";
                         const groupTotalQty = group.items.reduce((s, i) => s + i.orderQty, 0);
+                        const groupAllSelected = group.items.every((i) => selected.has(i.productId));
                         return (
                           <React.Fragment key={groupKey}>
                             {/* Supplier group header */}
-                            <TableRow className="bg-muted/40 hover:bg-muted/40 border-t-2 border-border/60">
-                              <TableCell colSpan={8} className="py-2">
-                                <div className="flex items-center justify-between gap-3">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className={`font-semibold text-sm ${group.supplierId ? "" : "text-muted-foreground italic"}`}>
-                                      {group.supplierName}
-                                    </span>
-                                    <Badge variant="secondary" className="text-xs">
-                                      {group.items.length} produk
-                                    </Badge>
-                                    <span className="text-xs text-muted-foreground">
-                                      total {groupTotalQty.toLocaleString()} unit
-                                    </span>
-                                  </div>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => openBulkDialog(group.items, group.supplierId)}
-                                    className="shrink-0"
-                                  >
-                                    <ShoppingCart className="h-3.5 w-3.5 mr-1.5" />
-                                    Beli Semua ({group.items.length})
-                                  </Button>
+                            <TableRow className="bg-muted/40 hover:bg-muted/40 border-t-2 border-border/60 cursor-pointer" onClick={() => toggleSelectGroup(group.items)}>
+                              <TableCell className="text-center py-2" onClick={(e) => e.stopPropagation()}>
+                                <button onClick={() => toggleSelectGroup(group.items)} title="Pilih semua di grup ini">
+                                  {groupAllSelected ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" />}
+                                </button>
+                              </TableCell>
+                              <TableCell colSpan={6} className="py-2">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className={`font-semibold text-sm ${group.supplierId ? "" : "text-muted-foreground italic"}`}>
+                                    {group.supplierName}
+                                  </span>
+                                  <Badge variant="secondary" className="text-xs">
+                                    {group.items.length} produk
+                                  </Badge>
+                                  <span className="text-xs text-muted-foreground">
+                                    total {groupTotalQty.toLocaleString()} unit
+                                  </span>
                                 </div>
                               </TableCell>
                             </TableRow>
@@ -1220,9 +1267,6 @@ export default function PembelianPage() {
                                     {item.poActiveQty > 0 ? <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">{item.poActiveQty}</Badge> : <span className="text-muted-foreground">-</span>}
                                   </TableCell>
                                   <TableCell className="text-right font-bold text-red-600">{item.orderQty.toLocaleString()}</TableCell>
-                                  <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                                    <Button size="sm" onClick={() => openBulkDialog([item], group.supplierId)}><ShoppingCart className="h-3.5 w-3.5 mr-1" />Beli</Button>
-                                  </TableCell>
                                 </TableRow>
                               );
                             })}
@@ -1242,13 +1286,23 @@ export default function PembelianPage() {
               <div className="flex items-center gap-2 px-4 py-2 border-b">
                 <span className="text-xs text-muted-foreground">Status:</span>
                 {([
-                  ["all", `Semua`, poStats.active],
+                  ["all", `Semua`, poStats.pendingApproval + poStats.approved + poStats.active],
+                  ["PENDING_APPROVAL", `Menunggu Approval`, poStats.pendingApproval],
+                  ["APPROVED", `Siap Diorder`, poStats.approved],
                   ["ORDERED", `Belum Bayar`, poStats.ordered],
                   ["PAID", `Sudah Bayar`, poStats.paid],
-                ] as ["all" | "ORDERED" | "PAID", string, number][]).map(([key, label, count]) => {
+                ] as ["all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID", string, number][]).map(([key, label, count]) => {
                   const isActive = activeStatusFilter === key;
                   const colorClass =
-                    key === "ORDERED"
+                    key === "PENDING_APPROVAL"
+                      ? isActive
+                        ? "bg-purple-600 text-white border-purple-600"
+                        : "border-purple-300 text-purple-700 hover:bg-purple-50"
+                      : key === "APPROVED"
+                      ? isActive
+                        ? "bg-indigo-600 text-white border-indigo-600"
+                        : "border-indigo-300 text-indigo-700 hover:bg-indigo-50"
+                      : key === "ORDERED"
                       ? isActive
                         ? "bg-blue-600 text-white border-blue-600"
                         : "border-blue-300 text-blue-700 hover:bg-blue-50"
@@ -1814,14 +1868,14 @@ export default function PembelianPage() {
             <div className="grid grid-cols-2 gap-3 mb-4">
               {buySource === "shopee" && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs">No. Pesanan Shopee *</Label>
-                  <Input placeholder="14 karakter" maxLength={14} value={buyShopeeNo} onChange={(e) => setBuyShopeeNo(e.target.value)} className="h-9" />
-                  <p className={`text-[10px] ${buyShopeeNo.length === 14 ? "text-green-600" : "text-muted-foreground"}`}>{buyShopeeNo.length}/14 karakter</p>
+                  <Label className="text-xs">No. Pesanan Shopee <span className="text-muted-foreground font-normal">(opsional, isi saat order)</span></Label>
+                  <Input placeholder="isi nanti setelah di-approve" maxLength={14} value={buyShopeeNo} onChange={(e) => setBuyShopeeNo(e.target.value)} className="h-9" />
+                  <p className="text-[10px] text-muted-foreground">Diisi nanti pas benar-benar order ke supplier (setelah approval)</p>
                 </div>
               )}
               {buySource === "wa" && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Foto Invoice *</Label>
+                  <Label className="text-xs">Foto Invoice <span className="text-muted-foreground font-normal">(opsional, bisa nanti)</span></Label>
                   <Input
                     type="file"
                     accept="image/png,image/jpeg,image/jpg,image/webp"
@@ -1932,8 +1986,7 @@ export default function PembelianPage() {
               const errors: string[] = [];
               if (!buySupplierId) errors.push("Supplier wajib dipilih");
               if (!buyWarehouseId) errors.push("Gudang tujuan wajib dipilih");
-              if (buySource === "shopee" && buyShopeeNo.length !== 14) errors.push("No. Pesanan Shopee harus 14 karakter");
-              if (buySource === "wa" && !buyInvoiceFile) errors.push("Foto invoice wajib diupload untuk PO WA");
+              // No. Pesanan Shopee & foto invoice TIDAK wajib di draft — diisi setelah approval (saat benar-benar order)
               const missingLinks = bulkDialog.filter(item => (buyLinksCount[item.productId] ?? 0) < 1);
               if (missingLinks.length > 0) errors.push(`${missingLinks.length} produk belum punya 3 link CO (klik nama produk untuk tambah)`);
               const canSubmit = errors.length === 0;
@@ -1947,7 +2000,7 @@ export default function PembelianPage() {
                   )}
                   <div className="flex gap-2">
                     <Button onClick={handleBulkBuy} disabled={submitting || !canSubmit} className="flex-1">
-                      {submitting ? "Menyimpan..." : `Konfirmasi Beli ${bulkDialog.length} Produk`}
+                      {submitting ? "Menyimpan..." : `Ajukan Approval — ${bulkDialog.length} SKU`}
                     </Button>
                     <Button variant="outline" onClick={() => setBulkDialog(null)}>Batal</Button>
                   </div>

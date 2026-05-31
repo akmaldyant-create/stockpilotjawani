@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 
 export type AccessSession = {
   userId: string;
-  role: "OWNER" | "WAREHOUSE_STAFF";
+  role: "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER";
   warehouseId: string | null;
 };
 

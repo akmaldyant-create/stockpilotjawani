@@ -6,12 +6,14 @@ interface SidebarAlerts {
   pembelian: number;
   stokMinus: number;
   mapping: number;
+  pendingApprovals: number;
+  siapDiorder: number;
 }
 
 const REFRESH_INTERVAL = 60_000; // 1 menit
 
 export function useSidebarAlerts() {
-  const [alerts, setAlerts] = useState<SidebarAlerts>({ pembelian: 0, stokMinus: 0, mapping: 0 });
+  const [alerts, setAlerts] = useState<SidebarAlerts>({ pembelian: 0, stokMinus: 0, mapping: 0, pendingApprovals: 0, siapDiorder: 0 });
 
   useEffect(() => {
     let mounted = true;

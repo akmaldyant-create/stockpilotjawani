@@ -35,6 +35,20 @@ function isStaffAllowed(pathname: string, method: string): boolean {
   return false;
 }
 
+// HEAD_ADVERTISER dikunci ke area approval saja.
+// Boleh: halaman /approval; GET daftar/detail PO + sidebar-alerts (badge); POST finalize approval.
+// Selain itu diblok (API → 403, page → redirect /approval).
+function isHeadAdvAllowed(pathname: string, method: string): boolean {
+  if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return true;
+  if (pathname === "/approval" || pathname.startsWith("/approval/")) return true;
+  if (method === "POST" && /^\/api\/purchase-orders\/[^/]+\/approve$/.test(pathname)) return true;
+  if (method === "GET") {
+    if (pathname.startsWith("/api/purchase-orders")) return true;
+    if (pathname === "/api/sidebar-alerts") return true;
+  }
+  return false;
+}
+
 export async function proxy(req: NextRequest) {
   // Bypass proxy untuk Vercel cron (Bearer CRON_SECRET). Auth dicek di route level.
   const cronSecret = process.env.CRON_SECRET;
@@ -61,6 +75,15 @@ export async function proxy(req: NextRequest) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
       return NextResponse.redirect(new URL("/packing-scan", req.url));
+    }
+  }
+
+  if (token.role === "HEAD_ADVERTISER") {
+    if (!isHeadAdvAllowed(pathname, req.method)) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/approval", req.url));
     }
   }
 

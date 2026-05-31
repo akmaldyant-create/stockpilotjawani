@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LogOut } from "lucide-react";
+import { LogOut, ChevronDown } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { navItems, filterNavForRole } from "@/lib/nav-items";
@@ -21,6 +22,15 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
   const alerts = useSidebarAlerts();
   const { data: session } = useSession();
   const items = filterNavForRole(navItems, session?.user?.role, session?.user?.allowedFeatures);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const toggleGroup = (g: string) =>
+    setOpenGroups((prev) => {
+      const n = new Set(prev);
+      if (n.has(g)) n.delete(g); else n.add(g);
+      return n;
+    });
 
   return (
     <div className="flex h-full flex-col bg-[oklch(0.22_0.05_150)] text-white">
@@ -33,8 +43,47 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
           if ("divider" in item) {
             return <div key={`div-${idx}`} className="my-1.5 border-t border-white/10 mx-2" />;
           }
-          const isActive =
-            pathname === item.href || pathname.startsWith(item.href + "/");
+
+          if ("group" in item) {
+            const hasActive = item.children.some((c) => isActive(c.href));
+            const open = openGroups.has(item.group) || hasActive;
+            return (
+              <div key={`grp-${item.group}`}>
+                <button
+                  onClick={() => toggleGroup(item.group)}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
+                    hasActive ? "text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
+                  )}
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.group}
+                  <ChevronDown className={cn("ml-auto h-4 w-4 transition-transform", open ? "" : "-rotate-90")} />
+                </button>
+                {open && (
+                  <div className="mt-0.5 space-y-0.5 pl-4">
+                    {item.children.map((child) => (
+                      <Link
+                        key={child.href}
+                        href={child.href}
+                        onClick={onNavigate}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors",
+                          isActive(child.href)
+                            ? "bg-white/15 text-white font-medium"
+                            : "text-white/60 hover:bg-white/10 hover:text-white"
+                        )}
+                      >
+                        <child.icon className="h-4 w-4" />
+                        {child.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           const alertKey = ALERT_MAP[item.href];
           const alertCount = alertKey ? alerts[alertKey] : 0;
           return (
@@ -44,7 +93,7 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
-                isActive
+                isActive(item.href)
                   ? "bg-white/15 text-white"
                   : "text-white/70 hover:bg-white/10 hover:text-white"
               )}

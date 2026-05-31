@@ -17,13 +17,16 @@ import {
   ShieldAlert,
   ShieldCheck,
   Users,
+  Settings,
   LucideIcon,
 } from "lucide-react";
 import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, type FeatureKey } from "@/lib/features";
 
+export type NavLink = { href: string; label: string; icon: LucideIcon; feature: FeatureKey };
 export type NavItem =
-  | { href: string; label: string; icon: LucideIcon; feature: FeatureKey }
+  | NavLink
+  | { group: string; icon: LucideIcon; children: NavLink[] }
   | { divider: true };
 
 export const navItems: NavItem[] = [
@@ -53,11 +56,17 @@ export const navItems: NavItem[] = [
 
   // Konfigurasi
   { href: "/mapping", label: "Mapping", icon: Link2, feature: "mapping" },
-  { href: "/settings/scalev-stores", label: "Toko Scalev", icon: Store, feature: "scalev-stores" },
-  { href: "/settings/users", label: "Pengguna", icon: Users, feature: "user-management" },
-  { href: "/import", label: "Import Data", icon: FileUp, feature: "import" },
-  { href: "/panduan", label: "Panduan", icon: BookOpen, feature: "panduan" },
-  { href: "/audit", label: "Audit Warehouse", icon: ShieldAlert, feature: "audit" },
+  {
+    group: "Pengaturan",
+    icon: Settings,
+    children: [
+      { href: "/settings/scalev-stores", label: "Toko Scalev", icon: Store, feature: "scalev-stores" },
+      { href: "/settings/users", label: "Pengguna", icon: Users, feature: "user-management" },
+      { href: "/import", label: "Import Data", icon: FileUp, feature: "import" },
+      { href: "/panduan", label: "Panduan", icon: BookOpen, feature: "panduan" },
+      { href: "/audit", label: "Audit Warehouse", icon: ShieldAlert, feature: "audit" },
+    ],
+  },
 ];
 
 /**
@@ -70,16 +79,17 @@ export function filterNavForRole(
   allowedFeatures: string[] | undefined
 ): NavItem[] {
   const features = effectiveFeatures(role, allowedFeatures);
-  const visible = items.filter((i) => "divider" in i || features.includes(i.feature));
-  // collapse adjacent dividers + trim
   const out: NavItem[] = [];
-  for (const it of visible) {
+  for (const it of items) {
     if ("divider" in it) {
       if (out.length === 0) continue;
       const last = out[out.length - 1];
       if ("divider" in last) continue;
       out.push(it);
-    } else {
+    } else if ("group" in it) {
+      const kids = it.children.filter((c) => features.includes(c.feature));
+      if (kids.length > 0) out.push({ ...it, children: kids });
+    } else if (features.includes(it.feature)) {
       out.push(it);
     }
   }

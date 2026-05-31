@@ -114,7 +114,7 @@ interface PendingReturnDraft {
   resi: string;
   warehouseId: string;
   rawItemName: string;
-  arrivedAt: Date;
+  arrivedAt: Date | null;
   items: { productId: string; quantity: number }[];
 }
 
@@ -207,10 +207,14 @@ export async function doSync(opts: SyncOpts = {}) {
     // Mengantar API tag waktu pakai marker "Z" (UTC) tapi nilainya sebenarnya WIB.
     // Geser -7 jam supaya Date object benar-benar UTC, dan display toLocaleString("id")
     // balik ke WIB persis cocok dengan dashboard Mengantar.
+    // Kalau lastStatusChange kosong/invalid, JANGAN fallback ke new Date() — itu bikin
+    // arrivedAt = waktu sync (tanggal retur palsu) yang lalu nyangkut karena gate freshness
+    // di bawah ga pernah nganggep tanggal lama "fresh". Biarkan null: display pakai
+    // `arrivedAt ?? syncedAt`, dan self-heal di bawah mengoreksi begitu API ngasih tanggal asli.
     const arrivedAtRaw = order.lastStatusChange ? new Date(order.lastStatusChange) : null;
     const arrivedAt = arrivedAtRaw && !isNaN(arrivedAtRaw.getTime())
       ? new Date(arrivedAtRaw.getTime() - 7 * 3600 * 1000)
-      : new Date();
+      : null;
 
     const goodsDesc = (order.GOODS_DESC ?? "").trim();
     const parsedProducts = goodsDesc ? parseGoodsDescription(goodsDesc) : [];
@@ -272,6 +276,7 @@ export async function doSync(opts: SyncOpts = {}) {
             id: true,
             resi: true,
             receivedAt: true,
+            arrivedAt: true,
             _count: { select: { items: true } },
           },
         })
@@ -306,9 +311,13 @@ export async function doSync(opts: SyncOpts = {}) {
     if (!existing) {
       toCreate.push({ draft, markReceivedFrom });
     } else {
-      const isFresh = draft.arrivedAt.getTime() >= freshCutoffMs;
+      const isFresh = draft.arrivedAt != null && draft.arrivedAt.getTime() >= freshCutoffMs;
       const itemsIncomplete = existing._count.items === 0 && draft.items.length > 0;
-      if (isFresh || markReceivedFrom || itemsIncomplete) {
+      // Self-heal arrivedAt: koreksi row yang tanggalnya beda dari API (mis. dulu kena
+      // fallback new Date(), atau status di Mengantar berubah). draft.arrivedAt non-null
+      // & beda dari yang tersimpan → full update. Tanggal stabil = ga ada update massal.
+      const arrivedAtChanged = draft.arrivedAt != null && existing.arrivedAt?.getTime() !== draft.arrivedAt.getTime();
+      if (isFresh || markReceivedFrom || itemsIncomplete || arrivedAtChanged) {
         toFullUpdate.push({ id: existing.id, draft, markReceivedFrom });
       } else {
         toTouchIds.push(existing.id);

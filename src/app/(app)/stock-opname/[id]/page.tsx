@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/table";
 import { ArrowLeft, Search, Printer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { toast } from "sonner";
-import { formatRp } from "@/lib/format";
 
 // CSS lembar opname cetak (A4 multi-halaman). Lihat catatan: header tabel berulang
 // tiap halaman, baris tidak terpotong, kotak tulis tinggi untuk diisi tangan.
@@ -50,7 +49,6 @@ interface OpnameItem {
   physicalQty: number | null;
   difference: number | null;
   note: string | null;
-  hpp: number;
   product: { sku: string; name: string; category: string | null };
 }
 
@@ -124,7 +122,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       const phys = Number.isNaN(n) ? null : n;
       if (sortKey === "system") return item.systemQty;
       if (sortKey === "physical") return phys;
-      return phys !== null ? (phys - item.systemQty) * item.hpp : null; // selisih (Rupiah)
+      return phys !== null ? phys - item.systemQty : null; // selisih
     };
     return [...filteredItems].sort((a, b) => {
       const va = valOf(a);
@@ -352,7 +350,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                   </TableHead>
                   <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-white border-b text-right">
                     <button type="button" onClick={() => toggleSort("selisih")} className="inline-flex items-center gap-1 hover:text-foreground">
-                      Selisih (Rp) {sortIcon("selisih")}
+                      Selisih {sortIcon("selisih")}
                     </button>
                   </TableHead>
                 </TableRow>
@@ -387,14 +385,14 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                         {/* Selisih inline (mobile only; kolom Selisih disembunyikan di < md) */}
                         {diff !== null && diff !== 0 && (
                           <span className={`md:hidden block text-right text-[10px] font-semibold mt-0.5 ${diff < 0 ? "text-red-600" : "text-amber-600"}`}>
-                            selisih {diff > 0 ? "+" : "-"}Rp {formatRp(Math.abs(diff * item.hpp))}
+                            selisih {(diff > 0 ? "+" : "") + diff}
                           </span>
                         )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-right">
                         {diff !== null ? (
                           <span className={`font-semibold ${diff < 0 ? "text-red-600" : diff > 0 ? "text-amber-600" : "text-green-600"}`}>
-                            {diff === 0 ? "Rp 0" : (diff > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(diff * item.hpp))}
+                            {diff === 0 ? "0" : (diff > 0 ? "+" : "") + diff}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">-</span>

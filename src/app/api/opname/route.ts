@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+import { getHppMap } from "@/lib/hpp";
 
 export const maxDuration = 30;
 
@@ -21,10 +22,12 @@ export async function GET(request: NextRequest) {
     if (status) where.status = status;
     if (warehouseId) where.warehouseId = warehouseId;
 
+    const hppMap = await getHppMap(); // avg HPP per produk buat nilai selisih dalam Rupiah
+
     const include = {
       warehouse: { select: { name: true } },
       _count: { select: { items: true } },
-      items: { select: { physicalQty: true, difference: true } },
+      items: { select: { physicalQty: true, difference: true, productId: true } },
     };
 
     function mapOpname(o: {
@@ -37,10 +40,11 @@ export async function GET(request: NextRequest) {
       completedAt: Date | null;
       note: string | null;
       _count: { items: number };
-      items: { physicalQty: number | null; difference: number | null }[];
+      items: { physicalQty: number | null; difference: number | null; productId: string }[];
     }) {
       const filledCount = o.items.filter((i) => i.physicalQty !== null).length;
       const totalDiff = o.items.reduce((s, i) => s + (i.difference ?? 0), 0);
+      const totalDiffRp = o.items.reduce((s, i) => s + (i.difference ?? 0) * (hppMap[i.productId] ?? 0), 0);
       const diffCount = o.items.filter((i) => i.difference !== null && i.difference !== 0).length;
       return {
         id: o.id,
@@ -54,6 +58,7 @@ export async function GET(request: NextRequest) {
         totalItems: o._count.items,
         filledCount,
         totalDifference: totalDiff,
+        totalDifferenceRp: totalDiffRp,
         diffCount,
       };
     }

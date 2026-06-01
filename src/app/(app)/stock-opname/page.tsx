@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { ClipboardCheck, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatRp } from "@/lib/format";
 
 interface OpnameSummary {
   id: string;
@@ -20,6 +20,7 @@ interface OpnameSummary {
   totalItems: number;
   filledCount: number;
   totalDifference: number;
+  totalDifferenceRp: number;
   diffCount: number;
   completedAt: string | null;
 }
@@ -145,7 +146,7 @@ export default function StockOpnamePage() {
                   <TableHead className="text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
                   <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
                   <TableHead className="text-center text-[10px] font-medium uppercase tracking-wide">Progress</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide">Selisih</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide">Selisih (Rp)</TableHead>
                   <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">Produk Beda</TableHead>
                   <TableHead className="w-10"></TableHead>
                 </TableRow>
@@ -170,8 +171,8 @@ export default function StockOpnamePage() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className={`hidden sm:table-cell text-right font-semibold ${o.totalDifference < 0 ? "text-red-600" : o.totalDifference > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
-                      {o.totalDifference !== 0 ? (o.totalDifference > 0 ? "+" : "") + o.totalDifference : "-"}
+                    <TableCell className={`hidden sm:table-cell text-right font-semibold ${o.totalDifferenceRp < 0 ? "text-red-600" : o.totalDifferenceRp > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                      {o.totalDifferenceRp !== 0 ? (o.totalDifferenceRp > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(o.totalDifferenceRp)) : "-"}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
                     <TableCell className="text-right">

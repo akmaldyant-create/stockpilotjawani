@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse } from "@/lib/access";
-import { getHppMap } from "@/lib/hpp";
 
 export const maxDuration = 15;
 
@@ -42,13 +41,7 @@ export async function GET(
     return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
   }
 
-  // Lampirkan HPP per item buat hitung nilai selisih dalam Rupiah di UI.
-  const hppMap = await getHppMap();
-  const withHpp = {
-    ...opname,
-    items: opname.items.map((it) => ({ ...it, hpp: hppMap[it.productId] ?? 0 })),
-  };
-  return NextResponse.json(withHpp);
+  return NextResponse.json(opname);
 }
 
 // PUT — Save physical qty for items

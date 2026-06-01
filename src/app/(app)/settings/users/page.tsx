@@ -13,7 +13,7 @@ import {
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
 } from "@/components/ui/sheet";
-import { Users as UsersIcon, Plus, ShieldAlert } from "lucide-react";
+import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Lock, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
 
@@ -66,6 +66,12 @@ export default function UsersPage() {
   const [features, setFeatures] = useState<Set<string>>(new Set());
   const [isActive, setIsActive] = useState(true);
 
+  // Lihat password (PIN-gated). pwMap null = terkunci.
+  const [pwMap, setPwMap] = useState<Record<string, string | null> | null>(null);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pwLoading, setPwLoading] = useState(false);
+
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
@@ -109,6 +115,22 @@ export default function UsersPage() {
       if (n.has(k)) n.delete(k); else n.add(k);
       return n;
     });
+  }
+
+  async function unlockPasswords() {
+    setPwLoading(true);
+    try {
+      const res = await fetch(`/api/users/passwords?pin=${encodeURIComponent(pinInput)}`);
+      if (res.status === 403) { toast.error("PIN salah"); setPwLoading(false); return; }
+      if (!res.ok) throw new Error();
+      const data: { id: string; plainPassword: string | null }[] = await res.json();
+      setPwMap(Object.fromEntries(data.map((u) => [u.id, u.plainPassword])));
+      setPinOpen(false);
+      setPinInput("");
+    } catch {
+      toast.error("Gagal memuat password");
+    }
+    setPwLoading(false);
   }
 
   async function save() {
@@ -164,7 +186,14 @@ export default function UsersPage() {
             <p className="text-[12px] text-muted-foreground mt-0.5">Kelola akun, role, fitur yang bisa diakses, & status aktif</p>
           </div>
         </div>
-        <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Tambah Pengguna</Button>
+        <div className="flex items-center gap-2">
+          {pwMap ? (
+            <Button size="sm" variant="outline" onClick={() => setPwMap(null)}><Lock className="h-3.5 w-3.5 mr-1" />Sembunyikan</Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => { setPinOpen(true); setPinInput(""); }}><KeyRound className="h-3.5 w-3.5 mr-1" />Lihat Password</Button>
+          )}
+          <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Tambah Pengguna</Button>
+        </div>
       </div>
 
       <Card className="rounded-2xl border border-border/60">
@@ -177,14 +206,15 @@ export default function UsersPage() {
                 <TableHead>Role</TableHead>
                 <TableHead>Gudang</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Password</TableHead>
                 <TableHead className="text-right">Aksi</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">Memuat...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Memuat...</TableCell></TableRow>
               ) : users.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">Belum ada user</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Belum ada user</TableCell></TableRow>
               ) : users.map((u) => (
                 <TableRow key={u.id} className={u.isActive ? "" : "opacity-55"}>
                   <TableCell className="font-medium">{u.name}{u.id === meId && <span className="text-[10px] text-muted-foreground ml-1">(kamu)</span>}</TableCell>
@@ -196,6 +226,20 @@ export default function UsersPage() {
                       ? <Badge className="text-[10px] bg-green-100 text-green-700 border-green-200">Aktif</Badge>
                       : <Badge variant="outline" className="text-[10px]">Nonaktif</Badge>}
                   </TableCell>
+                  <TableCell>
+                    {pwMap ? (
+                      pwMap[u.id] ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="font-mono text-xs">{pwMap[u.id]}</span>
+                          <button onClick={() => { navigator.clipboard.writeText(pwMap[u.id]!); toast.success("Disalin"); }} className="text-muted-foreground hover:text-primary" title="Salin"><Copy className="h-3 w-3" /></button>
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground italic">belum terekam</span>
+                      )
+                    ) : (
+                      <span className="text-muted-foreground tracking-widest text-xs">••••••</span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right">
                     <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openEdit(u)}>Edit</Button>
                   </TableCell>
@@ -205,6 +249,22 @@ export default function UsersPage() {
           </Table>
         </CardContent>
       </Card>
+
+      {pinOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPinOpen(false)}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-xs mx-4 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold mb-1 flex items-center gap-1.5"><KeyRound className="h-4 w-4" />Lihat Password</h3>
+            <p className="text-[11px] text-muted-foreground mb-3">Masukkan PIN. Cuma password yang di-set/reset lewat app yang terekam.</p>
+            <form onSubmit={(e) => { e.preventDefault(); unlockPasswords(); }} className="space-y-3">
+              <Input type="password" inputMode="numeric" value={pinInput} onChange={(e) => setPinInput(e.target.value)} placeholder="PIN" autoFocus className="h-9" />
+              <div className="flex gap-2">
+                <Button type="submit" disabled={pwLoading || !pinInput} className="flex-1">{pwLoading ? "Membuka..." : "Buka"}</Button>
+                <Button type="button" variant="outline" onClick={() => setPinOpen(false)}>Batal</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">

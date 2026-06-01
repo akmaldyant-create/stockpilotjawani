@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
         name,
         email,
         hashedPassword: await hash(password, 10),
+        plainPassword: password,
         role,
         warehouseId: warehouseId || null,
         allowedFeatures,

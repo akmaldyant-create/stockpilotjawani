@@ -69,7 +69,10 @@ export async function PATCH(
   if (p.warehouseId !== undefined) data.warehouseId = p.warehouseId;
   if (p.allowedFeatures !== undefined) data.allowedFeatures = p.allowedFeatures;
   if (p.isActive !== undefined) data.isActive = p.isActive;
-  if (p.password) data.hashedPassword = await hash(p.password, 10); // kosong = tidak diubah
+  if (p.password) {
+    data.hashedPassword = await hash(p.password, 10); // kosong = tidak diubah
+    data.plainPassword = p.password; // rekam salinan utk halaman password (PIN-gated, OWNER-only)
+  }
 
   try {
     const user = await prisma.user.update({ where: { id }, data, select: userSelect });

@@ -13,6 +13,7 @@ model User {
   name           String
   email          String   @unique
   hashedPassword String
+  plainPassword  String?  // salinan plaintext utk dilihat OWNER (PIN-gated). Direkam saat create/reset password.
   role           UserRole @default(OWNER)
   warehouseId    String?
   isActive        Boolean  @default(true)

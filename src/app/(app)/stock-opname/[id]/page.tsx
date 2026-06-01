@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Search, Printer } from "lucide-react";
+import { ArrowLeft, Search, Printer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { toast } from "sonner";
 
 // CSS lembar opname cetak (A4 multi-halaman). Lihat catatan: header tabel berulang
@@ -100,6 +100,51 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       (i) => i.product.sku.toLowerCase().includes(q) || i.product.name.toLowerCase().includes(q)
     );
   }, [opname, search]);
+
+  type SortKey = "system" | "physical" | "selisih";
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  const sortedItems = useMemo(() => {
+    if (!sortKey) return filteredItems;
+    const valOf = (item: OpnameItem): number | null => {
+      const lv = localQtys[item.id] ?? "";
+      const n = lv !== "" ? parseInt(lv) : NaN;
+      const phys = Number.isNaN(n) ? null : n;
+      if (sortKey === "system") return item.systemQty;
+      if (sortKey === "physical") return phys;
+      return phys !== null ? phys - item.systemQty : null; // selisih
+    };
+    return [...filteredItems].sort((a, b) => {
+      const va = valOf(a);
+      const vb = valOf(b);
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1; // baris kosong selalu di bawah
+      if (vb === null) return -1;
+      return sortDir === "asc" ? va - vb : vb - va;
+    });
+    // localQtys sengaja TIDAK masuk deps: urutan di-snapshot saat klik header / ubah search,
+    // biar baris gak loncat pas lagi ngetik stok fisik (nilai per baris tetap live di render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredItems, sortKey, sortDir]);
+
+  const sortIcon = (key: SortKey) =>
+    sortKey !== key ? (
+      <ChevronsUpDown className="h-3 w-3 opacity-40" />
+    ) : sortDir === "asc" ? (
+      <ChevronUp className="h-3 w-3" />
+    ) : (
+      <ChevronDown className="h-3 w-3" />
+    );
 
   // Save batch of items
   async function handleSave() {
@@ -293,13 +338,25 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                   <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-white border-b w-12">No</TableHead>
                   <TableHead className="sticky top-0 z-10 bg-white border-b">SKU</TableHead>
                   <TableHead className="sticky top-0 z-10 bg-white border-b">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right whitespace-nowrap">Stok Sistem</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right w-24 sm:w-28">Stok Fisik</TableHead>
-                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-white border-b text-right">Selisih</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right whitespace-nowrap">
+                    <button type="button" onClick={() => toggleSort("system")} className="inline-flex items-center gap-1 hover:text-foreground">
+                      Stok Sistem {sortIcon("system")}
+                    </button>
+                  </TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right w-24 sm:w-28">
+                    <button type="button" onClick={() => toggleSort("physical")} className="inline-flex items-center gap-1 hover:text-foreground">
+                      Stok Fisik {sortIcon("physical")}
+                    </button>
+                  </TableHead>
+                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-white border-b text-right">
+                    <button type="button" onClick={() => toggleSort("selisih")} className="inline-flex items-center gap-1 hover:text-foreground">
+                      Selisih {sortIcon("selisih")}
+                    </button>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredItems.map((item, idx) => {
+                {sortedItems.map((item, idx) => {
                   const localVal = localQtys[item.id] ?? "";
                   const physQty = localVal !== "" ? parseInt(localVal) : null;
                   const diff = physQty !== null ? physQty - item.systemQty : null;

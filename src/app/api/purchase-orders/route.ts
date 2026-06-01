@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") ?? "1") || 1);
     const limit = Math.max(1, Math.min(200, parseInt(searchParams.get("limit") ?? "50") || 50));
     const skip = (page - 1) * limit;
+    const includeStock = searchParams.get("includeStock") === "true"; // attach stok gudang tujuan per item (dipakai halaman approval)
 
     const where: Prisma.PurchaseOrderWhereInput = {};
 
@@ -92,8 +93,30 @@ export async function GET(request: NextRequest) {
       prisma.purchaseOrder.count({ where }),
     ]);
 
+    // Opsional: lampirkan stok saat ini di gudang tujuan tiap item (buat halaman approval).
+    let responseData: unknown[] = data;
+    if (includeStock) {
+      const whIds = [...new Set(data.map((po) => po.warehouseId).filter((w): w is string => !!w))];
+      const prodIds = [...new Set(data.flatMap((po) => po.items.map((it) => it.productId)))];
+      const invMap = new Map<string, number>();
+      if (whIds.length > 0 && prodIds.length > 0) {
+        const inv = await prisma.inventory.findMany({
+          where: { warehouseId: { in: whIds }, productId: { in: prodIds } },
+          select: { warehouseId: true, productId: true, quantity: true },
+        });
+        for (const r of inv) invMap.set(`${r.warehouseId}:${r.productId}`, r.quantity);
+      }
+      responseData = data.map((po) => ({
+        ...po,
+        items: po.items.map((it) => ({
+          ...it,
+          warehouseStock: po.warehouseId ? invMap.get(`${po.warehouseId}:${it.productId}`) ?? 0 : null,
+        })),
+      }));
+    }
+
     return NextResponse.json({
-      data,
+      data: responseData,
       total,
       page,
       limit,

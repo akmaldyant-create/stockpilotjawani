@@ -17,6 +17,7 @@ interface POItem {
   id: string;
   quantity: number;
   buyPrice: number;
+  warehouseStock: number | null; // stok saat ini di gudang tujuan PO (null kalau gudang belum diset)
   product: { id: string; sku: string; name: string; category: string | null };
 }
 
@@ -44,7 +45,7 @@ export default function ApprovalPage() {
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/purchase-orders?statuses=PENDING_APPROVAL&limit=200");
+      const res = await fetch("/api/purchase-orders?statuses=PENDING_APPROVAL&limit=200&includeStock=true");
       const data = await res.json();
       const list: PO[] = Array.isArray(data?.data) ? data.data : [];
       setOrders(list);
@@ -162,6 +163,7 @@ export default function ApprovalPage() {
                       <TableHead>SKU</TableHead>
                       <TableHead>Nama Produk</TableHead>
                       <TableHead className="text-right">Diminta</TableHead>
+                      <TableHead className="text-right whitespace-nowrap">Stok Gudang</TableHead>
                       <TableHead className="text-right">Harga Beli</TableHead>
                       <TableHead className="text-center w-[300px]">Keputusan</TableHead>
                     </TableRow>
@@ -175,6 +177,9 @@ export default function ApprovalPage() {
                           <TableCell className="font-mono text-xs text-primary">{it.product.sku}</TableCell>
                           <TableCell className="font-medium">{it.product.name}</TableCell>
                           <TableCell className="text-right">{it.quantity.toLocaleString()}</TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {it.warehouseStock === null ? "—" : it.warehouseStock.toLocaleString()}
+                          </TableCell>
                           <TableCell className="text-right">Rp {formatRp(it.buyPrice)}</TableCell>
                           <TableCell>
                             <div className="flex items-center justify-center gap-1.5">

@@ -37,15 +37,20 @@ export async function PUT(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { id } = await params;
     const body = await request.json();
-    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo } = body;
+    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo, priceItems } = body;
+
+    // Authz per-aksi: bayar (PAID) boleh OWNER atau FINANCE; aksi lain OWNER-only.
+    const allowed = status === "PAID"
+      ? access.role === "OWNER" || access.role === "FINANCE"
+      : access.role === "OWNER";
+    if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const current = await prisma.purchaseOrder.findUnique({
       where: { id },
-      select: { status: true, source: true, warehouseId: true },
+      select: { status: true, source: true, warehouseId: true, paymentProofUrl: true },
     });
     if (!current) return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
 
@@ -55,6 +60,9 @@ export async function PUT(
     }
     if (status === "PAID" && current.status !== "ORDERED") {
       return NextResponse.json({ error: "Hanya PO 'Belum Bayar' yang bisa ditandai dibayar" }, { status: 400 });
+    }
+    if (status === "PAID" && current.source === "wa" && !current.paymentProofUrl) {
+      return NextResponse.json({ error: "Upload bukti bayar dulu untuk PO WA" }, { status: 400 });
     }
     if (status === "RECEIVED" && current.status !== "PAID") {
       return NextResponse.json({ error: "Hanya PO 'Sudah Bayar' yang bisa diterima" }, { status: 400 });
@@ -131,7 +139,19 @@ export async function PUT(
         }
       }
 
-      // Step 3: Calculate adjustedPrice kalau totalInvoice di-set
+      // Step 2.5: Update harga beli per item (saat OWNER isi detail order APPROVED→ORDERED)
+      if (Array.isArray(priceItems)) {
+        for (const pi of priceItems) {
+          if (pi && typeof pi.id === "string") {
+            await tx.purchaseOrderItem.update({
+              where: { id: pi.id },
+              data: { buyPrice: parseFloat(String(pi.buyPrice)) || 0 },
+            });
+          }
+        }
+      }
+
+      // Step 3: Calculate adjustedPrice kalau totalInvoice di-set (pakai harga terbaru di atas)
       if (totalInvoice !== undefined) {
         const invoiceAmount = parseFloat(String(totalInvoice));
         data.totalInvoice = invoiceAmount;

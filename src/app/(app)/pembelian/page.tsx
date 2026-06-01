@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useSession } from "next-auth/react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,12 +55,6 @@ interface SupplierType {
   id: string;
   name: string;
   contact: string | null;
-}
-
-interface PriceHint {
-  hpp: number;
-  lowestPrice: number;
-  lastPrice: number;
 }
 
 interface LastSupplierInfo {
@@ -166,6 +161,10 @@ function todayStr(): string {
 const PO_PAGE_SIZE = 50;
 
 export default function PembelianPage() {
+  const { data: session } = useSession();
+  const role = session?.user?.role;
+  const isOwner = role === "OWNER";
+  const isFinance = role === "FINANCE";
   const [tab, setTab] = useState<Tab>("perlu-beli");
   const [ropData, setRopData] = useState<RopItem[]>([]);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
@@ -181,6 +180,16 @@ export default function PembelianPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 400);
 
+  // FINANCE: default ke tab Belum Bayar (sekali, pas role kebaca)
+  const financeInitRef = useRef(false);
+  useEffect(() => {
+    if (isFinance && !financeInitRef.current) {
+      financeInitRef.current = true;
+      setTab("sudah-beli");
+      setActiveStatusFilter("ORDERED");
+    }
+  }, [isFinance]);
+
   // Suppliers & Warehouses
   const [suppliers, setSuppliers] = useState<SupplierType[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
@@ -192,10 +201,7 @@ export default function PembelianPage() {
   // Bulk buy dialog
   const [bulkDialog, setBulkDialog] = useState<RopItem[] | null>(null);
   const [bulkQtys, setBulkQtys] = useState<Record<string, string>>({});
-  const [bulkPrices, setBulkPrices] = useState<Record<string, string>>({});
-  const [priceHints, setPriceHints] = useState<Record<string, PriceHint>>({});
   const [buySource, setBuySource] = useState("shopee");
-  const [buyShopeeNo, setBuyShopeeNo] = useState("");
   const [buySupplierId, setBuySupplierId] = useState("");
   const [buyWarehouseId, setBuyWarehouseId] = useState("");
   const [buyNote, setBuyNote] = useState("");
@@ -213,9 +219,16 @@ export default function PembelianPage() {
   const [invoiceDialog, setInvoiceDialog] = useState<PurchaseOrder | null>(null);
   const [invoiceAmount, setInvoiceAmount] = useState("");
 
-  // Invoice image upload (saat bikin PO WA)
-  const [buyInvoiceFile, setBuyInvoiceFile] = useState<File | null>(null);
-  const [buyInvoicePreview, setBuyInvoicePreview] = useState<string | null>(null);
+  // Order-details dialog (OWNER, APPROVED→ORDERED): isi harga + invoice + No.Shopee
+  const [orderDialog, setOrderDialog] = useState<PurchaseOrder | null>(null);
+  const [orderShopeeNo, setOrderShopeeNo] = useState("");
+  const [orderPrices, setOrderPrices] = useState<Record<string, string>>({});
+  const [orderInvoice, setOrderInvoice] = useState("");
+
+  // Bayar dialog (FINANCE/OWNER, ORDERED→PAID)
+  const [payDialog, setPayDialog] = useState<PurchaseOrder | null>(null);
+  const [payProofFile, setPayProofFile] = useState<File | null>(null);
+  const [payProofPreview, setPayProofPreview] = useState<string | null>(null);
 
   // Bukti bayar dialog
   const [paymentProofDialog, setPaymentProofDialog] = useState<PurchaseOrder | null>(null);
@@ -533,41 +546,24 @@ export default function PembelianPage() {
 
     setBulkDialog(targets);
     setBulkQtys(Object.fromEntries(targets.map((r) => [r.productId, String(r.orderQty)])));
-    // Prefill buy price from last purchase price (if known)
-    setBulkPrices(Object.fromEntries(targets.map((r) => {
-      const last = lastSuppliers[r.productId];
-      return [r.productId, last?.lastBuyPrice ? String(Math.round(last.lastBuyPrice)) : ""];
-    })));
     setBuySource("shopee");
-    setBuyShopeeNo("");
-    setBuyInvoiceFile(null);
-    setBuyInvoicePreview(null);
     setBuySupplierId(autoSupplierId);
     setBuyWarehouseId("");
     setBuyNote("");
     setBuyExpected(addDays(Math.max(...targets.map((r) => r.leadTimeDays))));
     setShowNewSupplier(false);
 
-    // Fetch price hints + buy links count for all products in parallel
-    const hints: Record<string, PriceHint> = {};
+    // Fetch buy-links count (hint). Harga diisi nanti saat order, jadi gak perlu price hints.
     const linksCount: Record<string, number> = {};
     await Promise.all(
       targets.map(async (item) => {
         try {
-          const [histRes, linksRes] = await Promise.all([
-            fetch(`/api/products/${item.productId}/purchase-history`),
-            fetch(`/api/products/${item.productId}/buy-links`),
-          ]);
-          const histData = await histRes.json();
-          const linksData = await linksRes.json();
-          if (histData.hpp || histData.lowestPrice || histData.lastPrice) {
-            hints[item.productId] = { hpp: histData.hpp, lowestPrice: histData.lowestPrice, lastPrice: histData.lastPrice };
-          }
+          const res = await fetch(`/api/products/${item.productId}/buy-links`);
+          const linksData = await res.json();
           linksCount[item.productId] = Array.isArray(linksData) ? linksData.length : 0;
         } catch { /* ignore */ }
       })
     );
-    setPriceHints(hints);
     setBuyLinksCount(linksCount);
   }
 
@@ -604,7 +600,6 @@ export default function PembelianPage() {
         .map(item => ({
           productId: item.productId,
           quantity: parseInt(bulkQtys[item.productId]),
-          buyPrice: parseFloat(bulkPrices[item.productId]) || 0,
         }));
 
       if (itemsPayload.length === 0) { toast.error("Minimal 1 produk dengan qty > 0"); setSubmitting(false); return; }
@@ -614,7 +609,6 @@ export default function PembelianPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           source: buySource,
-          shopeeOrderNo: buySource === "shopee" ? buyShopeeNo || null : null,
           supplierId: buySupplierId || null,
           warehouseId: buyWarehouseId || null,
           note: buyNote || null,
@@ -626,24 +620,8 @@ export default function PembelianPage() {
       if (!res.ok) throw new Error();
       const newOrder = await res.json();
 
-      // Upload invoice image kalau source=wa
-      if (buySource === "wa" && buyInvoiceFile) {
-        const fd = new FormData();
-        fd.append("file", buyInvoiceFile);
-        const upRes = await fetch(`/api/purchase-orders/${newOrder.id}/upload?kind=invoice`, {
-          method: "POST",
-          body: fd,
-        });
-        if (!upRes.ok) {
-          const err = await upRes.json().catch(() => ({}));
-          toast.error(`PO dibuat tapi upload invoice gagal: ${err.error ?? "unknown"}`);
-        }
-      }
-
       setSelected(new Set());
       setBulkDialog(null);
-      setBuyInvoiceFile(null);
-      setBuyInvoicePreview(null);
       setTab("sudah-beli");
       setActiveStatusFilter("PENDING_APPROVAL");
       setOrdersPage(1);
@@ -683,28 +661,76 @@ export default function PembelianPage() {
     setSubmitting(false);
   }
 
-  // APPROVED → ORDERED: OWNER tandai sudah diorder (isi No. Shopee kalau source shopee)
-  async function handleMarkOrdered(po: PurchaseOrder) {
-    let shopeeOrderNo: string | undefined;
-    if (po.source === "shopee") {
-      const input = window.prompt(`No. Pesanan Shopee untuk PO ${po.poNumber}:`, po.shopeeOrderNo ?? "");
-      if (input === null) return; // batal
-      if (!input.trim()) { toast.error("No. Pesanan Shopee wajib diisi"); return; }
-      shopeeOrderNo = input.trim();
+  // APPROVED → ORDERED: OWNER buka dialog isi harga + total invoice + No.Shopee
+  function openOrderDialog(po: PurchaseOrder) {
+    setOrderDialog(po);
+    setOrderShopeeNo(po.shopeeOrderNo ?? "");
+    setOrderPrices(Object.fromEntries(po.items.map((i) => [i.id, i.buyPrice ? String(i.buyPrice) : ""])));
+    setOrderInvoice(po.totalInvoice != null ? String(po.totalInvoice) : "");
+  }
+
+  async function handleSubmitOrder() {
+    if (!orderDialog) return;
+    if (orderDialog.source === "shopee" && !orderShopeeNo.trim()) {
+      toast.error("No. Pesanan Shopee wajib diisi");
+      return;
     }
+    setSubmitting(true);
     try {
-      const res = await fetch(`/api/purchase-orders/${po.id}`, {
+      const priceItems = orderDialog.items.map((i) => ({ id: i.id, buyPrice: parseFloat(orderPrices[i.id] || "0") || 0 }));
+      const res = await fetch(`/api/purchase-orders/${orderDialog.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "ORDERED", shopeeOrderNo }),
+        body: JSON.stringify({
+          status: "ORDERED",
+          shopeeOrderNo: orderDialog.source === "shopee" ? orderShopeeNo.trim() : null,
+          priceItems,
+          ...(orderInvoice.trim() !== "" ? { totalInvoice: orderInvoice } : {}),
+        }),
       });
-      if (!res.ok) throw new Error();
-      toast.success(`PO ${po.poNumber} ditandai sudah diorder`);
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error); }
+      setOrderDialog(null);
+      toast.success(`PO ${orderDialog.poNumber} diorder — masuk Belum Bayar`);
       fetchOrders();
       fetchPoStats();
-    } catch {
-      toast.error("Gagal menandai diorder");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Gagal menyimpan detail order");
     }
+    setSubmitting(false);
+  }
+
+  // ORDERED → PAID: FINANCE/OWNER bayar (source WA wajib upload bukti dulu)
+  async function handlePay() {
+    if (!payDialog) return;
+    if (payDialog.source === "wa" && !payProofFile && !payDialog.paymentProofUrl) {
+      toast.error("Upload bukti bayar dulu untuk PO WA");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (payDialog.source === "wa" && payProofFile) {
+        const fd = new FormData();
+        fd.append("file", payProofFile);
+        const up = await fetch(`/api/purchase-orders/${payDialog.id}/upload?kind=proof`, { method: "POST", body: fd });
+        if (!up.ok) { const e = await up.json().catch(() => ({})); throw new Error(e.error ?? "Upload bukti gagal"); }
+      }
+      const res = await fetch(`/api/purchase-orders/${payDialog.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "PAID" }),
+      });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error ?? "Gagal bayar"); }
+      if (payProofPreview) URL.revokeObjectURL(payProofPreview);
+      setPayDialog(null);
+      setPayProofFile(null);
+      setPayProofPreview(null);
+      toast.success(`PO ${payDialog.poNumber} ditandai lunas`);
+      fetchOrders();
+      fetchPoStats();
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Gagal proses pembayaran");
+    }
+    setSubmitting(false);
   }
 
   // Cancel PO
@@ -880,27 +906,7 @@ export default function PembelianPage() {
     CANCELLED: { label: "Batal", className: "bg-gray-100 text-gray-500 border-gray-200" },
   };
 
-  async function handleMarkPaid(po: PurchaseOrder) {
-    try {
-      const res = await fetch(`/api/purchase-orders/${po.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "PAID" }),
-      });
-      if (!res.ok) throw new Error();
-      // Save scroll position before refetch
-      const scrollEl = document.querySelector("[data-po-scroll]");
-      const scrollTop = scrollEl?.scrollTop ?? 0;
-      toast.success(`PO ${po.poNumber} ditandai Paid`);
-      await fetchOrders();
-      fetchPoStats();
-      // Restore scroll position after re-render
-      requestAnimationFrame(() => {
-        const el = document.querySelector("[data-po-scroll]");
-        if (el) el.scrollTop = scrollTop;
-      });
-    } catch { toast.error("Gagal update status"); }
-  }
+  // (handleMarkPaid dihapus — pembayaran sekarang lewat payDialog + handlePay)
 
   function PORow({ po, showActions }: { po: PurchaseOrder; showActions: boolean }) {
     const isExpanded = expandedPO === po.id;
@@ -965,32 +971,32 @@ export default function PembelianPage() {
                     <Wallet className="h-3.5 w-3.5" />
                   </button>
                 )}
-                {po.status === "APPROVED" && (
-                  <Button size="sm" variant="outline" className="text-indigo-600 border-indigo-300 hover:bg-indigo-50" onClick={() => handleMarkOrdered(po)} title="Tandai sudah diorder ke supplier">
-                    {po.source === "shopee" ? "Isi No. Shopee" : "Tandai Diorder"}
+                {po.status === "APPROVED" && isOwner && (
+                  <Button size="sm" variant="outline" className="text-indigo-600 border-indigo-300 hover:bg-indigo-50" onClick={() => openOrderDialog(po)} title="Isi detail order (No.Shopee, harga, total invoice)">
+                    Isi Detail Order
                   </Button>
                 )}
-                {po.status === "ORDERED" && (
-                  <Button size="sm" variant="outline" className="text-amber-600 border-amber-300 hover:bg-amber-50" onClick={() => handleMarkPaid(po)} title="Tandai sudah bayar">
+                {po.status === "ORDERED" && (isOwner || isFinance) && (
+                  <Button size="sm" variant="outline" className="text-amber-600 border-amber-300 hover:bg-amber-50" onClick={() => { setPayDialog(po); setPayProofFile(null); setPayProofPreview(null); }} title="Bayar pesanan">
                     Bayar
                   </Button>
                 )}
-                {po.status === "PAID" && (
+                {po.status === "PAID" && isOwner && (
                   <Button size="sm" variant="outline" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveNote(""); }} title="Terima barang">
                     <Check className="h-3.5 w-3.5 mr-1" />Terima
                   </Button>
                 )}
-                {(po.status === "ORDERED" || po.status === "PAID") && (
-                  <Button size="sm" variant="outline" onClick={() => { setInvoiceDialog(po); setInvoiceAmount(String(po.totalInvoice ?? "")); }} title="Input invoice">
+                {isOwner && (po.status === "ORDERED" || po.status === "PAID") && (
+                  <Button size="sm" variant="outline" onClick={() => { setInvoiceDialog(po); setInvoiceAmount(String(po.totalInvoice ?? "")); }} title="Input/ubah total invoice">
                     <Receipt className="h-3.5 w-3.5" />
                   </Button>
                 )}
-                {(po.status === "ORDERED" || po.status === "PAID") && po.totalInvoice != null && !po.paymentProofUrl && (
+                {isOwner && (po.status === "ORDERED" || po.status === "PAID") && po.totalInvoice != null && !po.paymentProofUrl && (
                   <Button size="sm" variant="outline" className="text-emerald-600 border-emerald-300 hover:bg-emerald-50" onClick={() => { setPaymentProofDialog(po); setPaymentProofFile(null); setPaymentProofPreview(null); }} title="Upload bukti bayar">
                     <Wallet className="h-3.5 w-3.5 mr-1" />Bukti
                   </Button>
                 )}
-                {po.status !== "RECEIVED" && po.status !== "CANCELLED" && (
+                {isOwner && po.status !== "RECEIVED" && po.status !== "CANCELLED" && (
                   <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={() => handleCancel(po)} title="Batalkan">
                     <X className="h-3.5 w-3.5" />
                   </Button>
@@ -1132,7 +1138,9 @@ export default function PembelianPage() {
             ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
             ["diterima", `Diterima`, null],
             ["supplier", `Supplier`, suppliers.length],
-          ] as [Tab, string, number | null][]).map(([key, label, count]) => (
+          ] as [Tab, string, number | null][])
+            .filter(([key]) => !isFinance || key === "sudah-beli" || key === "diterima")
+            .map(([key, label, count]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
@@ -1865,43 +1873,14 @@ export default function PembelianPage() {
                 <Input type="date" value={buyExpected} onChange={(e) => setBuyExpected(e.target.value)} className="h-9" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 mb-4">
-              {buySource === "shopee" && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs">No. Pesanan Shopee <span className="text-muted-foreground font-normal">(opsional, isi saat order)</span></Label>
-                  <Input placeholder="isi nanti setelah di-approve" maxLength={14} value={buyShopeeNo} onChange={(e) => setBuyShopeeNo(e.target.value)} className="h-9" />
-                  <p className="text-[10px] text-muted-foreground">Diisi nanti pas benar-benar order ke supplier (setelah approval)</p>
-                </div>
-              )}
-              {buySource === "wa" && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Foto Invoice <span className="text-muted-foreground font-normal">(opsional, bisa nanti)</span></Label>
-                  <Input
-                    type="file"
-                    accept="image/png,image/jpeg,image/jpg,image/webp"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] ?? null;
-                      setBuyInvoiceFile(f);
-                      if (buyInvoicePreview) URL.revokeObjectURL(buyInvoicePreview);
-                      setBuyInvoicePreview(f ? URL.createObjectURL(f) : null);
-                    }}
-                    className="h-9 text-xs"
-                  />
-                  {buyInvoicePreview && (
-                    <button
-                      type="button"
-                      onClick={() => setImagePreview({ url: buyInvoicePreview, title: "Preview Invoice" })}
-                      className="block"
-                    >
-                      <img src={buyInvoicePreview} alt="Preview invoice" className="h-12 rounded border border-border/40" />
-                    </button>
-                  )}
-                </div>
-              )}
+            <div className="grid grid-cols-1 gap-2 mb-4">
               <div className="space-y-1.5">
                 <Label className="text-xs">Catatan</Label>
                 <Input placeholder="Opsional" value={buyNote} onChange={(e) => setBuyNote(e.target.value)} className="h-9" />
               </div>
+              <p className="text-[11px] text-muted-foreground rounded-md bg-muted/50 px-2.5 py-1.5">
+                Harga, No. Pesanan Shopee, &amp; total invoice diisi nanti setelah PO di-approve (saat benar-benar order).
+              </p>
             </div>
 
             {/* Items */}
@@ -1915,69 +1894,40 @@ export default function PembelianPage() {
                       {buyWarehouseId ? `Stok ${warehouses.find(w => w.id === buyWarehouseId)?.name ?? ""}` : "Stok Total"}
                     </TableHead>
                     <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-24">Qty</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-32">Harga Beli</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-28">Subtotal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {bulkDialog.map((item) => {
-                    const qty = parseInt(bulkQtys[item.productId] || "0") || 0;
-                    const price = parseFloat(bulkPrices[item.productId] || "0") || 0;
-                    return (
-                      <TableRow key={item.productId} className="hover:bg-muted/20">
-                        <TableCell className="font-mono text-xs text-primary py-2">{item.sku}</TableCell>
-                        <TableCell className="py-2">
-                          <div className="flex items-center gap-1.5">
-                            <button className="text-sm text-primary hover:underline text-left" onClick={() => openBuyLinks(item.productId, item.name)}>
-                              {item.name}
-                            </button>
-                            {(buyLinksCount[item.productId] ?? 0) >= 1 ? (
-                              <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">{buyLinksCount[item.productId]} link</span>
-                            ) : (
-                              <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full">0 link</span>
-                            )}
-                          </div>
-                          {priceHints[item.productId] && (
-                            <div className="text-[10px] text-muted-foreground mt-0.5 flex gap-2">
-                              {priceHints[item.productId].hpp > 0 && <span>HPP: Rp {formatRp(priceHints[item.productId].hpp)}</span>}
-                              {priceHints[item.productId].lowestPrice > 0 && <span>Min: Rp {formatRp(priceHints[item.productId].lowestPrice)}</span>}
-                              {priceHints[item.productId].lastPrice > 0 && <span>Last: Rp {formatRp(priceHints[item.productId].lastPrice)}</span>}
-                            </div>
+                  {bulkDialog.map((item) => (
+                    <TableRow key={item.productId} className="hover:bg-muted/20">
+                      <TableCell className="font-mono text-xs text-primary py-2">{item.sku}</TableCell>
+                      <TableCell className="py-2">
+                        <div className="flex items-center gap-1.5">
+                          <button className="text-sm text-primary hover:underline text-left" onClick={() => openBuyLinks(item.productId, item.name)}>
+                            {item.name}
+                          </button>
+                          {(buyLinksCount[item.productId] ?? 0) >= 1 ? (
+                            <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">{buyLinksCount[item.productId]} link</span>
+                          ) : (
+                            <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full">0 link</span>
                           )}
-                        </TableCell>
-                        <TableCell className="text-right py-2">
-                          {(() => {
-                            if (buyWarehouseId) {
-                              const whName = warehouses.find(w => w.id === buyWarehouseId)?.name;
-                              const whStock = item.stockByWarehouse?.find(w => w.warehouseName === whName)?.quantity ?? 0;
-                              return <span title={`Total: ${item.totalStock}`}>{whStock}</span>;
-                            }
-                            return item.totalStock;
-                          })()}
-                        </TableCell>
-                        <TableCell className="text-right py-2">
-                          <Input type="number" min={1} value={bulkQtys[item.productId] ?? ""} onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-20 text-sm text-right ml-auto" />
-                        </TableCell>
-                        <TableCell className="text-right py-2">
-                          <Input type="number" min={0} value={bulkPrices[item.productId] ?? ""} onChange={(e) => setBulkPrices((p) => ({ ...p, [item.productId]: e.target.value }))} placeholder="0" className="h-8 w-28 text-sm text-right ml-auto" />
-                        </TableCell>
-                        <TableCell className="text-right py-2">Rp {formatRp(qty * price)}</TableCell>
-                      </TableRow>
-                    );
-                  })}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right py-2">
+                        {(() => {
+                          if (buyWarehouseId) {
+                            const whName = warehouses.find(w => w.id === buyWarehouseId)?.name;
+                            const whStock = item.stockByWarehouse?.find(w => w.warehouseName === whName)?.quantity ?? 0;
+                            return <span title={`Total: ${item.totalStock}`}>{whStock}</span>;
+                          }
+                          return item.totalStock;
+                        })()}
+                      </TableCell>
+                      <TableCell className="text-right py-2">
+                        <Input type="number" min={1} value={bulkQtys[item.productId] ?? ""} onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-20 text-sm text-right ml-auto" />
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
-                <tfoot>
-                  <tr className="border-t">
-                    <td colSpan={5} className="text-right text-sm font-semibold py-2 pr-2">Total:</td>
-                    <td className="text-right text-sm font-semibold py-2 pr-4">
-                      Rp {formatRp(bulkDialog.reduce((s, item) => {
-                        const qty = parseInt(bulkQtys[item.productId] || "0") || 0;
-                        const price = parseFloat(bulkPrices[item.productId] || "0") || 0;
-                        return s + qty * price;
-                      }, 0))}
-                    </td>
-                  </tr>
-                </tfoot>
               </Table>
             </div>
 
@@ -1986,9 +1936,7 @@ export default function PembelianPage() {
               const errors: string[] = [];
               if (!buySupplierId) errors.push("Supplier wajib dipilih");
               if (!buyWarehouseId) errors.push("Gudang tujuan wajib dipilih");
-              // No. Pesanan Shopee & foto invoice TIDAK wajib di draft — diisi setelah approval (saat benar-benar order)
-              const missingLinks = bulkDialog.filter(item => (buyLinksCount[item.productId] ?? 0) < 1);
-              if (missingLinks.length > 0) errors.push(`${missingLinks.length} produk belum punya 3 link CO (klik nama produk untuk tambah)`);
+              // Harga / No.Shopee / invoice diisi setelah approval. Buy-links cuma hint (non-blocking).
               const canSubmit = errors.length === 0;
 
               return (
@@ -2190,6 +2138,106 @@ export default function PembelianPage() {
       )}
 
       {/* Image preview lightbox */}
+      {/* Order-details dialog (OWNER, APPROVED→ORDERED) */}
+      {orderDialog && (() => {
+        const totalHarga = orderDialog.items.reduce((s, i) => s + (parseFloat(orderPrices[i.id] || "0") || 0) * i.quantity, 0);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setOrderDialog(null)}>
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-lg font-bold mb-1">Detail Order</h3>
+              <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{orderDialog.poNumber}</span> · {orderDialog.source === "shopee" ? "Shopee" : "WA Langganan"}</p>
+
+              {orderDialog.source === "shopee" && (
+                <div className="space-y-1.5 mb-3">
+                  <Label className="text-xs">No. Pesanan Shopee *</Label>
+                  <Input maxLength={14} value={orderShopeeNo} onChange={(e) => setOrderShopeeNo(e.target.value)} placeholder="14 karakter" className="h-9" />
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-3">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/30 text-xs text-muted-foreground">
+                      <th className="text-left py-2 px-3 font-medium sticky top-0 bg-muted/80">SKU</th>
+                      <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80">Qty</th>
+                      <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-32">Harga Beli</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orderDialog.items.map((it) => (
+                      <tr key={it.id} className="border-b border-border/20">
+                        <td className="py-1.5 px-3 font-mono text-xs text-primary">{it.product.sku}</td>
+                        <td className="py-1.5 px-3 text-right">{it.quantity}</td>
+                        <td className="py-1.5 px-3 text-right">
+                          <Input type="number" min={0} value={orderPrices[it.id] ?? ""} onChange={(e) => setOrderPrices((p) => ({ ...p, [it.id]: e.target.value }))} placeholder="0" className="h-8 w-28 text-sm text-right ml-auto" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-between text-sm mb-3">
+                <span className="text-muted-foreground">Total Harga Beli:</span>
+                <span className="font-semibold">Rp {formatRp(totalHarga)}</span>
+              </div>
+              <div className="space-y-1.5 mb-4">
+                <Label className="text-xs">Total Invoice <span className="text-muted-foreground font-normal">(dari supplier)</span></Label>
+                <Input type="number" min={0} value={orderInvoice} onChange={(e) => setOrderInvoice(e.target.value)} placeholder="Total tagihan supplier" className="h-9" />
+              </div>
+
+              <div className="flex gap-2">
+                <Button onClick={handleSubmitOrder} disabled={submitting} className="flex-1">
+                  {submitting ? "Menyimpan..." : "Tandai Diorder → Belum Bayar"}
+                </Button>
+                <Button variant="outline" onClick={() => setOrderDialog(null)}>Batal</Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Bayar dialog (FINANCE/OWNER, ORDERED→PAID) */}
+      {payDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPayDialog(null)}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold mb-1">Bayar Pesanan</h3>
+            <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{payDialog.poNumber}</span> · {payDialog.source === "shopee" ? "Shopee" : "WA Langganan"} · Rp {formatRp(payDialog.totalInvoice ?? poTotalBuy(payDialog))}</p>
+
+            {payDialog.source === "wa" ? (
+              <div className="space-y-1.5 mb-4">
+                <Label className="text-xs">Bukti Bayar ke StockPilot (wajib utk WA) *</Label>
+                <Input
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setPayProofFile(f);
+                    if (payProofPreview) URL.revokeObjectURL(payProofPreview);
+                    setPayProofPreview(f ? URL.createObjectURL(f) : null);
+                  }}
+                  className="h-9 text-xs"
+                />
+                {(payProofPreview || payDialog.paymentProofUrl) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={payProofPreview ?? payDialog.paymentProofUrl!} alt="Bukti bayar" className="max-h-40 rounded border border-border/40 mt-1" />
+                )}
+                <p className="text-[10px] text-muted-foreground">JPG/PNG/WebP, maks 5MB.</p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground mb-4">Pembayaran via Shopee — bukti gak wajib. Klik tandai lunas kalau pesanan sudah dibayar.</p>
+            )}
+
+            <div className="flex gap-2">
+              <Button onClick={handlePay} disabled={submitting || (payDialog.source === "wa" && !payProofFile && !payDialog.paymentProofUrl)} className="flex-1">
+                {submitting ? "Memproses..." : "Tandai Lunas"}
+              </Button>
+              <Button variant="outline" onClick={() => setPayDialog(null)}>Batal</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {imagePreview && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4" onClick={() => setImagePreview(null)}>
           <div className="max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>

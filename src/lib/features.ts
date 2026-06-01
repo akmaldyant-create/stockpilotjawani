@@ -68,6 +68,7 @@ export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   OWNER: ALL_FEATURE_KEYS,
   WAREHOUSE_STAFF: ["packing-scan", "stock-opname"],
   HEAD_ADVERTISER: ["approval"],
+  FINANCE: ["pembelian"], // akses halaman pembelian; aksi spesifik (bayar) di-authz di route
 };
 
 /** Fitur efektif: override per-user kalau di-set, kalau kosong pakai default role. */

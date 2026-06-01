@@ -33,6 +33,7 @@ enum UserRole {
   OWNER
   WAREHOUSE_STAFF
   HEAD_ADVERTISER
+  FINANCE
 }
 
 model Product {

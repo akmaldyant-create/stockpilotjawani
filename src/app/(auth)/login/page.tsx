@@ -30,7 +30,8 @@ export default function LoginPage() {
       setLoading(false);
     } else {
       const session = await getSession();
-      router.push(session?.user?.role === "HEAD_ADVERTISER" ? "/approval" : "/dashboard");
+      const role = session?.user?.role;
+      router.push(role === "HEAD_ADVERTISER" ? "/approval" : role === "FINANCE" ? "/pembelian" : "/dashboard");
       router.refresh();
     }
   }

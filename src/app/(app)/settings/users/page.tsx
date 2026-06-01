@@ -17,7 +17,7 @@ import { Users as UsersIcon, Plus, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
 
-type Role = "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER";
+type Role = "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE";
 
 interface UserRow {
   id: string;
@@ -35,11 +35,13 @@ const ROLE_LABEL: Record<Role, string> = {
   OWNER: "Owner",
   WAREHOUSE_STAFF: "Staff Gudang",
   HEAD_ADVERTISER: "Head Advertiser",
+  FINANCE: "Finance",
 };
 const ROLE_BADGE: Record<Role, string> = {
   OWNER: "bg-foreground text-background",
   WAREHOUSE_STAFF: "bg-blue-100 text-blue-700 border-blue-200",
   HEAD_ADVERTISER: "bg-purple-100 text-purple-700 border-purple-200",
+  FINANCE: "bg-teal-100 text-teal-700 border-teal-200",
 };
 
 export default function UsersPage() {
@@ -231,6 +233,7 @@ export default function UsersPage() {
                 <option value="OWNER">Owner</option>
                 <option value="WAREHOUSE_STAFF">Staff Gudang</option>
                 <option value="HEAD_ADVERTISER">Head Advertiser</option>
+                <option value="FINANCE">Finance</option>
               </select>
             </div>
             {role === "WAREHOUSE_STAFF" && (

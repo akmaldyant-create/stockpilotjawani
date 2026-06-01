@@ -21,6 +21,7 @@ interface OpnameSummary {
   filledCount: number;
   totalDifference: number;
   totalDifferenceRp: number;
+  noHppCount: number;
   diffCount: number;
   completedAt: string | null;
 }
@@ -171,8 +172,11 @@ export default function StockOpnamePage() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className={`hidden sm:table-cell text-right font-semibold ${o.totalDifferenceRp < 0 ? "text-red-600" : o.totalDifferenceRp > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
-                      {o.totalDifferenceRp !== 0 ? (o.totalDifferenceRp > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(o.totalDifferenceRp)) : "-"}
+                    <TableCell className={`hidden sm:table-cell text-right ${o.totalDifferenceRp < 0 ? "text-red-600" : o.totalDifferenceRp > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                      <div className="font-semibold">{o.totalDifferenceRp !== 0 ? (o.totalDifferenceRp > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(o.totalDifferenceRp)) : "-"}</div>
+                      {o.noHppCount > 0 && (
+                        <div className="text-[10px] font-normal text-amber-600 mt-0.5">{o.noHppCount} produk blm ada HPP</div>
+                      )}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
                     <TableCell className="text-right">

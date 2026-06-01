@@ -46,6 +46,8 @@ export async function GET(request: NextRequest) {
       const totalDiff = o.items.reduce((s, i) => s + (i.difference ?? 0), 0);
       const totalDiffRp = o.items.reduce((s, i) => s + (i.difference ?? 0) * (hppMap[i.productId] ?? 0), 0);
       const diffCount = o.items.filter((i) => i.difference !== null && i.difference !== 0).length;
+      // Produk yang punya selisih tapi HPP-nya 0 → nilai Rp-nya gak ke-hitung (total jadi understated).
+      const noHppCount = o.items.filter((i) => (i.difference ?? 0) !== 0 && (hppMap[i.productId] ?? 0) === 0).length;
       return {
         id: o.id,
         warehouseId: o.warehouseId,
@@ -59,6 +61,7 @@ export async function GET(request: NextRequest) {
         filledCount,
         totalDifference: totalDiff,
         totalDifferenceRp: totalDiffRp,
+        noHppCount,
         diffCount,
       };
     }

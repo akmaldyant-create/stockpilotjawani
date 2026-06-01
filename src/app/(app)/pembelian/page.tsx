@@ -16,8 +16,8 @@ import {
 } from "@/components/ui/select";
 import {
   ShoppingCart, Check, X, Search, Truck, Clock, AlertTriangle,
-  CheckSquare, Square, ChevronDown, ChevronRight, Receipt, ChevronLeft, Plus,
-  Wallet, ImageIcon,
+  CheckSquare, Square, ChevronDown, ChevronRight, ChevronLeft, Plus,
+  Wallet, ImageIcon, ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -215,25 +215,17 @@ export default function PembelianPage() {
   // Expand row
   const [expandedPO, setExpandedPO] = useState<string | null>(null);
 
-  // Invoice dialog
-  const [invoiceDialog, setInvoiceDialog] = useState<PurchaseOrder | null>(null);
-  const [invoiceAmount, setInvoiceAmount] = useState("");
-
   // Order-details dialog (OWNER, APPROVED→ORDERED): isi harga + invoice + No.Shopee
   const [orderDialog, setOrderDialog] = useState<PurchaseOrder | null>(null);
   const [orderShopeeNo, setOrderShopeeNo] = useState("");
   const [orderPrices, setOrderPrices] = useState<Record<string, string>>({});
   const [orderInvoice, setOrderInvoice] = useState("");
+  const [orderLinks, setOrderLinks] = useState<Record<string, string>>({}); // productId → URL produk (Shopee/link pertama)
 
   // Bayar dialog (FINANCE/OWNER, ORDERED→PAID)
   const [payDialog, setPayDialog] = useState<PurchaseOrder | null>(null);
   const [payProofFile, setPayProofFile] = useState<File | null>(null);
   const [payProofPreview, setPayProofPreview] = useState<string | null>(null);
-
-  // Bukti bayar dialog
-  const [paymentProofDialog, setPaymentProofDialog] = useState<PurchaseOrder | null>(null);
-  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
-  const [paymentProofPreview, setPaymentProofPreview] = useState<string | null>(null);
 
   // Image preview lightbox
   const [imagePreview, setImagePreview] = useState<{ url: string; title: string } | null>(null);
@@ -662,11 +654,25 @@ export default function PembelianPage() {
   }
 
   // APPROVED → ORDERED: OWNER buka dialog isi harga + total invoice + No.Shopee
-  function openOrderDialog(po: PurchaseOrder) {
+  async function openOrderDialog(po: PurchaseOrder) {
     setOrderDialog(po);
     setOrderShopeeNo(po.shopeeOrderNo ?? "");
     setOrderPrices(Object.fromEntries(po.items.map((i) => [i.id, i.buyPrice ? String(i.buyPrice) : ""])));
     setOrderInvoice(po.totalInvoice != null ? String(po.totalInvoice) : "");
+    // Ambil buy-link per produk → pilih link Shopee (atau link pertama) buat nempel ke nama SKU
+    setOrderLinks({});
+    const links: Record<string, string> = {};
+    await Promise.all(po.items.map(async (it) => {
+      try {
+        const res = await fetch(`/api/products/${it.productId}/buy-links`);
+        const data: { label: string; url: string }[] = await res.json();
+        if (Array.isArray(data) && data.length) {
+          const pick = data.find((l) => /shopee/i.test(l.url) || /shopee/i.test(l.label)) ?? data[0];
+          links[it.productId] = pick.url;
+        }
+      } catch { /* ignore */ }
+    }));
+    setOrderLinks(links);
   }
 
   async function handleSubmitOrder() {
@@ -751,52 +757,8 @@ export default function PembelianPage() {
     }
   }
 
-  // Upload bukti bayar
-  async function handleUploadPaymentProof() {
-    if (!paymentProofDialog || !paymentProofFile) return;
-    setSubmitting(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", paymentProofFile);
-      const res = await fetch(`/api/purchase-orders/${paymentProofDialog.id}/upload?kind=proof`, {
-        method: "POST",
-        body: fd,
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error ?? "Upload gagal");
-      }
-      if (paymentProofPreview) URL.revokeObjectURL(paymentProofPreview);
-      setPaymentProofDialog(null);
-      setPaymentProofFile(null);
-      setPaymentProofPreview(null);
-      toast.success("Bukti bayar diupload");
-      fetchOrders();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload gagal");
-    }
-    setSubmitting(false);
-  }
-
-  // Save invoice
-  async function handleSaveInvoice() {
-    if (!invoiceDialog) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/purchase-orders/${invoiceDialog.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ totalInvoice: invoiceAmount }),
-      });
-      if (!res.ok) throw new Error();
-      setInvoiceDialog(null);
-      toast.success("Invoice disimpan");
-      fetchOrders();
-    } catch {
-      toast.error("Gagal simpan invoice");
-    }
-    setSubmitting(false);
-  }
+  // (handleUploadPaymentProof & handleSaveInvoice dihapus — total invoice diisi di dialog Detail Order,
+  // bukti bayar diupload di dialog Bayar)
 
   // Buy link functions
   async function openBuyLinks(productId: string, productName: string) {
@@ -984,16 +946,6 @@ export default function PembelianPage() {
                 {po.status === "PAID" && isOwner && (
                   <Button size="sm" variant="outline" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveNote(""); }} title="Terima barang">
                     <Check className="h-3.5 w-3.5 mr-1" />Terima
-                  </Button>
-                )}
-                {isOwner && (po.status === "ORDERED" || po.status === "PAID") && (
-                  <Button size="sm" variant="outline" onClick={() => { setInvoiceDialog(po); setInvoiceAmount(String(po.totalInvoice ?? "")); }} title="Input/ubah total invoice">
-                    <Receipt className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-                {isOwner && (po.status === "ORDERED" || po.status === "PAID") && po.totalInvoice != null && !po.paymentProofUrl && (
-                  <Button size="sm" variant="outline" className="text-emerald-600 border-emerald-300 hover:bg-emerald-50" onClick={() => { setPaymentProofDialog(po); setPaymentProofFile(null); setPaymentProofPreview(null); }} title="Upload bukti bayar">
-                    <Wallet className="h-3.5 w-3.5 mr-1" />Bukti
                   </Button>
                 )}
                 {isOwner && po.status !== "RECEIVED" && po.status !== "CANCELLED" && (
@@ -2054,90 +2006,6 @@ export default function PembelianPage() {
       })()}
 
       {/* ===== DIALOG: INVOICE ===== */}
-      {invoiceDialog && (() => {
-        const totalBuy = poTotalBuy(invoiceDialog);
-        const inv = parseFloat(invoiceAmount) || 0;
-        const selisih = inv > 0 ? inv - totalBuy : 0;
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setInvoiceDialog(null)}>
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-lg font-bold mb-1">Input Invoice</h3>
-              <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{invoiceDialog.poNumber}</span></p>
-              <div className="space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Total Harga Beli:</span>
-                  <span className="font-semibold">Rp {formatRp(totalBuy)}</span>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Total Invoice</Label>
-                  <Input type="number" min={0} value={invoiceAmount} onChange={(e) => setInvoiceAmount(e.target.value)} placeholder="Total dari supplier" />
-                </div>
-                {inv > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Selisih:</span>
-                    <span className={`font-semibold ${selisih > 0 ? "text-red-600" : selisih < 0 ? "text-green-600" : ""}`}>
-                      {selisih > 0 ? "+" : ""}Rp {formatRp(selisih)}
-                    </span>
-                  </div>
-                )}
-                {inv > 0 && selisih !== 0 && (
-                  <p className="text-xs text-muted-foreground">Selisih akan didistribusikan proporsional ke harga beli setiap item.</p>
-                )}
-                <div className="flex gap-2 pt-2">
-                  <Button onClick={handleSaveInvoice} disabled={submitting || !invoiceAmount} className="flex-1">
-                    {submitting ? "Menyimpan..." : "Simpan Invoice"}
-                  </Button>
-                  <Button variant="outline" onClick={() => setInvoiceDialog(null)}>Batal</Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Bukti Bayar dialog */}
-      {paymentProofDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPaymentProofDialog(null)}>
-          <div className="bg-background rounded-lg p-6 max-w-md w-full mx-4" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-semibold mb-1">Upload Bukti Bayar</h2>
-            <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{paymentProofDialog.poNumber}</span></p>
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Foto Bukti Transfer / Pembayaran *</Label>
-                <Input
-                  type="file"
-                  accept="image/png,image/jpeg,image/jpg,image/webp"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] ?? null;
-                    setPaymentProofFile(f);
-                    if (paymentProofPreview) URL.revokeObjectURL(paymentProofPreview);
-                    setPaymentProofPreview(f ? URL.createObjectURL(f) : null);
-                  }}
-                  className="h-9 text-xs"
-                />
-                <p className="text-[10px] text-muted-foreground">JPG, PNG, atau WebP. Maksimal 5MB.</p>
-              </div>
-              {paymentProofPreview && (
-                <button
-                  type="button"
-                  onClick={() => setImagePreview({ url: paymentProofPreview, title: "Preview Bukti Bayar" })}
-                  className="block"
-                >
-                  <img src={paymentProofPreview} alt="Preview bukti bayar" className="max-h-48 rounded border border-border/40" />
-                </button>
-              )}
-              <div className="flex gap-2 pt-2">
-                <Button onClick={handleUploadPaymentProof} disabled={submitting || !paymentProofFile} className="flex-1">
-                  {submitting ? "Mengupload..." : "Upload"}
-                </Button>
-                <Button variant="outline" onClick={() => setPaymentProofDialog(null)}>Batal</Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Image preview lightbox */}
       {/* Order-details dialog (OWNER, APPROVED→ORDERED) */}
       {orderDialog && (() => {
         const totalHarga = orderDialog.items.reduce((s, i) => s + (parseFloat(orderPrices[i.id] || "0") || 0) * i.quantity, 0);
@@ -2145,7 +2013,8 @@ export default function PembelianPage() {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setOrderDialog(null)}>
             <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold mb-1">Detail Order</h3>
-              <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{orderDialog.poNumber}</span> · {orderDialog.source === "shopee" ? "Shopee" : "WA Langganan"}</p>
+              <p className="text-sm text-muted-foreground">PO: <span className="font-mono text-primary">{orderDialog.poNumber}</span> · {orderDialog.source === "shopee" ? "Shopee" : "WA Langganan"}</p>
+              <p className="text-sm text-muted-foreground mb-4">Gudang Tujuan: <span className="font-medium text-foreground">{orderDialog.warehouse?.name ?? "-"}</span></p>
 
               {orderDialog.source === "shopee" && (
                 <div className="space-y-1.5 mb-3">
@@ -2166,7 +2035,15 @@ export default function PembelianPage() {
                   <tbody>
                     {orderDialog.items.map((it) => (
                       <tr key={it.id} className="border-b border-border/20">
-                        <td className="py-1.5 px-3 font-mono text-xs text-primary">{it.product.sku}</td>
+                        <td className="py-1.5 px-3 font-mono text-xs">
+                          {orderLinks[it.productId] ? (
+                            <a href={orderLinks[it.productId]} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1" title="Buka halaman produk">
+                              {it.product.sku}<ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            <span className="text-primary">{it.product.sku}</span>
+                          )}
+                        </td>
                         <td className="py-1.5 px-3 text-right">{it.quantity}</td>
                         <td className="py-1.5 px-3 text-right">
                           <Input type="number" min={0} value={orderPrices[it.id] ?? ""} onChange={(e) => setOrderPrices((p) => ({ ...p, [it.id]: e.target.value }))} placeholder="0" className="h-8 w-28 text-sm text-right ml-auto" />
@@ -2201,8 +2078,13 @@ export default function PembelianPage() {
       {payDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPayDialog(null)}>
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-bold mb-1">Bayar Pesanan</h3>
-            <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{payDialog.poNumber}</span> · {payDialog.source === "shopee" ? "Shopee" : "WA Langganan"} · Rp {formatRp(payDialog.totalInvoice ?? poTotalBuy(payDialog))}</p>
+            <h3 className="text-lg font-bold mb-3">Bayar Pesanan</h3>
+            <div className="rounded-lg border border-border/60 divide-y divide-border/40 mb-4 text-sm">
+              <div className="flex justify-between gap-3 px-3 py-2"><span className="text-muted-foreground">No. PO</span><span className="font-mono text-primary">{payDialog.poNumber}</span></div>
+              <div className="flex justify-between gap-3 px-3 py-2"><span className="text-muted-foreground">Sumber</span><span>{payDialog.source === "shopee" ? "Shopee" : "WA Langganan"}</span></div>
+              <div className="flex justify-between gap-3 px-3 py-2"><span className="text-muted-foreground">No. Pesanan</span><span className="font-mono">{payDialog.shopeeOrderNo ?? "-"}</span></div>
+              <div className="flex justify-between gap-3 px-3 py-2"><span className="text-muted-foreground">Total Tagihan</span><span className="font-semibold">Rp {formatRp(payDialog.totalInvoice ?? poTotalBuy(payDialog))}</span></div>
+            </div>
 
             {payDialog.source === "wa" ? (
               <div className="space-y-1.5 mb-4">

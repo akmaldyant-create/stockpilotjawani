@@ -2,8 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
+import { getAccess } from "@/lib/access";
 
 export async function GET(request: NextRequest) {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { searchParams } = new URL(request.url);
   const warehouseId = searchParams.get("warehouseId");
   const dateFrom = searchParams.get("dateFrom");
@@ -84,6 +88,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
   try {
     const body = await request.json();
     const { productId, warehouseId, date, qty, type, note } = body;

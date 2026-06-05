@@ -47,7 +47,7 @@ export const FEATURES: Feature[] = [
   { key: "upload", label: "Quick Upload", pagePrefixes: ["/upload"], apiWritePrefixes: ["/api/upload"] },
   { key: "inventory", label: "Stok", pagePrefixes: ["/inventory"], apiWritePrefixes: ["/api/inventory"], apiGetPrefixes: ["/api/stock-movements", "/api/stock-mutations"] },
   { key: "products", label: "Produk", pagePrefixes: ["/products"], apiWritePrefixes: ["/api/products"] },
-  { key: "mutasi", label: "Mutasi Stok", pagePrefixes: ["/mutasi", "/movements"], apiGetPrefixes: ["/api/stock-mutations", "/api/stock-movements"] },
+  { key: "mutasi", label: "Mutasi Stok", pagePrefixes: ["/mutasi", "/movements"], apiWritePrefixes: ["/api/stock-mutations"], apiGetPrefixes: ["/api/stock-movements"] },
   { key: "stock-opname", label: "Stock Opname", pagePrefixes: ["/stock-opname"], apiWritePrefixes: ["/api/opname"] },
   { key: "sales", label: "Sales", pagePrefixes: ["/sales"], apiWritePrefixes: ["/api/sales"] },
   { key: "pembelian", label: "Pembelian", pagePrefixes: ["/pembelian"], apiWritePrefixes: ["/api/purchase-orders", "/api/suppliers"], apiGetPrefixes: ["/api/rop"] },

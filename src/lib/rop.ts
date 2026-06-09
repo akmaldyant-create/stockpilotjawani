@@ -62,6 +62,7 @@ export interface RopResult {
   rop: number;
   orderQty: number;
   poActiveQty: number;
+  poPendingQty: number; // qty di PO PENDING_APPROVAL + APPROVED (belum jadi order)
   targetDays: number;
   totalStock: number;
   stockByWarehouse: { warehouseName: string; quantity: number }[];
@@ -98,6 +99,16 @@ export async function calculateRop(): Promise<RopResult[]> {
   });
   const poByProduct = new Map(
     activePOs.map((po) => [po.productId, po._sum.quantity ?? 0])
+  );
+
+  // PO dalam proses approval per produk (PENDING_APPROVAL + APPROVED = sudah diajukan, belum jadi order)
+  const pendingPOs = await prisma.purchaseOrderItem.groupBy({
+    by: ["productId"],
+    where: { purchaseOrder: { status: { in: ["PENDING_APPROVAL", "APPROVED"] } } },
+    _sum: { quantity: true },
+  });
+  const pendingByProduct = new Map(
+    pendingPOs.map((po) => [po.productId, po._sum.quantity ?? 0])
   );
 
   const products = await prisma.product.findMany({
@@ -164,6 +175,9 @@ export async function calculateRop(): Promise<RopResult[]> {
       0
     );
     const poActiveQty = poByProduct.get(product.id) ?? 0;
+    const poPendingQty = pendingByProduct.get(product.id) ?? 0;
+    // poPendingQty TIDAK dimasukkan ke effectiveStock: kalau approval di-reject,
+    // kebutuhan harus tetap muncul di list. Murni untuk display + warning anti-dobel.
     const effectiveStock = totalStock + poActiveQty;
     const reorderEnabled = product.reorderEnabled;
 
@@ -277,6 +291,7 @@ export async function calculateRop(): Promise<RopResult[]> {
       rop,
       orderQty,
       poActiveQty,
+      poPendingQty,
       targetDays: coverageDays,
       totalStock,
       stockByWarehouse: product.inventory.map((inv) => ({

@@ -32,6 +32,7 @@ interface RopItem {
   rop: number;
   orderQty: number;
   poActiveQty: number;
+  poPendingQty: number;
   totalStock: number;
   stockByWarehouse: { warehouseName: string; quantity: number }[];
   momentum: string;
@@ -1224,7 +1225,12 @@ export default function PembelianPage() {
                                   <TableCell className="text-right">{item.totalStock.toLocaleString()}</TableCell>
                                   <TableCell className="text-right">{item.smartAvg.toFixed(1)}</TableCell>
                                   <TableCell className="text-right">
-                                    {item.poActiveQty > 0 ? <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">{item.poActiveQty}</Badge> : <span className="text-muted-foreground">-</span>}
+                                    {item.poActiveQty > 0 || item.poPendingQty > 0 ? (
+                                      <div className="flex items-center justify-end gap-1 flex-wrap">
+                                        {item.poActiveQty > 0 && <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">{item.poActiveQty}</Badge>}
+                                        {item.poPendingQty > 0 && <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-blue-200" title="Sudah diajukan, menunggu approval">Diajukan {item.poPendingQty}</Badge>}
+                                      </div>
+                                    ) : <span className="text-muted-foreground">-</span>}
                                   </TableCell>
                                   <TableCell className="text-right font-bold text-red-600">{item.orderQty.toLocaleString()}</TableCell>
                                 </TableRow>
@@ -1758,6 +1764,18 @@ export default function PembelianPage() {
           <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-1">Buat Purchase Order</h3>
             <p className="text-sm text-muted-foreground mb-4">{bulkDialog.length} produk</p>
+
+            {(() => {
+              const flagged = bulkDialog.filter((i) => i.poPendingQty > 0);
+              if (flagged.length === 0) return null;
+              return (
+                <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <p className="font-semibold">⚠️ {flagged.length} SKU sudah punya PO menunggu approval</p>
+                  <p className="mt-0.5 text-amber-700">{flagged.map((i) => i.sku).join(", ")}</p>
+                  <p className="mt-0.5 text-xs text-amber-600">Cek dulu sebelum ajukan biar nggak dobel beli.</p>
+                </div>
+              );
+            })()}
 
             {/* Shared fields */}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">

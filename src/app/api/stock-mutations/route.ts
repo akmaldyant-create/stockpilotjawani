@@ -61,11 +61,32 @@ export async function GET(request: NextRequest) {
 
   const totalIn = mutations.reduce((s, m) => s + m.inQty, 0);
   const totalOut = mutations.reduce((s, m) => s + m.outQty, 0);
-  const totalHppOut = outRows.reduce((s, m) => s + m.outQty * hppAsOf(m.productId, m.date), 0);
+  // SKU keluar yang HPP-nya tidak diketahui (kontribusi 0 ke total) — biar total tidak diam-diam
+  // understated tanpa user sadar.
+  const missingProductIds = new Set<string>();
+  const totalHppOut = outRows.reduce((s, m) => {
+    const hpp = hppAsOf(m.productId, m.date);
+    if (hpp === null) missingProductIds.add(m.productId);
+    return s + m.outQty * (hpp ?? 0);
+  }, 0);
+
+  let missingHppSkus: string[] = [];
+  if (missingProductIds.size > 0) {
+    const prods = await prisma.product.findMany({
+      where: { id: { in: [...missingProductIds] } },
+      select: { sku: true },
+      orderBy: { sku: "asc" },
+    });
+    missingHppSkus = prods.map((p) => p.sku);
+  }
 
   return NextResponse.json({
     mutations,
-    summary: { totalIn, totalOut, net: totalIn - totalOut, count: mutations.length, totalHppOut },
+    summary: {
+      totalIn, totalOut, net: totalIn - totalOut, count: mutations.length, totalHppOut,
+      missingHppCount: missingHppSkus.length,
+      missingHppSkus: missingHppSkus.slice(0, 50),
+    },
   });
 }
 

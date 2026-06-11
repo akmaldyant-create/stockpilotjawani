@@ -202,6 +202,10 @@ export async function GET(request: NextRequest) {
     // Total HPP point-in-time barang retur yang sudah masuk stok lagi (GOOD + DIFFERENT),
     // pakai HPP saat tanggal retur. DAMAGED & pending tidak dihitung.
     let totalHpp = 0;
+    // SKU yang HPP-nya tidak diketahui (kontribusi 0 ke total) — supaya total tidak diam-diam
+    // understated tanpa user tahu.
+    let missingHppCount = 0;
+    let missingHppSkus: string[] = [];
 
     if (wantReceived) {
       const where: Record<string, unknown> = {};
@@ -242,10 +246,17 @@ export async function GET(request: NextRequest) {
       }));
 
       const hppAsOf = await getHppAsOfResolver();
+      const missing = new Set<string>();
       totalHpp = rows.reduce((sum, r) => {
         if (r.condition !== "GOOD" && r.condition !== "DIFFERENT") return sum;
-        return sum + r.items.reduce((s, i) => s + i.quantity * hppAsOf(i.productId, r.createdAt), 0);
+        return sum + r.items.reduce((s, i) => {
+          const hpp = hppAsOf(i.productId, r.createdAt);
+          if (hpp === null) missing.add(i.product.sku);
+          return s + i.quantity * (hpp ?? 0);
+        }, 0);
       }, 0);
+      missingHppCount = missing.size;
+      missingHppSkus = [...missing].sort().slice(0, 50);
     }
 
     if (wantPending && !condition) {
@@ -303,6 +314,8 @@ export async function GET(request: NextRequest) {
       receivedCount: receivedRows.length,
       pendingCount: pendingRows.length,
       totalHpp,
+      missingHppCount,
+      missingHppSkus,
     });
   } catch (error) {
     console.error("Returns list error:", error);

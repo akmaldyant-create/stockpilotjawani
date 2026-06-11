@@ -9,7 +9,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
-import { Search, ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus, Coins } from "lucide-react";
+import { Search, ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus, Coins, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate, formatRp, todayStr } from "@/lib/format";
 
@@ -28,6 +28,8 @@ interface Summary {
   net: number;
   count: number;
   totalHppOut: number;
+  missingHppCount?: number;
+  missingHppSkus?: string[];
 }
 
 export default function MutasiPage() {
@@ -305,6 +307,16 @@ export default function MutasiPage() {
           </CardContent>
         </Card>
       </div>
+
+      {(summary.missingHppCount ?? 0) > 0 && (
+        <div
+          className="flex items-center gap-1.5 text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
+          title={(summary.missingHppSkus ?? []).join(", ") + ((summary.missingHppCount ?? 0) > (summary.missingHppSkus ?? []).length ? `, +${(summary.missingHppCount ?? 0) - (summary.missingHppSkus ?? []).length} lainnya` : "")}
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {summary.missingHppCount} SKU keluar tanpa HPP — Total HPP Keluar di bawah nilai sebenarnya
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex gap-3 items-center flex-wrap">

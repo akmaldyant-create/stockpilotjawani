@@ -12,7 +12,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Search, ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
 
@@ -80,6 +80,8 @@ export default function RiwayatReturPage() {
   const [receivedCount, setReceivedCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [totalHpp, setTotalHpp] = useState(0);
+  const [missingHppCount, setMissingHppCount] = useState(0);
+  const [missingHppSkus, setMissingHppSkus] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -121,6 +123,8 @@ export default function RiwayatReturPage() {
       setReceivedCount(data.receivedCount ?? 0);
       setPendingCount(data.pendingCount ?? 0);
       setTotalHpp(data.totalHpp ?? 0);
+      setMissingHppCount(data.missingHppCount ?? 0);
+      setMissingHppSkus(data.missingHppSkus ?? []);
       setTotalPages(data.totalPages ?? 1);
     } catch {
       toast.error("Gagal memuat data");
@@ -145,6 +149,15 @@ export default function RiwayatReturPage() {
           <p className="text-[12px] text-muted-foreground tabular-nums">
             {total} total · {receivedCount} diterima · {pendingCount} belum diterima · Rp {formatRp(totalHpp)} HPP
           </p>
+          {missingHppCount > 0 && (
+            <p
+              className="text-[11px] text-amber-600 flex items-center gap-1 mt-0.5"
+              title={missingHppSkus.join(", ") + (missingHppCount > missingHppSkus.length ? `, +${missingHppCount - missingHppSkus.length} lainnya` : "")}
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              {missingHppCount} SKU tanpa HPP — total HPP di atas understated
+            </p>
+          )}
         </div>
         <Link href="/packing-scan/retur">
           <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">

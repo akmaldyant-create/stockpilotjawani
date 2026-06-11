@@ -41,12 +41,16 @@ const MS_PER_DAY = 86_400_000;
 // tiap ada PO baru di kemudian hari.
 //
 // Precedence sama dengan getHppMap: manualHpp dulu, lalu weighted avg PO RECEIVED yang
-// receivedDate-nya <= tanggal transaksi (granularitas hari), lalu 0. Fallback "non-cancelled"
+// receivedDate-nya <= tanggal transaksi (granularitas hari). Fallback "non-cancelled"
 // sengaja tidak dipakai di sini karena PO belum-received tidak punya tanggal realisasi cost.
+//
+// Mengembalikan `null` kalau HPP benar-benar tidak diketahui (tidak ada manualHpp DAN belum
+// ada PO RECEIVED s/d tanggal itu) — supaya caller bisa membedakan "HPP hilang" dari "HPP = 0
+// yang disengaja", lalu kasih peringatan biar total tidak diam-diam understated.
 //
 // Bangun timeline kumulatif per produk sekali, lalu lookup via binary search (efisien walau
 // dipanggil ribuan kali untuk halaman mutasi stok).
-export async function getHppAsOfResolver(): Promise<(productId: string, date: Date) => number> {
+export async function getHppAsOfResolver(): Promise<(productId: string, date: Date) => number | null> {
   const [products, poRows] = await Promise.all([
     prisma.product.findMany({ select: { id: true, manualHpp: true } }),
     prisma.$queryRaw<Array<{ productId: string; receivedDate: Date; price: number; qty: number }>>`
@@ -82,11 +86,11 @@ export async function getHppAsOfResolver(): Promise<(productId: string, date: Da
     }
   }
 
-  return (productId: string, date: Date): number => {
+  return (productId: string, date: Date): number | null => {
     const manual = manualHpp.get(productId);
-    if (manual != null) return manual;
+    if (manual != null) return manual; // termasuk 0 yang disengaja
     const arr = timelines.get(productId);
-    if (!arr || arr.length === 0) return 0;
+    if (!arr || arr.length === 0) return null; // tidak pernah ada PO RECEIVED
     const txDay = Math.floor(date.getTime() / MS_PER_DAY);
     // entri terakhir dengan day <= txDay (binary search).
     let lo = 0, hi = arr.length - 1, idx = -1;
@@ -95,8 +99,8 @@ export async function getHppAsOfResolver(): Promise<(productId: string, date: Da
       if (arr[mid].day <= txDay) { idx = mid; lo = mid + 1; }
       else hi = mid - 1;
     }
-    if (idx < 0) return 0; // belum ada PO RECEIVED s/d tanggal transaksi
+    if (idx < 0) return null; // belum ada PO RECEIVED s/d tanggal transaksi
     const e = arr[idx];
-    return e.cumQty > 0 ? e.cumValue / e.cumQty : 0;
+    return e.cumQty > 0 ? e.cumValue / e.cumQty : null;
   };
 }

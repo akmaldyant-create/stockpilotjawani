@@ -1,44 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key>
-  <string>com.tama.stockpilot-rts-sync</string>
-
-  <key>ProgramArguments</key>
-  <array>
-    <string>/opt/homebrew/bin/npx</string>
-    <string>tsx</string>
-    <string>--env-file=.env</string>
-    <string>--env-file=.env.local</string>
-    <string>scripts/mac-sync/rts-sync.ts</string>
-  </array>
-
-  <key>WorkingDirectory</key>
-  <string>/Users/tama/Documents/stockpilotjawani</string>
-
-  <key>StartCalendarInterval</key>
-  <dict>
-    <key>Hour</key>
-    <integer>6</integer>
-    <key>Minute</key>
-    <integer>0</integer>
-  </dict>
-
-  <key>RunAtLoad</key>
-  <false/>
-
-  <key>StandardOutPath</key>
-  <string>/Users/tama/Library/Logs/stockpilot-rts-sync.stdout.log</string>
-
-  <key>StandardErrorPath</key>
-  <string>/Users/tama/Library/Logs/stockpilot-rts-sync.stderr.log</string>
-
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>PATH</key>
-    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-  </dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>Label</key>
+	<string>com.tama.stockpilot-rts-sync</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/npx</string>
+		<string>tsx</string>
+		<string>--env-file=.env</string>
+		<string>--env-file=.env.local</string>
+		<string>scripts/mac-sync/rts-sync.ts</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StandardErrorPath</key>
+	<string>/Users/tama/Library/Logs/stockpilot-rts-sync.stderr.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/tama/Library/Logs/stockpilot-rts-sync.stdout.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>6</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/tama/Documents/Dokumen - Mac mini Tama/stockpilotjawani</string>
 </dict>
 </plist>

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
+import { fetchAllMengantarPages } from "@/lib/mengantar-fetch";
 
 // Window: ambil RTS dengan createdAt 60 hari terakhir (atau dari backfillCutoff kalau lebih awal).
 // Sebelum cutoff dianggap irrelevant — paket retur yang dibuat sebelum tanggal ini
@@ -13,8 +14,6 @@ export const DEFAULT_BACKFILL_CUTOFF = new Date("2026-03-01T00:00:00.000Z");
 // Window untuk daily incremental: hanya upsert resi dengan lastStatusChange dalam 48 jam terakhir.
 // Resi yang masih di pipeline RTS tapi tidak update >48h hanya disentuh syncedAt-nya (cheap update).
 export const DEFAULT_FRESH_HOURS = 48;
-
-const PAGE_TIMEOUT_MS = 20_000;
 
 // Filter "sampai gudang shipper" per ekspedisi — hasil verifikasi via tracking_id.history:
 //
@@ -81,35 +80,6 @@ interface MengantarOrder {
   lastStatusChange?: string;
 }
 
-interface MengantarResponse {
-  success: boolean;
-  data: MengantarOrder[];
-}
-
-async function fetchPage(baseUrl: string, apiKey: string, page: number, startDate: Date, endDate: Date): Promise<MengantarOrder[]> {
-  const url = new URL(`${baseUrl}/api/public/${apiKey}/order`);
-  url.searchParams.set("category", "rts");
-  url.searchParams.set("page", String(page));
-  url.searchParams.set("size", "50");
-  url.searchParams.set("dateRange", JSON.stringify({
-    startDate: startDate.toISOString(),
-    endDate: endDate.toISOString(),
-  }));
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
-  try {
-    const res = await fetch(url.toString(), { method: "GET", cache: "no-store", signal: controller.signal });
-    if (!res.ok) {
-      throw new Error(`Mengantar API ${res.status}: ${await res.text().catch(() => "")}`);
-    }
-    const json = await res.json() as MengantarResponse;
-    if (!json.success) throw new Error("Mengantar API returned success=false");
-    return json.data ?? [];
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 interface PendingReturnDraft {
   resi: string;
   warehouseId: string;
@@ -126,6 +96,8 @@ export interface SyncOpts {
   /** Tanggal paling awal yang ditarik dari API. Default 2026-04-08 (lihat DEFAULT_BACKFILL_CUTOFF).
    *  Mac Mini lewatin override untuk include orders historis. */
   backfillCutoff?: Date;
+  /** Dry run: fetch + hitung partition tapi TIDAK menulis/menghapus apa pun. Buat verifikasi read-only. */
+  dryRun?: boolean;
 }
 
 export async function doSync(opts: SyncOpts = {}) {
@@ -148,16 +120,10 @@ export async function doSync(opts: SyncOpts = {}) {
   // Clamp ke backfillCutoff — jangan tarik lebih awal dari cutoff.
   if (startDate < backfillCutoff) startDate.setTime(backfillCutoff.getTime());
 
-  const allOrders: MengantarOrder[] = [];
-  const MAX_PAGES = 200;
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const pageStart = Date.now();
-    const pageData = await fetchPage(baseUrl, apiKey, page, startDate, endDate);
-    console.log(`[rts-sync] page ${page}: ${pageData.length} orders (${Date.now() - pageStart}ms)`);
-    if (pageData.length === 0) break;
-    allOrders.push(...pageData);
-  }
-  console.log(`[rts-sync] fetched ${allOrders.length} orders in ${Date.now() - t0}ms`);
+  const { orders: allOrders, fetchComplete, stats: fetchStats } = await fetchAllMengantarPages<MengantarOrder>({
+    baseUrl, apiKey, category: "rts", startDate, endDate,
+  });
+  console.log(`[rts-sync] fetched ${allOrders.length} unique orders in ${fetchStats.pages} pages (${fetchStats.elapsedMs}ms, stoppedBy=${fetchStats.stoppedBy}, complete=${fetchComplete})`);
 
   const [savedMappings, warehouses] = await Promise.all([
     prisma.scalevMapping.findMany({
@@ -179,12 +145,17 @@ export async function doSync(opts: SyncOpts = {}) {
   const draftMap = new Map<string, PendingReturnDraft>();
   const stats = {
     fetched: allOrders.length,
+    fetchComplete,
+    pages: fetchStats.pages,
+    unique: fetchStats.unique,
+    stoppedBy: fetchStats.stoppedBy,
     mode: isBackfill ? "backfill" : "incremental",
     freshHours,
     created: 0,
     fullUpdated: 0,
     touched: 0,
     deleted: 0,
+    deleteSkipped: null as null | { reason: string; candidates: number },
     skippedNotArrived: 0,
     skippedNoResi: 0,
     skippedNoWarehouse: 0,
@@ -325,6 +296,25 @@ export async function doSync(opts: SyncOpts = {}) {
     }
   }
 
+  // toDelete dihitung di sini (sebelum tulisan apa pun) supaya dryRun bisa lapor &
+  // cleanup bisa di-gate fetchComplete.
+  const apiResiSet = new Set(apiResiList);
+  const toDelete = existingInRange.filter((p) => !apiResiSet.has(p.resi));
+
+  if (opts.dryRun) {
+    console.log(`[rts-sync] DRY RUN (no writes) — complete=${fetchComplete} create=${toCreate.length} fullUpdate=${toFullUpdate.length} touch=${toTouchIds.length} delete=${toDelete.length}`);
+    return {
+      ...stats,
+      dryRun: true,
+      wouldCreate: toCreate.length,
+      wouldFullUpdate: toFullUpdate.length,
+      wouldTouch: toTouchIds.length,
+      wouldDelete: toDelete.length,
+      wouldDeleteResis: toDelete.map((p) => p.resi).slice(0, 100),
+      toCreateResis: toCreate.map((c) => c.draft.resi),
+    };
+  }
+
   // Eksekusi paling penting dulu: create row baru. Kalau sync timeout di tengah
   // jalan, data baru sudah masuk DB — sisanya tinggal next-cron.
   if (toCreate.length > 0) {
@@ -394,17 +384,27 @@ export async function doSync(opts: SyncOpts = {}) {
     stats.touched = toTouchIds.length;
   }
 
-  // Cleanup terakhir: delete row stale (resi hilang dari API). Prioritas paling
-  // rendah — kalau timeout sebelum ini, cleanup di-skip (cuma noise di pending list).
-  const apiResiSet = new Set(apiResiList);
-  const toDelete = existingInRange.filter((p) => !apiResiSet.has(p.resi));
-  if (toDelete.length > 0) {
+  // Cleanup terakhir: delete row stale (resi hilang dari API). HANYA kalau fetch LENGKAP
+  // (berhenti di empty page) DAN bukan backfill — fetch parsial/cap-truncated TIDAK boleh
+  // ngizinin mass-delete (resi yang kebetulan ga muncul ≠ udah bukan retur).
+  if (!fetchComplete || isBackfill) {
+    if (toDelete.length > 0) {
+      stats.deleteSkipped = { reason: isBackfill ? "backfill" : fetchStats.stoppedBy, candidates: toDelete.length };
+    }
+  } else if (toDelete.length > 0) {
     await prisma.pendingReturn.deleteMany({
       where: { id: { in: toDelete.map((p) => p.id) } },
     });
     stats.deleted = toDelete.length;
   }
 
-  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} touched=${stats.touched} deleted=${stats.deleted}`);
+  // Marker run terakhir (buat heartbeat/deteksi eksternal). Tabel KV existing → no schema change.
+  await prisma.mengantarSyncState.upsert({
+    where: { key: "returns_sync_last_run" },
+    create: { key: "returns_sync_last_run", value: JSON.stringify(stats) },
+    update: { value: JSON.stringify(stats) },
+  }).catch((e) => console.error("[rts-sync] gagal tulis marker:", e));
+
+  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} complete=${stats.fetchComplete} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} touched=${stats.touched} deleted=${stats.deleted} deleteSkipped=${JSON.stringify(stats.deleteSkipped)}`);
   return stats;
 }

@@ -30,6 +30,8 @@ interface Summary {
   totalHppOut: number;
   missingHppCount?: number;
   missingHppSkus?: string[];
+  estimatedHppCount?: number;
+  estimatedHppSkus?: string[];
 }
 
 export default function MutasiPage() {
@@ -315,6 +317,16 @@ export default function MutasiPage() {
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           {summary.missingHppCount} SKU keluar tanpa HPP — Total HPP Keluar di bawah nilai sebenarnya
+        </div>
+      )}
+
+      {(summary.estimatedHppCount ?? 0) > 0 && (
+        <div
+          className="flex items-center gap-1.5 text-[12px] text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2"
+          title={(summary.estimatedHppSkus ?? []).join(", ") + ((summary.estimatedHppCount ?? 0) > (summary.estimatedHppSkus ?? []).length ? `, +${(summary.estimatedHppCount ?? 0) - (summary.estimatedHppSkus ?? []).length} lainnya` : "")}
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {summary.estimatedHppCount} SKU pakai HPP estimasi (PO belum diterima)
         </div>
       )}
 

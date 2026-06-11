@@ -40,7 +40,7 @@ export async function PUT(
 
     const { id } = await params;
     const body = await request.json();
-    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo, priceItems } = body;
+    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo, priceItems, receivedDate: receivedDateInput } = body;
 
     // Authz per-aksi: bayar (PAID) boleh OWNER atau FINANCE; aksi lain OWNER-only.
     const allowed = status === "PAID"
@@ -80,6 +80,10 @@ export async function PUT(
 
     // Untuk RECEIVED, hitung target warehouse dulu (perlu validasi sebelum masuk transaction).
     let targetWarehouseId: string | null = null;
+    // Tanggal barang SAMPAI (boleh di-backdate ke tanggal sampai sebenarnya; default hari ini).
+    // Dipakai utk receivedDate + tanggal recordInflow → HPP point-in-time akurat utk penjualan
+    // yang terjadi sejak barang datang, bukan tanggal klik terima.
+    let receivedAt = new Date();
     if (status === "RECEIVED") {
       targetWarehouseId = warehouseId || current.warehouseId || null;
       if (!targetWarehouseId) {
@@ -88,8 +92,12 @@ export async function PUT(
           { status: 400 }
         );
       }
+      if (receivedDateInput) {
+        const d = new Date(receivedDateInput);
+        if (!isNaN(d.getTime())) receivedAt = d;
+      }
       data.status = "RECEIVED";
-      data.receivedDate = new Date();
+      data.receivedDate = receivedAt;
     } else if (status === "ORDERED") {
       // APPROVED → ORDERED: OWNER benar-benar order ke supplier. Shopee wajib No. pesanan.
       if (current.source === "shopee" && !(shopeeOrderNo && String(shopeeOrderNo).trim())) {
@@ -130,11 +138,10 @@ export async function PUT(
         const items = await tx.purchaseOrderItem.findMany({
           where: { purchaseOrderId: id },
         });
-        const today = new Date();
         for (const item of items) {
           const qty = item.receivedQty ?? item.quantity;
           if (qty > 0) {
-            await recordInflow(item.productId, targetWarehouseId, today, qty, tx);
+            await recordInflow(item.productId, targetWarehouseId, receivedAt, qty, tx);
           }
         }
       }

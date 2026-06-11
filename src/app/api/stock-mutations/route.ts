@@ -63,21 +63,26 @@ export async function GET(request: NextRequest) {
   const totalOut = mutations.reduce((s, m) => s + m.outQty, 0);
   // SKU keluar yang HPP-nya tidak diketahui (kontribusi 0 ke total) — biar total tidak diam-diam
   // understated tanpa user sadar.
-  const missingProductIds = new Set<string>();
+  const missingProductIds = new Set<string>();   // bener-bener tanpa HPP
+  const estimatedProductIds = new Set<string>(); // pakai HPP estimasi (PO belum diterima)
   const totalHppOut = outRows.reduce((s, m) => {
-    const hpp = hppAsOf(m.productId, m.date);
-    if (hpp === null) missingProductIds.add(m.productId);
-    return s + m.outQty * (hpp ?? 0);
+    const { value, source } = hppAsOf(m.productId, m.date);
+    if (source === null) missingProductIds.add(m.productId);
+    else if (source === "committed") estimatedProductIds.add(m.productId);
+    return s + m.outQty * (value ?? 0);
   }, 0);
 
   let missingHppSkus: string[] = [];
-  if (missingProductIds.size > 0) {
+  let estimatedHppSkus: string[] = [];
+  const allHppIds = [...new Set([...missingProductIds, ...estimatedProductIds])];
+  if (allHppIds.length > 0) {
     const prods = await prisma.product.findMany({
-      where: { id: { in: [...missingProductIds] } },
-      select: { sku: true },
-      orderBy: { sku: "asc" },
+      where: { id: { in: allHppIds } },
+      select: { id: true, sku: true },
     });
-    missingHppSkus = prods.map((p) => p.sku);
+    const skuById = new Map(prods.map((p) => [p.id, p.sku]));
+    missingHppSkus = [...missingProductIds].map((id) => skuById.get(id)).filter((x): x is string => !!x).sort();
+    estimatedHppSkus = [...estimatedProductIds].map((id) => skuById.get(id)).filter((x): x is string => !!x).sort();
   }
 
   return NextResponse.json({
@@ -86,6 +91,8 @@ export async function GET(request: NextRequest) {
       totalIn, totalOut, net: totalIn - totalOut, count: mutations.length, totalHppOut,
       missingHppCount: missingHppSkus.length,
       missingHppSkus: missingHppSkus.slice(0, 50),
+      estimatedHppCount: estimatedHppSkus.length,
+      estimatedHppSkus: estimatedHppSkus.slice(0, 50),
     },
   });
 }
@@ -119,7 +126,8 @@ export async function POST(request: NextRequest) {
     // stok berubah tanpa audit trail.
     await prisma.$transaction(async (tx) => {
       if (type === "out") {
-        await recordOutflow(productId, warehouseId, mutDate, quantity, tx);
+        // Manual adjustment (admin/OWNER) — JANGAN di-gate, ini koreksi sengaja.
+        await recordOutflow(productId, warehouseId, mutDate, quantity, tx, { allowNegative: true });
       } else {
         await recordInflow(productId, warehouseId, mutDate, quantity, tx);
       }

@@ -50,8 +50,17 @@ const MS_PER_DAY = 86_400_000;
 //
 // Bangun timeline kumulatif per produk sekali, lalu lookup via binary search (efisien walau
 // dipanggil ribuan kali untuk halaman mutasi stok).
-export async function getHppAsOfResolver(): Promise<(productId: string, date: Date) => number | null> {
-  const [products, poRows] = await Promise.all([
+// Hasil resolver point-in-time. `source` menjelaskan asal angka:
+//   manual    = Product.manualHpp
+//   received  = weighted-avg PO RECEIVED s/d tanggal transaksi (paling akurat)
+//   committed = fallback ke PO committed (PAID/ORDERED/APPROVED) — barang sudah dibeli,
+//               harga pasti, tapi belum diakui diterima. ESTIMASI; caller kasih badge.
+//   null      = benar-benar tidak ada info cost (perlu terima PO / set manualHpp)
+export type HppSource = "manual" | "received" | "committed" | null;
+export type HppResult = { value: number | null; source: HppSource };
+
+export async function getHppAsOfResolver(): Promise<(productId: string, date: Date) => HppResult> {
+  const [products, poRows, committedRows] = await Promise.all([
     prisma.product.findMany({ select: { id: true, manualHpp: true } }),
     prisma.$queryRaw<Array<{ productId: string; receivedDate: Date; price: number; qty: number }>>`
       SELECT poi."productId"                                   AS "productId",
@@ -63,10 +72,24 @@ export async function getHppAsOfResolver(): Promise<(productId: string, date: Da
       WHERE po.status = 'RECEIVED' AND po."receivedDate" IS NOT NULL
       ORDER BY poi."productId", po."receivedDate"
     `,
+    // Committed cost: PO sudah disetujui/dipesan/dibayar tapi belum RECEIVED. Weighted-avg
+    // per produk (tanpa dimensi tanggal — committed belum punya receivedDate).
+    prisma.$queryRaw<Array<{ productId: string; hpp: number }>>`
+      SELECT poi."productId" AS "productId",
+             SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
+               / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0) AS hpp
+      FROM "PurchaseOrderItem" poi
+      JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
+      WHERE po.status IN ('PAID','ORDERED','APPROVED')
+      GROUP BY poi."productId"
+    `,
   ]);
 
   const manualHpp = new Map<string, number | null>();
   for (const p of products) manualHpp.set(p.id, p.manualHpp);
+
+  const committedMap = new Map<string, number>();
+  for (const r of committedRows) if (r.hpp != null) committedMap.set(r.productId, r.hpp);
 
   // timeline[productId] = entries terurut by day; cumValue/cumQty = akumulasi s/d hari itu.
   const timelines = new Map<string, { day: number; cumValue: number; cumQty: number }[]>();
@@ -86,21 +109,32 @@ export async function getHppAsOfResolver(): Promise<(productId: string, date: Da
     }
   }
 
-  return (productId: string, date: Date): number | null => {
+  return (productId: string, date: Date): HppResult => {
     const manual = manualHpp.get(productId);
-    if (manual != null) return manual; // termasuk 0 yang disengaja
+    if (manual != null) return { value: manual, source: "manual" }; // termasuk 0 yang disengaja
     const arr = timelines.get(productId);
-    if (!arr || arr.length === 0) return null; // tidak pernah ada PO RECEIVED
-    const txDay = Math.floor(date.getTime() / MS_PER_DAY);
-    // entri terakhir dengan day <= txDay (binary search).
-    let lo = 0, hi = arr.length - 1, idx = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (arr[mid].day <= txDay) { idx = mid; lo = mid + 1; }
-      else hi = mid - 1;
+    if (arr && arr.length > 0) {
+      const txDay = Math.floor(date.getTime() / MS_PER_DAY);
+      // entri terakhir dengan day <= txDay (binary search).
+      let lo = 0, hi = arr.length - 1, idx = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (arr[mid].day <= txDay) { idx = mid; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      if (idx >= 0) {
+        const e = arr[idx];
+        if (e.cumQty > 0) return { value: e.cumValue / e.cumQty, source: "received" };
+      }
+      // Penjualan terjadi SEBELUM batch RECEIVED pertama produk ini → estimasi pakai
+      // cost batch paling awal (barang yg kejual kemungkinan dari batch itu, baru diakui
+      // terima belakangan). Ditandai estimasi.
+      const first = arr[0];
+      if (first.cumQty > 0) return { value: first.cumValue / first.cumQty, source: "committed" };
     }
-    if (idx < 0) return null; // belum ada PO RECEIVED s/d tanggal transaksi
-    const e = arr[idx];
-    return e.cumQty > 0 ? e.cumValue / e.cumQty : null;
+    // Fallback estimasi: cost dari PO committed (PAID/ORDERED/APPROVED, belum diterima).
+    const committed = committedMap.get(productId);
+    if (committed != null) return { value: committed, source: "committed" };
+    return { value: null, source: null };
   };
 }

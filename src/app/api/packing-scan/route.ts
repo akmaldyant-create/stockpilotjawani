@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { recordOutflow } from "@/lib/stock-mutation";
+import { recordOutflow, InsufficientStockError } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+
+type Shortage = { productId: string; required: number; available: number };
+class ShortStockError extends Error {
+  items: Shortage[];
+  constructor(items: Shortage[]) {
+    super("Stok tidak cukup");
+    this.name = "ShortStockError";
+    this.items = items;
+  }
+}
 
 /**
  * POST /api/packing-scan — Scan resi barcode, confirm packing, record outflow
@@ -51,8 +61,12 @@ export async function POST(request: NextRequest) {
     }
 
     const userId = access.userId;
+    // Hard gate stok: barang ga boleh keluar kalau stok ga cukup (block outflow yang
+    // bikin Inventory minus). Resolusi: terima PO dulu → stok naik → baru bisa pack.
+    // STOCK_GATE=off mematikan gate (jaring pengaman / fallback perilaku lama).
+    const gateOn = process.env.STOCK_GATE !== "off";
 
-    // Apply swaps first (if any): update item.productId + save originalProductId
+    // Validasi swap (read-only) di luar transaksi.
     if (swapList.length > 0) {
       const itemIds = new Set(order.items.map((i) => i.id));
       for (const s of swapList) {
@@ -60,7 +74,6 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: "Item swap tidak valid" }, { status: 400 });
         }
       }
-      // Validate target products exist
       const targetIds = [...new Set(swapList.map((s) => s.newProductId))];
       const foundProducts = await prisma.product.findMany({
         where: { id: { in: targetIds } },
@@ -69,49 +82,96 @@ export async function POST(request: NextRequest) {
       if (foundProducts.length !== targetIds.length) {
         return NextResponse.json({ error: "Produk pengganti tidak ditemukan" }, { status: 400 });
       }
-      await prisma.$transaction(
-        swapList.map((s) => {
-          const orig = order.items.find((i) => i.id === s.itemId)!;
-          return prisma.outboundOrderItem.update({
-            where: { id: s.itemId },
-            data: {
-              productId: s.newProductId,
-              originalProductId: orig.originalProductId ?? orig.productId,
-            },
-          });
-        })
-      );
-      // Refresh items after swap
-      const refreshed = await prisma.outboundOrderItem.findMany({
-        where: { outboundOrderId: order.id },
-        include: { product: { select: { id: true, sku: true, name: true } } },
-      });
-      order.items = refreshed as typeof order.items;
     }
 
-    // Record outflow for each item (using possibly-swapped productId) and mark as scanned.
-    // Wrap dalam transaction biar atomic: kalau fail di tengah, semua outflow dirollback
-    // dan order tetap PENDING (bisa retry tanpa risiko double-outflow).
+    // Item efektif (post-swap) dihitung in-memory → dipakai utk outflow + cek stok.
+    const swapByItemId = new Map(swapList.map((s) => [s.itemId, s.newProductId]));
+    const effItems = order.items.map((i) => ({
+      id: i.id,
+      productId: swapByItemId.get(i.id) ?? i.productId,
+      originalProductId: i.originalProductId ?? i.productId,
+      quantity: i.quantity,
+      swapped: swapByItemId.has(i.id),
+    }));
+    const needByProduct = new Map<string, number>();
+    for (const it of effItems) needByProduct.set(it.productId, (needByProduct.get(it.productId) ?? 0) + it.quantity);
+
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    await prisma.$transaction(async (tx) => {
-      for (const item of order.items) {
-        await recordOutflow(item.productId, order.warehouseId, now, item.quantity, tx);
+    // Semua dalam SATU transaction: swap write + cek stok + outflow + mark scanned.
+    // Kalau ke-block di tengah → semuanya rollback (termasuk swap), order tetap PENDING.
+    try {
+      await prisma.$transaction(async (tx) => {
+        for (const it of effItems) {
+          if (it.swapped) {
+            await tx.outboundOrderItem.update({
+              where: { id: it.id },
+              data: { productId: it.productId, originalProductId: it.originalProductId },
+            });
+          }
+        }
+
+        // Pre-check stok semua produk biar pesan error lengkap (semua SKU yg kurang).
+        if (gateOn) {
+          const invs = await tx.inventory.findMany({
+            where: { warehouseId: order.warehouseId, productId: { in: [...needByProduct.keys()] } },
+            select: { productId: true, quantity: true },
+          });
+          const availMap = new Map(invs.map((i) => [i.productId, i.quantity]));
+          const short = [...needByProduct.entries()]
+            .filter(([pid, need]) => (availMap.get(pid) ?? 0) < need)
+            .map(([pid, need]) => ({ productId: pid, required: need, available: availMap.get(pid) ?? 0 }));
+          if (short.length > 0) throw new ShortStockError(short);
+        }
+
+        for (const it of effItems) {
+          await recordOutflow(it.productId, order.warehouseId, now, it.quantity, tx, { allowNegative: !gateOn });
+        }
+        await tx.outboundOrder.update({
+          where: { id: order.id },
+          data: {
+            status: "SCANNED",
+            scannedAt: now,
+            scannedById: userId,
+            packedByName: cleanPacker,
+            orderDate: today,
+          },
+        });
+      }, { timeout: 30_000, maxWait: 5_000 });
+    } catch (err) {
+      if (err instanceof ShortStockError || err instanceof InsufficientStockError) {
+        const short: Shortage[] = err instanceof ShortStockError
+          ? err.items
+          : [{ productId: err.productId, required: err.requested, available: 0 }];
+        const pids = short.map((s) => s.productId);
+        const [prods, paidPOs] = await Promise.all([
+          prisma.product.findMany({ where: { id: { in: pids } }, select: { id: true, sku: true, name: true } }),
+          prisma.purchaseOrder.findMany({
+            where: { status: "PAID", items: { some: { productId: { in: pids } } } },
+            select: { poNumber: true, items: { select: { productId: true } } },
+          }),
+        ]);
+        const byId = new Map(prods.map((p) => [p.id, p]));
+        const poByProduct = new Map<string, string>();
+        for (const po of paidPOs) {
+          for (const it of po.items) {
+            if (pids.includes(it.productId) && !poByProduct.has(it.productId)) poByProduct.set(it.productId, po.poNumber);
+          }
+        }
+        return NextResponse.json({
+          error: "Stok kurang — terima PO dulu biar stok nambah, baru bisa pack",
+          action: "RECEIVE_PO",
+          shortages: short.map((s) => ({
+            sku: byId.get(s.productId)?.sku ?? s.productId,
+            name: byId.get(s.productId)?.name ?? null,
+            required: s.required,
+            available: s.available,
+            poNumber: poByProduct.get(s.productId) ?? null,
+          })),
+        }, { status: 409 });
       }
-      await tx.outboundOrder.update({
-        where: { id: order.id },
-        data: {
-          status: "SCANNED",
-          scannedAt: now,
-          scannedById: userId,
-          packedByName: cleanPacker,
-          orderDate: today,
-        },
-      });
-    }, {
-      timeout: 30_000,
-      maxWait: 5_000,
-    });
+      throw err;
+    }
 
     return NextResponse.json({
       success: true,

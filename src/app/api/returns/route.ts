@@ -206,6 +206,9 @@ export async function GET(request: NextRequest) {
     // understated tanpa user tahu.
     let missingHppCount = 0;
     let missingHppSkus: string[] = [];
+    // SKU yang pakai HPP estimasi (PO committed, belum diterima) — angka dipakai tapi ditandai.
+    let estimatedHppCount = 0;
+    let estimatedHppSkus: string[] = [];
 
     if (wantReceived) {
       const where: Record<string, unknown> = {};
@@ -247,16 +250,20 @@ export async function GET(request: NextRequest) {
 
       const hppAsOf = await getHppAsOfResolver();
       const missing = new Set<string>();
+      const estimated = new Set<string>();
       totalHpp = rows.reduce((sum, r) => {
         if (r.condition !== "GOOD" && r.condition !== "DIFFERENT") return sum;
         return sum + r.items.reduce((s, i) => {
-          const hpp = hppAsOf(i.productId, r.createdAt);
-          if (hpp === null) missing.add(i.product.sku);
-          return s + i.quantity * (hpp ?? 0);
+          const { value, source } = hppAsOf(i.productId, r.createdAt);
+          if (source === null) missing.add(i.product.sku);
+          else if (source === "committed") estimated.add(i.product.sku);
+          return s + i.quantity * (value ?? 0);
         }, 0);
       }, 0);
       missingHppCount = missing.size;
       missingHppSkus = [...missing].sort().slice(0, 50);
+      estimatedHppCount = estimated.size;
+      estimatedHppSkus = [...estimated].sort().slice(0, 50);
     }
 
     if (wantPending && !condition) {
@@ -316,6 +323,8 @@ export async function GET(request: NextRequest) {
       totalHpp,
       missingHppCount,
       missingHppSkus,
+      estimatedHppCount,
+      estimatedHppSkus,
     });
   } catch (error) {
     console.error("Returns list error:", error);

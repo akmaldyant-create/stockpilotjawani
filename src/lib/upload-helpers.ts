@@ -358,7 +358,8 @@ export async function processOutflowOrOutbound(opts: {
       const chunk = outflows.slice(i, i + CHUNK);
       await prisma.$transaction(async (tx) => {
         for (const out of chunk) {
-          await recordOutflow(out.productId, out.warehouseId, out.date, out.qty, tx);
+          // After-the-fact (barang sudah kirim via marketplace) — JANGAN di-gate, sale itu fakta.
+          await recordOutflow(out.productId, out.warehouseId, out.date, out.qty, tx, { allowNegative: true });
         }
       }, { timeout: 30_000 });
       outflowProcessed += chunk.length;

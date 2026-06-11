@@ -82,6 +82,8 @@ export default function RiwayatReturPage() {
   const [totalHpp, setTotalHpp] = useState(0);
   const [missingHppCount, setMissingHppCount] = useState(0);
   const [missingHppSkus, setMissingHppSkus] = useState<string[]>([]);
+  const [estimatedHppCount, setEstimatedHppCount] = useState(0);
+  const [estimatedHppSkus, setEstimatedHppSkus] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -125,6 +127,8 @@ export default function RiwayatReturPage() {
       setTotalHpp(data.totalHpp ?? 0);
       setMissingHppCount(data.missingHppCount ?? 0);
       setMissingHppSkus(data.missingHppSkus ?? []);
+      setEstimatedHppCount(data.estimatedHppCount ?? 0);
+      setEstimatedHppSkus(data.estimatedHppSkus ?? []);
       setTotalPages(data.totalPages ?? 1);
     } catch {
       toast.error("Gagal memuat data");
@@ -156,6 +160,15 @@ export default function RiwayatReturPage() {
             >
               <AlertTriangle className="h-3 w-3 shrink-0" />
               {missingHppCount} SKU tanpa HPP — total HPP di atas understated
+            </p>
+          )}
+          {estimatedHppCount > 0 && (
+            <p
+              className="text-[11px] text-sky-600 flex items-center gap-1 mt-0.5"
+              title={estimatedHppSkus.join(", ") + (estimatedHppCount > estimatedHppSkus.length ? `, +${estimatedHppCount - estimatedHppSkus.length} lainnya` : "")}
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              {estimatedHppCount} SKU pakai HPP estimasi (PO belum diterima)
             </p>
           )}
         </div>

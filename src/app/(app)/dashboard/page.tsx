@@ -286,7 +286,7 @@ export default function DashboardPage() {
       {loading ? (
         <div className="text-muted-foreground py-6 text-center text-[13px]">Memuat data...</div>
       ) : error ? (
-        <Card className="border-danger-border bg-danger-muted/50 rounded-2xl">
+        <Card className="border-danger-border bg-danger-muted/50">
           <CardContent className="py-6 text-center">
             <p className="text-danger font-medium mb-1 text-[14px]">Gagal memuat data</p>
             <p className="text-[12px] text-muted-foreground mb-3">Database mungkin sedang tidak aktif.</p>
@@ -439,7 +439,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Unified table */}
-          <Card className="rounded-2xl overflow-hidden">
+          <Card className="overflow-hidden">
             <CardContent className="p-0 overflow-x-auto">
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                 <TableHeader>

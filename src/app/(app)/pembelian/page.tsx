@@ -15,7 +15,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  ShoppingCart, Check, X, Search, Truck, Clock, AlertTriangle,
+  ShoppingCart, Check, X, Search, Truck, AlertTriangle,
   CheckSquare, Square, ChevronDown, ChevronRight, ChevronLeft, Plus,
   Wallet, ImageIcon, ExternalLink,
 } from "lucide-react";
@@ -77,7 +77,6 @@ interface PurchaseOrder {
   note: string | null;
   status: "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
   orderDate: string;
-  expectedDate: string | null;
   receivedDate: string | null;
   totalInvoice: number | null;
   invoiceImageUrl: string | null;
@@ -123,12 +122,6 @@ const sourceBadge: Record<string, { label: string; className: string }> = {
 };
 
 import { formatDate, formatRp } from "@/lib/format";
-
-function addDays(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
-}
 
 function extractShopeeUsername(url: string): string | null {
   try {
@@ -206,7 +199,6 @@ export default function PembelianPage() {
   const [buySupplierId, setBuySupplierId] = useState("");
   const [buyWarehouseId, setBuyWarehouseId] = useState("");
   const [buyNote, setBuyNote] = useState("");
-  const [buyExpected, setBuyExpected] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
   const [showNewSupplier, setShowNewSupplier] = useState(false);
@@ -543,7 +535,6 @@ export default function PembelianPage() {
     setBuySupplierId(autoSupplierId);
     setBuyWarehouseId("");
     setBuyNote("");
-    setBuyExpected(addDays(Math.max(...targets.map((r) => r.leadTimeDays))));
     setShowNewSupplier(false);
 
     // Fetch buy-links count (hint). Harga diisi nanti saat order, jadi gak perlu price hints.
@@ -605,7 +596,6 @@ export default function PembelianPage() {
           supplierId: buySupplierId || null,
           warehouseId: buyWarehouseId || null,
           note: buyNote || null,
-          expectedDate: buyExpected || null,
           items: itemsPayload,
         }),
       });
@@ -907,9 +897,7 @@ export default function PembelianPage() {
           <TableCell className="text-right">{poTotalQty(po).toLocaleString()}</TableCell>
           <TableCell className="text-right">Rp {formatRp(po.totalInvoice ?? totalBuy)}</TableCell>
           <TableCell>
-            {po.status === "RECEIVED" ? formatDate(po.receivedDate) : (
-              po.expectedDate ? <span className="flex items-center gap-1"><Clock className="h-3 w-3 text-muted-foreground" />{formatDate(po.expectedDate)}</span> : "-"
-            )}
+            {po.status === "RECEIVED" ? formatDate(po.receivedDate) : formatDate(po.orderDate)}
           </TableCell>
           {showActions && (
             <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
@@ -1320,7 +1308,7 @@ export default function PembelianPage() {
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-center">SKU</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Total Qty</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Total</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Est. Tiba</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-white border-b">Tgl Pesan</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-white border-b text-center">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -1837,10 +1825,6 @@ export default function PembelianPage() {
                   <option value="">Pilih gudang</option>
                   {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
                 </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Estimasi Tiba</Label>
-                <Input type="date" value={buyExpected} onChange={(e) => setBuyExpected(e.target.value)} className="h-9" />
               </div>
             </div>
             <div className="grid grid-cols-1 gap-2 mb-4">

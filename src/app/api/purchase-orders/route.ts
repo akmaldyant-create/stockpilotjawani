@@ -17,8 +17,10 @@ export async function GET(request: NextRequest) {
     const limit = Math.max(1, Math.min(200, parseInt(searchParams.get("limit") ?? "50") || 50));
     const skip = (page - 1) * limit;
     const includeStock = searchParams.get("includeStock") === "true"; // attach stok gudang tujuan per item (dipakai halaman approval)
+    const warehouseId = searchParams.get("warehouseId");
 
     const where: Prisma.PurchaseOrderWhereInput = {};
+    if (warehouseId) where.warehouseId = warehouseId;
 
     // Status filter (multiple or single)
     if (statusesParam) {

@@ -168,6 +168,7 @@ export default function PembelianPage() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [poStats, setPoStats] = useState<{ pendingApproval: number; approved: number; ordered: number; paid: number; received: number; active: number }>({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
   const [activeStatusFilter, setActiveStatusFilter] = useState<"all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID">("all");
+  const [warehouseFilter, setWarehouseFilter] = useState("");
   const [dateFrom, setDateFrom] = useState<string>(defaultDateFrom);
   const [dateTo, setDateTo] = useState<string>(todayStr);
   const [loading, setLoading] = useState(true);
@@ -299,6 +300,7 @@ export default function PembelianPage() {
         dateTo,
       });
       if (debouncedSearch) params.set("search", debouncedSearch);
+      if (tab === "sudah-beli" && warehouseFilter) params.set("warehouseId", warehouseFilter);
       const res = await fetchWithRetry(`/api/purchase-orders?${params}`);
       const data = await res.json();
       if (data && Array.isArray(data.data)) {
@@ -310,7 +312,7 @@ export default function PembelianPage() {
       toast.error("Gagal memuat PO");
     }
     setOrdersLoading(false);
-  }, [tab, ordersPage, dateFrom, dateTo, debouncedSearch, activeStatusFilter]);
+  }, [tab, ordersPage, dateFrom, dateTo, debouncedSearch, activeStatusFilter, warehouseFilter]);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -357,7 +359,7 @@ export default function PembelianPage() {
       return;
     }
     setOrdersPage(1);
-  }, [tab, dateFrom, dateTo, debouncedSearch, activeStatusFilter]);
+  }, [tab, dateFrom, dateTo, debouncedSearch, activeStatusFilter, warehouseFilter]);
 
   const refreshRop = () => fetch("/api/rop").then(r => r.json()).then(d => { if (d && Array.isArray(d.items)) setRopData(d.items); });
 
@@ -1277,6 +1279,14 @@ export default function PembelianPage() {
                     </button>
                   );
                 })}
+                <select
+                  className="ml-auto h-7 rounded-md border border-input bg-background px-2 text-xs"
+                  value={warehouseFilter}
+                  onChange={(e) => setWarehouseFilter(e.target.value)}
+                >
+                  <option value="">Semua Gudang</option>
+                  {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
+                </select>
               </div>
               <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 text-xs text-muted-foreground">
                 <span>

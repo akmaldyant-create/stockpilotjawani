@@ -439,7 +439,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Unified table */}
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden py-0">
             <CardContent className="p-0 overflow-x-auto">
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                 <TableHeader>

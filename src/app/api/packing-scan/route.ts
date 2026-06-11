@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow, InsufficientStockError } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+import { isStockGateOn } from "@/lib/stock-gate";
 
 type Shortage = { productId: string; required: number; available: number };
 class ShortStockError extends Error {
@@ -63,8 +64,8 @@ export async function POST(request: NextRequest) {
     const userId = access.userId;
     // Hard gate stok: barang ga boleh keluar kalau stok ga cukup (block outflow yang
     // bikin Inventory minus). Resolusi: terima PO dulu → stok naik → baru bisa pack.
-    // STOCK_GATE=off mematikan gate (jaring pengaman / fallback perilaku lama).
-    const gateOn = process.env.STOCK_GATE !== "off";
+    // Toggle runtime via switch di halaman Stok (KV); env STOCK_GATE=off = kill-switch deploy.
+    const gateOn = await isStockGateOn();
 
     // Validasi swap (read-only) di luar transaksi.
     if (swapList.length > 0) {

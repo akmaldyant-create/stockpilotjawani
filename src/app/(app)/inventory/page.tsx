@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { Search, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
+import { toast } from "sonner";
 
 interface InventoryItem {
   id: string;
@@ -59,6 +60,44 @@ export default function InventoryPage() {
   const [sortKey, setSortKey] = useState<SortKey>((searchParams.get("sk") as SortKey) ?? "quantity");
   const [sortDir, setSortDir] = useState<SortDir>((searchParams.get("sd") as SortDir) ?? "desc");
   const debouncedSearch = useDebounce(search);
+  // Stock gate (hard lock packing saat stok kurang) — toggle runtime, null = belum kebaca.
+  const [gateOn, setGateOn] = useState<boolean | null>(null);
+  const [gateEnvKill, setGateEnvKill] = useState(false);
+  const [gatePending, setGatePending] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/inventory/stock-gate")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) { setGateOn(d.on); setGateEnvKill(d.envKill); }
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleGate = async () => {
+    if (gateOn === null || gatePending || gateEnvKill) return;
+    const next = !gateOn;
+    setGatePending(true);
+    setGateOn(next); // optimistic
+    try {
+      const res = await fetch("/api/inventory/stock-gate", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ on: next }),
+      });
+      if (!res.ok) {
+        setGateOn(!next); // revert
+        toast.error(res.status === 403 ? "Hanya OWNER yang bisa ubah gate" : "Gagal ubah gate stok");
+      } else {
+        toast.success(next ? "Gate stok dinyalakan" : "Gate stok dimatikan");
+      }
+    } catch {
+      setGateOn(!next);
+      toast.error("Gagal ubah gate stok");
+    } finally {
+      setGatePending(false);
+    }
+  };
 
   // Sync filters to URL params
   useEffect(() => {
@@ -127,9 +166,33 @@ export default function InventoryPage() {
 
   return (
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok Inventory</h1>
-        <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok Inventory</h1>
+          <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
+        </div>
+        <div
+          className="flex items-center gap-2"
+          title={gateEnvKill ? "Dimatikan paksa via env STOCK_GATE" : "Blokir packing kalau stok tidak cukup"}
+        >
+          <span className="text-[12px] text-muted-foreground">Gate Stok</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={gateOn ?? false}
+            onClick={toggleGate}
+            disabled={gateOn === null || gatePending || gateEnvKill}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
+              gateOn ? "bg-emerald-600" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                gateOn ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">

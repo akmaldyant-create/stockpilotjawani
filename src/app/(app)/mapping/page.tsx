@@ -738,15 +738,15 @@ export default function MappingPage() {
     <div className="space-y-3">
       {/* Channel toggle */}
       <div className="flex gap-2 bg-muted rounded-lg p-1 w-fit">
-        <button onClick={() => setChannel("scalev")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "scalev" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"}`}>Scalev{unmatchedItems.length > 0 ? ` (${unmatchedItems.length})` : ""}</button>
-        <button onClick={() => setChannel("mengantar")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "mengantar" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"}`}>Mengantar{unmatchedMengantarItems.length > 0 ? ` (${unmatchedMengantarItems.length})` : ""}</button>
-        <button onClick={() => setChannel("gudang")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "gudang" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"}`}>Gudang{unmatchedGudangItems.length > 0 ? ` (${unmatchedGudangItems.length})` : ""}</button>
-        <button onClick={() => setChannel("shopee")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "shopee" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"}`}>Shopee{unmatchedShopeeItems.length > 0 ? ` (${unmatchedShopeeItems.length})` : ""}</button>
+        <button onClick={() => setChannel("scalev")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "scalev" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Scalev{unmatchedItems.length > 0 ? ` (${unmatchedItems.length})` : ""}</button>
+        <button onClick={() => setChannel("mengantar")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "mengantar" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Mengantar{unmatchedMengantarItems.length > 0 ? ` (${unmatchedMengantarItems.length})` : ""}</button>
+        <button onClick={() => setChannel("gudang")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "gudang" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Gudang{unmatchedGudangItems.length > 0 ? ` (${unmatchedGudangItems.length})` : ""}</button>
+        <button onClick={() => setChannel("shopee")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "shopee" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Shopee{unmatchedShopeeItems.length > 0 ? ` (${unmatchedShopeeItems.length})` : ""}</button>
       </div>
 
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">{channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">{channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {channel === "scalev" ? "Hubungkan item_name dari Scalev ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
           </p>
@@ -786,10 +786,10 @@ export default function MappingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Belum Mapping</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1 text-red-600">{channel === "scalev" ? unmatchedItems.length : channel === "mengantar" ? unmatchedMengantarItems.length : channel === "gudang" ? unmatchedGudangItems.length : unmatchedShopeeItems.length}</p>
+                <p className="text-[22px] font-semibold tabular-nums mt-1 text-danger">{channel === "scalev" ? unmatchedItems.length : channel === "mengantar" ? unmatchedMengantarItems.length : channel === "gudang" ? unmatchedGudangItems.length : unmatchedShopeeItems.length}</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-100">
-                <X className="h-5 w-5 text-red-600" />
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted">
+                <X className="h-5 w-5 text-danger" />
               </div>
             </div>
           </CardContent>
@@ -824,7 +824,7 @@ export default function MappingPage() {
           <button
             onClick={() => setTab("unmapped")}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              tab === "unmapped" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
+              tab === "unmapped" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
             }`}
           >
             Belum Mapping {(() => { const c = channel === "scalev" ? unmatchedItems.length : channel === "mengantar" ? unmatchedMengantarItems.length : channel === "gudang" ? unmatchedGudangItems.length : unmatchedShopeeItems.length; return c > 0 ? `(${c})` : ""; })()}
@@ -832,7 +832,7 @@ export default function MappingPage() {
           <button
             onClick={() => setTab("mapped")}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              tab === "mapped" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
+              tab === "mapped" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
             }`}
           >
             Sudah Mapping ({channel === "shopee" ? shopeeMappings.length : channel === "gudang" ? gudangMappings.length : mappings.length})
@@ -864,7 +864,7 @@ export default function MappingPage() {
                         <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Induk</TableHead>
                         <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Variasi</TableHead>
                         <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Pilih Produk</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-28">Gudang <span className="text-red-500">*</span></TableHead>
+                        <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-28">Gudang <span className="text-danger">*</span></TableHead>
                         <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-20">Qty</TableHead>
                         <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-12">Aksi</TableHead>
                       </TableRow>
@@ -886,7 +886,7 @@ export default function MappingPage() {
                                   if (!p || p.rows === 0) return null;
                                   return (
                                     <Badge
-                                      className="bg-orange-50 text-orange-700 hover:bg-orange-50 border-orange-200 text-[10px]"
+                                      className="bg-orange-muted text-orange hover:bg-orange-muted border-orange-border text-[10px]"
                                       title={`${p.rows} row pending — akan auto-import (total ${p.totalQty} qty raw) saat item ini di-mapping`}
                                     >
                                       {p.rows} pending
@@ -898,12 +898,12 @@ export default function MappingPage() {
                               {stagedItems.length > 0 && (
                                 <div className="mt-2 space-y-1">
                                   {stagedItems.map((s) => (
-                                    <div key={s.productId} className="flex items-center gap-1.5 text-xs bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                                    <div key={s.productId} className="flex items-center gap-1.5 text-xs bg-warning-muted border border-warning-border rounded px-2 py-1">
                                       <span className="font-mono text-primary">{s.sku}</span>
                                       <span className="text-muted-foreground truncate">{s.name}</span>
                                       {s.warehouseName && <Badge variant="outline" className="text-[10px] shrink-0">{s.warehouseName}</Badge>}
                                       <Badge variant="secondary" className="text-[10px] ml-auto shrink-0">x{s.qtyPerOrder}</Badge>
-                                      <button onClick={() => unstageShopeeProduct(key, s.productId)} className="text-red-400 hover:text-red-600 shrink-0"><Trash2 className="h-3 w-3" /></button>
+                                      <button onClick={() => unstageShopeeProduct(key, s.productId)} className="text-danger/70 hover:text-danger shrink-0"><Trash2 className="h-3 w-3" /></button>
                                     </div>
                                   ))}
                                 </div>
@@ -914,7 +914,7 @@ export default function MappingPage() {
                               <div className="relative">
                                 <Input placeholder="Ketik SKU atau nama produk..." value={productSearch[key] ?? ""} onChange={(e) => { setProductSearch((s) => ({ ...s, [key]: e.target.value })); setActiveDropdown(key); }} onFocus={() => setActiveDropdown(key)} onBlur={() => setTimeout(() => setActiveDropdown(null), 200)} className="h-9 text-sm" />
                                 {isOpen && (
-                                  <div className="absolute z-50 mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
+                                  <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
                                     {filtered.length === 0 ? (
                                       <div className="p-3 text-sm text-muted-foreground">Tidak ditemukan</div>
                                     ) : filtered.map((p) => {
@@ -923,7 +923,7 @@ export default function MappingPage() {
                                         <button key={p.id} className={`w-full text-left px-3 py-2 text-sm hover:bg-muted/50 flex items-center gap-2 border-b border-border/30 last:border-0 ${alreadyStaged ? "opacity-40" : ""}`} onClick={() => { if (!alreadyStaged) stageShopeeProduct(item.skuInduk, item.namaVariasi, p); }} disabled={saving[key] || alreadyStaged}>
                                           <span className="font-mono text-xs text-primary shrink-0">{p.sku}</span>
                                           <span className="truncate text-muted-foreground">{p.name}</span>
-                                          {alreadyStaged && <Check className="h-3 w-3 text-green-600 ml-auto shrink-0" />}
+                                          {alreadyStaged && <Check className="h-3 w-3 text-success ml-auto shrink-0" />}
                                         </button>
                                       );
                                     })}
@@ -1000,11 +1000,11 @@ export default function MappingPage() {
                         {[...grouped.entries()].map(([, items]) =>
                           items.map((m, idx) => (
                             <TableRow key={m.id} className="hover:bg-muted/30">
-                              <TableCell className="font-mono text-xs text-orange-600">
+                              <TableCell className="font-mono text-xs text-orange">
                                 {idx === 0 && (
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span>{m.skuInduk}</span>
-                                    {items.length > 1 && <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[10px]">Bundle ({items.length})</Badge>}
+                                    {items.length > 1 && <Badge className="bg-violet-muted text-violet border-violet-border text-[10px]">Bundle ({items.length})</Badge>}
                                     <button
                                       onClick={() => editShopeeMapping(m.id, m.skuInduk, m.namaVariasi)}
                                       className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
@@ -1017,13 +1017,13 @@ export default function MappingPage() {
                               </TableCell>
                               <TableCell className="text-sm">{idx === 0 ? (m.namaVariasi || "-") : ""}</TableCell>
                               <TableCell className="text-sm">
-                                {idx === 0 ? (m.warehouse?.name ?? <span className="text-amber-600">Belum diset</span>) : ""}
+                                {idx === 0 ? (m.warehouse?.name ?? <span className="text-warning">Belum diset</span>) : ""}
                               </TableCell>
                               <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
                               <TableCell className="text-sm text-muted-foreground">{m.product.name}</TableCell>
                               <TableCell className="text-center"><Badge variant="secondary">{m.qtyPerOrder}</Badge></TableCell>
                               <TableCell>
-                                <Button variant="ghost" size="sm" onClick={() => deleteShopeeMapping(m.id, m.skuInduk, m.namaVariasi)} className="text-red-500 hover:text-red-700"><Trash2 className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="sm" onClick={() => deleteShopeeMapping(m.id, m.skuInduk, m.namaVariasi)} className="text-danger hover:text-danger"><Trash2 className="h-4 w-4" /></Button>
                               </TableCell>
                             </TableRow>
                           ))
@@ -1089,7 +1089,7 @@ export default function MappingPage() {
                                 if (!p || p.rows === 0) return null;
                                 return (
                                   <Badge
-                                    className="bg-blue-50 text-blue-700 hover:bg-blue-50 border-blue-200 text-[10px]"
+                                    className="bg-info-muted text-info hover:bg-info-muted border-info-border text-[10px]"
                                     title={`${p.rows} row sales pending — akan auto-import (total ${p.totalQty} qty raw) saat item ini di-mapping`}
                                   >
                                     📦 {p.rows} pending
@@ -1101,11 +1101,11 @@ export default function MappingPage() {
                             {stagedItems.length > 0 && (
                               <div className="mt-2 space-y-1">
                                 {stagedItems.map((s) => (
-                                  <div key={s.productId} className="flex items-center gap-1.5 text-xs bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                                  <div key={s.productId} className="flex items-center gap-1.5 text-xs bg-warning-muted border border-warning-border rounded px-2 py-1">
                                     <span className="font-mono text-primary">{s.sku}</span>
                                     <span className="text-muted-foreground truncate">{s.name}</span>
                                     <Badge variant="secondary" className="text-[10px] ml-auto shrink-0">×{s.qtyPerOrder}</Badge>
-                                    <button onClick={() => unstageProduct(itemName, s.productId)} className="text-red-400 hover:text-red-600 shrink-0"><Trash2 className="h-3 w-3" /></button>
+                                    <button onClick={() => unstageProduct(itemName, s.productId)} className="text-danger/70 hover:text-danger shrink-0"><Trash2 className="h-3 w-3" /></button>
                                   </div>
                                 ))}
                               </div>
@@ -1124,7 +1124,7 @@ export default function MappingPage() {
                                 className="h-9 text-sm"
                               />
                               {isOpen && (
-                                <div className="absolute z-50 mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
+                                <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
                                   {filtered.length === 0 ? (
                                     <div className="p-3 text-sm text-muted-foreground">Tidak ditemukan</div>
                                   ) : (
@@ -1143,7 +1143,7 @@ export default function MappingPage() {
                                         >
                                           <span className="font-mono text-xs text-primary shrink-0">{p.sku}</span>
                                           <span className="truncate text-muted-foreground">{p.name}</span>
-                                          {alreadyStaged && <Check className="h-3 w-3 text-green-600 ml-auto shrink-0" />}
+                                          {alreadyStaged && <Check className="h-3 w-3 text-success ml-auto shrink-0" />}
                                         </button>
                                       );
                                     })
@@ -1228,7 +1228,7 @@ export default function MappingPage() {
                     <TableBody>
                       {gudangMappings.map((m) => (
                         <TableRow key={m.id} className="hover:bg-muted/30">
-                          <TableCell className="font-mono text-xs text-amber-700">{m.gudangSku}</TableCell>
+                          <TableCell className="font-mono text-xs text-warning">{m.gudangSku}</TableCell>
                           <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
                           <TableCell className="text-sm text-muted-foreground">{m.product.name}</TableCell>
                           <TableCell>
@@ -1240,7 +1240,7 @@ export default function MappingPage() {
                               >
                                 <Pencil className="h-3 w-3" />Edit
                               </button>
-                              <Button variant="ghost" size="sm" onClick={() => deleteGudangMapping(m.id, m.gudangSku)} className="text-red-500 hover:text-red-700"><Trash2 className="h-4 w-4" /></Button>
+                              <Button variant="ghost" size="sm" onClick={() => deleteGudangMapping(m.id, m.gudangSku)} className="text-danger hover:text-danger"><Trash2 className="h-4 w-4" /></Button>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -1328,7 +1328,7 @@ export default function MappingPage() {
                                 {idx === 0 && (
                                   <div className="flex items-center gap-1.5">
                                     <span>{m.itemName}</span>
-                                    {items.length > 1 && <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[10px]">Bundle ({items.length})</Badge>}
+                                    {items.length > 1 && <Badge className="bg-violet-muted text-violet border-violet-border text-[10px]">Bundle ({items.length})</Badge>}
                                     <button
                                       onClick={() => editMapping(itemName)}
                                       className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
@@ -1349,7 +1349,7 @@ export default function MappingPage() {
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => deleteMapping(m.id, m.itemName)}
-                                  className="text-red-500 hover:text-red-700"
+                                  className="text-danger hover:text-danger"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -1370,7 +1370,7 @@ export default function MappingPage() {
       {/* Quick Add Product Dialog */}
       {addDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setAddDialog(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-1">Tambah Produk Baru</h3>
             <p className="text-sm text-muted-foreground mb-4">
               Untuk item: <span className="font-medium text-foreground">{addDialog}</span>
@@ -1397,7 +1397,7 @@ export default function MappingPage() {
                 <Label>SKU *</Label>
                 <div className="flex gap-1 items-center">
                   {addSkuPrefix && (
-                    <span className="text-sm font-semibold text-green-700 bg-green-50 border border-green-200 rounded px-2 py-1.5 whitespace-nowrap">
+                    <span className="text-sm font-semibold text-success bg-success-muted border border-success-border rounded px-2 py-1.5 whitespace-nowrap">
                       {addSkuPrefix}-
                     </span>
                   )}
@@ -1445,7 +1445,7 @@ export default function MappingPage() {
           : products.slice(0, 30);
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={closeBulkDialog}>
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-card rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold mb-1">Tambah SKU ke {itemNames.length} item terpilih</h3>
               <p className="text-sm text-muted-foreground mb-4">
                 SKU yang ditambah akan di-append ke setiap item — mapping existing tetap aman.
@@ -1474,7 +1474,7 @@ export default function MappingPage() {
                     className="h-9 text-sm"
                   />
                   {bulkDropdownOpen && (
-                    <div className="absolute z-50 mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-56 overflow-auto">
+                    <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-56 overflow-auto">
                       {filteredProducts.length === 0 ? (
                         <div className="p-3 text-sm text-muted-foreground">Tidak ditemukan</div>
                       ) : filteredProducts.map((p) => {
@@ -1489,7 +1489,7 @@ export default function MappingPage() {
                           >
                             <span className="font-mono text-xs text-primary shrink-0">{p.sku}</span>
                             <span className="truncate text-muted-foreground">{p.name}</span>
-                            {alreadyStaged && <Check className="h-3 w-3 text-green-600 ml-auto shrink-0" />}
+                            {alreadyStaged && <Check className="h-3 w-3 text-success ml-auto shrink-0" />}
                           </button>
                         );
                       })}
@@ -1508,7 +1508,7 @@ export default function MappingPage() {
                 ) : (
                   <div className="space-y-1.5">
                     {bulkStaged.map((s) => (
-                      <div key={s.productId} className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5">
+                      <div key={s.productId} className="flex items-center gap-2 rounded-md border border-warning-border bg-warning-muted px-2 py-1.5">
                         <span className="font-mono text-xs text-primary shrink-0">{s.sku}</span>
                         <span className="text-xs text-muted-foreground truncate flex-1">{s.name}</span>
                         <div className="flex items-center gap-1 shrink-0">
@@ -1524,7 +1524,7 @@ export default function MappingPage() {
                         <button
                           type="button"
                           onClick={() => unstageBulkProduct(s.productId)}
-                          className="text-red-400 hover:text-red-600 shrink-0"
+                          className="text-danger/70 hover:text-danger shrink-0"
                           aria-label="Hapus"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

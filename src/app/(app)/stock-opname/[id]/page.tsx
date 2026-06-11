@@ -18,23 +18,23 @@ const OPNAME_PRINT_CSS = `
 * { margin:0; padding:0; box-sizing:border-box; }
 @page { size:A4 portrait; margin:12mm; }
 body { font-family:'Inter',Arial,sans-serif; color:#1a2e1a; font-size:11px; }
-.header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; padding-bottom:10px; border-bottom:2px solid #15803d; }
-.header h1 { font-size:17px; color:#15803d; } .header .wh { font-size:13px; margin-top:3px; font-weight:600; }
+.header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; padding-bottom:10px; border-bottom:2px solid #315fcf; }
+.header h1 { font-size:17px; color:#315fcf; } .header .wh { font-size:13px; margin-top:3px; font-weight:600; }
 .header .meta { text-align:right; font-size:10px; color:#6b7c6b; line-height:1.5; } .header .meta strong { color:#1a2e1a; font-size:12px; }
 table { width:100%; border-collapse:collapse; }
 thead { display:table-header-group; }
 tr { page-break-inside:avoid; }
-th { background:#15803d; color:#fff; text-align:left; padding:6px 8px; font-size:10px; font-weight:600; border:1px solid #15803d; }
+th { background:#315fcf; color:#fff; text-align:left; padding:6px 8px; font-size:10px; font-weight:600; border:1px solid #315fcf; }
 td { padding:6px 8px; border:1px solid #d4ddd4; font-size:11px; vertical-align:top; word-break:break-word; }
 tbody tr:nth-child(even) { background:#f8faf8; }
-.sku { font-family:'Courier New',monospace; font-size:10px; color:#15803d; white-space:nowrap; }
+.sku { font-family:'Courier New',monospace; font-size:10px; color:#315fcf; white-space:nowrap; }
 .c-no { width:34px; text-align:center; } .c-sku { width:110px; } .c-sys { width:70px; text-align:right; font-weight:600; }
 .c-fis { width:110px; text-align:center; }
 .writebox { height:30px; } tbody .writebox { border:1px solid #b8c4b8; background:#fff; }
 .sign-area { margin-top:36px; display:flex; justify-content:space-between; page-break-inside:avoid; }
 .sign-box { text-align:center; width:200px; } .sign-line { border-top:1px solid #1a2e1a; margin-top:50px; padding-top:4px; font-size:11px; }
 .footer { margin-top:20px; padding-top:10px; border-top:1px solid #e2e8e2; display:flex; justify-content:space-between; font-size:9px; color:#9ca39c; }
-@media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } th { background:#15803d !important; color:#fff !important; } }
+@media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } th { background:#315fcf !important; color:#fff !important; } }
 `;
 
 // Escape minimal untuk teks yang masuk ke HTML cetak (SKU/nama produk).
@@ -268,7 +268,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             <p className="text-sm text-muted-foreground">
               {new Date(opname.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
               {" • "}
-              {isDraft ? <Badge className="bg-amber-100 text-amber-700 border-amber-200">Draft</Badge> : <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>}
+              {isDraft ? <Badge className="bg-warning-muted text-warning border-warning-border">Draft</Badge> : <Badge className="bg-success-muted text-success border-success-border">Selesai</Badge>}
             </p>
           </div>
         </div>
@@ -281,7 +281,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
               <Button variant="outline" onClick={handleSave} disabled={saving} className="flex-1 md:flex-none">
                 {saving ? "Menyimpan..." : "Simpan Draft"}
               </Button>
-              <Button onClick={handleComplete} disabled={completing} className="flex-1 md:flex-none bg-green-600 hover:bg-green-700">
+              <Button onClick={handleComplete} disabled={completing} className="flex-1 md:flex-none bg-success hover:bg-success/85">
                 {completing ? "Menyelesaikan..." : "Selesaikan SO"}
               </Button>
             </>
@@ -314,10 +314,10 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             )}
           </CardContent>
         </Card>
-        <Card className={`${diffItems.length > 0 ? "border-red-200 bg-red-50/50" : "border-border/60"}`}>
+        <Card className={`${diffItems.length > 0 ? "border-danger-border bg-danger-muted/50" : "border-border/60"}`}>
           <CardContent className="pt-5 pb-4">
-            <p className={`text-xs ${diffItems.length > 0 ? "text-red-600" : "text-muted-foreground"}`}>Produk Berselisih</p>
-            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${diffItems.length > 0 ? "text-red-700" : ""}`}>{diffItems.length}</p>
+            <p className={`text-xs ${diffItems.length > 0 ? "text-danger" : "text-muted-foreground"}`}>Produk Berselisih</p>
+            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${diffItems.length > 0 ? "text-danger" : ""}`}>{diffItems.length}</p>
           </CardContent>
         </Card>
       </div>
@@ -335,20 +335,20 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-white border-b w-12">No</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b">SKU</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right whitespace-nowrap">
+                  <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-card border-b w-12">No</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b">SKU</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right whitespace-nowrap">
                     <button type="button" onClick={() => toggleSort("system")} className="inline-flex items-center gap-1 hover:text-foreground">
                       Stok Sistem {sortIcon("system")}
                     </button>
                   </TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right w-24 sm:w-28">
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right w-24 sm:w-28">
                     <button type="button" onClick={() => toggleSort("physical")} className="inline-flex items-center gap-1 hover:text-foreground">
                       Stok Fisik {sortIcon("physical")}
                     </button>
                   </TableHead>
-                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-white border-b text-right">
+                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-card border-b text-right">
                     <button type="button" onClick={() => toggleSort("selisih")} className="inline-flex items-center gap-1 hover:text-foreground">
                       Selisih {sortIcon("selisih")}
                     </button>
@@ -363,7 +363,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                   const hasDiff = diff !== null && diff !== 0;
 
                   return (
-                    <TableRow key={item.id} className={hasDiff ? "bg-amber-50/50" : ""}>
+                    <TableRow key={item.id} className={hasDiff ? "bg-warning-muted/50" : ""}>
                       <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{idx + 1}</TableCell>
                       <TableCell className="font-mono text-xs text-primary whitespace-nowrap">{item.product.sku}</TableCell>
                       <TableCell className="text-sm">{item.product.name}</TableCell>
@@ -377,21 +377,21 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                             value={localVal}
                             onChange={(e) => setLocalQtys((prev) => ({ ...prev, [item.id]: e.target.value }))}
                             placeholder="-"
-                            className={`w-20 h-8 text-right text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-amber-400 bg-amber-50 font-semibold" : localVal !== "" ? "border-green-400 bg-green-50" : "border-input"}`}
+                            className={`w-20 h-8 text-right text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-warning bg-warning-muted font-semibold" : localVal !== "" ? "border-success bg-success-muted" : "border-input"}`}
                           />
                         ) : (
                           <span className="font-medium">{item.physicalQty ?? "-"}</span>
                         )}
                         {/* Selisih inline (mobile only; kolom Selisih disembunyikan di < md) */}
                         {diff !== null && diff !== 0 && (
-                          <span className={`md:hidden block text-right text-[10px] font-semibold mt-0.5 ${diff < 0 ? "text-red-600" : "text-amber-600"}`}>
+                          <span className={`md:hidden block text-right text-[10px] font-semibold mt-0.5 ${diff < 0 ? "text-danger" : "text-warning"}`}>
                             selisih {(diff > 0 ? "+" : "") + diff}
                           </span>
                         )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-right">
                         {diff !== null ? (
-                          <span className={`font-semibold ${diff < 0 ? "text-red-600" : diff > 0 ? "text-amber-600" : "text-green-600"}`}>
+                          <span className={`font-semibold ${diff < 0 ? "text-danger" : diff > 0 ? "text-warning" : "text-success"}`}>
                             {diff === 0 ? "0" : (diff > 0 ? "+" : "") + diff}
                           </span>
                         ) : (

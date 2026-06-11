@@ -37,7 +37,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white px-4">
+    <div className="min-h-screen flex items-center justify-center bg-card px-4">
       <div className="w-full max-w-sm space-y-8">
         <div className="text-center">
           <LogoMark className="mx-auto mb-4 h-14 w-14" />

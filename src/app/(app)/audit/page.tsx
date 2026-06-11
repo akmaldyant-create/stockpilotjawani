@@ -8,10 +8,10 @@ import { audits, type Severity, type Finding } from "./audit-data";
 import { formatDate } from "@/lib/format";
 
 const SEV: Record<Severity, { label: string; border: string; badge: string; text: string; bg: string }> = {
-  critical: { label: "Critical", border: "border-l-red-500", badge: "bg-red-100 text-red-700 border-red-200", text: "text-red-700", bg: "bg-red-50/40" },
-  high: { label: "High", border: "border-l-orange-500", badge: "bg-orange-100 text-orange-700 border-orange-200", text: "text-orange-700", bg: "bg-orange-50/40" },
-  medium: { label: "Medium", border: "border-l-amber-400", badge: "bg-amber-100 text-amber-700 border-amber-200", text: "text-amber-700", bg: "" },
-  low: { label: "Low", border: "border-l-slate-300", badge: "bg-slate-100 text-slate-600 border-slate-200", text: "text-slate-600", bg: "" },
+  critical: { label: "Critical", border: "border-l-red-500", badge: "bg-danger-muted text-danger border-danger-border", text: "text-danger", bg: "bg-danger-muted/40" },
+  high: { label: "High", border: "border-l-orange-500", badge: "bg-orange-muted text-orange border-orange-border", text: "text-orange", bg: "bg-orange-muted/40" },
+  medium: { label: "Medium", border: "border-l-amber-400", badge: "bg-warning-muted text-warning border-warning-border", text: "text-warning", bg: "" },
+  low: { label: "Low", border: "border-l-slate-300", badge: "bg-neutral-muted text-muted-foreground border-border", text: "text-muted-foreground", bg: "" },
 };
 
 const SEV_ORDER: Severity[] = ["critical", "high", "medium", "low"];
@@ -32,7 +32,7 @@ function FindingCard({ f }: { f: Finding }) {
         </div>
         <div className="text-[13px] space-y-1.5 pt-0.5">
           <p><span className="font-medium text-foreground/80">Dampak: </span><span className="text-muted-foreground">{f.consequence}</span></p>
-          <p><span className="font-medium text-green-700">Fix: </span><span className="text-muted-foreground">{f.fix}</span></p>
+          <p><span className="font-medium text-success">Fix: </span><span className="text-muted-foreground">{f.fix}</span></p>
           {f.note && <p className="text-[12px] italic text-muted-foreground/80">Catatan: {f.note}</p>}
         </div>
       </CardContent>
@@ -56,7 +56,7 @@ export default function AuditPage() {
     <div className="space-y-5 max-w-4xl pb-10">
       {/* Header */}
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 shrink-0 rounded-lg bg-red-50 p-2 text-red-600">
+        <div className="mt-0.5 shrink-0 rounded-lg bg-danger-muted p-2 text-danger">
           <ShieldAlert className="h-5 w-5" />
         </div>
         <div className="min-w-0">
@@ -81,7 +81,7 @@ export default function AuditPage() {
         {(["critical", "high", "medium"] as Severity[]).map((sev) => (
           <Card key={sev} className={`border-border/60 ${counts[sev] > 0 && sev !== "medium" ? SEV[sev].bg : ""}`}>
             <CardContent className="py-3 px-3.5">
-              <p className={`text-xs ${counts[sev] > 0 && sev === "critical" ? "text-red-600" : counts[sev] > 0 && sev === "high" ? "text-orange-600" : "text-muted-foreground"}`}>{SEV[sev].label}</p>
+              <p className={`text-xs ${counts[sev] > 0 && sev === "critical" ? "text-danger" : counts[sev] > 0 && sev === "high" ? "text-orange" : "text-muted-foreground"}`}>{SEV[sev].label}</p>
               <p className={`text-[22px] font-semibold tracking-tight mt-1 ${counts[sev] > 0 ? SEV[sev].text : ""}`}>{counts[sev]}</p>
             </CardContent>
           </Card>
@@ -176,9 +176,9 @@ export default function AuditPage() {
       </section>
 
       {/* Do not touch */}
-      <Card className="border-green-200 bg-green-50/40">
+      <Card className="border-success-border bg-success-muted/40">
         <CardContent className="py-4 px-4">
-          <p className="text-sm font-semibold text-green-700 flex items-center gap-1.5">
+          <p className="text-sm font-semibold text-success flex items-center gap-1.5">
             <CheckCircle2 className="h-4 w-4" /> Sudah fine — jangan diutak-atik
           </p>
           <p className="text-[13px] text-muted-foreground mt-1.5">{report.doNotTouch}</p>

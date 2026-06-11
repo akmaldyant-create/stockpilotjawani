@@ -15,8 +15,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  ShoppingCart, Check, X, Search, Truck, AlertTriangle,
-  CheckSquare, Square, ChevronDown, ChevronRight, ChevronLeft, Plus,
+  ShoppingCart, Check, X, Search,
+  CheckSquare, Square, ChevronRight, ChevronLeft, Plus,
   Wallet, ImageIcon, ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -117,8 +117,8 @@ interface SupplierRawPO {
 }
 
 const sourceBadge: Record<string, { label: string; className: string }> = {
-  shopee: { label: "Shopee", className: "bg-orange-100 text-orange-700 hover:bg-orange-100 border-orange-200" },
-  wa: { label: "WA Langganan", className: "bg-green-100 text-green-700 hover:bg-green-100 border-green-200" },
+  shopee: { label: "Shopee", className: "bg-orange-muted text-orange hover:bg-orange-muted border-orange-border" },
+  wa: { label: "WA Langganan", className: "bg-success-muted text-success hover:bg-success-muted border-success-border" },
 };
 
 import { formatDate, formatRp } from "@/lib/format";
@@ -138,6 +138,14 @@ function poTotalBuy(po: PurchaseOrder) {
 
 function poTotalQty(po: PurchaseOrder) {
   return po.items.reduce((s, i) => s + i.quantity, 0);
+}
+
+// Format rupiah ringkas untuk stat kecil: 38,5jt / 1,2 M / 540rb
+function rpShort(n: number) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1).replace(".", ",") + " M";
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(".", ",") + "jt";
+  if (n >= 1e3) return Math.round(n / 1e3) + "rb";
+  return String(Math.round(n));
 }
 
 // ---- Component ----
@@ -473,11 +481,6 @@ export default function PembelianPage() {
       if (next.has(productId)) next.delete(productId); else next.add(productId);
       return next;
     });
-  }
-
-  function toggleSelectAll() {
-    if (selected.size === needToBuy.length) setSelected(new Set());
-    else setSelected(new Set(needToBuy.map((r) => r.productId)));
   }
 
   // Pilih / batal semua item dalam satu grup supplier (pengganti tombol "Beli Semua").
@@ -849,16 +852,14 @@ export default function PembelianPage() {
     setSubmitting(false);
   }
 
-  const allSelected = needToBuy.length > 0 && selected.size === needToBuy.length;
-
   // Expandable PO row component
-  const poStatusBadge: Record<string, { label: string; className: string }> = {
-    PENDING_APPROVAL: { label: "Menunggu Approval", className: "bg-purple-100 text-purple-700 border-purple-200" },
-    APPROVED: { label: "Siap Diorder", className: "bg-indigo-100 text-indigo-700 border-indigo-200" },
-    ORDERED: { label: "Belum Bayar", className: "bg-blue-100 text-blue-700 border-blue-200" },
-    PAID: { label: "Sudah Bayar", className: "bg-amber-100 text-amber-700 border-amber-200" },
-    RECEIVED: { label: "Diterima", className: "bg-green-100 text-green-700 border-green-200" },
-    CANCELLED: { label: "Batal", className: "bg-gray-100 text-gray-500 border-gray-200" },
+  const poStatusBadge: Record<string, { label: string; className: string; dotClass: string }> = {
+    PENDING_APPROVAL: { label: "Menunggu Approval", className: "bg-violet-muted text-violet border-violet-border", dotClass: "bg-violet-solid" },
+    APPROVED: { label: "Siap Diorder", className: "bg-indigo-muted text-indigo border-indigo-border", dotClass: "bg-indigo-solid" },
+    ORDERED: { label: "Belum Bayar", className: "bg-info-muted text-info border-info-border", dotClass: "bg-info-solid" },
+    PAID: { label: "Sudah Bayar", className: "bg-warning-muted text-warning border-warning-border", dotClass: "bg-warning-solid" },
+    RECEIVED: { label: "Diterima", className: "bg-success-muted text-success border-success-border", dotClass: "bg-success-solid" },
+    CANCELLED: { label: "Batal", className: "bg-neutral-muted text-muted-foreground border-neutral-border", dotClass: "bg-neutral-solid" },
   };
 
   // (handleMarkPaid dihapus — pembayaran sekarang lewat payDialog + handlePay)
@@ -867,43 +868,38 @@ export default function PembelianPage() {
     const isExpanded = expandedPO === po.id;
     const totalBuy = poTotalBuy(po);
     const selisih = po.totalInvoice != null ? po.totalInvoice - totalBuy : null;
-    const stBadge = poStatusBadge[po.status] ?? { label: po.status, className: "" };
+    const stBadge = poStatusBadge[po.status] ?? { label: po.status, className: "", dotClass: "bg-neutral-solid" };
+    const srcBadge = sourceBadge[po.source];
 
     return (
       <>
         <TableRow
-          className="hover:bg-muted/30 cursor-pointer"
+          className="hover:bg-muted/30 cursor-pointer border-border/40"
           onClick={() => setExpandedPO(isExpanded ? null : po.id)}
         >
-          <TableCell className="w-8">
-            {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          <TableCell className="w-8 text-center">
+            <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
           </TableCell>
-          <TableCell className="font-mono text-xs text-primary font-semibold">{po.poNumber}</TableCell>
-          <TableCell><Badge className={stBadge.className}>{stBadge.label}</Badge></TableCell>
-          <TableCell>{po.warehouse?.name ?? "-"}</TableCell>
-          <TableCell className="font-mono text-xs text-muted-foreground">
-            {po.shopeeOrderNo ? (
-              <span className="inline-flex items-center gap-1">
-                {po.shopeeOrderNo}
-                <button
-                  onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(po.shopeeOrderNo!); toast.success("No. pesanan disalin"); }}
-                  className="text-muted-foreground hover:text-primary transition-colors p-0.5"
-                  title="Copy no pesanan"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                </button>
-              </span>
-            ) : "-"}
-          </TableCell>
-          <TableCell className="text-center">{po.items.length}</TableCell>
-          <TableCell className="text-right">{poTotalQty(po).toLocaleString()}</TableCell>
-          <TableCell className="text-right">Rp {formatRp(po.totalInvoice ?? totalBuy)}</TableCell>
+          <TableCell className="font-mono text-[11.5px] text-primary font-semibold">{po.poNumber}</TableCell>
           <TableCell>
+            <Badge className={`${stBadge.className} gap-1.5`}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${stBadge.dotClass}`} />
+              {stBadge.label}
+            </Badge>
+          </TableCell>
+          <TableCell>
+            <div className="font-semibold text-foreground">{po.supplier?.name ?? "—"}</div>
+            {srcBadge && <Badge className={`${srcBadge.className} mt-0.5 text-[10px]`}>{srcBadge.label}</Badge>}
+          </TableCell>
+          <TableCell>{po.warehouse?.name ?? "-"}</TableCell>
+          <TableCell className="text-right font-mono">{poTotalQty(po).toLocaleString()}</TableCell>
+          <TableCell className="text-right font-mono font-semibold text-foreground">Rp {formatRp(po.totalInvoice ?? totalBuy)}</TableCell>
+          <TableCell className="font-mono text-[11.5px] text-muted-foreground">
             {po.status === "RECEIVED" ? formatDate(po.receivedDate) : formatDate(po.orderDate)}
           </TableCell>
           {showActions && (
             <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-              <div className="flex gap-1 justify-center items-center">
+              <div className="flex gap-1 justify-end items-center pr-1">
                 {po.invoiceImageUrl && (
                   <button
                     type="button"
@@ -918,29 +914,29 @@ export default function PembelianPage() {
                   <button
                     type="button"
                     onClick={() => setImagePreview({ url: po.paymentProofUrl!, title: `Bukti Bayar ${po.poNumber}` })}
-                    className="text-emerald-600 hover:text-emerald-700 p-1"
+                    className="text-success hover:text-success p-1"
                     title="Lihat bukti bayar"
                   >
                     <Wallet className="h-3.5 w-3.5" />
                   </button>
                 )}
                 {po.status === "APPROVED" && isOwner && (
-                  <Button size="sm" variant="outline" className="text-indigo-600 border-indigo-300 hover:bg-indigo-50" onClick={() => openOrderDialog(po)} title="Isi detail order (No.Shopee, harga, total invoice)">
+                  <Button size="sm" className="font-semibold" onClick={() => openOrderDialog(po)} title="Isi detail order (No.Shopee, harga, total invoice)">
                     Isi Detail Order
                   </Button>
                 )}
                 {po.status === "ORDERED" && (isOwner || isFinance) && (
-                  <Button size="sm" variant="outline" className="text-amber-600 border-amber-300 hover:bg-amber-50" onClick={() => { setPayDialog(po); setPayProofFile(null); setPayProofPreview(null); }} title="Bayar pesanan">
+                  <Button size="sm" className="border-transparent bg-warning-solid text-white font-semibold shadow-none hover:bg-warning-solid/90" onClick={() => { setPayDialog(po); setPayProofFile(null); setPayProofPreview(null); }} title="Bayar pesanan">
                     Bayar
                   </Button>
                 )}
                 {po.status === "PAID" && isOwner && (
-                  <Button size="sm" variant="outline" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveNote(""); }} title="Terima barang">
-                    <Check className="h-3.5 w-3.5 mr-1" />Terima
+                  <Button size="sm" className="border-transparent bg-success-solid text-white font-semibold shadow-none hover:bg-success-solid/90" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveNote(""); }} title="Terima barang">
+                    Terima
                   </Button>
                 )}
                 {isOwner && po.status !== "RECEIVED" && po.status !== "CANCELLED" && (
-                  <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={() => handleCancel(po)} title="Batalkan">
+                  <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => handleCancel(po)} title="Batalkan">
                     <X className="h-3.5 w-3.5" />
                   </Button>
                 )}
@@ -949,17 +945,23 @@ export default function PembelianPage() {
           )}
         </TableRow>
         {isExpanded && (
-          <TableRow className="bg-muted/20 hover:bg-muted/20">
-            <TableCell colSpan={showActions ? 10 : 9} className="p-0">
+          <TableRow className="bg-muted/50 hover:bg-muted/50">
+            <TableCell colSpan={showActions ? 9 : 8} className="p-0">
               <div className="px-8 py-3">
-                {po.shopeeOrderNo && (
-                  <p className="text-xs text-muted-foreground mb-2">No. Pesanan Shopee: <span className="font-mono">{po.shopeeOrderNo}</span>
-                    <button onClick={() => { navigator.clipboard.writeText(po.shopeeOrderNo!); toast.success("Disalin"); }} className="ml-1 text-muted-foreground hover:text-primary inline-flex" title="Copy">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                    </button>
-                  </p>
-                )}
-                {po.note && <p className="text-xs text-muted-foreground mb-2">Catatan: {po.note}</p>}
+                <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+                  <span>Tgl order: <b className="font-mono font-semibold text-foreground">{formatDate(po.orderDate)}</b></span>
+                  {po.shopeeOrderNo && (
+                    <span className="inline-flex items-center gap-1">
+                      No. Pesanan Shopee: <span className="font-mono text-foreground">{po.shopeeOrderNo}</span>
+                      <button onClick={() => { navigator.clipboard.writeText(po.shopeeOrderNo!); toast.success("Disalin"); }} className="text-muted-foreground hover:text-primary inline-flex" title="Copy">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      </button>
+                    </span>
+                  )}
+                  {po.invoiceImageUrl && <span className="text-info">📎 Invoice terlampir</span>}
+                  {po.paymentProofUrl && <span className="text-success">✓ Bukti bayar terlampir</span>}
+                  {po.note && <span>Catatan: {po.note}</span>}
+                </div>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border/40 text-xs text-muted-foreground">
@@ -1006,7 +1008,7 @@ export default function PembelianPage() {
                         </tr>
                         <tr className="text-xs font-semibold">
                           <td colSpan={4} className="py-1.5 text-right">Selisih:</td>
-                          <td className={`py-1.5 text-right ${selisih! > 0 ? "text-red-600" : selisih! < 0 ? "text-green-600" : ""}`}>
+                          <td className={`py-1.5 text-right ${selisih! > 0 ? "text-danger" : selisih! < 0 ? "text-success" : ""}`}>
                             {selisih! > 0 ? "+" : ""}Rp {formatRp(selisih!)}
                           </td>
                           {selisih != null && <td></td>}
@@ -1025,94 +1027,77 @@ export default function PembelianPage() {
 
   return (
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Pembelian</h1>
-        <p className="text-[12px] text-muted-foreground mt-0.5">Kelola Purchase Order dan lacak pembelian stok</p>
-      </div>
-
-      {/* Summary cards */}
-      <div className="grid gap-2 grid-cols-3">
-        <Card className="rounded-2xl border border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Perlu Beli</p>
-                <p className="text-[22px] font-semibold mt-0.5 leading-none tabular-nums text-red-600">{ropData.filter((r) => r.orderQty > 0).length}</p>
-              </div>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-100">
-                <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl border border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">PO Aktif</p>
-                <p className="text-[22px] font-semibold mt-0.5 leading-none tabular-nums text-amber-600">{poStats.pendingApproval + poStats.approved + poStats.active}</p>
-              </div>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100">
-                <Truck className="h-3.5 w-3.5 text-amber-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl border border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Diterima</p>
-                <p className="text-[22px] font-semibold mt-0.5 leading-none tabular-nums text-green-600">{poStats.received}</p>
-              </div>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-green-100">
-                <Check className="h-3.5 w-3.5 text-green-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Tabs + Search + Bulk Action */}
-      <div className="flex gap-2 items-center flex-wrap">
-        <div className="flex gap-0.5 bg-muted/80 rounded-lg p-0.5">
-          {([
-            ["perlu-beli", `Perlu Beli`, ropData.filter(r => r.orderQty > 0).length],
-            ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
-            ["diterima", `Diterima`, null],
-            ["supplier", `Supplier`, suppliers.length],
-          ] as [Tab, string, number | null][])
-            .filter(([key]) => !isFinance || key === "sudah-beli" || key === "diterima")
-            .map(([key, label, count]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
-                tab === key ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {label}{count != null ? ` (${count})` : ""}
-            </button>
-          ))}
+      <div className="flex items-center gap-3">
+        <div>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Pembelian</h1>
+          <p className="text-[12px] text-muted-foreground mt-0.5">Alur PO: Approval → Order → Bayar → Terima</p>
         </div>
+        {!isFinance && (
+          <Button
+            onClick={() => { setManualPicker(true); setManualSearch(""); setManualSelected(new Map()); }}
+            className="ml-auto h-9 px-4 text-[13px] font-semibold"
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            PO Manual
+          </Button>
+        )}
+      </div>
+
+      {/* Stat tiles */}
+      <div className="grid gap-2.5 grid-cols-2 md:grid-cols-4">
+        {([
+          ["Perlu Beli", ropData.filter((r) => r.orderQty > 0).length, `${ropData.filter((r) => r.orderQty > 0).reduce((s, r) => s + r.orderQty, 0).toLocaleString()} unit disarankan`, "bg-danger-solid", "text-danger"],
+          ["PO Aktif", poStats.pendingApproval + poStats.approved + poStats.active, "dalam proses", "bg-primary", "text-primary"],
+          ["Belum Bayar", poStats.ordered, "menunggu pembayaran", "bg-info-solid", "text-info"],
+          ["Diterima", poStats.received, "PO selesai", "bg-success-solid", "text-success"],
+        ] as [string, number, string, string, string][]).map(([label, count, caption, barClass, numClass]) => (
+          <div key={label} className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
+            <div className={`absolute left-0 top-0 h-full w-[3px] ${barClass}`} />
+            <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
+            <p className={`mt-1 font-mono text-[25px] font-semibold leading-none ${numClass}`}>{count.toLocaleString()}</p>
+            <p className="mt-1.5 font-mono text-[10.5px] text-muted-foreground">{caption}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-1.5 border-b border-border overflow-x-auto">
+        {([
+          ["perlu-beli", `Perlu Beli`, ropData.filter(r => r.orderQty > 0).length],
+          ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
+          ["diterima", `Diterima`, null],
+          ["supplier", `Supplier`, suppliers.length],
+        ] as [Tab, string, number | null][])
+          .filter(([key]) => !isFinance || key === "sudah-beli" || key === "diterima")
+          .map(([key, label, count]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`-mb-px h-[38px] shrink-0 border-b-2 px-3.5 text-[13px] font-semibold transition-colors ${
+              tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}{count != null ? <span className="ml-1.5 font-mono text-[11px]">{count}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      {/* Toolbar per tab */}
+      <div className="flex gap-2 items-center flex-wrap">
         <div className="relative flex-1 min-w-[140px] max-w-xs">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-          <Input placeholder="Cari SKU / nama / PO..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-7 h-8 text-[12px] rounded-lg" />
+          <Input placeholder="Cari SKU / nama / PO..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-7 h-8 text-[12px] rounded-lg bg-card" />
         </div>
         {tab === "perlu-beli" && (
-          <Button onClick={() => openBulkDialog()} disabled={selected.size === 0} size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
-            <ShoppingCart className="h-3 w-3 mr-1" />
-            Beli{selected.size > 0 ? ` (${selected.size})` : ""}
-          </Button>
-        )}
-        {tab === "perlu-beli" && (
-          <Button onClick={() => { setManualPicker(true); setManualSearch(""); setManualSelected(new Map()); }} size="sm" variant="outline" className="h-8 px-2.5 text-[11px] rounded-full">
-            <Plus className="h-3 w-3 mr-1" />
-            Manual PO
-          </Button>
+          <div className="ml-auto flex items-center gap-2.5">
+            <span className="font-mono text-[11.5px] text-muted-foreground">{selected.size} dipilih</span>
+            <Button onClick={() => openBulkDialog()} disabled={selected.size === 0} size="sm" className="h-8 px-3.5 text-[12px] font-semibold">
+              Buat PO{selected.size > 0 ? ` (${selected.size} SKU)` : ""}
+            </Button>
+          </div>
         )}
         {tab === "supplier" && (
-          <Button size="sm" className="h-8 px-2.5 text-[11px] rounded-full" onClick={() => { setEditSupplier({ id: "", name: "", contact: null, shopeeUrl: null, note: null, _count: { purchaseOrders: 0 } }); setEditName(""); setEditContact(""); setEditShopeeUrl(""); setEditNote(""); }}>
+          <Button size="sm" className="h-8 px-3 text-[12px] font-semibold" onClick={() => { setEditSupplier({ id: "", name: "", contact: null, shopeeUrl: null, note: null, _count: { purchaseOrders: 0 } }); setEditName(""); setEditContact(""); setEditShopeeUrl(""); setEditNote(""); }}>
             + Tambah Supplier
           </Button>
         )}
@@ -1123,14 +1108,14 @@ export default function PembelianPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-8 text-[11px] w-[120px] rounded-lg"
+              className="h-8 text-[11px] w-[120px] rounded-lg bg-card"
             />
             <span className="text-[11px] text-muted-foreground">—</span>
             <Input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-8 text-[11px] w-[120px] rounded-lg"
+              className="h-8 text-[11px] w-[120px] rounded-lg bg-card"
             />
             <Button
               size="sm"
@@ -1151,136 +1136,122 @@ export default function PembelianPage() {
         <>
           {/* ===== TAB: PERLU BELI ===== */}
           {tab === "perlu-beli" && (
-            <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden">
-              <CardContent className="p-0 flex-1 overflow-auto">
-                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="sticky top-0 z-10 bg-white border-b w-10">
-                        <button onClick={toggleSelectAll}>
-                          {allSelected ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" />}
-                        </button>
-                      </TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">SKU</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Nama Produk</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Stok</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">WMA</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">PO Aktif</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Order Qty</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {needToBuy.length === 0 ? (
-                      <TableRow><TableCell colSpan={7} className="text-center py-12 text-muted-foreground">Semua stok tercukupi</TableCell></TableRow>
-                    ) : (
-                      groupedNeedToBuy.map((group) => {
-                        const groupKey = group.supplierId ?? "__none__";
-                        const groupTotalQty = group.items.reduce((s, i) => s + i.orderQty, 0);
-                        const groupAllSelected = group.items.every((i) => selected.has(i.productId));
-                        return (
-                          <React.Fragment key={groupKey}>
-                            {/* Supplier group header */}
-                            <TableRow className="bg-muted/40 hover:bg-muted/40 border-t-2 border-border/60 cursor-pointer" onClick={() => toggleSelectGroup(group.items)}>
-                              <TableCell className="text-center py-2" onClick={(e) => e.stopPropagation()}>
-                                <button onClick={() => toggleSelectGroup(group.items)} title="Pilih semua di grup ini">
-                                  {groupAllSelected ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" />}
-                                </button>
-                              </TableCell>
-                              <TableCell colSpan={6} className="py-2">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className={`font-semibold text-sm ${group.supplierId ? "" : "text-muted-foreground italic"}`}>
-                                    {group.supplierName}
+            <div className="flex flex-col gap-3 flex-1 min-h-0 overflow-auto pb-1">
+              {needToBuy.length === 0 ? (
+                <Card className="shrink-0">
+                  <CardContent className="py-12 text-center text-[13px] text-muted-foreground">Semua stok tercukupi</CardContent>
+                </Card>
+              ) : (
+                groupedNeedToBuy.map((group) => {
+                  const groupKey = group.supplierId ?? "__none__";
+                  const groupTotalQty = group.items.reduce((s, i) => s + i.orderQty, 0);
+                  const groupAllSelected = group.items.every((i) => selected.has(i.productId));
+                  return (
+                    <div key={groupKey} className="shrink-0 overflow-hidden rounded-xl bg-card ring-1 ring-border shadow-xs">
+                      {/* Supplier group header */}
+                      <div
+                        className="flex cursor-pointer items-center gap-2.5 border-b border-border/60 bg-muted px-4 py-2.5"
+                        onClick={() => toggleSelectGroup(group.items)}
+                      >
+                        <span
+                          className={`flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-[5px] border text-[11px] ${
+                            groupAllSelected ? "border-primary bg-primary text-white" : "border-border bg-card"
+                          }`}
+                        >
+                          {groupAllSelected ? "✓" : ""}
+                        </span>
+                        <span className={`whitespace-nowrap text-[13px] font-bold ${group.supplierId ? "text-foreground" : "italic text-muted-foreground"}`}>
+                          {group.supplierName}
+                        </span>
+                        <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                          {group.items.length} SKU · {groupTotalQty.toLocaleString()} unit
+                        </span>
+                      </div>
+                      <Table className="[&_th]:h-7 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2.5">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent border-0">
+                            <TableHead className="w-10"></TableHead>
+                            <TableHead>Produk</TableHead>
+                            <TableHead className="text-right">Stok</TableHead>
+                            <TableHead className="text-right">WMA</TableHead>
+                            <TableHead className="text-right">PO Aktif</TableHead>
+                            <TableHead className="text-right">Order Qty</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {group.items.map((item) => {
+                            const isSelected = selected.has(item.productId);
+                            return (
+                              <TableRow
+                                key={item.productId}
+                                className={`cursor-pointer border-t border-border/40 ${isSelected ? "bg-accent hover:bg-accent" : "hover:bg-muted/40"}`}
+                                onClick={() => toggleSelect(item.productId)}
+                              >
+                                <TableCell className="pl-4">
+                                  <span
+                                    className={`flex h-[17px] w-[17px] items-center justify-center rounded-[5px] border text-[11px] ${
+                                      isSelected ? "border-primary bg-primary text-white" : "border-border bg-card"
+                                    }`}
+                                  >
+                                    {isSelected ? "✓" : ""}
                                   </span>
-                                  <Badge variant="secondary" className="text-xs">
-                                    {group.items.length} produk
-                                  </Badge>
-                                  <span className="text-xs text-muted-foreground">
-                                    total {groupTotalQty.toLocaleString()} unit
-                                  </span>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                            {/* Items in this group */}
-                            {group.items.map((item) => {
-                              const isSelected = selected.has(item.productId);
-                              return (
-                                <TableRow key={item.productId} className={`hover:bg-muted/30 cursor-pointer ${isSelected ? "bg-primary/5" : ""}`} onClick={() => toggleSelect(item.productId)}>
-                                  <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                                    <button onClick={() => toggleSelect(item.productId)}>
-                                      {isSelected ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" />}
-                                    </button>
-                                  </TableCell>
-                                  <TableCell className="font-mono text-xs text-primary">{item.sku}</TableCell>
-                                  <TableCell className="font-medium">{item.name}</TableCell>
-                                  <TableCell className="text-right">{item.totalStock.toLocaleString()}</TableCell>
-                                  <TableCell className="text-right">{item.smartAvg.toFixed(1)}</TableCell>
-                                  <TableCell className="text-right">
-                                    {item.poActiveQty > 0 || item.poPendingQty > 0 ? (
-                                      <div className="flex items-center justify-end gap-1 flex-wrap">
-                                        {item.poActiveQty > 0 && <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">{item.poActiveQty}</Badge>}
-                                        {item.poPendingQty > 0 && <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-blue-200" title="Sudah diajukan, menunggu approval">Diajukan {item.poPendingQty}</Badge>}
-                                      </div>
-                                    ) : <span className="text-muted-foreground">-</span>}
-                                  </TableCell>
-                                  <TableCell className="text-right font-bold text-red-600">{item.orderQty.toLocaleString()}</TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </React.Fragment>
-                        );
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="font-semibold text-foreground">{item.name}</div>
+                                  <div className="font-mono text-[10px] text-primary">{item.sku}</div>
+                                </TableCell>
+                                <TableCell className={`text-right font-mono ${item.totalStock === 0 ? "font-bold text-danger" : "font-semibold text-foreground"}`}>
+                                  {item.totalStock.toLocaleString()}
+                                </TableCell>
+                                <TableCell className="text-right font-mono text-muted-foreground">{item.smartAvg.toFixed(1)}</TableCell>
+                                <TableCell className="text-right">
+                                  {item.poActiveQty > 0 || item.poPendingQty > 0 ? (
+                                    <div className="flex items-center justify-end gap-1 flex-wrap">
+                                      {item.poActiveQty > 0 && <Badge className="bg-warning-muted text-warning hover:bg-warning-muted border-warning-border font-mono text-[10.5px]">{item.poActiveQty}</Badge>}
+                                      {item.poPendingQty > 0 && <Badge className="bg-info-muted text-info hover:bg-info-muted border-info-border font-mono text-[10.5px]" title="Sudah diajukan, menunggu approval">Diajukan {item.poPendingQty}</Badge>}
+                                    </div>
+                                  ) : <span className="text-muted-foreground">–</span>}
+                                </TableCell>
+                                <TableCell className="text-right font-mono font-bold text-danger">{item.orderQty.toLocaleString()}</TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
 
           {/* ===== TAB: PO AKTIF ===== */}
           {tab === "sudah-beli" && (
-            <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-2 border-b">
-                <span className="text-xs text-muted-foreground">Status:</span>
+            <Card className="rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex items-center gap-2 px-4 py-2.5 border-b flex-wrap">
+                <span className="text-[11px] font-semibold text-muted-foreground">Status:</span>
                 {([
-                  ["all", `Semua`, poStats.pendingApproval + poStats.approved + poStats.active],
-                  ["PENDING_APPROVAL", `Menunggu Approval`, poStats.pendingApproval],
-                  ["APPROVED", `Siap Diorder`, poStats.approved],
-                  ["ORDERED", `Belum Bayar`, poStats.ordered],
-                  ["PAID", `Sudah Bayar`, poStats.paid],
-                ] as ["all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID", string, number][]).map(([key, label, count]) => {
+                  ["all", `Semua`, poStats.pendingApproval + poStats.approved + poStats.active, "bg-primary border-primary"],
+                  ["PENDING_APPROVAL", `Menunggu`, poStats.pendingApproval, "bg-violet-solid border-violet-solid"],
+                  ["APPROVED", `Siap Diorder`, poStats.approved, "bg-indigo-solid border-indigo-solid"],
+                  ["ORDERED", `Belum Bayar`, poStats.ordered, "bg-info-solid border-info-solid"],
+                  ["PAID", `Sudah Bayar`, poStats.paid, "bg-warning-solid border-warning-solid"],
+                ] as ["all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID", string, number, string][]).map(([key, label, count, activeClass]) => {
                   const isActive = activeStatusFilter === key;
-                  const colorClass =
-                    key === "PENDING_APPROVAL"
-                      ? isActive
-                        ? "bg-purple-600 text-white border-purple-600"
-                        : "border-purple-300 text-purple-700 hover:bg-purple-50"
-                      : key === "APPROVED"
-                      ? isActive
-                        ? "bg-indigo-600 text-white border-indigo-600"
-                        : "border-indigo-300 text-indigo-700 hover:bg-indigo-50"
-                      : key === "ORDERED"
-                      ? isActive
-                        ? "bg-blue-600 text-white border-blue-600"
-                        : "border-blue-300 text-blue-700 hover:bg-blue-50"
-                      : key === "PAID"
-                      ? isActive
-                        ? "bg-amber-600 text-white border-amber-600"
-                        : "border-amber-300 text-amber-700 hover:bg-amber-50"
-                      : isActive
-                      ? "bg-foreground text-background border-foreground"
-                      : "border-border text-muted-foreground hover:bg-muted";
                   return (
                     <button
                       key={key}
                       onClick={() => setActiveStatusFilter(key)}
-                      className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${colorClass}`}
+                      className={`h-7 whitespace-nowrap rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                        isActive ? `${activeClass} text-white` : "border-border bg-card text-card-foreground hover:bg-muted"
+                      }`}
                     >
-                      {label} <span className="opacity-70">({count.toLocaleString()})</span>
+                      {label} ({count.toLocaleString()})
                     </button>
                   );
                 })}
                 <select
-                  className="ml-auto h-7 rounded-md border border-input bg-background px-2 text-xs"
+                  className="ml-auto h-7 rounded-lg border border-input bg-card px-2 text-xs"
                   value={warehouseFilter}
                   onChange={(e) => setWarehouseFilter(e.target.value)}
                 >
@@ -1307,26 +1278,25 @@ export default function PembelianPage() {
                 )}
               </div>
               <CardContent className="p-0 flex-1 overflow-auto" data-po-scroll>
-                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="sticky top-0 z-10 bg-white border-b w-8"></TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">No. PO</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Status</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Gudang</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">No. Pesanan</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center">SKU</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Total Qty</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Total</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Tgl Pesan</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center">Aksi</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b w-8"></TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">No. PO</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Status</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Supplier</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Gudang</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Qty</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Total</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Tgl Pesan</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right pr-4">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {ordersLoading ? (
-                      <TableRow><TableCell colSpan={10} className="text-center py-12 text-muted-foreground">Memuat...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={9} className="text-center py-12 text-muted-foreground">Memuat...</TableCell></TableRow>
                     ) : orders.length === 0 ? (
-                      <TableRow><TableCell colSpan={10} className="text-center py-12 text-muted-foreground">Belum ada PO aktif</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={9} className="text-center py-12 text-muted-foreground">Tidak ada PO pada filter ini</TableCell></TableRow>
                     ) : orders.map((po) => <PORow key={po.id} po={po} showActions={true} />)}
                   </TableBody>
                 </Table>
@@ -1336,7 +1306,7 @@ export default function PembelianPage() {
 
           {/* ===== TAB: DITERIMA ===== */}
           {tab === "diterima" && (
-            <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden">
+            <Card className="rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 text-xs text-muted-foreground">
                 <span>
                   {ordersTotal > 0
@@ -1356,25 +1326,24 @@ export default function PembelianPage() {
                 )}
               </div>
               <CardContent className="p-0 flex-1 overflow-auto">
-                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="sticky top-0 z-10 bg-white border-b w-8"></TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">No. PO</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Status</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Gudang</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">No. Pesanan</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center">SKU</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Total Qty</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-right">Total</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Tgl Diterima</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b w-8"></TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">No. PO</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Status</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Supplier</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Gudang</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Qty</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Total</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Tgl Diterima</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {ordersLoading ? (
-                      <TableRow><TableCell colSpan={9} className="text-center py-12 text-muted-foreground">Memuat...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={8} className="text-center py-12 text-muted-foreground">Memuat...</TableCell></TableRow>
                     ) : orders.length === 0 ? (
-                      <TableRow><TableCell colSpan={9} className="text-center py-12 text-muted-foreground">Belum ada PO diterima</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={8} className="text-center py-12 text-muted-foreground">Belum ada PO diterima</TableCell></TableRow>
                     ) : orders.map((po) => <PORow key={po.id} po={po} showActions={false} />)}
                   </TableBody>
                 </Table>
@@ -1384,77 +1353,69 @@ export default function PembelianPage() {
 
           {/* ===== TAB: SUPPLIER ===== */}
           {tab === "supplier" && (
-            <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden">
-              <CardContent className="p-0 flex-1 overflow-auto">
-                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="sticky top-0 z-10 bg-white border-b w-8"></TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Nama Supplier</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b">Kontak</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center">Total PO</TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center" title="Rata-rata lead time dari PO berstatus RECEIVED. = (receivedDate - orderDate) / jumlah PO received.">
-                        Avg Lead Time
-                      </TableHead>
-                      <TableHead className="sticky top-0 z-10 bg-white border-b text-center">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(filteredSuppliers as (SupplierType & { _count?: { purchaseOrders: number } })[]).length === 0 ? (
-                      <TableRow><TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
-                        {search ? `Tidak ada supplier yang cocok dengan "${search}"` : "Belum ada supplier"}
-                      </TableCell></TableRow>
-                    ) : (
-                      (filteredSuppliers as (SupplierType & { _count?: { purchaseOrders: number } })[]).map((s) => {
-                        const searchLower = search.toLowerCase();
-                        const skus = supplierSkus[s.id] ?? [];
-                        // Auto-expand kalau search match by SKU/product (bukan cuma by nama supplier)
-                        const hasMatchingSku = search
-                          ? skus.some(
-                              (sku) =>
-                                sku.sku.toLowerCase().includes(searchLower) ||
-                                sku.name.toLowerCase().includes(searchLower)
-                            )
-                          : false;
-                        const isExpanded = expandedSupplier === s.id || hasMatchingSku;
-                        return (
-                          <>
-                            <TableRow key={s.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => toggleSupplierExpand(s.id)}>
-                              <TableCell className="w-8">
-                                {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                              </TableCell>
-                              <TableCell className="font-medium">
-                                {(s as SupplierDetail).shopeeUrl ? (
-                                  <a href={(s as SupplierDetail).shopeeUrl!} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
-                                    {s.name}
-                                  </a>
-                                ) : s.name}
-                              </TableCell>
-                              <TableCell className="text-muted-foreground">{s.contact || "-"}</TableCell>
-                              <TableCell className="text-center"><Badge variant="secondary">{(s as SupplierDetail)._count?.purchaseOrders ?? 0}</Badge></TableCell>
-                              <TableCell className="text-center">
-                                {(() => {
-                                  const lt = supplierLeadTimes[s.id];
-                                  if (!lt || lt.avg === null) {
-                                    return <span className="text-muted-foreground">—</span>;
-                                  }
-                                  return (
-                                    <span title={`Berdasarkan ${lt.sampleCount} PO received`}>
-                                      <span className="font-medium">{lt.avg.toFixed(1)}</span>
-                                      <span className="text-xs text-muted-foreground ml-1">hari</span>
-                                      <span className="text-[10px] text-muted-foreground ml-1">({lt.sampleCount})</span>
-                                    </span>
-                                  );
-                                })()}
-                              </TableCell>
-                              <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                                <Button size="sm" variant="ghost" onClick={() => openEditSupplier(s as SupplierDetail)}>Edit</Button>
-                              </TableCell>
-                            </TableRow>
-                            {isExpanded && (
-                              <TableRow key={`${s.id}-detail`} className="bg-muted/20 hover:bg-muted/20">
-                                <TableCell colSpan={6} className="p-0">
-                                  <div className="px-8 py-3 space-y-3">
+            <div className="flex-1 min-h-0 overflow-auto pb-1">
+              {(filteredSuppliers as (SupplierType & { _count?: { purchaseOrders: number } })[]).length === 0 ? (
+                <Card>
+                  <CardContent className="py-12 text-center text-[13px] text-muted-foreground">
+                    {search ? `Tidak ada supplier yang cocok dengan "${search}"` : "Belum ada supplier"}
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {(filteredSuppliers as (SupplierType & { _count?: { purchaseOrders: number } })[]).map((s) => {
+                    const searchLower = search.toLowerCase();
+                    const skus = supplierSkus[s.id] ?? [];
+                    const skusLoaded = supplierSkus[s.id] !== undefined;
+                    // Auto-expand kalau search match by SKU/product (bukan cuma by nama supplier)
+                    const hasMatchingSku = search
+                      ? skus.some(
+                          (sku) =>
+                            sku.sku.toLowerCase().includes(searchLower) ||
+                            sku.name.toLowerCase().includes(searchLower)
+                        )
+                      : false;
+                    const isExpanded = expandedSupplier === s.id || hasMatchingSku;
+                    const lt = supplierLeadTimes[s.id];
+                    const totalBeli = skusLoaded ? skus.reduce((sum, sku) => sum + sku.totalQty * sku.avgPrice, 0) : null;
+                    const initials = s.name.replace(/[^a-zA-Z ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "S";
+                    return (
+                      <div
+                        key={s.id}
+                        className={`cursor-pointer rounded-xl bg-card p-4 ring-1 ring-border shadow-xs transition-shadow hover:shadow-sm ${isExpanded ? "md:col-span-2" : ""}`}
+                        onClick={() => toggleSupplierExpand(s.id)}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] bg-accent text-[14px] font-bold text-primary">
+                            {initials}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[14px] font-bold text-foreground">
+                              {(s as SupplierDetail).shopeeUrl ? (
+                                <a href={(s as SupplierDetail).shopeeUrl!} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
+                                  {s.name}
+                                </a>
+                              ) : s.name}
+                            </div>
+                            <div className="mt-0.5 truncate font-mono text-[11.5px] text-muted-foreground">{s.contact || "—"}</div>
+                          </div>
+                          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); openEditSupplier(s as SupplierDetail); }}>Edit</Button>
+                        </div>
+                        <div className="mt-3.5 grid grid-cols-3 gap-2">
+                          <div className="rounded-[10px] bg-muted px-3 py-2">
+                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">SKU</div>
+                            <div className="font-mono text-[16px] font-semibold text-foreground">{skusLoaded ? skus.length : "—"}</div>
+                          </div>
+                          <div className="rounded-[10px] bg-muted px-3 py-2" title={lt?.avg != null ? `Rata-rata dari ${lt.sampleCount} PO received` : "Belum ada PO received"}>
+                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Lead time</div>
+                            <div className="font-mono text-[16px] font-semibold text-foreground">{lt?.avg != null ? `${lt.avg.toFixed(1)}h` : "—"}</div>
+                          </div>
+                          <div className="rounded-[10px] bg-muted px-3 py-2" title="Estimasi dari total qty × harga rata-rata per SKU">
+                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Total beli</div>
+                            <div className="font-mono text-[16px] font-semibold text-foreground">{totalBeli != null ? rpShort(totalBeli) : "—"}</div>
+                          </div>
+                        </div>
+                        {isExpanded && (
+                          <div className="mt-4 space-y-3 border-t border-border/60 pt-3" onClick={(e) => e.stopPropagation()}>
                                     {(s as SupplierDetail).note && <p className="text-xs text-muted-foreground">Catatan: {(s as SupplierDetail).note}</p>}
                                     {skus.length === 0 ? (
                                       <p className="text-xs text-muted-foreground">
@@ -1484,7 +1445,7 @@ export default function PembelianPage() {
                                             return (
                                               <tr
                                                 key={sku.sku}
-                                                className={`border-b border-border/20 ${matches ? "bg-yellow-50" : ""}`}
+                                                className={`border-b border-border/20 ${matches ? "bg-warning-muted" : ""}`}
                                               >
                                                 <td className="py-1.5 font-mono text-xs text-primary">{sku.sku}</td>
                                                 <td className="py-1.5">{sku.name}</td>
@@ -1530,7 +1491,7 @@ export default function PembelianPage() {
                                                 <td className="py-1.5 text-right">
                                                   {po.totalInvoice != null ? `Rp ${formatRp(po.totalInvoice)}` : "—"}
                                                 </td>
-                                                <td className={`py-1.5 text-right text-xs ${po.itemCount === 0 ? "text-red-600 font-semibold" : "text-muted-foreground"}`} title={po.itemCount === 0 ? "PO ini tidak punya items — kemungkinan produk pernah dihapus" : ""}>
+                                                <td className={`py-1.5 text-right text-xs ${po.itemCount === 0 ? "text-danger font-semibold" : "text-muted-foreground"}`} title={po.itemCount === 0 ? "PO ini tidak punya items — kemungkinan produk pernah dihapus" : ""}>
                                                   {po.itemCount}
                                                 </td>
                                               </tr>
@@ -1539,18 +1500,14 @@ export default function PembelianPage() {
                                         </table>
                                       </div>
                                     )}
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            )}
-                          </>
-                        );
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </>
       )}
@@ -1558,7 +1515,7 @@ export default function PembelianPage() {
       {/* ===== DIALOG: EDIT SUPPLIER ===== */}
       {editSupplier && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setEditSupplier(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-4">{editSupplier.id ? "Edit" : "Tambah"} Supplier</h3>
             <div className="space-y-3">
               <div className="space-y-1.5">
@@ -1596,7 +1553,7 @@ export default function PembelianPage() {
       {/* ===== DIALOG: BUY LINKS ===== */}
       {buyLinksProduct && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={() => setBuyLinksProduct(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-1">Link CO</h3>
             <p className="text-sm text-muted-foreground mb-4">{buyLinksProduct.name}</p>
 
@@ -1613,7 +1570,7 @@ export default function PembelianPage() {
                       <p className="text-sm font-medium text-primary hover:underline">{link.label}</p>
                       <p className="text-xs text-muted-foreground truncate">{link.url}</p>
                     </a>
-                    <button onClick={(e) => { e.preventDefault(); deleteBuyLink(link.id); }} className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 p-1">
+                    <button onClick={(e) => { e.preventDefault(); deleteBuyLink(link.id); }} className="opacity-0 group-hover:opacity-100 text-danger/70 hover:text-danger p-1">
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -1646,7 +1603,7 @@ export default function PembelianPage() {
       {/* ===== DIALOG: MANUAL PO PICKER ===== */}
       {manualPicker && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setManualPicker(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-1">Manual PO</h3>
             <p className="text-sm text-muted-foreground mb-3">Pilih produk yang ingin dibeli manual</p>
 
@@ -1669,7 +1626,7 @@ export default function PembelianPage() {
                   return (
                     <span key={pid} className="inline-flex items-center gap-1 bg-primary/10 text-primary text-xs px-2 py-1 rounded-full">
                       {p.sku} (x{qty})
-                      <button onClick={() => setManualSelected((prev) => { const next = new Map(prev); next.delete(pid); return next; })} className="hover:text-red-500"><X className="h-3 w-3" /></button>
+                      <button onClick={() => setManualSelected((prev) => { const next = new Map(prev); next.delete(pid); return next; })} className="hover:text-danger"><X className="h-3 w-3" /></button>
                     </span>
                   );
                 })}
@@ -1759,7 +1716,7 @@ export default function PembelianPage() {
 
       {bulkDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setBulkDialog(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-1">Buat Purchase Order</h3>
             <p className="text-sm text-muted-foreground mb-4">{bulkDialog.length} produk</p>
 
@@ -1767,10 +1724,10 @@ export default function PembelianPage() {
               const flagged = bulkDialog.filter((i) => i.poPendingQty > 0);
               if (flagged.length === 0) return null;
               return (
-                <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <div className="mb-4 rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-sm text-warning">
                   <p className="font-semibold">⚠️ {flagged.length} SKU sudah punya PO menunggu approval</p>
-                  <p className="mt-0.5 text-amber-700">{flagged.map((i) => i.sku).join(", ")}</p>
-                  <p className="mt-0.5 text-xs text-amber-600">Cek dulu sebelum ajukan biar nggak dobel beli.</p>
+                  <p className="mt-0.5 text-warning">{flagged.map((i) => i.sku).join(", ")}</p>
+                  <p className="mt-0.5 text-xs text-warning">Cek dulu sebelum ajukan biar nggak dobel beli.</p>
                 </div>
               );
             })()}
@@ -1812,7 +1769,7 @@ export default function PembelianPage() {
                       onBlur={() => setTimeout(() => setShowSupplierDropdown(false), 200)}
                     />
                     {showSupplierDropdown && (
-                      <div className="absolute z-[60] mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
+                      <div className="absolute z-[60] mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
                         {suppliers
                           .filter(s => !buySupplierSearch || s.name.toLowerCase().includes(buySupplierSearch.toLowerCase()))
                           .map(s => (
@@ -1870,9 +1827,9 @@ export default function PembelianPage() {
                             {item.name}
                           </button>
                           {(buyLinksCount[item.productId] ?? 0) >= 1 ? (
-                            <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">{buyLinksCount[item.productId]} link</span>
+                            <span className="text-[10px] bg-success-muted text-success px-1.5 py-0.5 rounded-full">{buyLinksCount[item.productId]} link</span>
                           ) : (
-                            <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full">0 link</span>
+                            <span className="text-[10px] bg-danger-muted text-danger px-1.5 py-0.5 rounded-full">0 link</span>
                           )}
                         </div>
                       </TableCell>
@@ -1906,7 +1863,7 @@ export default function PembelianPage() {
               return (
                 <>
                   {errors.length > 0 && (
-                    <div className="text-xs text-red-600 space-y-0.5 mb-2">
+                    <div className="text-xs text-danger space-y-0.5 mb-2">
                       {errors.map((e, i) => <p key={i}>• {e}</p>)}
                     </div>
                   )}
@@ -1931,7 +1888,7 @@ export default function PembelianPage() {
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setReceiveDialog(null)}>
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold mb-1">Terima Barang</h3>
               <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{receiveDialog.poNumber}</span></p>
 
@@ -1965,7 +1922,7 @@ export default function PembelianPage() {
                       const received = parseInt(receiveQtys[item.id] ?? String(ordered)) || 0;
                       const isDiff = received !== ordered;
                       return (
-                        <tr key={item.id} className={`border-b ${isDiff ? "bg-amber-50" : ""}`}>
+                        <tr key={item.id} className={`border-b ${isDiff ? "bg-warning-muted" : ""}`}>
                           <td className="py-2 px-3 font-mono text-xs text-primary">{item.product.sku}</td>
                           <td className="py-2 px-3">{item.product.name}</td>
                           <td className="py-2 px-3 text-right text-muted-foreground">{ordered}</td>
@@ -1976,7 +1933,7 @@ export default function PembelianPage() {
                               max={ordered}
                               value={receiveQtys[item.id] ?? String(ordered)}
                               onChange={(e) => setReceiveQtys(prev => ({ ...prev, [item.id]: e.target.value }))}
-                              className={`w-20 h-7 text-right text-sm rounded border px-2 ml-auto block ${isDiff ? "border-amber-400 bg-amber-50" : "border-input"}`}
+                              className={`w-20 h-7 text-right text-sm rounded border px-2 ml-auto block ${isDiff ? "border-warning bg-warning-muted" : "border-input"}`}
                             />
                           </td>
                         </tr>
@@ -1987,7 +1944,7 @@ export default function PembelianPage() {
                     <tr className="text-xs font-semibold border-t">
                       <td colSpan={2} className="py-2 px-3 text-right">Total:</td>
                       <td className="py-2 px-3 text-right">{totalOrdered}</td>
-                      <td className={`py-2 px-3 text-right ${hasDifference ? "text-amber-600" : "text-green-600"}`}>{totalReceived}</td>
+                      <td className={`py-2 px-3 text-right ${hasDifference ? "text-warning" : "text-success"}`}>{totalReceived}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -1995,7 +1952,7 @@ export default function PembelianPage() {
 
               {/* Difference warning */}
               {hasDifference && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3 text-xs text-amber-700">
+                <div className="bg-warning-muted border border-warning-border rounded-lg px-3 py-2 mb-3 text-xs text-warning">
                   Selisih: {totalReceived - totalOrdered} pcs dari pesanan. Hanya qty yang diterima yang masuk ke stok.
                 </div>
               )}
@@ -2023,7 +1980,7 @@ export default function PembelianPage() {
         const totalHarga = orderDialog.items.reduce((s, i) => s + (parseFloat(orderPrices[i.id] || "0") || 0) * i.quantity, 0);
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setOrderDialog(null)}>
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold mb-1">Detail Order</h3>
               <p className="text-sm text-muted-foreground">PO: <span className="font-mono text-primary">{orderDialog.poNumber}</span> · {orderDialog.source === "shopee" ? "Shopee" : "WA Langganan"}</p>
               <p className="text-sm text-muted-foreground mb-4">Gudang Tujuan: <span className="font-medium text-foreground">{orderDialog.warehouse?.name ?? "-"}</span></p>
@@ -2089,7 +2046,7 @@ export default function PembelianPage() {
       {/* Bayar dialog (FINANCE/OWNER, ORDERED→PAID) */}
       {payDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPayDialog(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-3">Bayar Pesanan</h3>
             <div className="rounded-lg border border-border/60 divide-y divide-border/40 mb-4 text-sm">
               <div className="flex justify-between gap-3 px-3 py-2"><span className="text-muted-foreground">No. PO</span><span className="font-mono text-primary">{payDialog.poNumber}</span></div>

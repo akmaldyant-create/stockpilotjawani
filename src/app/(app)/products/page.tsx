@@ -100,7 +100,7 @@ export default function ProductsPage() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Produk</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Produk</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5 tabular-nums">{total.toLocaleString()} produk terdaftar</p>
         </div>
         <Link href="/products/new">
@@ -186,7 +186,7 @@ export default function ProductsPage() {
                     </TableCell>
                     <TableCell>
                       {product.totalStock === 0 ? (
-                        <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200 text-[10px] px-1.5 py-0 h-4">Habis</Badge>
+                        <Badge className="bg-danger-muted text-danger hover:bg-danger-muted border-danger-border text-[10px] px-1.5 py-0 h-4">Habis</Badge>
                       ) : (
                         <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-primary/20 text-[10px] px-1.5 py-0 h-4">Aman</Badge>
                       )}

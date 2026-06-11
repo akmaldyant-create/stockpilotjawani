@@ -110,17 +110,17 @@ export default function ApprovalPage() {
   return (
     <div className="space-y-4 max-w-4xl">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-100 shrink-0">
-          <ShieldCheck className="h-5 w-5 text-purple-600" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-muted shrink-0">
+          <ShieldCheck className="h-5 w-5 text-violet" />
         </div>
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Approval Pembelian</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Approval Pembelian</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Setujui / tolak tiap SKU sebelum PO diorder ke supplier</p>
         </div>
       </div>
 
       {!canApprove && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+        <div className="rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
           Mode lihat saja — hanya <b>head advertiser</b> yang bisa approve / reject.
         </div>
       )}
@@ -187,7 +187,7 @@ export default function ApprovalPage() {
                                 size="sm"
                                 variant={isApprove ? "default" : "outline"}
                                 disabled={!canApprove}
-                                className={isApprove ? "h-7 px-2 bg-green-600 hover:bg-green-700" : "h-7 px-2 text-green-700 border-green-300 hover:bg-green-50"}
+                                className={isApprove ? "h-7 px-2 bg-success hover:bg-success/85" : "h-7 px-2 text-success border-success-border hover:bg-success-muted"}
                                 onClick={() => setItem(it.id, { mode: "approve" })}
                                 title="Setujui SKU ini"
                               >
@@ -208,7 +208,7 @@ export default function ApprovalPage() {
                                 size="sm"
                                 variant={!isApprove ? "default" : "outline"}
                                 disabled={!canApprove}
-                                className={!isApprove ? "h-7 px-2 bg-red-600 hover:bg-red-700" : "h-7 px-2 text-red-600 border-red-300 hover:bg-red-50"}
+                                className={!isApprove ? "h-7 px-2 bg-danger hover:bg-danger/85" : "h-7 px-2 text-danger border-danger-border hover:bg-danger-muted"}
                                 onClick={() => setItem(it.id, { mode: "reject" })}
                                 title="Tolak SKU ini"
                               >

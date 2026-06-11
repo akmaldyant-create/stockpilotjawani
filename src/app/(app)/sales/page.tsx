@@ -130,13 +130,13 @@ function TrendBadge({ percent }: { percent: number }) {
   }
   if (percent > 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-green-600 font-medium">
+      <span className="inline-flex items-center gap-1 text-xs text-success font-medium">
         <TrendingUp className="h-3 w-3" /> +{percent.toFixed(0)}%
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-red-600 font-medium">
+    <span className="inline-flex items-center gap-1 text-xs text-danger font-medium">
       <TrendingDown className="h-3 w-3" /> {percent.toFixed(0)}%
     </span>
   );
@@ -217,7 +217,7 @@ export default function SalesPage() {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Sales</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Sales</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">
             Data penjualan 14 hari terakhir
           </p>
@@ -237,17 +237,17 @@ export default function SalesPage() {
 
       {/* Missing days alert */}
       {data?.missingDates && data.missingDates.length > 0 && (
-        <Card className="rounded-2xl border-amber-300 bg-amber-50/60">
+        <Card className="rounded-2xl border-warning-border bg-warning-muted/60">
           <CardContent className="py-2.5 px-3 flex items-start gap-2">
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+            <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0 mt-0.5" />
             <div className="text-[12px]">
-              <p className="font-semibold text-amber-900 leading-tight">
+              <p className="font-semibold text-warning leading-tight">
                 {data.missingDates.length} hari belum ada data sales
               </p>
-              <p className="text-[11px] text-amber-800 mt-0.5">
+              <p className="text-[11px] text-warning mt-0.5">
                 Tanggal: {data.missingDates.map((d) => formatDate(d, false)).join(", ")}
               </p>
-              <p className="text-[11px] text-amber-700 mt-0.5">
+              <p className="text-[11px] text-warning mt-0.5">
                 Klik Sync Scalev di atas, tunggu cron otomatis jam 03:00 WIB, atau upload manual via Quick Upload.
               </p>
             </div>
@@ -429,7 +429,7 @@ export default function SalesPage() {
                             <TableCell className="text-right text-[12px] text-muted-foreground tabular-nums">
                               {p.channels.scalev > 0 ? p.channels.scalev.toLocaleString() : "-"}
                             </TableCell>
-                            <TableCell className="text-right text-[12px] text-orange-600 tabular-nums">
+                            <TableCell className="text-right text-[12px] text-orange tabular-nums">
                               {p.channels.shopee > 0 ? p.channels.shopee.toLocaleString() : "-"}
                             </TableCell>
                             <TableCell className="text-right text-[12px] font-semibold tabular-nums">
@@ -457,7 +457,7 @@ export default function SalesPage() {
                                       p.dailyData.map((d) => (
                                         <div
                                           key={d.date}
-                                          className="text-center rounded-lg border border-border/40 bg-white py-1.5 px-1"
+                                          className="text-center rounded-lg border border-border/40 bg-card py-1.5 px-1"
                                         >
                                           <p className="text-[9px] text-muted-foreground tabular-nums">
                                             {formatDate(d.date, false)}

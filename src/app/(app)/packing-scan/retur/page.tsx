@@ -310,16 +310,16 @@ export default function ReturScanPage() {
 
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
-    if (ch === "shopee") return "bg-orange-100 text-orange-700";
+    if (ch === "shopee") return "bg-orange-muted text-orange";
     if (ch === "tiktok") return "bg-pink-100 text-pink-700";
-    return "bg-purple-100 text-purple-700";
+    return "bg-violet-muted text-violet";
   };
 
   return (
     <div className="space-y-3 max-w-2xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight flex items-center gap-1.5">
+          <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-1.5">
             <Undo2 className="h-5 w-5" />
             Scan Retur
           </h1>
@@ -346,7 +346,7 @@ export default function ReturScanPage() {
       </div>
 
       {/* Panduan pakai */}
-      <Card className="rounded-2xl border-sky-200 bg-sky-50/50">
+      <Card className="rounded-2xl border-info-border bg-info-muted/50">
         <CardContent className="py-2.5 px-3">
           <button
             type="button"
@@ -354,14 +354,14 @@ export default function ReturScanPage() {
             className="w-full flex items-center justify-between gap-2 text-left"
           >
             <div className="flex items-center gap-1.5">
-              <Info className="h-4 w-4 text-sky-600 shrink-0" />
-              <span className="font-semibold text-sky-900 text-[12px]">Cara pakai Scan Retur</span>
+              <Info className="h-4 w-4 text-info shrink-0" />
+              <span className="font-semibold text-info text-[12px]">Cara pakai Scan Retur</span>
             </div>
-            {guideOpen ? <ChevronUp className="h-3.5 w-3.5 text-sky-700" /> : <ChevronDown className="h-3.5 w-3.5 text-sky-700" />}
+            {guideOpen ? <ChevronUp className="h-3.5 w-3.5 text-info" /> : <ChevronDown className="h-3.5 w-3.5 text-info" />}
           </button>
 
           {guideOpen && (
-            <div className="mt-2.5 space-y-2.5 text-[12px] text-sky-950">
+            <div className="mt-2.5 space-y-2.5 text-[12px] text-foreground">
               <div>
                 <p className="font-semibold mb-1">🎯 Kapan pakai halaman ini?</p>
                 <p className="text-xs">Setiap ada paket balik (retur) dari kurir. Tujuan: mencatat resi retur + memastikan stok barang yang bagus kembali ke gudang.</p>
@@ -375,8 +375,8 @@ export default function ReturScanPage() {
                   <li>Sistem cari resi-nya di data order</li>
                   <li>Pilih <b>kondisi barang</b>:
                     <ul className="list-disc list-inside pl-4 mt-0.5">
-                      <li><b className="text-green-700">Baik (+stok)</b> → barang masih layak jual, stok gudang bertambah otomatis</li>
-                      <li><b className="text-red-700">Rusak (log saja)</b> → barang nggak bisa dijual, cuma dicatat. Stok gudang <b>tidak</b> bertambah</li>
+                      <li><b className="text-success">Baik (+stok)</b> → barang masih layak jual, stok gudang bertambah otomatis</li>
+                      <li><b className="text-danger">Rusak (log saja)</b> → barang nggak bisa dijual, cuma dicatat. Stok gudang <b>tidak</b> bertambah</li>
                     </ul>
                   </li>
                   <li>Cek qty per produk (boleh dikurangi kalau cuma sebagian yang retur)</li>
@@ -385,7 +385,7 @@ export default function ReturScanPage() {
                 </ol>
               </div>
 
-              <div className="rounded-md bg-blue-100/60 p-2 border border-blue-200">
+              <div className="rounded-md bg-info-muted/60 p-2 border border-info-border">
                 <p className="font-semibold mb-1">🔵 Kartu BIRU — resi terdata</p>
                 <p className="text-xs mb-1">Sistem otomatis tampilin produk + gudang + channel. Ada 2 sumber:</p>
                 <ul className="text-xs list-disc list-inside pl-2 space-y-0.5">
@@ -394,7 +394,7 @@ export default function ReturScanPage() {
                 </ul>
               </div>
 
-              <div className="rounded-md bg-amber-100/60 p-2 border border-amber-200">
+              <div className="rounded-md bg-warning-muted/60 p-2 border border-warning-border">
                 <p className="font-semibold mb-1">🟡 Kartu KUNING — resi tidak terdata (isi manual)</p>
                 <p className="text-xs mb-1">
                   Muncul kalau resi-nya belum ada di sistem — biasanya resi lama (sebelum pakai StockPilot) atau order dari channel yang belum kita upload.
@@ -426,7 +426,7 @@ export default function ReturScanPage() {
         <button
           onClick={() => setMode("camera")}
           className={`px-3 py-1 text-[11px] font-medium rounded-md transition-colors inline-flex items-center ${
-            mode === "camera" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
+            mode === "camera" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
           }`}
         >
           <Camera className="mr-1 h-3 w-3" />
@@ -435,7 +435,7 @@ export default function ReturScanPage() {
         <button
           onClick={() => setMode("manual")}
           className={`px-3 py-1 text-[11px] font-medium rounded-md transition-colors inline-flex items-center ${
-            mode === "manual" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
+            mode === "manual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
           }`}
         >
           <Keyboard className="mr-1 h-3 w-3" />
@@ -464,15 +464,15 @@ export default function ReturScanPage() {
 
       {/* Preview */}
       {preview && (
-        <Card className={`rounded-2xl ${preview.source === "manual" ? "border-amber-300 bg-amber-50/50" : "border-blue-300 bg-blue-50/50"}`}>
+        <Card className={`rounded-2xl ${preview.source === "manual" ? "border-warning-border bg-warning-muted/50" : "border-info-border bg-info-muted/50"}`}>
           <CardContent className="py-3 px-3.5 space-y-2.5">
             <div className="flex items-center gap-1.5">
-              <Undo2 className={`h-4 w-4 ${preview.source === "manual" ? "text-amber-600" : "text-blue-600"}`} />
+              <Undo2 className={`h-4 w-4 ${preview.source === "manual" ? "text-warning" : "text-info"}`} />
               <span className="font-semibold text-foreground text-[13px]">
                 {preview.source === "manual" ? "Retur Manual" : "Konfirmasi Retur"}
               </span>
               {preview.source === "pending_return" && (
-                <Badge className="bg-amber-100 text-amber-700 border border-amber-200 text-[10px] px-1.5 py-0 h-4">RTS Mengantar</Badge>
+                <Badge className="bg-warning-muted text-warning border border-warning-border text-[10px] px-1.5 py-0 h-4">RTS Mengantar</Badge>
               )}
               {isLookupSource && (
                 <Badge className={`${channelColor(preview.channel)} text-[10px] px-1.5 py-0 h-4`}>{preview.channel}</Badge>
@@ -481,7 +481,7 @@ export default function ReturScanPage() {
             <div className="text-[12px]">
               <p><span className="text-muted-foreground">Resi:</span> <span className="font-mono">{preview.resi}</span></p>
               {preview.source === "manual" && (
-                <p className="text-[11px] text-amber-700 mt-0.5">Resi tidak terdata. Isi gudang, channel, dan produk manual.</p>
+                <p className="text-[11px] text-warning mt-0.5">Resi tidak terdata. Isi gudang, channel, dan produk manual.</p>
               )}
             </div>
 
@@ -536,7 +536,7 @@ export default function ReturScanPage() {
               <Button
                 variant={condition === "GOOD" ? "default" : "outline"}
                 size="sm"
-                className={condition === "GOOD" ? "bg-green-600 hover:bg-green-700" : ""}
+                className={condition === "GOOD" ? "bg-success hover:bg-success/85" : ""}
                 onClick={() => setCondition("GOOD")}
               >
                 <CheckCircle className="mr-1.5 h-4 w-4" />
@@ -545,7 +545,7 @@ export default function ReturScanPage() {
               <Button
                 variant={condition === "DAMAGED" ? "default" : "outline"}
                 size="sm"
-                className={condition === "DAMAGED" ? "bg-red-600 hover:bg-red-700" : ""}
+                className={condition === "DAMAGED" ? "bg-danger hover:bg-danger/85" : ""}
                 onClick={() => setCondition("DAMAGED")}
               >
                 <AlertCircle className="mr-1.5 h-4 w-4" />
@@ -554,7 +554,7 @@ export default function ReturScanPage() {
               <Button
                 variant={condition === "DIFFERENT" ? "default" : "outline"}
                 size="sm"
-                className={condition === "DIFFERENT" ? "bg-amber-600 hover:bg-amber-700" : ""}
+                className={condition === "DIFFERENT" ? "bg-warning hover:bg-warning/85" : ""}
                 onClick={() => setCondition("DIFFERENT")}
               >
                 <AlertCircle className="mr-1.5 h-4 w-4" />
@@ -563,7 +563,7 @@ export default function ReturScanPage() {
             </div>
 
             {condition === "DIFFERENT" && (
-              <p className="text-[11px] text-amber-700 bg-amber-100/60 border border-amber-200 rounded-md px-2 py-1.5">
+              <p className="text-[11px] text-warning bg-warning-muted/60 border border-warning-border rounded-md px-2 py-1.5">
                 Barang yang balik beda dari resi. Input SKU + qty yang sebenarnya diterima — stok akan bertambah sesuai input.
               </p>
             )}
@@ -574,7 +574,7 @@ export default function ReturScanPage() {
                 <p className="text-xs text-muted-foreground italic">Belum ada produk. Tambah dari bawah.</p>
               )}
               {displayedItems.map((item) => (
-                <div key={item.productId} className="rounded-md border bg-white p-2 flex items-center justify-between gap-2">
+                <div key={item.productId} className="rounded-md border bg-card p-2 flex items-center justify-between gap-2">
                   <div className="text-xs flex-1 min-w-0">
                     <p className="font-mono text-primary truncate">{item.sku}</p>
                     <p className="text-muted-foreground truncate">{item.name}</p>
@@ -589,7 +589,7 @@ export default function ReturScanPage() {
                       className="w-16 h-8 text-center text-sm"
                     />
                     {canEditItems ? (
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-500" onClick={() => removeProduct(item.productId)}>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-danger" onClick={() => removeProduct(item.productId)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     ) : (
@@ -622,7 +622,7 @@ export default function ReturScanPage() {
                       <button
                         key={p.id}
                         onClick={() => addProduct(p)}
-                        className="w-full text-left text-xs p-1.5 rounded hover:bg-amber-50 border flex items-center justify-between"
+                        className="w-full text-left text-xs p-1.5 rounded hover:bg-warning-muted border flex items-center justify-between"
                       >
                         <span>
                           <span className="font-mono text-primary">{p.sku}</span> — {p.name}
@@ -657,10 +657,10 @@ export default function ReturScanPage() {
       )}
 
       {lastError && !preview && (
-        <Card className="border-red-300 bg-red-50/50">
+        <Card className="border-danger-border bg-danger-muted/50">
           <CardContent className="py-4 flex items-center gap-2">
-            <AlertCircle className="h-5 w-5 text-red-500 shrink-0" />
-            <span className="text-sm text-red-700">{lastError}</span>
+            <AlertCircle className="h-5 w-5 text-danger shrink-0" />
+            <span className="text-sm text-danger">{lastError}</span>
           </CardContent>
         </Card>
       )}

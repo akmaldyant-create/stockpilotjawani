@@ -369,14 +369,14 @@ export default function QuickUploadPage() {
 
   const tabConfig = [
     { key: "sales" as UploadTab, label: "Data Sales", icon: ShoppingCart, color: "text-primary", desc: "Upload data penjualan dari Scalev atau Shopee" },
-    { key: "stok" as UploadTab, label: "Stok Gudang", icon: Warehouse, color: "text-blue-600", desc: "Upload snapshot stok terkini per gudang" },
-    { key: "outflow" as UploadTab, label: "Barang Keluar", icon: ArrowUpCircle, color: "text-red-600", desc: "Upload data shipped untuk mutasi barang keluar" },
+    { key: "stok" as UploadTab, label: "Stok Gudang", icon: Warehouse, color: "text-info", desc: "Upload snapshot stok terkini per gudang" },
+    { key: "outflow" as UploadTab, label: "Barang Keluar", icon: ArrowUpCircle, color: "text-danger", desc: "Upload data shipped untuk mutasi barang keluar" },
   ];
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Quick Upload</h1>
+        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Quick Upload</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Import data sales, stok gudang, dan mutasi barang</p>
       </div>
 
@@ -387,7 +387,7 @@ export default function QuickUploadPage() {
             key={t.key}
             onClick={() => switchTab(t.key)}
             className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-              activeTab === t.key ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              activeTab === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
           >
             <t.icon className={`h-4 w-4 ${activeTab === t.key ? t.color : ""}`} />
@@ -434,7 +434,7 @@ export default function QuickUploadPage() {
                 <button
                   onClick={() => handleReset("sales")}
                   disabled={resetting}
-                  className="flex items-center gap-1.5 text-xs text-red-500 hover:text-red-700 transition-colors mt-1"
+                  className="flex items-center gap-1.5 text-xs text-danger hover:text-danger transition-colors mt-1"
                 >
                   <Trash2 className="h-3 w-3" />
                   {resetting ? "Mereset..." : "Reset semua data sales"}
@@ -442,9 +442,9 @@ export default function QuickUploadPage() {
               </>
             )}
             {activeTab === "stok" && (
-              <Card className="border-blue-300 bg-blue-50/50">
+              <Card className="border-info-border bg-info-muted/50">
                 <CardContent className="py-4 text-sm">
-                  <p className="font-medium text-blue-700 mb-2">Stok Gudang (Snapshot)</p>
+                  <p className="font-medium text-info mb-2">Stok Gudang (Snapshot)</p>
                   <p className="text-muted-foreground">Upload file stok terkini dari masing-masing gudang. Stok akan di-overwrite dengan nilai baru.</p>
                   <ul className="text-xs text-muted-foreground mt-2 space-y-1">
                     <li>• Kolom: <code>SKU</code> + <code>Gudang</code> + <code>Stock Sekarang</code></li>
@@ -455,16 +455,16 @@ export default function QuickUploadPage() {
             )}
             {activeTab === "outflow" && (
               <>
-              <Card className="border-red-300 bg-red-50/50">
+              <Card className="border-danger-border bg-danger-muted/50">
                 <CardContent className="py-4 text-sm">
-                  <p className="font-medium text-red-700 mb-2">Barang Keluar (Shipped)</p>
+                  <p className="font-medium text-danger mb-2">Barang Keluar (Shipped)</p>
                   <p className="text-muted-foreground">Upload Shopee Excel atau Data Mengantar. <strong>Scalev tidak bisa dipakai</strong> untuk Barang Keluar — Scalev = sumber sales.</p>
-                  <div className="flex items-center gap-2 mt-3 p-2 rounded-md bg-white border">
+                  <div className="flex items-center gap-2 mt-3 p-2 rounded-md bg-card border">
                     <button
                       onClick={() => setPendingScan(!pendingScan)}
-                      className={`relative w-9 h-5 rounded-full transition-colors ${pendingScan ? "bg-primary" : "bg-gray-300"}`}
+                      className={`relative w-9 h-5 rounded-full transition-colors ${pendingScan ? "bg-primary" : "bg-neutral-border"}`}
                     >
-                      <span className={`block w-4 h-4 rounded-full bg-white shadow transition-transform absolute top-0.5 ${pendingScan ? "translate-x-4.5" : "translate-x-0.5"}`} />
+                      <span className={`block w-4 h-4 rounded-full bg-card shadow transition-transform absolute top-0.5 ${pendingScan ? "translate-x-4.5" : "translate-x-0.5"}`} />
                     </button>
                     <span className="text-xs font-medium">{pendingScan ? "Tunggu scan packing" : "Langsung catat barang keluar"}</span>
                   </div>
@@ -478,7 +478,7 @@ export default function QuickUploadPage() {
               <button
                 onClick={() => handleReset("mutations")}
                 disabled={resetting}
-                className="flex items-center gap-1.5 text-xs text-red-500 hover:text-red-700 transition-colors mt-1"
+                className="flex items-center gap-1.5 text-xs text-danger hover:text-danger transition-colors mt-1"
               >
                 <Trash2 className="h-3 w-3" />
                 {resetting ? "Mereset..." : "Reset semua mutasi stok"}
@@ -495,10 +495,10 @@ export default function QuickUploadPage() {
             <Badge variant="secondary">{parseResult.rows.length} baris</Badge>
             <Badge className={`${
               detectedFormat === "scalev" ? "bg-primary/10 text-primary" :
-              detectedFormat === "shopee" ? "bg-orange-100 text-orange-700" :
-              detectedFormat === "mengantar" ? "bg-purple-100 text-purple-700" :
-              detectedFormat === "gudang" ? "bg-blue-100 text-blue-700" :
-              "bg-gray-100 text-gray-700"
+              detectedFormat === "shopee" ? "bg-orange-muted text-orange" :
+              detectedFormat === "mengantar" ? "bg-violet-muted text-violet" :
+              detectedFormat === "gudang" ? "bg-info-muted text-info" :
+              "bg-neutral-muted text-foreground"
             } hover:bg-opacity-100`}>
               {detectedFormat === "scalev" ? "Scalev CSV" :
                detectedFormat === "shopee" ? "Shopee Excel" :
@@ -524,7 +524,7 @@ export default function QuickUploadPage() {
                     <label className="text-xs text-muted-foreground">Sampai</label>
                     <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 w-44 text-sm mt-1" />
                   </div>
-                  {(!dateFrom || !dateTo) && <p className="text-xs text-amber-600 mt-4">Wajib isi periode</p>}
+                  {(!dateFrom || !dateTo) && <p className="text-xs text-warning mt-4">Wajib isi periode</p>}
                 </div>
               </CardContent>
             </Card>
@@ -574,7 +574,7 @@ export default function QuickUploadPage() {
                 <div className="flex-1">
                   <p className="text-lg font-bold">Preview Upload</p>
                   <p className="text-sm text-muted-foreground">
-                    {previewData.matchedCount} produk matched • <span className="text-amber-600 font-medium">{previewData.unmatchedCount} belum termapping</span>
+                    {previewData.matchedCount} produk matched • <span className="text-warning font-medium">{previewData.unmatchedCount} belum termapping</span>
                   </p>
                 </div>
                 <Badge variant="secondary">{previewData.totalRows} baris valid</Badge>
@@ -610,17 +610,17 @@ export default function QuickUploadPage() {
               {/* Unmatched items with inline mapping */}
               {previewData.unmatched.length > 0 && (
                 <div className="mb-4">
-                  <p className="text-sm font-medium text-amber-600 mb-2 flex items-center gap-1">
+                  <p className="text-sm font-medium text-warning mb-2 flex items-center gap-1">
                     <AlertCircle className="h-4 w-4" />
                     Belum Termapping ({previewData.unmatchedCount}) — mapping sekarang atau skip
                   </p>
-                  <div className="max-h-64 overflow-auto rounded-md border border-amber-200 bg-amber-50/30">
+                  <div className="max-h-64 overflow-auto rounded-md border border-warning-border bg-warning-muted/30">
                     <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                       <TableHeader>
-                        <TableRow className="bg-amber-100/50">
-                          <TableHead className="text-xs sticky top-0 bg-amber-100/80">Item Name</TableHead>
-                          <TableHead className="text-xs text-right sticky top-0 bg-amber-100/80">Qty</TableHead>
-                          <TableHead className="text-xs sticky top-0 bg-amber-100/80">Pilih Produk</TableHead>
+                        <TableRow className="bg-warning-muted/50">
+                          <TableHead className="text-xs sticky top-0 bg-warning-muted/80">Item Name</TableHead>
+                          <TableHead className="text-xs text-right sticky top-0 bg-warning-muted/80">Qty</TableHead>
+                          <TableHead className="text-xs sticky top-0 bg-warning-muted/80">Pilih Produk</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -645,7 +645,7 @@ export default function QuickUploadPage() {
                                     onFocus={() => setMappingDropdown(item.itemName)} onBlur={() => setTimeout(() => setMappingDropdown(null), 200)}
                                   />
                                   {isOpen && (
-                                    <div className="absolute z-50 mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-40 overflow-auto">
+                                    <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-40 overflow-auto">
                                       {filteredProducts.length === 0 ? (
                                         <div className="p-2 text-xs text-muted-foreground">Tidak ditemukan</div>
                                       ) : filteredProducts.map(p => (
@@ -682,17 +682,17 @@ export default function QuickUploadPage() {
         <div className="space-y-4">
           <Card>
             <CardContent className="py-8 text-center space-y-3">
-              <CheckCircle className="h-12 w-12 text-green-600 mx-auto" />
+              <CheckCircle className="h-12 w-12 text-success mx-auto" />
               <p className="text-xl font-bold">Upload Selesai</p>
               <div className="flex justify-center gap-4 text-sm flex-wrap">
-                {(result.processed ?? 0) > 0 && <span className="text-green-600">{result.processed} berhasil</span>}
-                {(result.salesProcessed ?? 0) > 0 && <span className="text-green-600">{result.salesProcessed} sales diproses</span>}
-                {(result.outflowProcessed ?? 0) > 0 && <span className="text-blue-600">{result.outflowProcessed} mutasi keluar</span>}
-                {(result.pendingCreated ?? 0) > 0 && <span className="text-purple-600">{result.pendingCreated} antrian packing</span>}
-                {(result.pendingSkipped ?? 0) > 0 && <span className="text-gray-500">{result.pendingSkipped} resi sudah ada</span>}
-                {(result.deleted ?? 0) > 0 && <span className="text-blue-600">{result.deleted} data lama dihapus</span>}
-                {(result.skipped ?? 0) > 0 && <span className="text-yellow-600">{result.skipped} dilewati</span>}
-                {(result.noWarehouseCount ?? 0) > 0 && <span className="text-amber-600">{result.noWarehouseCount} tanpa gudang</span>}
+                {(result.processed ?? 0) > 0 && <span className="text-success">{result.processed} berhasil</span>}
+                {(result.salesProcessed ?? 0) > 0 && <span className="text-success">{result.salesProcessed} sales diproses</span>}
+                {(result.outflowProcessed ?? 0) > 0 && <span className="text-info">{result.outflowProcessed} mutasi keluar</span>}
+                {(result.pendingCreated ?? 0) > 0 && <span className="text-violet">{result.pendingCreated} antrian packing</span>}
+                {(result.pendingSkipped ?? 0) > 0 && <span className="text-muted-foreground">{result.pendingSkipped} resi sudah ada</span>}
+                {(result.deleted ?? 0) > 0 && <span className="text-info">{result.deleted} data lama dihapus</span>}
+                {(result.skipped ?? 0) > 0 && <span className="text-warning">{result.skipped} dilewati</span>}
+                {(result.noWarehouseCount ?? 0) > 0 && <span className="text-warning">{result.noWarehouseCount} tanpa gudang</span>}
               </div>
 
               {result.warehouses && result.warehouses.length > 0 && (
@@ -719,7 +719,7 @@ export default function QuickUploadPage() {
 
               {result.unmatched && result.unmatched.length > 0 && (
                 <div className="text-left max-w-lg mx-auto mt-4">
-                  <p className="text-sm font-medium flex items-center gap-1 text-yellow-600 mb-2">
+                  <p className="text-sm font-medium flex items-center gap-1 text-warning mb-2">
                     <AlertCircle className="h-4 w-4" /> Belum termapping ({result.unmatched.length}):
                   </p>
                   <ul className="text-xs text-muted-foreground space-y-1 max-h-32 overflow-y-auto">
@@ -732,12 +732,12 @@ export default function QuickUploadPage() {
               {/* Unmatched SKUs from stok gudang upload */}
               {result.unmatchedSkus && result.unmatchedSkus.length > 0 && (
                 <div className="text-left max-w-lg mx-auto mt-4">
-                  <p className="text-sm font-medium flex items-center gap-1 text-red-600 mb-2">
+                  <p className="text-sm font-medium flex items-center gap-1 text-danger mb-2">
                     <AlertCircle className="h-4 w-4" /> {result.unmatchedSkus.length} SKU tidak ditemukan di database:
                   </p>
-                  <div className="max-h-40 overflow-y-auto text-xs space-y-1 bg-red-50 rounded-lg p-3">
+                  <div className="max-h-40 overflow-y-auto text-xs space-y-1 bg-danger-muted rounded-lg p-3">
                     {result.unmatchedSkus.map((sku, i) => (
-                      <div key={i} className="font-mono text-red-700">{sku}</div>
+                      <div key={i} className="font-mono text-danger">{sku}</div>
                     ))}
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">SKU di atas tidak ter-update stoknya. Pastikan SKU di file sesuai dengan SKU di StockPilot.</p>
@@ -746,7 +746,7 @@ export default function QuickUploadPage() {
 
               {result.errors && result.errors.length > 0 && (
                 <div className="text-left max-w-lg mx-auto mt-4">
-                  <p className="text-sm font-medium flex items-center gap-1 text-yellow-600 mb-2">
+                  <p className="text-sm font-medium flex items-center gap-1 text-warning mb-2">
                     <AlertCircle className="h-4 w-4" /> Peringatan:
                   </p>
                   <ul className="text-xs text-muted-foreground space-y-1 max-h-32 overflow-y-auto">

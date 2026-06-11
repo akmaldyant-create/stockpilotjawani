@@ -121,7 +121,7 @@ export function ProductForm({ initialData }: ProductFormProps) {
               <Label htmlFor="sku">SKU *</Label>
               <div className="flex gap-1 items-center">
                 {skuPrefix && (
-                  <span className="text-sm font-semibold text-green-700 bg-green-50 border border-green-200 rounded px-2 py-1.5 whitespace-nowrap">
+                  <span className="text-sm font-semibold text-success bg-success-muted border border-success-border rounded px-2 py-1.5 whitespace-nowrap">
                     {skuPrefix}-
                   </span>
                 )}

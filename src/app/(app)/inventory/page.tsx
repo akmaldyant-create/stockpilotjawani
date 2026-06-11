@@ -168,7 +168,7 @@ export default function InventoryPage() {
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok Inventory</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
         </div>
         <div
@@ -183,11 +183,11 @@ export default function InventoryPage() {
             onClick={toggleGate}
             disabled={gateOn === null || gatePending || gateEnvKill}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-              gateOn ? "bg-emerald-600" : "bg-gray-300"
+              gateOn ? "bg-success" : "bg-neutral-border"
             }`}
           >
             <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+              className={`inline-block h-4 w-4 transform rounded-full bg-card shadow transition-transform ${
                 gateOn ? "translate-x-6" : "translate-x-1"
               }`}
             />
@@ -213,9 +213,9 @@ export default function InventoryPage() {
       </div>
 
       {negativeCount > 0 && (
-        <div className="bg-red-50 border border-red-200 rounded-2xl px-3 py-2.5 flex flex-col gap-0.5">
-          <span className="text-red-600 text-[12px] font-medium">⚠ {negativeCount} produk memiliki stok minus</span>
-          <span className="text-[11px] text-red-500">Lakukan SO atau upload stok gudang terbaru untuk koreksi.</span>
+        <div className="bg-danger-muted border border-danger-border rounded-2xl px-3 py-2.5 flex flex-col gap-0.5">
+          <span className="text-danger text-[12px] font-medium">⚠ {negativeCount} produk memiliki stok minus</span>
+          <span className="text-[11px] text-danger">Lakukan SO atau upload stok gudang terbaru untuk koreksi.</span>
         </div>
       )}
 
@@ -227,7 +227,7 @@ export default function InventoryPage() {
                 {columns.map((col) => (
                   <TableHead
                     key={col.key}
-                    className={`sticky top-0 z-10 bg-white border-b cursor-pointer select-none hover:bg-muted/50 ${col.align}`}
+                    className={`sticky top-0 z-10 bg-card border-b cursor-pointer select-none hover:bg-muted/50 ${col.align}`}
                     onClick={() => toggleSort(col.key)}
                   >
                     <span className="inline-flex items-center text-[10px] font-medium uppercase tracking-wide">
@@ -255,7 +255,7 @@ export default function InventoryPage() {
                 sorted.map((item) => (
                   <TableRow
                     key={item.id}
-                    className={`cursor-pointer hover:bg-muted/30 ${item.quantity < 0 ? "bg-red-50/50" : ""}`}
+                    className={`cursor-pointer hover:bg-muted/30 ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
                     onClick={() => router.push(`/products/${item.product.id}`)}
                   >
                     <TableCell className="font-mono text-[11px] text-primary">
@@ -270,12 +270,12 @@ export default function InventoryPage() {
                         <Badge variant="secondary" className="font-normal text-[10px] px-1.5 py-0 h-4">{item.product.category}</Badge>
                       )}
                     </TableCell>
-                    <TableCell className={`text-right text-[12px] font-semibold tabular-nums ${item.quantity < 0 ? "text-red-600" : ""}`}>
+                    <TableCell className={`text-right text-[12px] font-semibold tabular-nums ${item.quantity < 0 ? "text-danger" : ""}`}>
                       {item.quantity.toLocaleString()}
                     </TableCell>
                     <TableCell>
                       {item.quantity < 0 ? (
-                        <Badge className="bg-red-600 text-white hover:bg-red-600 text-[10px] px-1.5 py-0 h-4">Minus</Badge>
+                        <Badge className="bg-danger text-white hover:bg-danger text-[10px] px-1.5 py-0 h-4">Minus</Badge>
                       ) : item.quantity === 0 ? (
                         <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4">Habis</Badge>
                       ) : item.quantity < 10 ? (

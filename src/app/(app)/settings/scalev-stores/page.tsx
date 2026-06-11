@@ -100,9 +100,9 @@ export default function ScalevStoresSettingsPage() {
             <StoreIcon className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight">Toko Scalev</h1>
+            <h1 className="text-[22px] font-extrabold tracking-tight">Toko Scalev</h1>
             <p className="text-[12px] text-muted-foreground mt-0.5">
-              Toko yang <span className="font-medium text-emerald-600">aktif</span> ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
+              Toko yang <span className="font-medium text-success">aktif</span> ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
             </p>
           </div>
         </div>
@@ -124,7 +124,7 @@ export default function ScalevStoresSettingsPage() {
         </div>
         <div className="flex items-center gap-1.5 ml-auto text-[12px]">
           <Badge variant="outline" className="font-normal">{stores.length} toko</Badge>
-          <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 font-normal">{totalOn} aktif</Badge>
+          <Badge className="bg-success-muted text-success border-success-border font-normal">{totalOn} aktif</Badge>
         </div>
       </div>
 
@@ -144,7 +144,7 @@ export default function ScalevStoresSettingsPage() {
               <div
                 key={s.id}
                 className={`rounded-2xl border p-3.5 transition-colors ${
-                  on ? "border-emerald-200 bg-emerald-50/40" : "border-border/60 bg-card"
+                  on ? "border-success-border bg-success-muted/40" : "border-border/60 bg-card"
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -164,7 +164,7 @@ export default function ScalevStoresSettingsPage() {
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between">
-                  <span className={`text-[11px] font-medium ${on ? "text-emerald-700" : "text-muted-foreground"}`}>
+                  <span className={`text-[11px] font-medium ${on ? "text-success" : "text-muted-foreground"}`}>
                     {on ? "Disinkron" : "Dilewati"}
                   </span>
                   <button
@@ -175,11 +175,11 @@ export default function ScalevStoresSettingsPage() {
                     disabled={togglePending.has(s.id)}
                     title={on ? "Matikan: lewati toko ini dari sync" : "Aktifkan: tarik order toko ini"}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                      on ? "bg-emerald-600" : "bg-gray-300"
+                      on ? "bg-success" : "bg-neutral-border"
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                      className={`inline-block h-4 w-4 transform rounded-full bg-card shadow transition-transform ${
                         on ? "translate-x-6" : "translate-x-1"
                       }`}
                     />

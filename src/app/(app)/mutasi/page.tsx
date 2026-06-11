@@ -168,19 +168,19 @@ export default function MutasiPage() {
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: 'Inter', Arial, sans-serif; padding: 20px; color: #1a2e1a; font-size: 12px; }
-  .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid #15803d; }
-  .header h1 { font-size: 18px; color: #15803d; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid #315fcf; }
+  .header h1 { font-size: 18px; color: #315fcf; }
   .header .meta { text-align: right; font-size: 11px; color: #6b7c6b; }
   .summary { display: flex; gap: 24px; margin-bottom: 16px; }
   .summary-item { font-size: 11px; color: #6b7c6b; }
   .summary-item strong { color: #1a2e1a; font-size: 14px; }
   table { width: 100%; border-collapse: collapse; }
-  th { background: #15803d; color: white; text-align: left; padding: 8px 10px; font-size: 11px; font-weight: 600; }
+  th { background: #315fcf; color: white; text-align: left; padding: 8px 10px; font-size: 11px; font-weight: 600; }
   th:nth-child(3), td:nth-child(3) { text-align: right; width: 70px; }
   th:last-child, td:last-child { text-align: center; width: 80px; }
   td { padding: 7px 10px; border-bottom: 1px solid #e2e8e2; }
   tr:nth-child(even) { background: #f8faf8; }
-  .sku { font-family: 'Courier New', monospace; font-size: 11px; color: #15803d; }
+  .sku { font-family: 'Courier New', monospace; font-size: 11px; color: #315fcf; }
   .check-col { width: 80px; height: 24px; border: 1px solid #ccc; border-radius: 4px; }
   .footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #e2e8e2; display: flex; justify-content: space-between; font-size: 10px; color: #9ca39c; }
   .sign-area { margin-top: 40px; display: flex; justify-content: space-between; }
@@ -248,7 +248,7 @@ export default function MutasiPage() {
   return (
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Mutasi Stok</h1>
+        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Mutasi Stok</h1>
         <p className="text-[12px] text-muted-foreground mt-0.5">Barang masuk dan keluar per gudang</p>
       </div>
 
@@ -259,10 +259,10 @@ export default function MutasiPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Barang Masuk</p>
-                <p className="text-[22px] font-semibold tracking-tight mt-1 text-green-600">{summary.totalIn.toLocaleString()}</p>
+                <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{summary.totalIn.toLocaleString()}</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-100">
-                <ArrowDownCircle className="h-5 w-5 text-green-600" />
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-success-muted">
+                <ArrowDownCircle className="h-5 w-5 text-success" />
               </div>
             </div>
           </CardContent>
@@ -272,10 +272,10 @@ export default function MutasiPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Barang Keluar</p>
-                <p className="text-[22px] font-semibold tracking-tight mt-1 text-red-600">{summary.totalOut.toLocaleString()}</p>
+                <p className="text-[22px] font-semibold tracking-tight mt-1 text-danger">{summary.totalOut.toLocaleString()}</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-100">
-                <ArrowUpCircle className="h-5 w-5 text-red-600" />
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted">
+                <ArrowUpCircle className="h-5 w-5 text-danger" />
               </div>
             </div>
           </CardContent>
@@ -285,10 +285,10 @@ export default function MutasiPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Total HPP Keluar</p>
-                <p className="text-[22px] font-semibold tracking-tight mt-1 text-amber-600">Rp {formatRp(summary.totalHppOut)}</p>
+                <p className="text-[22px] font-semibold tracking-tight mt-1 text-warning">Rp {formatRp(summary.totalHppOut)}</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100">
-                <Coins className="h-5 w-5 text-amber-600" />
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-muted">
+                <Coins className="h-5 w-5 text-warning" />
               </div>
             </div>
           </CardContent>
@@ -298,7 +298,7 @@ export default function MutasiPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Net</p>
-                <p className={`text-[22px] font-semibold tracking-tight mt-1 ${summary.net >= 0 ? "text-green-600" : "text-red-600"}`}>
+                <p className={`text-[22px] font-semibold tracking-tight mt-1 ${summary.net >= 0 ? "text-success" : "text-danger"}`}>
                   {summary.net >= 0 ? "+" : ""}{summary.net.toLocaleString()}
                 </p>
               </div>
@@ -312,7 +312,7 @@ export default function MutasiPage() {
 
       {(summary.missingHppCount ?? 0) > 0 && (
         <div
-          className="flex items-center gap-1.5 text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
+          className="flex items-center gap-1.5 text-[12px] text-warning bg-warning-muted border border-warning-border rounded-lg px-3 py-2"
           title={(summary.missingHppSkus ?? []).join(", ") + ((summary.missingHppCount ?? 0) > (summary.missingHppSkus ?? []).length ? `, +${(summary.missingHppCount ?? 0) - (summary.missingHppSkus ?? []).length} lainnya` : "")}
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -322,7 +322,7 @@ export default function MutasiPage() {
 
       {(summary.estimatedHppCount ?? 0) > 0 && (
         <div
-          className="flex items-center gap-1.5 text-[12px] text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2"
+          className="flex items-center gap-1.5 text-[12px] text-info bg-info-muted border border-info-border rounded-lg px-3 py-2"
           title={(summary.estimatedHppSkus ?? []).join(", ") + ((summary.estimatedHppCount ?? 0) > (summary.estimatedHppSkus ?? []).length ? `, +${(summary.estimatedHppCount ?? 0) - (summary.estimatedHppSkus ?? []).length} lainnya` : "")}
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -367,13 +367,13 @@ export default function MutasiPage() {
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right text-[10px] font-medium uppercase tracking-wide">Masuk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right text-[10px] font-medium uppercase tracking-wide">Keluar</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-white border-b text-right text-[10px] font-medium uppercase tracking-wide">Net</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right text-[10px] font-medium uppercase tracking-wide">Masuk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right text-[10px] font-medium uppercase tracking-wide">Keluar</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right text-[10px] font-medium uppercase tracking-wide">Net</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -395,13 +395,13 @@ export default function MutasiPage() {
                           <Badge variant="secondary" className="text-xs">{m.warehouse.name}</Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          {m.inQty > 0 ? <span className="text-green-600 font-semibold">+{m.inQty}</span> : <span className="text-muted-foreground">-</span>}
+                          {m.inQty > 0 ? <span className="text-success font-semibold">+{m.inQty}</span> : <span className="text-muted-foreground">-</span>}
                         </TableCell>
                         <TableCell className="text-right">
-                          {m.outQty > 0 ? <span className="text-red-600 font-semibold">-{m.outQty}</span> : <span className="text-muted-foreground">-</span>}
+                          {m.outQty > 0 ? <span className="text-danger font-semibold">-{m.outQty}</span> : <span className="text-muted-foreground">-</span>}
                         </TableCell>
                         <TableCell className="text-right font-semibold">
-                          <span className={net > 0 ? "text-green-600" : net < 0 ? "text-red-600" : "text-muted-foreground"}>
+                          <span className={net > 0 ? "text-success" : net < 0 ? "text-danger" : "text-muted-foreground"}>
                             {net > 0 ? "+" : ""}{net}
                           </span>
                         </TableCell>
@@ -418,16 +418,16 @@ export default function MutasiPage() {
       {/* Manual Input Dialog */}
       {showManual && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowManual(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6 overflow-visible" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6 overflow-visible" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-4">Input Mutasi Manual</h3>
 
             <div className="space-y-4">
               {/* Type toggle */}
               <div className="flex gap-1 bg-muted rounded-lg p-1">
-                <button onClick={() => setManualType("out")} className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${manualType === "out" ? "bg-white text-red-600 shadow-sm" : "text-muted-foreground"}`}>
+                <button onClick={() => setManualType("out")} className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${manualType === "out" ? "bg-card text-danger shadow-sm" : "text-muted-foreground"}`}>
                   Barang Keluar
                 </button>
-                <button onClick={() => setManualType("in")} className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${manualType === "in" ? "bg-white text-green-600 shadow-sm" : "text-muted-foreground"}`}>
+                <button onClick={() => setManualType("in")} className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${manualType === "in" ? "bg-card text-success shadow-sm" : "text-muted-foreground"}`}>
                   Barang Masuk
                 </button>
               </div>
@@ -447,7 +447,7 @@ export default function MutasiPage() {
                   <div className="relative">
                     <Input placeholder="Ketik SKU atau nama produk..." value={manualProductSearch} onChange={(e) => { setManualProductSearch(e.target.value); setShowProductDropdown(true); }} onFocus={() => setShowProductDropdown(true)} onBlur={() => setTimeout(() => setShowProductDropdown(false), 200)} className="h-9" />
                     {showProductDropdown && (
-                      <div className="absolute z-[60] mt-1 w-full bg-white border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
+                      <div className="absolute z-[60] mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
                         {filteredProducts.length === 0 ? (
                           <div className="p-3 text-sm text-muted-foreground">Tidak ditemukan — coba kata kunci lain</div>
                         ) : filteredProducts.map(p => (
@@ -490,7 +490,7 @@ export default function MutasiPage() {
               </div>
 
               <div className="flex gap-2 pt-2">
-                <Button onClick={handleManualSubmit} disabled={manualSubmitting || !manualProductId || !manualWarehouseId || !manualQty} className={`flex-1 ${manualType === "out" ? "bg-red-600 hover:bg-red-700" : "bg-green-600 hover:bg-green-700"}`}>
+                <Button onClick={handleManualSubmit} disabled={manualSubmitting || !manualProductId || !manualWarehouseId || !manualQty} className={`flex-1 ${manualType === "out" ? "bg-danger hover:bg-danger/85" : "bg-success hover:bg-success/85"}`}>
                   {manualSubmitting ? "Menyimpan..." : manualType === "out" ? "Catat Barang Keluar" : "Catat Barang Masuk"}
                 </Button>
                 <Button variant="outline" onClick={() => setShowManual(false)}>Batal</Button>

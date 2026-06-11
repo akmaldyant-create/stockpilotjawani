@@ -33,15 +33,15 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
     });
 
   return (
-    <div className="flex h-full flex-col bg-[oklch(0.22_0.05_150)] text-white">
-      <div className="flex h-14 items-center gap-2 px-4">
-        <LogoMark className="h-7 w-7" />
-        <span className="font-semibold text-[15px] tracking-tight">StockPilot</span>
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex h-14 items-center gap-2.5 px-4">
+        <LogoMark className="h-7 w-7 rounded-lg" />
+        <span className="font-extrabold text-[15px] tracking-tight text-white">StockPilot</span>
       </div>
-      <nav className="flex-1 space-y-0.5 px-2 py-2 overflow-auto">
+      <nav className="flex-1 space-y-px px-2.5 py-2 overflow-auto">
         {items.map((item, idx) => {
           if ("divider" in item) {
-            return <div key={`div-${idx}`} className="my-1.5 border-t border-white/10 mx-2" />;
+            return <div key={`div-${idx}`} className="my-2 border-t border-sidebar-border mx-2" />;
           }
 
           if ("group" in item) {
@@ -52,26 +52,26 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
                 <button
                   onClick={() => toggleGroup(item.group)}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
-                    hasActive ? "text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
+                    "flex w-full items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[13px] font-medium transition-colors",
+                    hasActive ? "text-white" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
                   <item.icon className="h-4 w-4" />
                   {item.group}
-                  <ChevronDown className={cn("ml-auto h-4 w-4 transition-transform", open ? "" : "-rotate-90")} />
+                  <ChevronDown className={cn("ml-auto h-4 w-4 text-white/35 transition-transform", open ? "" : "-rotate-90")} />
                 </button>
                 {open && (
-                  <div className="mt-0.5 space-y-0.5 pl-4">
+                  <div className="mt-0.5 space-y-px pl-4">
                     {item.children.map((child) => (
                       <Link
                         key={child.href}
                         href={child.href}
                         onClick={onNavigate}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors",
+                          "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[13px] transition-colors",
                           isActive(child.href)
-                            ? "bg-white/15 text-white font-medium"
-                            : "text-white/60 hover:bg-white/10 hover:text-white"
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
+                            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         )}
                       >
                         <child.icon className="h-4 w-4" />
@@ -92,16 +92,16 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
               href={item.href}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
+                "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[13px] font-medium transition-colors",
                 isActive(item.href)
-                  ? "bg-white/15 text-white"
-                  : "text-white/70 hover:bg-white/10 hover:text-white"
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               )}
             >
               <item.icon className="h-4 w-4" />
               {item.label}
               {alertCount > 0 && (
-                <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white">
+                <span className="ml-auto flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-destructive px-1.5 font-mono text-[10px] font-semibold text-white">
                   {alertCount}
                 </span>
               )}
@@ -109,10 +109,10 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
           );
         })}
       </nav>
-      <div className="border-t border-white/10 p-2">
+      <div className="border-t border-sidebar-border p-2">
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+          className="flex w-full items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[13px] font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
         >
           <LogOut className="h-4 w-4" />
           Keluar

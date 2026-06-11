@@ -56,9 +56,9 @@ interface PurchaseHistoryData {
 import { formatDate, formatRp } from "@/lib/format";
 
 const statusBadge: Record<string, { label: string; className: string }> = {
-  ORDERED: { label: "Dipesan", className: "bg-amber-100 text-amber-700 border-amber-200" },
-  RECEIVED: { label: "Diterima", className: "bg-green-100 text-green-700 border-green-200" },
-  CANCELLED: { label: "Dibatalkan", className: "bg-gray-100 text-gray-500 border-gray-200" },
+  ORDERED: { label: "Dipesan", className: "bg-warning-muted text-warning border-warning-border" },
+  RECEIVED: { label: "Diterima", className: "bg-success-muted text-success border-success-border" },
+  CANCELLED: { label: "Dibatalkan", className: "bg-neutral-muted text-muted-foreground border-neutral-border" },
 };
 
 export default function ProductDetailPage({
@@ -110,7 +110,7 @@ export default function ProductDetailPage({
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1">
-          <h1 className="text-[22px] font-semibold tracking-tight">{product.name}</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight">{product.name}</h1>
           <p className="text-sm text-muted-foreground font-mono">{product.sku}</p>
         </div>
         <Link href={`/products/${id}/edit`}>
@@ -174,7 +174,7 @@ export default function ProductDetailPage({
           </CardHeader>
           <CardContent>
             {isOutOfStock ? (
-              <Badge className="text-base py-1 bg-red-600 text-white hover:bg-red-600">Stok Habis</Badge>
+              <Badge className="text-base py-1 bg-danger text-white hover:bg-danger">Stok Habis</Badge>
             ) : needsReorder ? (
               <Badge variant="destructive" className="text-base py-1">Perlu Reorder</Badge>
             ) : avgDailySales === 0 ? (
@@ -203,7 +203,7 @@ export default function ProductDetailPage({
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground flex items-center gap-1"><TrendingDown className="h-3 w-3" />Harga Termurah</span>
-              <span className="font-semibold text-green-600">{purchaseData?.lowestPrice ? `Rp ${formatRp(purchaseData.lowestPrice)}` : "-"}</span>
+              <span className="font-semibold text-success">{purchaseData?.lowestPrice ? `Rp ${formatRp(purchaseData.lowestPrice)}` : "-"}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />Harga Terakhir</span>

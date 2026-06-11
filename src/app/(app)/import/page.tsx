@@ -97,7 +97,7 @@ export default function ImportPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Import Produk</h1>
+        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Import Produk</h1>
         <p className="text-[12px] text-muted-foreground mt-0.5">Import produk baru dari file CSV atau Excel</p>
       </div>
 
@@ -200,21 +200,21 @@ export default function ImportPage() {
         <div className="space-y-4">
           <Card>
             <CardContent className="py-8 text-center space-y-3">
-              <CheckCircle className="h-12 w-12 text-green-600 mx-auto" />
+              <CheckCircle className="h-12 w-12 text-success mx-auto" />
               <p className="text-xl font-bold">Import Selesai</p>
               <div className="flex justify-center gap-4 text-sm">
-                <span className="text-green-600">
+                <span className="text-success">
                   {result.created} produk dibuat
                 </span>
                 {result.skipped > 0 && (
-                  <span className="text-yellow-600">
+                  <span className="text-warning">
                     {result.skipped} dilewati
                   </span>
                 )}
               </div>
               {result.errors.length > 0 && (
                 <div className="text-left max-w-md mx-auto mt-4">
-                  <p className="text-sm font-medium flex items-center gap-1 text-yellow-600 mb-2">
+                  <p className="text-sm font-medium flex items-center gap-1 text-warning mb-2">
                     <AlertCircle className="h-4 w-4" />
                     Peringatan:
                   </p>

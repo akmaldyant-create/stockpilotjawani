@@ -43,10 +43,10 @@ const typeLabels: Record<string, string> = {
 
 const typeColors: Record<string, string> = {
   IN: "bg-primary/10 text-primary hover:bg-primary/10 border-primary/20",
-  OUT: "bg-red-50 text-red-700 hover:bg-red-50 border-red-200",
-  ADJUSTMENT: "bg-blue-50 text-blue-700 hover:bg-blue-50 border-blue-200",
-  IMPORT: "bg-purple-50 text-purple-700 hover:bg-purple-50 border-purple-200",
-  SNAPSHOT: "bg-gray-50 text-gray-700 hover:bg-gray-50 border-gray-200",
+  OUT: "bg-danger-muted text-danger hover:bg-danger-muted border-danger-border",
+  ADJUSTMENT: "bg-info-muted text-info hover:bg-info-muted border-info-border",
+  IMPORT: "bg-violet-muted text-violet hover:bg-violet-muted border-violet-border",
+  SNAPSHOT: "bg-neutral-muted text-foreground hover:bg-neutral-muted border-neutral-border",
 };
 
 export default function MovementsPage() {
@@ -91,7 +91,7 @@ export default function MovementsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
+        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
         <p className="text-[12px] text-muted-foreground mt-0.5">Audit trail semua perubahan stok</p>
       </div>
 

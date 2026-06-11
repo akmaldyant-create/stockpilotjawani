@@ -111,16 +111,16 @@ export default function StockOpnamePage() {
             <p className="text-[22px] font-semibold tracking-tight mt-1">{opnames.length}</p>
           </CardContent>
         </Card>
-        <Card className={`${draftCount > 0 ? "border-amber-200 bg-amber-50/50" : "border-border/60"}`}>
+        <Card className={`${draftCount > 0 ? "border-warning-border bg-warning-muted/50" : "border-border/60"}`}>
           <CardContent className="py-3 px-3.5">
-            <p className={`text-xs ${draftCount > 0 ? "text-amber-600" : "text-muted-foreground"}`}>Draft (Belum Selesai)</p>
-            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${draftCount > 0 ? "text-amber-700" : ""}`}>{draftCount}</p>
+            <p className={`text-xs ${draftCount > 0 ? "text-warning" : "text-muted-foreground"}`}>Draft (Belum Selesai)</p>
+            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${draftCount > 0 ? "text-warning" : ""}`}>{draftCount}</p>
           </CardContent>
         </Card>
         <Card className="border-border/60">
           <CardContent className="py-3 px-3.5">
             <p className="text-xs text-muted-foreground">Selesai</p>
-            <p className="text-[22px] font-semibold tracking-tight mt-1 text-green-600">{opnames.filter(o => o.status === "COMPLETED").length}</p>
+            <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{opnames.filter(o => o.status === "COMPLETED").length}</p>
           </CardContent>
         </Card>
       </div>
@@ -159,9 +159,9 @@ export default function StockOpnamePage() {
                     <TableCell><Badge variant="secondary">{o.warehouseName}</Badge></TableCell>
                     <TableCell>
                       {o.status === "DRAFT" ? (
-                        <Badge className="bg-amber-100 text-amber-700 border-amber-200">Draft</Badge>
+                        <Badge className="bg-warning-muted text-warning border-warning-border">Draft</Badge>
                       ) : (
-                        <Badge className="bg-green-100 text-green-700 border-green-200">Selesai</Badge>
+                        <Badge className="bg-success-muted text-success border-success-border">Selesai</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-center text-[12px]">
@@ -172,13 +172,13 @@ export default function StockOpnamePage() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className={`hidden sm:table-cell text-right ${o.totalDifferenceRp < 0 ? "text-red-600" : o.totalDifferenceRp > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                    <TableCell className={`hidden sm:table-cell text-right ${o.totalDifferenceRp < 0 ? "text-danger" : o.totalDifferenceRp > 0 ? "text-warning" : "text-muted-foreground"}`}>
                       <div className="font-semibold">{o.totalDifferenceRp !== 0 ? (o.totalDifferenceRp > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(o.totalDifferenceRp)) : "-"}</div>
                       {o.noHppCount > 0 && (
-                        <div className="text-[10px] font-normal text-amber-600 mt-0.5">{o.noHppCount} produk blm ada HPP</div>
+                        <div className="text-[10px] font-normal text-warning mt-0.5">{o.noHppCount} produk blm ada HPP</div>
                       )}
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell text-right">{o.diffCount > 0 ? <span className="text-red-600">{o.diffCount}</span> : "-"}</TableCell>
+                    <TableCell className="hidden sm:table-cell text-right">{o.diffCount > 0 ? <span className="text-danger">{o.diffCount}</span> : "-"}</TableCell>
                     <TableCell className="text-right">
                       {o.status === "DRAFT" && (
                         <Button
@@ -205,7 +205,7 @@ export default function StockOpnamePage() {
       {/* Create dialog */}
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowCreate(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-4">Mulai Stock Opname</h3>
             <div className="space-y-4">
               <div>

@@ -34,10 +34,10 @@ function renderSLA(createdAt: string) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((deadline.getTime() - today.getTime()) / 86400000);
-  if (days > 3) return <span className="text-emerald-700 font-medium">{days} hari lagi</span>;
-  if (days > 0) return <span className="text-amber-700 font-medium">{days} hari lagi</span>;
-  if (days === 0) return <span className="text-orange-700 font-medium">Hari terakhir</span>;
-  return <span className="text-red-700 font-medium">Lewat {Math.abs(days)} hari</span>;
+  if (days > 3) return <span className="text-success font-medium">{days} hari lagi</span>;
+  if (days > 0) return <span className="text-warning font-medium">{days} hari lagi</span>;
+  if (days === 0) return <span className="text-orange font-medium">Hari terakhir</span>;
+  return <span className="text-danger font-medium">Lewat {Math.abs(days)} hari</span>;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -140,22 +140,22 @@ export default function RiwayatReturPage() {
 
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
-    if (ch === "shopee") return "bg-orange-100 text-orange-700";
+    if (ch === "shopee") return "bg-orange-muted text-orange";
     if (ch === "tiktok") return "bg-pink-100 text-pink-700";
-    return "bg-purple-100 text-purple-700";
+    return "bg-violet-muted text-violet";
   };
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Retur</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight">Riwayat Retur</h1>
           <p className="text-[12px] text-muted-foreground tabular-nums">
             {total} total · {receivedCount} diterima · {pendingCount} belum diterima · Rp {formatRp(totalHpp)} HPP
           </p>
           {missingHppCount > 0 && (
             <p
-              className="text-[11px] text-amber-600 flex items-center gap-1 mt-0.5"
+              className="text-[11px] text-warning flex items-center gap-1 mt-0.5"
               title={missingHppSkus.join(", ") + (missingHppCount > missingHppSkus.length ? `, +${missingHppCount - missingHppSkus.length} lainnya` : "")}
             >
               <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -164,7 +164,7 @@ export default function RiwayatReturPage() {
           )}
           {estimatedHppCount > 0 && (
             <p
-              className="text-[11px] text-sky-600 flex items-center gap-1 mt-0.5"
+              className="text-[11px] text-info flex items-center gap-1 mt-0.5"
               title={estimatedHppSkus.join(", ") + (estimatedHppCount > estimatedHppSkus.length ? `, +${estimatedHppCount - estimatedHppSkus.length} lainnya` : "")}
             >
               <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -302,18 +302,18 @@ export default function RiwayatReturPage() {
                   </TableCell>
                   <TableCell>
                     {r.kind === "received" ? (
-                      <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-[10px] px-1.5 py-0 h-4">Diterima</Badge>
+                      <Badge className="bg-success-muted text-success border-success-border text-[10px] px-1.5 py-0 h-4">Diterima</Badge>
                     ) : (
-                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Belum</Badge>
+                      <Badge className="bg-warning-muted text-warning border-warning-border text-[10px] px-1.5 py-0 h-4">Belum</Badge>
                     )}
                   </TableCell>
                   <TableCell>
                     {r.condition === "GOOD" ? (
-                      <Badge className="bg-green-100 text-green-700 border-green-200 text-[10px] px-1.5 py-0 h-4">Baik</Badge>
+                      <Badge className="bg-success-muted text-success border-success-border text-[10px] px-1.5 py-0 h-4">Baik</Badge>
                     ) : r.condition === "DAMAGED" ? (
-                      <Badge className="bg-red-100 text-red-700 border-red-200 text-[10px] px-1.5 py-0 h-4">Rusak</Badge>
+                      <Badge className="bg-danger-muted text-danger border-danger-border text-[10px] px-1.5 py-0 h-4">Rusak</Badge>
                     ) : r.condition === "DIFFERENT" ? (
-                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 h-4">Beda</Badge>
+                      <Badge className="bg-warning-muted text-warning border-warning-border text-[10px] px-1.5 py-0 h-4">Beda</Badge>
                     ) : (
                       <span className="text-[11px] text-muted-foreground">—</span>
                     )}

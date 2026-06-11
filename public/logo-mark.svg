@@ -1,6 +1,6 @@
 <svg width="96" height="96" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="StockPilot">
   <title>StockPilot</title>
-  <rect width="96" height="96" rx="20" fill="#15803d"/>
+  <rect width="96" height="96" rx="20" fill="#315fcf"/>
   <path d="M16 32 L32 32 L32 40 L78 40 L78 80 L16 80 L16 64 L62 64 L62 56 L16 56 Z" fill="#ffffff"/>
-  <path d="M16 16 L78 16 L92 24 L78 32 L16 32 Z" fill="#86efac"/>
+  <path d="M16 16 L78 16 L92 24 L78 32 L16 32 Z" fill="#a5bdf0"/>
 </svg>

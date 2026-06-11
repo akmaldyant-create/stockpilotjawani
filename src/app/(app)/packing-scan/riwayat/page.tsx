@@ -95,16 +95,16 @@ export default function RiwayatPackingPage() {
 
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
-    if (ch === "shopee") return "bg-orange-100 text-orange-700";
+    if (ch === "shopee") return "bg-orange-muted text-orange";
     if (ch === "tiktok") return "bg-pink-100 text-pink-700";
-    return "bg-purple-100 text-purple-700";
+    return "bg-violet-muted text-violet";
   };
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Packing</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight">Riwayat Packing</h1>
           <p className="text-[12px] text-muted-foreground tabular-nums">{total} resi ter-scan</p>
         </div>
         <Link href="/packing-scan">
@@ -216,7 +216,7 @@ export default function RiwayatPackingPage() {
                     <TableCell className="font-mono text-[11px]">
                       {r.resi}
                       {hasSwap && (
-                        <Badge className="ml-1.5 bg-purple-100 text-purple-700 border-purple-200 text-[9px] px-1 py-0 h-4">ganti</Badge>
+                        <Badge className="ml-1.5 bg-violet-muted text-violet border-violet-border text-[9px] px-1 py-0 h-4">ganti</Badge>
                       )}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">

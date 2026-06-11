@@ -21,8 +21,22 @@
 
 ## UI/UX
 - Semua label UI dalam Bahasa Indonesia
-- Dark sidebar, light content area
+- Sidebar gelap "ink" (`bg-sidebar` = oklch(0.235 0.035 264)), light content area
 - Toast notifications via Sonner
+
+## Design System (Juni 2026 — "Indigo Refresh 2.0" dari Claude Design)
+- Brand indigo: primary `oklch(0.52 0.18 264)` (hex `#315fcf`), neutral dingin hue 264, bg `oklch(0.984 0.004 264)`
+- Font: **Plus Jakarta Sans** (`--font-sans`); angka/SKU/qty pakai JetBrains Mono (`font-mono`) biar kolom rata
+- Sidebar ink: item aktif = `bg-sidebar-primary text-white font-semibold`; hover = `bg-sidebar-accent`
+- Radius dasar 0.625rem (button `rounded-lg` 10px, card `rounded-xl` 14px); card = `ring-1 ring-border shadow-xs` (elevasi halus, bukan flat)
+- DILARANG pakai palette Tailwind langsung (`bg-amber-100`, `text-red-600`, dll)
+- Token semantik dari `globals.css`: `success`, `warning`, `danger`, `info`, `violet`, `indigo`, `orange`, `neutral` — varian:
+  - base = warna teks/ikon (di atas `-muted`), `-muted` = bg lembut, `-border` = garis, `-solid` = warna mentah (dot status, accent bar, chart, bg solid + text-white)
+  - Contoh badge soft: `bg-warning-muted text-warning border-warning-border` + dot `bg-warning-solid`
+  - Contoh solid: `bg-danger-solid text-white`
+- Badge component punya variant semantik: `success | warning | danger | info | violet | orange | neutral`
+- Status PO (warna + label): PENDING_APPROVAL=violet "Menunggu Approval" → APPROVED=indigo "Siap Diorder" → ORDERED=info "Belum Bayar" → PAID=warning "Sudah Bayar" → RECEIVED=success "Diterima"; CANCELLED=neutral
+- Pola halaman: stat tile (accent bar kiri 3px `-solid`, angka mono besar), tab underline (`border-b-2 border-primary` saat aktif), table header uppercase 10px tracking-wider bg-muted
 
 ## Warehouses
 Kediri, Bogor, Depok

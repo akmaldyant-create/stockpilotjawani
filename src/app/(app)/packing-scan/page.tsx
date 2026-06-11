@@ -368,8 +368,8 @@ export default function PackingScanPage() {
 
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
-    if (ch === "shopee") return "bg-orange-100 text-orange-700";
-    return "bg-purple-100 text-purple-700";
+    if (ch === "shopee") return "bg-orange-muted text-orange";
+    return "bg-violet-muted text-violet";
   };
 
   if (showPending) {
@@ -377,7 +377,7 @@ export default function PackingScanPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight">Antrian Packing</h1>
+            <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
             <p className="text-[12px] text-muted-foreground tabular-nums">{pendingTotal} order menunggu scan</p>
           </div>
           <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full" onClick={() => setShowPending(false)}>
@@ -478,7 +478,7 @@ export default function PackingScanPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="h-7 w-7 p-0 text-danger hover:text-danger hover:bg-danger-muted"
                         onClick={() => cancelOrder(order.id, order.resi)}
                         title="Hapus resi"
                       >
@@ -511,7 +511,7 @@ export default function PackingScanPage() {
     <div className="space-y-3 max-w-2xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Packing Scan</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight">Packing Scan</h1>
           <p className="text-[12px] text-muted-foreground">Scan barcode resi untuk catat barang keluar</p>
         </div>
         <div className="flex gap-1.5">
@@ -529,7 +529,7 @@ export default function PackingScanPage() {
       </div>
 
       {/* Packer dropdown */}
-      <Card className={`rounded-2xl ${packerName ? "border-border/60" : "border-amber-300 bg-amber-50/50"}`}>
+      <Card className={`rounded-2xl ${packerName ? "border-border/60" : "border-warning-border bg-warning-muted/50"}`}>
         <CardContent className="py-2.5 px-3 flex items-center gap-2.5">
           <UserCircle2 className="h-4 w-4 text-muted-foreground shrink-0" />
           <div className="flex-1">
@@ -549,9 +549,9 @@ export default function PackingScanPage() {
       </Card>
 
       {/* Swap mode toggle */}
-      <Card className={`rounded-2xl ${swapMode ? "border-blue-400 bg-blue-50/50" : "border-border/60"}`}>
+      <Card className={`rounded-2xl ${swapMode ? "border-info bg-info-muted/50" : "border-border/60"}`}>
         <CardContent className="py-2.5 px-3 flex items-center gap-2.5">
-          <Replace className={`h-4 w-4 shrink-0 ${swapMode ? "text-blue-600" : "text-muted-foreground"}`} />
+          <Replace className={`h-4 w-4 shrink-0 ${swapMode ? "text-info" : "text-muted-foreground"}`} />
           <div className="flex-1">
             <p className="text-[12px] font-medium leading-tight">Mode Ganti Produk</p>
             <p className="text-[10px] text-muted-foreground leading-snug">
@@ -561,10 +561,10 @@ export default function PackingScanPage() {
           <button
             type="button"
             onClick={() => setSwapMode(!swapMode)}
-            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${swapMode ? "bg-blue-600" : "bg-gray-300"}`}
+            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${swapMode ? "bg-info" : "bg-neutral-border"}`}
             aria-label="Toggle ganti produk"
           >
-            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${swapMode ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-card transition ${swapMode ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </button>
         </CardContent>
       </Card>
@@ -573,14 +573,14 @@ export default function PackingScanPage() {
       <div className="grid grid-cols-2 gap-2">
         <Card className="rounded-2xl border border-border/60 cursor-pointer hover:border-primary/50" onClick={() => setShowPending(true)}>
           <CardContent className="py-3 px-3.5 text-center">
-            <Package className="h-4 w-4 mx-auto text-amber-500 mb-0.5" />
+            <Package className="h-4 w-4 mx-auto text-warning mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.pending ?? 0}</p>
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">Belum di-scan</p>
           </CardContent>
         </Card>
         <Card className="rounded-2xl border border-border/60">
           <CardContent className="py-3 px-3.5 text-center">
-            <CheckCircle className="h-4 w-4 mx-auto text-green-500 mb-0.5" />
+            <CheckCircle className="h-4 w-4 mx-auto text-success mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.scannedToday ?? 0}</p>
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">Scan hari ini</p>
           </CardContent>
@@ -592,7 +592,7 @@ export default function PackingScanPage() {
         <button
           onClick={() => setMode("camera")}
           className={`px-3 py-1 text-[11px] font-medium rounded-md transition-colors inline-flex items-center ${
-            mode === "camera" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
+            mode === "camera" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
           }`}
         >
           <Camera className="mr-1 h-3 w-3" />
@@ -601,7 +601,7 @@ export default function PackingScanPage() {
         <button
           onClick={() => setMode("manual")}
           className={`px-3 py-1 text-[11px] font-medium rounded-md transition-colors inline-flex items-center ${
-            mode === "manual" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground"
+            mode === "manual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
           }`}
         >
           <Keyboard className="mr-1 h-3 w-3" />
@@ -630,11 +630,11 @@ export default function PackingScanPage() {
 
       {/* Preview (belum commit) */}
       {preview && (
-        <Card className="rounded-2xl border-blue-300 bg-blue-50/50">
+        <Card className="rounded-2xl border-info-border bg-info-muted/50">
           <CardContent className="py-3 px-3.5 space-y-2.5">
             <div className="flex items-center gap-1.5">
-              <Package className="h-4 w-4 text-blue-600" />
-              <span className="font-semibold text-blue-800 text-[13px]">Preview — belum catat keluar</span>
+              <Package className="h-4 w-4 text-info" />
+              <span className="font-semibold text-info text-[13px]">Preview — belum catat keluar</span>
               <Badge className={`${channelColor(preview.channel)} text-[10px] px-1.5 py-0 h-4`}>{preview.channel}</Badge>
             </div>
             <div className="text-[12px]">
@@ -643,14 +643,14 @@ export default function PackingScanPage() {
             </div>
             <div className="space-y-2">
               {preview.items.map((item) => (
-                <div key={item.id} className="rounded-md border bg-white p-2">
+                <div key={item.id} className="rounded-md border bg-card p-2">
                   {item.newProductId ? (
                     <div className="flex items-start justify-between gap-2">
                       <div className="text-xs">
                         <p className="line-through text-muted-foreground">
                           <span className="font-mono">{item.sku}</span> — {item.name}
                         </p>
-                        <p className="font-semibold text-blue-700">
+                        <p className="font-semibold text-info">
                           <span className="font-mono">{item.newSku}</span> — {item.newName}
                           <span className="ml-1">×{item.quantity}</span>
                         </p>
@@ -683,7 +683,7 @@ export default function PackingScanPage() {
                           <button
                             key={p.id}
                             onClick={() => applySwap(p)}
-                            className="w-full text-left text-xs p-1.5 rounded hover:bg-blue-50 border"
+                            className="w-full text-left text-xs p-1.5 rounded hover:bg-info-muted border"
                           >
                             <span className="font-mono text-primary">{p.sku}</span> — {p.name}
                           </button>
@@ -708,11 +708,11 @@ export default function PackingScanPage() {
 
       {/* Last scan result */}
       {lastResult && (
-        <Card className="rounded-2xl border-green-300 bg-green-50/50 animate-in fade-in slide-in-from-top-2">
+        <Card className="rounded-2xl border-success-border bg-success-muted/50 animate-in fade-in slide-in-from-top-2">
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center gap-1.5 mb-2">
-              <CheckCircle className="h-4 w-4 text-green-600" />
-              <span className="font-semibold text-green-800 text-[13px]">Berhasil!</span>
+              <CheckCircle className="h-4 w-4 text-success" />
+              <span className="font-semibold text-success text-[13px]">Berhasil!</span>
               <Badge className={`${channelColor(lastResult.channel)} text-[10px] px-1.5 py-0 h-4`}>{lastResult.channel}</Badge>
             </div>
             <div className="text-[12px] space-y-0.5">
@@ -735,10 +735,10 @@ export default function PackingScanPage() {
 
       {/* Last error */}
       {lastError && !lastResult && (
-        <Card className="rounded-2xl border-red-300 bg-red-50/50">
+        <Card className="rounded-2xl border-danger-border bg-danger-muted/50">
           <CardContent className="py-3 px-3.5 flex items-center gap-1.5">
-            <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
-            <span className="text-[12px] text-red-700">{lastError}</span>
+            <AlertCircle className="h-4 w-4 text-danger shrink-0" />
+            <span className="text-[12px] text-danger">{lastError}</span>
           </CardContent>
         </Card>
       )}

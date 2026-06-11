@@ -47,8 +47,8 @@ function Tip({ children }: { children: React.ReactNode }) {
 
 function Warning({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-amber-50 border-l-3 border-amber-500 px-4 py-3 rounded-r-lg my-3 text-sm">
-      <strong className="text-amber-700">Penting:</strong> {children}
+    <div className="bg-warning-muted border-l-3 border-warning px-4 py-3 rounded-r-lg my-3 text-sm">
+      <strong className="text-warning">Penting:</strong> {children}
     </div>
   );
 }
@@ -105,7 +105,7 @@ export default function PanduanPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-auto pb-8">
-        <h1 className="text-[22px] font-semibold tracking-tight mb-1">{sections.find(s => s.id === active)?.title}</h1>
+        <h1 className="text-[22px] font-extrabold tracking-tight mb-1">{sections.find(s => s.id === active)?.title}</h1>
         <p className="text-[12px] text-muted-foreground mb-6">{sections.find(s => s.id === active)?.subtitle}</p>
 
         {/* ===== IMPLEMENTASI ===== */}
@@ -141,8 +141,8 @@ export default function PanduanPage() {
                 <CardContent className="pt-0">
                   <p className="text-sm mb-3">Training dilakukan <strong>per role</strong>, bukan rame-rame. Setiap orang hanya perlu tahu bagian yang relevan.</p>
                   <div className="space-y-3">
-                    <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
-                      <p className="font-semibold text-sm mb-1 text-blue-800">Inventory Control (30 menit)</p>
+                    <div className="bg-info-muted rounded-lg p-3 border border-info-border">
+                      <p className="font-semibold text-sm mb-1 text-info">Inventory Control (30 menit)</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• <strong>Upload data sales harian</strong> — Quick Upload &gt; tab Data Sales &gt; upload CSV Scalev</li>
                         <li>• <strong>Upload data barang keluar</strong> — Quick Upload &gt; tab Barang Keluar &gt; upload data mengantar</li>
@@ -151,8 +151,8 @@ export default function PanduanPage() {
                         <li>• <strong>Monitoring dashboard</strong> — Cek produk slow moving, stok habis, follow up PO belum bayar ke Finance</li>
                       </ul>
                     </div>
-                    <div className="bg-amber-50 rounded-lg p-3 border border-amber-200">
-                      <p className="font-semibold text-sm mb-1 text-amber-800">Finance (15 menit)</p>
+                    <div className="bg-warning-muted rounded-lg p-3 border border-warning-border">
+                      <p className="font-semibold text-sm mb-1 text-warning">Finance (15 menit)</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• Buka Pembelian &gt; tab PO Aktif</li>
                         <li>• Cek pesanan di Shopee berdasarkan No. Pesanan (klik ikon copy)</li>
@@ -161,8 +161,8 @@ export default function PanduanPage() {
                         <li>• Klik ikon Invoice &gt; masukkan <strong>total bayar aktual</strong> &rarr; selisih harga otomatis didistribusikan ke HPP</li>
                       </ul>
                     </div>
-                    <div className="bg-green-50 rounded-lg p-3 border border-green-200">
-                      <p className="font-semibold text-sm mb-1 text-green-800">Warehouse / Gudang (20 menit)</p>
+                    <div className="bg-success-muted rounded-lg p-3 border border-success-border">
+                      <p className="font-semibold text-sm mb-1 text-success">Warehouse / Gudang (20 menit)</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• <strong>Terima barang</strong> — Pembelian &gt; PO Aktif &gt; filter status Paid &gt; klik &quot;Terima&quot;</li>
                         <li>• <strong>QC &amp; adjust qty</strong> — Input qty diterima per item (kurangi jika rusak/kurang)</li>
@@ -171,16 +171,16 @@ export default function PanduanPage() {
                         <li>• Review selisih &gt; Selesaikan SO &gt; stok otomatis di-adjust</li>
                       </ul>
                     </div>
-                    <div className="bg-purple-50 rounded-lg p-3 border border-purple-200">
-                      <p className="font-semibold text-sm mb-1 text-purple-800">Head of Advertising</p>
+                    <div className="bg-violet-muted rounded-lg p-3 border border-violet-border">
+                      <p className="font-semibold text-sm mb-1 text-violet">Head of Advertising</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• <strong>HANYA role ini</strong> yang boleh menambah SKU baru di halaman Produk</li>
                         <li>• Buka Produk &gt; Tambah Produk &gt; pilih kategori &gt; isi SKU sesuai standar penamaan</li>
                         <li>• Standar SKU: [KAT]-[PRODUK]-[VARIAN] — maks 15 karakter, tanpa spasi</li>
                       </ul>
                     </div>
-                    <div className="bg-red-50 rounded-lg p-3 border border-red-200">
-                      <p className="font-semibold text-sm mb-1 text-red-800">Head of Operational</p>
+                    <div className="bg-danger-muted rounded-lg p-3 border border-danger-border">
+                      <p className="font-semibold text-sm mb-1 text-danger">Head of Operational</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• <strong>HANYA role ini</strong> yang boleh input manual mutasi stok (tambah/kurangi)</li>
                         <li>• Mutasi Stok &gt; Input Manual &gt; pilih produk, gudang, qty, tipe (masuk/keluar)</li>
@@ -218,12 +218,12 @@ export default function PanduanPage() {
               {expanded.has("daily") && (
                 <CardContent className="pt-0">
                   <div className="space-y-2 text-sm">
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Upload data sales Scalev (tab Data Sales) + data mengantar (tab Barang Keluar)</span></div>
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Cek Dashboard &gt; tab Perlu Beli. Buat PO untuk produk urgent.</span></div>
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Follow up PO yang sudah lama berstatus Ordered ke Finance</span></div>
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" /><span><strong>Siang — Finance:</strong> Bayar PO di Shopee &gt; klik &quot;Bayar&quot; &gt; input invoice</span></div>
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-green-600 mt-0.5 shrink-0" /><span><strong>Kapan saja — Warehouse:</strong> Barang datang &gt; QC &gt; klik &quot;Terima&quot; di PO Paid &gt; adjust qty</span></div>
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-green-600 mt-0.5 shrink-0" /><span><strong>Mingguan — Warehouse:</strong> Stock Opname per gudang &gt; input stok fisik &gt; selesaikan SO</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Upload data sales Scalev (tab Data Sales) + data mengantar (tab Barang Keluar)</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Cek Dashboard &gt; tab Perlu Beli. Buat PO untuk produk urgent.</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Follow up PO yang sudah lama berstatus Ordered ke Finance</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-warning mt-0.5 shrink-0" /><span><strong>Siang — Finance:</strong> Bayar PO di Shopee &gt; klik &quot;Bayar&quot; &gt; input invoice</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-success mt-0.5 shrink-0" /><span><strong>Kapan saja — Warehouse:</strong> Barang datang &gt; QC &gt; klik &quot;Terima&quot; di PO Paid &gt; adjust qty</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-success mt-0.5 shrink-0" /><span><strong>Mingguan — Warehouse:</strong> Stock Opname per gudang &gt; input stok fisik &gt; selesaikan SO</span></div>
                   </div>
                 </CardContent>
               )}
@@ -284,12 +284,12 @@ export default function PanduanPage() {
             <Card className="border-border/60"><CardContent className="py-4">
               <h3 className="font-semibold mb-3">Status Produk</h3>
               <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-red-600 text-white">Habis</span> Stok 0, ada data penjualan. Perlu beli segera.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Reorder</span> Order Qty &gt; 0. Stok tidak cukup untuk target days.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-700">Slow Moving</span> Demand turun (falling) + DOI &gt; 20 hari. Jangan beli, awasi.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-700">Overstock</span> DOI &gt; 30 hari. Stok terlalu banyak dibanding demand.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">Aman</span> Stok cukup, tidak perlu aksi.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600">No Data</span> Belum ada data penjualan. Belum bisa dihitung.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger text-white">Habis</span> Stok 0, ada data penjualan. Perlu beli segera.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger-muted text-danger">Reorder</span> Order Qty &gt; 0. Stok tidak cukup untuk target days.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-warning-muted text-warning">Slow Moving</span> Demand turun (falling) + DOI &gt; 20 hari. Jangan beli, awasi.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-muted text-orange">Overstock</span> DOI &gt; 30 hari. Stok terlalu banyak dibanding demand.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-success-muted text-success">Aman</span> Stok cukup, tidak perlu aksi.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-neutral-muted text-muted-foreground">No Data</span> Belum ada data penjualan. Belum bisa dihitung.</div>
               </div>
             </CardContent></Card>
 
@@ -312,11 +312,11 @@ export default function PanduanPage() {
             <Card className="border-border/60"><CardContent className="py-4">
               <h3 className="font-semibold mb-3">Alur Pembelian (Purchase Order)</h3>
               <div className="flex items-center gap-2 text-sm mb-4 flex-wrap">
-                <span className="px-2 py-1 rounded bg-blue-100 text-blue-700 font-medium">Ordered</span>
+                <span className="px-2 py-1 rounded bg-info-muted text-info font-medium">Ordered</span>
                 <span>&rarr;</span>
-                <span className="px-2 py-1 rounded bg-amber-100 text-amber-700 font-medium">Paid</span>
+                <span className="px-2 py-1 rounded bg-warning-muted text-warning font-medium">Paid</span>
                 <span>&rarr;</span>
-                <span className="px-2 py-1 rounded bg-green-100 text-green-700 font-medium">Diterima</span>
+                <span className="px-2 py-1 rounded bg-success-muted text-success font-medium">Diterima</span>
               </div>
               <Step no={1}><strong>Purchasing:</strong> Pilih produk di tab Perlu Beli &gt; centang &gt; klik &quot;Beli&quot;</Step>
               <Step no={2}>Isi supplier, gudang tujuan, no pesanan Shopee (14 karakter), harga beli per produk</Step>
@@ -359,8 +359,8 @@ export default function PanduanPage() {
               <h3 className="font-semibold mb-3">Halaman Sales</h3>
               <p className="text-sm text-muted-foreground mb-2">Data penjualan 14 hari terakhir per produk, dengan breakdown per channel (Scalev, Shopee).</p>
               <p className="text-sm mb-2"><strong>Trend:</strong> Perbandingan rata-rata 7 hari terakhir vs 7 hari sebelumnya.</p>
-              <p className="text-sm text-green-600">+43% = demand naik</p>
-              <p className="text-sm text-red-600">-25% = demand turun</p>
+              <p className="text-sm text-success">+43% = demand naik</p>
+              <p className="text-sm text-danger">-25% = demand turun</p>
               <p className="text-sm text-muted-foreground">Stabil = selisih &lt; 1%</p>
               <Tip>Klik baris produk untuk expand dan lihat detail penjualan per hari.</Tip>
             </CardContent></Card>

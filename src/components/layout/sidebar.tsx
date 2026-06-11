@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LogOut, ChevronDown } from "lucide-react";
+import { Power, ChevronDown } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { navItems, filterNavForRole } from "@/lib/nav-items";
@@ -16,6 +16,11 @@ const ALERT_MAP: Record<string, keyof ReturnType<typeof useSidebarAlerts>> = {
   "/inventory": "stokMinus",
   "/mapping": "mapping",
 };
+
+function roleLabel(role?: string) {
+  if (!role) return "";
+  return role.charAt(0) + role.slice(1).toLowerCase().replace(/_/g, " ");
+}
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -33,15 +38,15 @@ export function Sidebar() {
     });
 
   return (
-    <aside className="hidden md:flex md:w-52 md:flex-col md:fixed md:inset-y-0 z-40 bg-[oklch(0.22_0.05_150)] text-white">
-      <div className="flex h-14 items-center gap-2 px-4">
-        <LogoMark className="h-7 w-7" />
-        <span className="font-semibold text-[15px] tracking-tight">StockPilot</span>
+    <aside className="hidden md:flex md:w-[218px] md:flex-col md:fixed md:inset-y-0 z-40 bg-sidebar text-sidebar-foreground">
+      <div className="flex items-center gap-2.5 px-[18px] pt-4 pb-3.5">
+        <LogoMark className="h-7 w-7 rounded-lg" />
+        <span className="font-extrabold text-[16px] tracking-tight text-white">StockPilot</span>
       </div>
-      <nav className="flex-1 space-y-0.5 px-2 py-2 overflow-auto">
+      <nav className="flex-1 space-y-px px-2.5 pb-2.5 overflow-auto">
         {items.map((item, idx) => {
           if ("divider" in item) {
-            return <div key={`div-${idx}`} className="my-1.5 border-t border-white/10 mx-2" />;
+            return <div key={`div-${idx}`} className="my-2 border-t border-sidebar-border mx-2" />;
           }
 
           if ("group" in item) {
@@ -52,25 +57,25 @@ export function Sidebar() {
                 <button
                   onClick={() => toggleGroup(item.group)}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors",
-                    hasActive ? "text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
+                    "flex w-full items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] font-medium transition-colors",
+                    hasActive ? "text-white" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
                   <item.icon className="h-[15px] w-[15px]" />
                   {item.group}
-                  <ChevronDown className={cn("ml-auto h-3.5 w-3.5 transition-transform", open ? "" : "-rotate-90")} />
+                  <ChevronDown className={cn("ml-auto h-3.5 w-3.5 text-white/35 transition-transform", open ? "" : "-rotate-90")} />
                 </button>
                 {open && (
-                  <div className="mt-0.5 space-y-0.5 pl-3.5">
+                  <div className="mt-0.5 space-y-px pl-3.5">
                     {item.children.map((child) => (
                       <Link
                         key={child.href}
                         href={child.href}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12px] transition-colors",
+                          "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] transition-colors",
                           isActive(child.href)
-                            ? "bg-white/15 text-white font-medium"
-                            : "text-white/60 hover:bg-white/10 hover:text-white"
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
+                            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         )}
                       >
                         <child.icon className="h-[14px] w-[14px]" />
@@ -90,16 +95,16 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors",
+                "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] font-medium transition-colors",
                 isActive(item.href)
-                  ? "bg-white/15 text-white"
-                  : "text-white/70 hover:bg-white/10 hover:text-white"
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               )}
             >
               <item.icon className="h-[15px] w-[15px]" />
               {item.label}
               {alertCount > 0 && (
-                <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white">
+                <span className="ml-auto flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-destructive px-1.5 font-mono text-[10px] font-semibold text-white">
                   {alertCount}
                 </span>
               )}
@@ -107,13 +112,20 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="border-t border-white/10 p-2">
+      <div className="flex items-center gap-2.5 border-t border-sidebar-border px-3 py-[11px]">
+        <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--primary)_55%,white)] text-[12px] font-bold text-sidebar">
+          {(session?.user?.name ?? "U").charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate text-[12px] font-semibold text-white">{session?.user?.name ?? ""}</div>
+          <div className="text-[10.5px] text-white/50">{roleLabel(session?.user?.role)}</div>
+        </div>
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+          className="rounded-md p-1.5 text-white/40 transition-colors hover:bg-sidebar-accent hover:text-white"
+          title="Keluar"
         >
-          <LogOut className="h-[15px] w-[15px]" />
-          Keluar
+          <Power className="h-4 w-4" />
         </button>
       </div>
     </aside>

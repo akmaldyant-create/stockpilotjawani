@@ -15,7 +15,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  AlertTriangle,
   Upload,
   ArrowUpDown,
   ArrowUp,
@@ -24,7 +23,6 @@ import {
   ArrowRight,
   Pause,
   Play,
-  Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
@@ -48,15 +46,24 @@ interface RopItem {
   velocitySpikeHint?: boolean;
 }
 
-const statusBadge: Record<string, { label: string; className: string }> = {
-  OUT_OF_STOCK: { label: "Habis", className: "bg-red-600 text-white hover:bg-red-600" },
-  REORDER: { label: "Reorder", className: "bg-red-100 text-red-700 hover:bg-red-100 border-red-200" },
-  SLOW_MOVING: { label: "Slow Moving", className: "bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200" },
-  OVERSTOCK: { label: "Overstock", className: "bg-orange-100 text-orange-700 hover:bg-orange-100 border-orange-200" },
-  OK: { label: "Aman", className: "bg-primary/10 text-primary hover:bg-primary/10 border-primary/20" },
-  NO_DATA: { label: "No Data", className: "bg-gray-100 text-gray-600 hover:bg-gray-100 border-gray-200" },
-  PAUSED: { label: "Paused", className: "bg-purple-100 text-purple-700 hover:bg-purple-100 border-purple-200" },
+const statusBadge: Record<string, { label: string; className: string; dotClass: string }> = {
+  OUT_OF_STOCK: { label: "Habis", className: "bg-danger-solid text-white hover:bg-danger-solid", dotClass: "bg-white/85" },
+  REORDER: { label: "Reorder", className: "bg-danger-muted text-danger hover:bg-danger-muted border-danger-border", dotClass: "bg-danger-solid" },
+  SLOW_MOVING: { label: "Slow Moving", className: "bg-warning-muted text-warning hover:bg-warning-muted border-warning-border", dotClass: "bg-warning-solid" },
+  OVERSTOCK: { label: "Overstock", className: "bg-orange-muted text-orange hover:bg-orange-muted border-orange-border", dotClass: "bg-orange-solid" },
+  OK: { label: "Aman", className: "bg-success-muted text-success hover:bg-success-muted border-success-border", dotClass: "bg-success-solid" },
+  NO_DATA: { label: "No Data", className: "bg-neutral-muted text-muted-foreground hover:bg-neutral-muted border-neutral-border", dotClass: "bg-neutral-solid" },
+  PAUSED: { label: "Paused", className: "bg-violet-muted text-violet hover:bg-violet-muted border-violet-border", dotClass: "bg-violet-solid" },
 };
+
+// Kode gudang 3-huruf untuk breakdown stok di bawah nama produk (KDR 42 · BGR 12)
+const WH_CODE: Record<string, string> = { Kediri: "KDR", Bogor: "BGR", Depok: "DPK" };
+function whBreakdown(stockByWarehouse: { warehouseName: string; quantity: number }[]) {
+  const parts = stockByWarehouse
+    .filter((w) => w.quantity > 0)
+    .map((w) => `${WH_CODE[w.warehouseName] ?? w.warehouseName.slice(0, 3).toUpperCase()} ${w.quantity.toLocaleString()}`);
+  return parts.length ? parts.join(" · ") : "stok 0";
+}
 
 type SortKey = "sku" | "name" | "totalStock" | "smartAvg" | "rop" | "orderQty" | "status";
 type SortDir = "asc" | "desc";
@@ -265,12 +272,12 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Dashboard</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Dashboard</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Ringkasan inventory Anda</p>
         </div>
         <Link href="/upload">
-          <Button size="sm" className="h-8 rounded-full px-3 text-[12px]">
-            <Upload className="mr-1 h-3.5 w-3.5" />
+          <Button className="h-9 px-4 text-[13px] font-semibold">
+            <Upload className="mr-1 h-4 w-4" />
             Upload
           </Button>
         </Link>
@@ -279,142 +286,123 @@ export default function DashboardPage() {
       {loading ? (
         <div className="text-muted-foreground py-6 text-center text-[13px]">Memuat data...</div>
       ) : error ? (
-        <Card className="border-red-200 bg-red-50/50 rounded-2xl">
+        <Card className="border-danger-border bg-danger-muted/50 rounded-2xl">
           <CardContent className="py-6 text-center">
-            <p className="text-red-600 font-medium mb-1 text-[14px]">Gagal memuat data</p>
+            <p className="text-danger font-medium mb-1 text-[14px]">Gagal memuat data</p>
             <p className="text-[12px] text-muted-foreground mb-3">Database mungkin sedang tidak aktif.</p>
             <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Refresh</Button>
           </CardContent>
         </Card>
       ) : (
         <>
-          {/* Summary Cards — iOS stat tiles */}
-          <div className="grid gap-2 grid-cols-2 md:grid-cols-4">
-            <Card className={`rounded-2xl border ${deadstockCount > 0 ? "border-gray-300 bg-gray-50/50" : "border-border/60"}`}>
-              <CardContent className="py-3 px-3.5">
-                <p className={`text-[11px] font-medium tracking-wide uppercase ${deadstockCount > 0 ? "text-gray-600" : "text-muted-foreground"}`} title="Produk yang punya stok tapi WMA = 0 (tidak ada penjualan) — stok mengendap tanpa pergerakan">Deadstock</p>
-                <p className={`text-[22px] font-semibold mt-0.5 tabular-nums ${deadstockCount > 0 ? "text-gray-700" : ""}`}>{deadstockCount}</p>
-                {deadstockCount > 0 && (
-                  <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums" title="Total HPP × stok semua SKU deadstock">
-                    Est. Rp {formatRp(deadstockValue)}
-                  </p>
-                )}
-                {deadstockNoHpp > 0 && (
-                  <p className="text-[10px] text-amber-600 mt-0.5" title="SKU ini punya stok tapi HPP belum diisi (manualHpp kosong & tidak ada riwayat purchase order). Belum dihitung di Est. Nilai.">
-                    {deadstockNoHpp} SKU belum ada HPP
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-            <Card className={`rounded-2xl border ${alertCount > 0 ? "border-red-200 bg-red-50/50" : "border-border/60"}`}>
-              <CardContent className="py-3 px-3.5">
-                <p className={`text-[11px] font-medium tracking-wide uppercase ${alertCount > 0 ? "text-red-600" : "text-muted-foreground"}`} title="Produk yang Order Qty > 0 — stok tidak cukup untuk memenuhi target days">Perlu Beli</p>
-                <p className={`text-[22px] font-semibold mt-0.5 tabular-nums ${alertCount > 0 ? "text-red-700" : ""}`}>{alertCount}</p>
-                {alertCount > 0 && (
-                  <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums" title="Total Order Qty × HPP — estimasi modal yang harus disiapkan">
-                    Est. Rp {formatRp(alertValue)}
-                  </p>
-                )}
-                {alertNoHpp > 0 && (
-                  <p className="text-[10px] text-amber-600 mt-0.5" title="SKU ini perlu dibeli tapi HPP belum diisi. Belum dihitung di Est. Nilai.">
-                    {alertNoHpp} SKU belum ada HPP
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-            <Card className={`rounded-2xl border ${slowMovingCount > 0 ? "border-amber-200 bg-amber-50/50" : "border-border/60"}`}>
-              <CardContent className="py-3 px-3.5">
-                <p className={`text-[11px] font-medium tracking-wide uppercase ${slowMovingCount > 0 ? "text-amber-600" : "text-muted-foreground"}`} title="Produk dengan demand turun (falling) dan stok >20 hari, atau stok >30 hari — risiko dead stock">Slow Moving</p>
-                <p className={`text-[22px] font-semibold mt-0.5 tabular-nums ${slowMovingCount > 0 ? "text-amber-700" : ""}`}>{slowMovingCount}</p>
-                {slowMovingCount > 0 && (
-                  <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums" title="Total HPP × stok semua SKU slow moving / overstock">
-                    Est. Rp {formatRp(slowValue)}
-                  </p>
-                )}
-                {slowNoHpp > 0 && (
-                  <p className="text-[10px] text-amber-600 mt-0.5" title="SKU ini slow moving tapi HPP belum diisi. Belum dihitung di Est. Nilai.">
-                    {slowNoHpp} SKU belum ada HPP
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-            <Card className="rounded-2xl border border-border/60">
-              <CardContent className="py-3 px-3.5">
-                <p className="text-[11px] font-medium tracking-wide uppercase text-muted-foreground">Aman</p>
-                <p className="text-[22px] font-semibold mt-0.5 tabular-nums text-green-600">{okCount}</p>
-              </CardContent>
-            </Card>
+          {/* Stat tiles — accent bar kiri + angka mono */}
+          <div className="grid gap-2.5 grid-cols-2 md:grid-cols-4">
+            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
+              <div className="absolute left-0 top-0 h-full w-[3px] bg-neutral-solid" />
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground" title="Produk yang punya stok tapi WMA = 0 (tidak ada penjualan) — stok mengendap tanpa pergerakan">Deadstock</p>
+              <p className="mt-1 font-mono text-[25px] font-semibold leading-none text-foreground">{deadstockCount}</p>
+              {deadstockCount > 0 && (
+                <p className="mt-1.5 font-mono text-[10.5px] text-muted-foreground" title="Total HPP × stok semua SKU deadstock">
+                  Est. Rp {formatRp(deadstockValue)}
+                </p>
+              )}
+              {deadstockNoHpp > 0 && (
+                <p className="mt-0.5 text-[10px] font-semibold text-warning" title="SKU ini punya stok tapi HPP belum diisi (manualHpp kosong & tidak ada riwayat purchase order). Belum dihitung di Est. Nilai.">
+                  {deadstockNoHpp} SKU belum ada HPP
+                </p>
+              )}
+            </div>
+            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
+              <div className="absolute left-0 top-0 h-full w-[3px] bg-danger-solid" />
+              <p className={`text-[10.5px] font-bold uppercase tracking-[0.06em] ${alertCount > 0 ? "text-danger" : "text-muted-foreground"}`} title="Produk yang Order Qty > 0 — stok tidak cukup untuk memenuhi target days">Perlu Beli</p>
+              <p className={`mt-1 font-mono text-[25px] font-semibold leading-none ${alertCount > 0 ? "text-danger" : "text-foreground"}`}>{alertCount}</p>
+              {alertCount > 0 && (
+                <p className="mt-1.5 font-mono text-[10.5px] text-muted-foreground" title="Total Order Qty × HPP — estimasi modal yang harus disiapkan">
+                  Est. modal Rp {formatRp(alertValue)}
+                </p>
+              )}
+              {alertNoHpp > 0 && (
+                <p className="mt-0.5 text-[10px] font-semibold text-warning" title="SKU ini perlu dibeli tapi HPP belum diisi. Belum dihitung di Est. Nilai.">
+                  {alertNoHpp} SKU belum ada HPP
+                </p>
+              )}
+            </div>
+            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
+              <div className="absolute left-0 top-0 h-full w-[3px] bg-warning-solid" />
+              <p className={`text-[10.5px] font-bold uppercase tracking-[0.06em] ${slowMovingCount > 0 ? "text-warning" : "text-muted-foreground"}`} title="Produk dengan demand turun (falling) dan stok >20 hari, atau stok >30 hari — risiko dead stock">Slow Moving</p>
+              <p className={`mt-1 font-mono text-[25px] font-semibold leading-none ${slowMovingCount > 0 ? "text-warning" : "text-foreground"}`}>{slowMovingCount}</p>
+              {slowMovingCount > 0 && (
+                <p className="mt-1.5 font-mono text-[10.5px] text-muted-foreground" title="Total HPP × stok semua SKU slow moving / overstock">
+                  Est. Rp {formatRp(slowValue)}
+                </p>
+              )}
+              {slowNoHpp > 0 && (
+                <p className="mt-0.5 text-[10px] font-semibold text-warning" title="SKU ini slow moving tapi HPP belum diisi. Belum dihitung di Est. Nilai.">
+                  {slowNoHpp} SKU belum ada HPP
+                </p>
+              )}
+            </div>
+            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
+              <div className="absolute left-0 top-0 h-full w-[3px] bg-success-solid" />
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Aman</p>
+              <p className="mt-1 font-mono text-[25px] font-semibold leading-none text-success">{okCount}</p>
+              <p className="mt-1.5 text-[10px] font-medium text-muted-foreground">tidak perlu aksi</p>
+            </div>
           </div>
 
-          {/* Unmapped items warning */}
+          {/* Alert banners */}
           {unmappedCount > 0 && (
-            <Card className="rounded-2xl border border-amber-300 bg-amber-50/70">
-              <CardContent className="py-2.5 px-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                  <p className="text-[12px] text-amber-800 leading-snug">
-                    <strong>{unmappedCount} produk</strong> Scalev belum termapping
-                  </p>
-                </div>
-                <Link href="/mapping">
-                  <Button size="sm" variant="outline" className="h-7 px-2 text-[11px] border-amber-300 text-amber-700 hover:bg-amber-100">
-                    Mapping
-                    <ArrowRight className="h-3 w-3 ml-0.5" />
-                  </Button>
-                </Link>
-              </CardContent>
-            </Card>
+            <div className="flex items-center gap-2.5 rounded-xl border border-warning-border bg-warning-muted px-3.5 py-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-warning-solid/20 text-[12px]">⚠</span>
+              <p className="min-w-0 text-[12.5px] leading-snug text-warning">
+                <strong>{unmappedCount} produk</strong> Scalev belum termapping
+              </p>
+              <Link href="/mapping" className="ml-auto shrink-0">
+                <Button size="sm" variant="outline" className="h-7 border-warning-border bg-transparent px-2.5 text-[11.5px] font-semibold text-warning hover:bg-warning-muted">
+                  Mapping
+                  <ArrowRight className="ml-0.5 h-3 w-3" />
+                </Button>
+              </Link>
+            </div>
           )}
-
-          {/* Velocity spike */}
           {velocitySpikeCount > 0 && (
-            <Card className="rounded-2xl border border-orange-200 bg-orange-50/60">
-              <CardContent className="py-2.5 px-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertTriangle className="h-3.5 w-3.5 text-orange-600 shrink-0" />
-                  <p className="text-[12px] text-orange-800 leading-snug">
-                    <strong>{velocitySpikeCount} produk</strong> velocity spike — 3 hari terakhir di atas rata-rata
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 px-2 text-[11px] border-orange-300 text-orange-700 hover:bg-orange-100"
-                  onClick={() => { setSearch(""); setFilterTab("alert"); setPage(1); }}
-                >
-                  Cek
-                  <ArrowRight className="h-3 w-3 ml-0.5" />
-                </Button>
-              </CardContent>
-            </Card>
+            <div className="flex items-center gap-2.5 rounded-xl border border-orange-border bg-orange-muted px-3.5 py-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-orange-solid/20 text-[11px]">🚀</span>
+              <p className="min-w-0 text-[12.5px] leading-snug text-orange">
+                <strong>{velocitySpikeCount} produk</strong> velocity spike — 3 hari terakhir di atas rata-rata
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto h-7 shrink-0 border-orange-border bg-transparent px-2.5 text-[11.5px] font-semibold text-orange hover:bg-orange-muted"
+                onClick={() => { setSearch(""); setFilterTab("alert"); setPage(1); }}
+              >
+                Cek
+                <ArrowRight className="ml-0.5 h-3 w-3" />
+              </Button>
+            </div>
           )}
-
-          {/* Resume hint */}
           {resumeHintCount > 0 && (
-            <Card className="rounded-2xl border border-purple-200 bg-purple-50/60">
-              <CardContent className="py-2.5 px-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Megaphone className="h-3.5 w-3.5 text-purple-600 shrink-0" />
-                  <p className="text-[12px] text-purple-800 leading-snug">
-                    <strong>{resumeHintCount} paused</strong> mendadak ada sales — iklan dinyalain lagi?
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 px-2 text-[11px] border-purple-300 text-purple-700 hover:bg-purple-100"
-                  onClick={() => { setFilterTab("paused"); setPage(1); }}
-                >
-                  Cek
-                  <ArrowRight className="h-3 w-3 ml-0.5" />
-                </Button>
-              </CardContent>
-            </Card>
+            <div className="flex items-center gap-2.5 rounded-xl border border-violet-border bg-violet-muted px-3.5 py-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-violet-solid/20 text-[11px]">🔔</span>
+              <p className="min-w-0 text-[12.5px] leading-snug text-violet">
+                <strong>{resumeHintCount} paused</strong> mendadak ada sales — iklan dinyalain lagi?
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto h-7 shrink-0 border-violet-border bg-transparent px-2.5 text-[11.5px] font-semibold text-violet hover:bg-violet-muted"
+                onClick={() => { setFilterTab("paused"); setPage(1); }}
+              >
+                Cek
+                <ArrowRight className="ml-0.5 h-3 w-3" />
+              </Button>
+            </div>
           )}
 
           {/* Filter segmented control + Search */}
           <div className="flex gap-2 items-center flex-wrap">
-            <div className="flex gap-0.5 bg-muted/80 rounded-lg p-0.5">
+            <div className="flex gap-0.5 rounded-[10px] bg-secondary p-[3px]">
               {([
                 ["alert", `Perlu Beli`, alertCount],
                 ["slow", `Slow`, slowMovingCount],
@@ -425,9 +413,9 @@ export default function DashboardPage() {
                 <button
                   key={key}
                   onClick={() => { setFilterTab(key); setPage(1); }}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+                  className={`rounded-lg px-3 py-[5px] text-[11.5px] font-semibold transition-all ${
                     filterTab === key
-                      ? "bg-white text-foreground shadow-sm"
+                      ? "bg-card text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -441,29 +429,29 @@ export default function DashboardPage() {
                 placeholder="Cari SKU / nama..."
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="pl-7 h-8 text-[12px] rounded-lg"
+                className="pl-7 h-8 text-[12px] rounded-lg bg-card"
               />
             </div>
-            <span className="text-[11px] text-muted-foreground tabular-nums">
+            <span className="font-mono text-[11.5px] text-muted-foreground">
               {filteredAndSorted.length} produk
             </span>
             {search && <button onClick={() => { setSearch(""); setPage(1); }} className="text-[11px] text-muted-foreground hover:text-foreground underline">Reset</button>}
           </div>
 
-          {/* Unified table — iOS compact */}
-          <Card className="rounded-2xl border border-border/60 overflow-hidden">
+          {/* Unified table */}
+          <Card className="rounded-2xl overflow-hidden">
             <CardContent className="p-0 overflow-x-auto">
-              <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+              <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     {columns.map((col) => (
                       <TableHead
                         key={col.label}
-                        className={`sticky top-0 z-10 bg-white border-b ${col.align} ${col.key ? "cursor-pointer select-none hover:bg-muted/50" : ""} ${col.hide ?? ""}`}
+                        className={`sticky top-0 z-10 bg-muted border-b ${col.align} ${col.key ? "cursor-pointer select-none hover:bg-secondary" : ""} ${col.hide ?? ""}`}
                         onClick={col.key ? () => toggleSort(col.key as SortKey) : undefined}
                         title={col.tip}
                       >
-                        <span className={`inline-flex items-center text-[10px] font-medium uppercase tracking-wide ${col.tip ? "border-b border-dashed border-muted-foreground/40 cursor-help" : ""}`}>
+                        <span className={`inline-flex items-center ${col.tip ? "border-b border-dashed border-muted-foreground/40 cursor-help" : ""}`}>
                           {col.label}
                           {col.key && <SortIcon active={sortKey === col.key} dir={sortDir} />}
                         </span>
@@ -484,49 +472,55 @@ export default function DashboardPage() {
                       const doi = item.smartAvg > 0 ? Math.round(item.totalStock / item.smartAvg) : item.totalStock > 0 ? 999 : 0;
                       const isSlowMoving = item.status === "SLOW_MOVING" || item.status === "OVERSTOCK";
                       return (
-                        <TableRow key={item.productId} className={`hover:bg-muted/30 ${isSlowMoving ? "bg-amber-50/50" : ""}`}>
+                        <TableRow key={item.productId} className={`border-border/40 hover:bg-muted/30 ${isSlowMoving ? "bg-warning-muted/50" : ""}`}>
                           <TableCell className="font-mono text-[11px]">
                             <Link href={`/products/${item.productId}`} className="text-primary hover:underline">
                               {item.sku}
                             </Link>
                           </TableCell>
-                          <TableCell className="text-[12px] hidden md:table-cell max-w-[220px] truncate">{item.name}</TableCell>
-                          <TableCell className="text-right text-[12px] font-semibold tabular-nums">{item.totalStock.toLocaleString()}</TableCell>
-                          <TableCell className="text-right text-[12px] hidden md:table-cell tabular-nums">{item.smartAvg.toFixed(1)}</TableCell>
-                          <TableCell className="text-right text-[12px] font-medium hidden md:table-cell tabular-nums">{item.rop.toFixed(0)}</TableCell>
+                          <TableCell className="hidden md:table-cell max-w-[230px]">
+                            <div className="truncate text-[12.5px] font-semibold text-foreground">{item.name}</div>
+                            <div className="font-mono text-[10px] text-muted-foreground">{whBreakdown(item.stockByWarehouse)}</div>
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-[12px] font-semibold text-foreground">{item.totalStock.toLocaleString()}</TableCell>
+                          <TableCell className="text-right font-mono text-[12px] hidden md:table-cell text-muted-foreground">{item.smartAvg > 0 ? item.smartAvg.toFixed(1) : "–"}</TableCell>
+                          <TableCell className="text-right font-mono text-[12px] hidden md:table-cell">{item.rop > 0 ? item.rop.toFixed(0) : "–"}</TableCell>
                           <TableCell className="text-right">
                             {item.smartAvg > 0 ? (
-                              <span className={`text-[12px] tabular-nums ${doi > 20 && item.momentum === "falling" ? "text-amber-600 font-semibold" : doi <= 3 ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>
+                              <span className={`font-mono text-[12px] ${doi > 20 && item.momentum === "falling" ? "text-warning font-bold" : doi <= 3 ? "text-danger font-bold" : "text-muted-foreground"}`}>
                                 {doi}d
                               </span>
                             ) : item.totalStock > 0 ? (
-                              <span className="text-amber-600 text-[12px]" title="Tidak ada sales, stok mengendap">⚠</span>
+                              <span className="text-warning text-[12px]" title="Tidak ada sales, stok mengendap">⚠</span>
                             ) : (
-                              <span className="text-muted-foreground text-[12px]">-</span>
+                              <span className="text-muted-foreground text-[12px]">–</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
                             {item.orderQty > 0 ? (
-                              <span className="font-semibold text-[12px] text-red-600 tabular-nums">{item.orderQty.toLocaleString()}</span>
+                              <span className="font-mono text-[12px] font-bold text-danger">{item.orderQty.toLocaleString()}</span>
                             ) : (
-                              <span className="text-muted-foreground text-[12px]">-</span>
+                              <span className="text-muted-foreground text-[12px]">–</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right hidden md:table-cell">
                             {item.poActiveQty > 0 ? (
-                              <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200 text-[10px] px-1.5 py-0 h-4 tabular-nums">
+                              <Badge className="bg-info-muted text-info hover:bg-info-muted border-info-border font-mono text-[10.5px] px-1.5 py-0 h-4">
                                 {item.poActiveQty}
                               </Badge>
                             ) : (
-                              <span className="text-muted-foreground text-[12px]">-</span>
+                              <span className="text-muted-foreground text-[12px]">–</span>
                             )}
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1 flex-wrap">
-                              <Badge className={`${badge.className} text-[10px] px-1.5 py-0 h-4`}>{badge.label}</Badge>
+                              <Badge className={`${badge.className} gap-1.5 text-[11px] px-2 py-0 h-[19px]`}>
+                                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${badge.dotClass}`} />
+                                {badge.label}
+                              </Badge>
                               {item.velocitySpikeHint && (
                                 <Badge
-                                  className="bg-orange-100 text-orange-800 hover:bg-orange-100 border-orange-300 text-[9px] px-1 py-0 h-4"
+                                  className="bg-orange-muted text-orange hover:bg-orange-muted border-orange-border text-[9px] px-1 py-0 h-4"
                                   title="Velocity spike — avg 3 hari jauh di atas WMA."
                                 >
                                   🚀
@@ -534,7 +528,7 @@ export default function DashboardPage() {
                               )}
                               {item.adOffHint && (
                                 <Badge
-                                  className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100 border-yellow-300 text-[9px] px-1 py-0 h-4"
+                                  className="bg-warning-muted text-warning hover:bg-warning-muted border-warning-border text-[9px] px-1 py-0 h-4"
                                   title="3 hari terakhir 0 sales tapi stok masih ada — kemungkinan iklan mati."
                                 >
                                   💡
@@ -542,7 +536,7 @@ export default function DashboardPage() {
                               )}
                               {item.resumeHint && (
                                 <Badge
-                                  className="bg-purple-100 text-purple-800 hover:bg-purple-100 border-purple-300 text-[9px] px-1 py-0 h-4"
+                                  className="bg-violet-muted text-violet hover:bg-violet-muted border-violet-border text-[9px] px-1 py-0 h-4"
                                   title="Produk paused tapi mendadak ada sales."
                                 >
                                   🔔
@@ -555,7 +549,7 @@ export default function DashboardPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-6 px-1.5 text-[10px] border-purple-300 text-purple-700 hover:bg-purple-50 rounded-full"
+                                className="h-[26px] rounded-full border-violet-border bg-violet-muted px-2.5 text-[10.5px] font-semibold text-violet hover:bg-violet-muted"
                                 onClick={() => toggleReorder(item.productId, true)}
                                 title="Aktifkan reorder lagi"
                               >
@@ -564,8 +558,8 @@ export default function DashboardPage() {
                             ) : (
                               <Button
                                 size="sm"
-                                variant="ghost"
-                                className="h-6 px-1.5 text-[10px] text-muted-foreground hover:text-foreground rounded-full"
+                                variant="outline"
+                                className="h-[26px] rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground hover:text-foreground"
                                 onClick={() => toggleReorder(item.productId, false)}
                                 title="Pause reorder (kalau iklan udah mati)"
                               >
@@ -582,10 +576,16 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          {/* Pagination — compact */}
+          {/* Footer / Pagination */}
+          {filteredAndSorted.length <= PAGE_SIZE && (
+            <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground">
+              <span>Menampilkan {filteredAndSorted.length} dari {ropData.length} produk</span>
+              <span className="hidden md:inline">WMA · ROP dihitung dengan Weighted Moving Average</span>
+            </div>
+          )}
           {filteredAndSorted.length > PAGE_SIZE && (
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-muted-foreground tabular-nums">
+              <span className="font-mono text-[11px] text-muted-foreground">
                 {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filteredAndSorted.length)} dari {filteredAndSorted.length}
               </span>
               <div className="flex gap-1">

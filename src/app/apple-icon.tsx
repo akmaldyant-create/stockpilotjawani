@@ -10,7 +10,7 @@ export default function AppleIcon() {
         style={{
           width: "100%",
           height: "100%",
-          background: "#15803d",
+          background: "#315fcf",
           borderRadius: 38,
           display: "flex",
           alignItems: "center",
@@ -24,7 +24,7 @@ export default function AppleIcon() {
           />
           <path
             d="M16 16 L78 16 L92 24 L78 32 L16 32 Z"
-            fill="#86efac"
+            fill="#a5bdf0"
           />
         </svg>
       </div>

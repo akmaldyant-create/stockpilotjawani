@@ -18,9 +18,9 @@ export default async function AppLayout({
   return (
     <div className="h-screen bg-background overflow-hidden">
       <Sidebar />
-      <div className="md:ml-52 flex flex-col h-screen">
+      <div className="md:ml-[218px] flex flex-col h-screen">
         <Header />
-        <main className="flex-1 min-h-0 p-3 md:p-5 overflow-auto pb-safe">{children}</main>
+        <main className="flex-1 min-h-0 p-4 md:p-6 overflow-auto pb-safe">{children}</main>
       </div>
     </div>
   );

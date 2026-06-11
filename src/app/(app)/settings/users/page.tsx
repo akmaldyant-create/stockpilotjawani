@@ -39,9 +39,9 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 const ROLE_BADGE: Record<Role, string> = {
   OWNER: "bg-foreground text-background",
-  WAREHOUSE_STAFF: "bg-blue-100 text-blue-700 border-blue-200",
-  HEAD_ADVERTISER: "bg-purple-100 text-purple-700 border-purple-200",
-  FINANCE: "bg-teal-100 text-teal-700 border-teal-200",
+  WAREHOUSE_STAFF: "bg-info-muted text-info border-info-border",
+  HEAD_ADVERTISER: "bg-violet-muted text-violet border-violet-border",
+  FINANCE: "bg-primary/10 text-primary border-primary/20",
 };
 
 export default function UsersPage() {
@@ -182,7 +182,7 @@ export default function UsersPage() {
             <UsersIcon className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight">Pengguna</h1>
+            <h1 className="text-[22px] font-extrabold tracking-tight">Pengguna</h1>
             <p className="text-[12px] text-muted-foreground mt-0.5">Kelola akun, role, fitur yang bisa diakses, & status aktif</p>
           </div>
         </div>
@@ -223,7 +223,7 @@ export default function UsersPage() {
                   <TableCell>{u.warehouse?.name ?? "-"}</TableCell>
                   <TableCell>
                     {u.isActive
-                      ? <Badge className="text-[10px] bg-green-100 text-green-700 border-green-200">Aktif</Badge>
+                      ? <Badge className="text-[10px] bg-success-muted text-success border-success-border">Aktif</Badge>
                       : <Badge variant="outline" className="text-[10px]">Nonaktif</Badge>}
                   </TableCell>
                   <TableCell>
@@ -252,7 +252,7 @@ export default function UsersPage() {
 
       {pinOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-20" onClick={() => setPinOpen(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-xs p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-xs p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-bold mb-1 flex items-center gap-1.5"><KeyRound className="h-4 w-4" />Lihat Password</h3>
             <p className="text-[11px] text-muted-foreground mb-3">Masukkan PIN. Cuma password yang di-set/reset lewat app yang terekam.</p>
             <form onSubmit={(e) => { e.preventDefault(); unlockPasswords(); }} className="space-y-3">

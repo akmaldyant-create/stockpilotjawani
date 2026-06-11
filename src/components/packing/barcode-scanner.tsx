@@ -77,7 +77,15 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
           }
         }
 
-        if (!cancelled) setReady(true);
+        // Unmounted while the camera was still opening — stop it now so it
+        // doesn't stay on (cleanup ran too early to call stop() safely).
+        if (cancelled) {
+          try { await scanner.stop(); } catch { /* ignore */ }
+          try { scanner.clear(); } catch { /* ignore */ }
+          return;
+        }
+
+        setReady(true);
       } catch (err: unknown) {
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : String(err);
@@ -96,8 +104,20 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
     return () => {
       cancelled = true;
       if (scanner) {
-        scanner.stop().catch(() => {});
-        try { scanner.clear(); } catch { /* ignore */ }
+        // stop() throws SYNCHRONOUSLY (not rejects) if the scanner isn't
+        // actively scanning/paused, so .catch() can't guard it — check state
+        // first. 2 = SCANNING, 3 = PAUSED (Html5QrcodeScannerState).
+        try {
+          const state = typeof scanner.getState === "function" ? scanner.getState() : 0;
+          if (state === 2 || state === 3) {
+            scanner
+              .stop()
+              .then(() => { try { scanner.clear(); } catch { /* ignore */ } })
+              .catch(() => {});
+          } else {
+            try { scanner.clear(); } catch { /* ignore */ }
+          }
+        } catch { /* ignore */ }
       }
       setReady(false);
     };
@@ -105,8 +125,8 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center bg-gray-900 rounded-lg p-6 min-h-[250px]">
-        <p className="text-red-400 text-sm text-center">{error}</p>
+      <div className="flex items-center justify-center bg-zinc-900 rounded-lg p-6 min-h-[250px]">
+        <p className="text-danger/70 text-sm text-center">{error}</p>
       </div>
     );
   }

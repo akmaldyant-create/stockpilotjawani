@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { ChevronLeft, ChevronRight, Search, ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { toast } from "sonner";
+import { formatRp } from "@/lib/format";
 
 const SLA_DAYS = 7;
 
@@ -78,6 +79,7 @@ export default function RiwayatReturPage() {
   const [total, setTotal] = useState(0);
   const [receivedCount, setReceivedCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
+  const [totalHpp, setTotalHpp] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -118,6 +120,7 @@ export default function RiwayatReturPage() {
       setTotal(data.total ?? 0);
       setReceivedCount(data.receivedCount ?? 0);
       setPendingCount(data.pendingCount ?? 0);
+      setTotalHpp(data.totalHpp ?? 0);
       setTotalPages(data.totalPages ?? 1);
     } catch {
       toast.error("Gagal memuat data");
@@ -140,7 +143,7 @@ export default function RiwayatReturPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Retur</h1>
           <p className="text-[12px] text-muted-foreground tabular-nums">
-            {total} total · {receivedCount} diterima · {pendingCount} belum diterima
+            {total} total · {receivedCount} diterima · {pendingCount} belum diterima · Rp {formatRp(totalHpp)} HPP
           </p>
         </div>
         <Link href="/packing-scan/retur">

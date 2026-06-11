@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
 import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
 import { getAccess } from "@/lib/access";
+import { getHppAsOfResolver } from "@/lib/hpp";
 
 export async function GET(request: NextRequest) {
   const access = await getAccess();
@@ -32,15 +32,9 @@ export async function GET(request: NextRequest) {
 
   if (warehouseId) where.warehouseId = warehouseId;
 
-  // Parallel: rows + total HPP keluar (SUM of avg_hpp × outQty across filtered rows)
-  const warehouseFilter = warehouseId
-    ? Prisma.sql`AND sm."warehouseId" = ${warehouseId}`
-    : Prisma.empty;
-  const dateLteFilter = dateLte
-    ? Prisma.sql`AND sm.date <= ${dateLte}`
-    : Prisma.empty;
-
-  const [mutations, hppOutRows] = await Promise.all([
+  // Total HPP keluar pakai HPP point-in-time (HPP saat tanggal mutasi), bukan weighted
+  // terbaru — biar angka historis tidak ikut bergeser tiap ada PO baru di kemudian hari.
+  const [mutations, outRows, hppAsOf] = await Promise.all([
     // Slim select — page cuma render date, inQty, outQty, product.sku/name, warehouse.name.
     // Drop product.category dan warehouse.id (declared di interface tapi gak dirender).
     // Safety cap 10k row buat protect kalau user kasih date range gede.
@@ -57,29 +51,17 @@ export async function GET(request: NextRequest) {
       orderBy: [{ date: "desc" }, { product: { sku: "asc" } }],
       take: 10000,
     }),
-    prisma.$queryRaw<Array<{ total_hpp_out: number }>>`
-      SELECT COALESCE(SUM(sm."outQty" * COALESCE(p."manualHpp", hpp.avg_hpp, 0)), 0)::float AS total_hpp_out
-      FROM "StockMutation" sm
-      JOIN "Product" p ON p.id = sm."productId"
-      LEFT JOIN (
-        SELECT poi."productId",
-               SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
-               / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0) AS avg_hpp
-        FROM "PurchaseOrderItem" poi
-        JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
-        WHERE po.status = 'RECEIVED'
-        GROUP BY poi."productId"
-      ) hpp ON hpp."productId" = sm."productId"
-      WHERE sm.date >= ${dateGte}
-        ${dateLteFilter}
-        ${warehouseFilter}
-        AND sm."outQty" > 0
-    `,
+    // Baris outflow saja (kolom minimal), tidak di-cap biar total HPP akurat lintas range.
+    prisma.stockMutation.findMany({
+      where: { ...where, outQty: { gt: 0 } },
+      select: { productId: true, date: true, outQty: true },
+    }),
+    getHppAsOfResolver(),
   ]);
 
   const totalIn = mutations.reduce((s, m) => s + m.inQty, 0);
   const totalOut = mutations.reduce((s, m) => s + m.outQty, 0);
-  const totalHppOut = hppOutRows[0]?.total_hpp_out ?? 0;
+  const totalHppOut = outRows.reduce((s, m) => s + m.outQty * hppAsOf(m.productId, m.date), 0);
 
   return NextResponse.json({
     mutations,

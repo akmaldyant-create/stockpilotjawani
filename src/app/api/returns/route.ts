@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+import { getHppAsOfResolver } from "@/lib/hpp";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -198,6 +199,9 @@ export async function GET(request: NextRequest) {
 
     let receivedRows: MergedRow[] = [];
     let pendingRows: MergedRow[] = [];
+    // Total HPP point-in-time barang retur yang sudah masuk stok lagi (GOOD + DIFFERENT),
+    // pakai HPP saat tanggal retur. DAMAGED & pending tidak dihitung.
+    let totalHpp = 0;
 
     if (wantReceived) {
       const where: Record<string, unknown> = {};
@@ -236,6 +240,12 @@ export async function GET(request: NextRequest) {
         notes: r.notes,
         items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
       }));
+
+      const hppAsOf = await getHppAsOfResolver();
+      totalHpp = rows.reduce((sum, r) => {
+        if (r.condition !== "GOOD" && r.condition !== "DIFFERENT") return sum;
+        return sum + r.items.reduce((s, i) => s + i.quantity * hppAsOf(i.productId, r.createdAt), 0);
+      }, 0);
     }
 
     if (wantPending && !condition) {
@@ -292,6 +302,7 @@ export async function GET(request: NextRequest) {
       page,
       receivedCount: receivedRows.length,
       pendingCount: pendingRows.length,
+      totalHpp,
     });
   } catch (error) {
     console.error("Returns list error:", error);

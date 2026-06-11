@@ -208,7 +208,12 @@ export async function GET(request: NextRequest) {
       if (dateFrom || dateTo) {
         const range: Record<string, Date> = {};
         if (dateFrom) range.gte = new Date(dateFrom);
-        if (dateTo) range.lte = new Date(dateTo);
+        if (dateTo) {
+          // inclusive end-of-day
+          const end = new Date(dateTo);
+          end.setHours(23, 59, 59, 999);
+          range.lte = end;
+        }
         where.createdAt = range;
       }
       const rows = await prisma.returnLog.findMany({
@@ -242,7 +247,12 @@ export async function GET(request: NextRequest) {
       if (dateFrom || dateTo) {
         const range: Record<string, Date> = {};
         if (dateFrom) range.gte = new Date(dateFrom);
-        if (dateTo) range.lte = new Date(dateTo);
+        if (dateTo) {
+          // inclusive end-of-day
+          const end = new Date(dateTo);
+          end.setHours(23, 59, 59, 999);
+          range.lte = end;
+        }
         where.arrivedAt = range;
       }
       const rows = await prisma.pendingReturn.findMany({

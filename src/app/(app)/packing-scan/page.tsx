@@ -12,10 +12,9 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import Link from "next/link";
 import {
   ScanBarcode, Package, CheckCircle, AlertCircle, Search,
-  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Undo2, Replace, RefreshCw,
+  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -439,7 +438,7 @@ export default function PackingScanPage() {
           />
         </div>
 
-        <Card className="rounded-2xl border border-border/60 overflow-hidden">
+        <Card className="rounded-xl border border-border/60 overflow-hidden">
           <CardContent className="p-0">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
@@ -515,21 +514,15 @@ export default function PackingScanPage() {
           <p className="text-[12px] text-muted-foreground">Scan barcode resi untuk catat barang keluar</p>
         </div>
         <div className="flex gap-1.5">
-          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full" onClick={syncMengantar} disabled={syncing}>
+          <Button size="sm" className="h-8 px-2.5 text-[11px]" onClick={syncMengantar} disabled={syncing}>
             <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Sync..." : "Sync"}
           </Button>
-          <Link href="/packing-scan/retur">
-            <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
-              <Undo2 className="mr-1 h-3.5 w-3.5" />
-              Retur
-            </Button>
-          </Link>
         </div>
       </div>
 
       {/* Packer dropdown */}
-      <Card className={`rounded-2xl ${packerName ? "border-border/60" : "border-warning-border bg-warning-muted/50"}`}>
+      <Card className={`rounded-xl ${packerName ? "border-border/60" : "border-warning-border bg-warning-muted/50"}`}>
         <CardContent className="py-2.5 px-3 flex items-center gap-2.5">
           <UserCircle2 className="h-4 w-4 text-muted-foreground shrink-0" />
           <div className="flex-1">
@@ -549,7 +542,7 @@ export default function PackingScanPage() {
       </Card>
 
       {/* Swap mode toggle */}
-      <Card className={`rounded-2xl ${swapMode ? "border-info bg-info-muted/50" : "border-border/60"}`}>
+      <Card className={`rounded-xl ${swapMode ? "border-info bg-info-muted/50" : "border-border/60"}`}>
         <CardContent className="py-2.5 px-3 flex items-center gap-2.5">
           <Replace className={`h-4 w-4 shrink-0 ${swapMode ? "text-info" : "text-muted-foreground"}`} />
           <div className="flex-1">
@@ -571,14 +564,14 @@ export default function PackingScanPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-2">
-        <Card className="rounded-2xl border border-border/60 cursor-pointer hover:border-primary/50" onClick={() => setShowPending(true)}>
+        <Card className="rounded-xl border border-border/60 cursor-pointer hover:border-primary/50" onClick={() => setShowPending(true)}>
           <CardContent className="py-3 px-3.5 text-center">
             <Package className="h-4 w-4 mx-auto text-warning mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.pending ?? 0}</p>
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">Belum di-scan</p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-border/60">
+        <Card className="rounded-xl border border-border/60">
           <CardContent className="py-3 px-3.5 text-center">
             <CheckCircle className="h-4 w-4 mx-auto text-success mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.scannedToday ?? 0}</p>
@@ -630,7 +623,7 @@ export default function PackingScanPage() {
 
       {/* Preview (belum commit) */}
       {preview && (
-        <Card className="rounded-2xl border-info-border bg-info-muted/50">
+        <Card className="rounded-xl border-info-border bg-info-muted/50">
           <CardContent className="py-3 px-3.5 space-y-2.5">
             <div className="flex items-center gap-1.5">
               <Package className="h-4 w-4 text-info" />
@@ -708,7 +701,7 @@ export default function PackingScanPage() {
 
       {/* Last scan result */}
       {lastResult && (
-        <Card className="rounded-2xl border-success-border bg-success-muted/50 animate-in fade-in slide-in-from-top-2">
+        <Card className="rounded-xl border-success-border bg-success-muted/50 animate-in fade-in slide-in-from-top-2">
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center gap-1.5 mb-2">
               <CheckCircle className="h-4 w-4 text-success" />
@@ -735,7 +728,7 @@ export default function PackingScanPage() {
 
       {/* Last error */}
       {lastError && !lastResult && (
-        <Card className="rounded-2xl border-danger-border bg-danger-muted/50">
+        <Card className="rounded-xl border-danger-border bg-danger-muted/50">
           <CardContent className="py-3 px-3.5 flex items-center gap-1.5">
             <AlertCircle className="h-4 w-4 text-danger shrink-0" />
             <span className="text-[12px] text-danger">{lastError}</span>

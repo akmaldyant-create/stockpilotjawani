@@ -331,22 +331,22 @@ export default function MutasiPage() {
       )}
 
       {/* Filters */}
-      <div className="flex gap-3 items-center flex-wrap">
-        <div className="flex gap-2 items-center">
+      <div className="flex gap-2 items-center flex-wrap">
+        <div className="flex gap-1.5 items-center">
           <label className="text-xs text-muted-foreground">Dari</label>
-          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 w-40 text-sm" />
+          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-8 w-36 text-sm" />
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex gap-1.5 items-center">
           <label className="text-xs text-muted-foreground">Sampai</label>
-          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 w-40 text-sm" />
+          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-8 w-36 text-sm" />
         </div>
-        <select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={filterWarehouse} onChange={(e) => setFilterWarehouse(e.target.value)}>
+        <select className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm" value={filterWarehouse} onChange={(e) => setFilterWarehouse(e.target.value)}>
           <option value="">Semua gudang</option>
           {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
         </select>
-        <div className="relative flex-1 max-w-xs">
+        <div className="relative flex-1 max-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input placeholder="Cari SKU / nama..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+          <Input placeholder="Cari SKU / nama..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-8 text-sm" />
         </div>
         <span className="text-xs text-muted-foreground">{filtered.length} record</span>
         <Button size="sm" variant="outline" onClick={downloadPickingList} disabled={filtered.filter(m => m.outQty > 0).length === 0}>
@@ -362,7 +362,7 @@ export default function MutasiPage() {
       {loading ? (
         <div className="text-muted-foreground py-8 text-center">Memuat data...</div>
       ) : (
-        <Card className="border-border/60 flex flex-col flex-1 min-h-0">
+        <Card className="border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden py-0">
           <CardContent className="p-0 flex-1 overflow-auto">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>

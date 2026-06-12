@@ -379,7 +379,7 @@ export default function PackingScanPage() {
             <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
             <p className="text-[12px] text-muted-foreground tabular-nums">{pendingTotal} order menunggu scan</p>
           </div>
-          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full" onClick={() => setShowPending(false)}>
+          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px]" onClick={() => setShowPending(false)}>
             <ScanBarcode className="mr-1 h-3.5 w-3.5" />
             Kembali
           </Button>
@@ -438,7 +438,7 @@ export default function PackingScanPage() {
           />
         </div>
 
-        <Card className="rounded-xl border border-border/60 overflow-hidden">
+        <Card className="rounded-xl border border-border/60 overflow-hidden py-0">
           <CardContent className="p-0">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>

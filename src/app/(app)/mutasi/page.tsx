@@ -490,7 +490,7 @@ export default function MutasiPage() {
               </div>
 
               <div className="flex gap-2 pt-2">
-                <Button onClick={handleManualSubmit} disabled={manualSubmitting || !manualProductId || !manualWarehouseId || !manualQty} className={`flex-1 ${manualType === "out" ? "bg-danger hover:bg-danger/85" : "bg-success hover:bg-success/85"}`}>
+                <Button onClick={handleManualSubmit} disabled={manualSubmitting || !manualProductId || !manualWarehouseId || !manualQty} className={`flex-1 text-white ${manualType === "out" ? "bg-danger-solid hover:bg-danger-solid/85" : "bg-success-solid hover:bg-success-solid/85"}`}>
                   {manualSubmitting ? "Menyimpan..." : manualType === "out" ? "Catat Barang Keluar" : "Catat Barang Masuk"}
                 </Button>
                 <Button variant="outline" onClick={() => setShowManual(false)}>Batal</Button>

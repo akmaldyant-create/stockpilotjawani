@@ -224,8 +224,7 @@ export default function SalesPage() {
         </div>
         <Button
           size="sm"
-          variant="outline"
-          className="h-8 rounded-full px-3 text-[12px]"
+          className="h-8 px-2.5 text-[11px]"
           disabled={syncing}
           onClick={handleSyncNow}
           title="Tarik data Scalev kemarin (WIB) sekarang. Cron otomatis juga jalan tiap hari jam 03:00 WIB."

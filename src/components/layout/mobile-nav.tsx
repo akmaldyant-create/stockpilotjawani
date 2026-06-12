@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { LogOut, ChevronDown } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
-import { navItems, filterNavForRole } from "@/lib/nav-items";
+import { navItems, filterNavForRole, navHrefs, isNavActive } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 
 const ALERT_MAP: Record<string, "pembelian" | "stokMinus" | "mapping" | "pendingApprovals" | "siapDiorder"> = {
@@ -24,7 +24,7 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
   const items = filterNavForRole(navItems, session?.user?.role, session?.user?.allowedFeatures);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const isActive = (href: string) => isNavActive(pathname, href, navHrefs(items));
   const toggleGroup = (g: string) =>
     setOpenGroups((prev) => {
       const n = new Set(prev);

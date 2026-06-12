@@ -284,7 +284,7 @@ export default function PanduanPage() {
             <Card className="border-border/60"><CardContent className="py-4">
               <h3 className="font-semibold mb-3">Status Produk</h3>
               <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger text-white">Habis</span> Stok 0, ada data penjualan. Perlu beli segera.</div>
+                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger-solid text-white">Habis</span> Stok 0, ada data penjualan. Perlu beli segera.</div>
                 <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger-muted text-danger">Reorder</span> Order Qty &gt; 0. Stok tidak cukup untuk target days.</div>
                 <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-warning-muted text-warning">Slow Moving</span> Demand turun (falling) + DOI &gt; 20 hari. Jangan beli, awasi.</div>
                 <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-muted text-orange">Overstock</span> DOI &gt; 30 hari. Stok terlalu banyak dibanding demand.</div>

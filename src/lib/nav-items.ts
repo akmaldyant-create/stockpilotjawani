@@ -35,6 +35,7 @@ export const navItems: NavItem[] = [
   { href: "/packing-scan", label: "Packing Scan", icon: ScanBarcode, feature: "packing-scan" },
   { href: "/packing-scan/riwayat", label: "Riwayat Packing", icon: History, feature: "packing-scan" },
   { href: "/packing-scan/retur", label: "Retur", icon: Undo2, feature: "packing-scan" },
+  { href: "/packing-scan/retur/riwayat", label: "Riwayat Retur", icon: History, feature: "packing-scan" },
   { href: "/upload", label: "Quick Upload", icon: Upload, feature: "upload" },
 
   { divider: true },
@@ -68,6 +69,28 @@ export const navItems: NavItem[] = [
     ],
   },
 ];
+
+/** Kumpulkan semua href dari nav items (flat, termasuk children group). */
+export function navHrefs(items: NavItem[]): string[] {
+  const out: string[] = [];
+  for (const it of items) {
+    if ("divider" in it) continue;
+    if ("group" in it) out.push(...it.children.map((c) => c.href));
+    else out.push(it.href);
+  }
+  return out;
+}
+
+/**
+ * Active-state nav: prefix match, tapi longest-prefix-wins — kalau ada item
+ * lain yang lebih spesifik match pathname, item ini tidak aktif. Tanpa ini,
+ * /packing-scan/retur/riwayat bikin "Packing Scan" + "Retur" ikut nyala.
+ */
+export function isNavActive(pathname: string, href: string, allHrefs: string[]): boolean {
+  const matches = (h: string) => pathname === h || pathname.startsWith(h + "/");
+  if (!matches(href)) return false;
+  return !allHrefs.some((h) => h !== href && h.length > href.length && matches(h));
+}
 
 /**
  * Filter nav items by effective features (role default + override per-user).

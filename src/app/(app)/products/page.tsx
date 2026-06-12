@@ -104,7 +104,7 @@ export default function ProductsPage() {
           <p className="text-[12px] text-muted-foreground mt-0.5 tabular-nums">{total.toLocaleString()} produk terdaftar</p>
         </div>
         <Link href="/products/new">
-          <Button size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
+          <Button size="sm" className="h-8 px-2.5 text-[11px]">
             <Plus className="mr-1 h-3.5 w-3.5" />
             Tambah
           </Button>
@@ -134,7 +134,7 @@ export default function ProductsPage() {
         </Select>
       </div>
 
-      <Card className="rounded-2xl border border-border/60 overflow-hidden">
+      <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>

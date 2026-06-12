@@ -281,7 +281,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
               <Button variant="outline" onClick={handleSave} disabled={saving} className="flex-1 md:flex-none">
                 {saving ? "Menyimpan..." : "Simpan Draft"}
               </Button>
-              <Button onClick={handleComplete} disabled={completing} className="flex-1 md:flex-none bg-success hover:bg-success/85">
+              <Button onClick={handleComplete} disabled={completing} className="flex-1 md:flex-none bg-success-solid text-white hover:bg-success-solid/85">
                 {completing ? "Menyelesaikan..." : "Selesaikan SO"}
               </Button>
             </>
@@ -329,7 +329,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       </div>
 
       {/* Table */}
-      <Card className="border-border/60">
+      <Card className="border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
           <div className="max-h-[600px] overflow-auto">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">

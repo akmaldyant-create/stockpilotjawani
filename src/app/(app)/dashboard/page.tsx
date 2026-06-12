@@ -549,7 +549,7 @@ export default function DashboardPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-[26px] rounded-full border-violet-border bg-violet-muted px-2.5 text-[10.5px] font-semibold text-violet hover:bg-violet-muted"
+                                className="h-[26px] border-violet-border bg-violet-muted px-2.5 text-[10.5px] font-semibold text-violet hover:bg-violet-muted"
                                 onClick={() => toggleReorder(item.productId, true)}
                                 title="Aktifkan reorder lagi"
                               >
@@ -559,7 +559,7 @@ export default function DashboardPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-[26px] rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground hover:text-foreground"
+                                className="h-[26px] px-2.5 text-[10.5px] font-semibold text-muted-foreground hover:text-foreground"
                                 onClick={() => toggleReorder(item.productId, false)}
                                 title="Pause reorder (kalau iklan udah mati)"
                               >

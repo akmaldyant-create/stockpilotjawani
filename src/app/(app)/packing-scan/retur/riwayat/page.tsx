@@ -141,7 +141,7 @@ export default function RiwayatReturPage() {
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
     if (ch === "shopee") return "bg-orange-muted text-orange";
-    if (ch === "tiktok") return "bg-pink-100 text-pink-700";
+    if (ch === "tiktok") return "bg-neutral-muted text-neutral";
     return "bg-violet-muted text-violet";
   };
 
@@ -173,7 +173,7 @@ export default function RiwayatReturPage() {
           )}
         </div>
         <Link href="/packing-scan/retur">
-          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
+          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px]">
             <ArrowLeft className="mr-1 h-3.5 w-3.5" />
             Kembali
           </Button>
@@ -259,7 +259,7 @@ export default function RiwayatReturPage() {
         />
       </div>
 
-      <Card className="rounded-2xl border border-border/60 overflow-hidden">
+      <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>

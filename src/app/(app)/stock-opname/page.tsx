@@ -137,7 +137,7 @@ export default function StockOpnamePage() {
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-border/60">
+        <Card className="border-border/60 overflow-hidden py-0">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">

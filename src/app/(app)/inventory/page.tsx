@@ -183,7 +183,7 @@ export default function InventoryPage() {
             onClick={toggleGate}
             disabled={gateOn === null || gatePending || gateEnvKill}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-              gateOn ? "bg-success" : "bg-neutral-border"
+              gateOn ? "bg-primary" : "bg-neutral-border"
             }`}
           >
             <span
@@ -219,7 +219,7 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden">
+      <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden py-0">
         <CardContent className="p-0 flex-1 overflow-auto">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
@@ -275,7 +275,7 @@ export default function InventoryPage() {
                     </TableCell>
                     <TableCell>
                       {item.quantity < 0 ? (
-                        <Badge className="bg-danger text-white hover:bg-danger text-[10px] px-1.5 py-0 h-4">Minus</Badge>
+                        <Badge className="bg-danger-solid text-white hover:bg-danger-solid text-[10px] px-1.5 py-0 h-4">Minus</Badge>
                       ) : item.quantity === 0 ? (
                         <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4">Habis</Badge>
                       ) : item.quantity < 10 ? (

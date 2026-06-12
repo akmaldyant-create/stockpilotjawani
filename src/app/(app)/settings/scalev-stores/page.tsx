@@ -175,7 +175,7 @@ export default function ScalevStoresSettingsPage() {
                     disabled={togglePending.has(s.id)}
                     title={on ? "Matikan: lewati toko ini dari sync" : "Aktifkan: tarik order toko ini"}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                      on ? "bg-success" : "bg-neutral-border"
+                      on ? "bg-primary" : "bg-neutral-border"
                     }`}
                   >
                     <span

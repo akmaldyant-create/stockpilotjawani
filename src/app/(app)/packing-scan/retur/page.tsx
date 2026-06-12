@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, History, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw,
+  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -311,7 +310,7 @@ export default function ReturScanPage() {
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
     if (ch === "shopee") return "bg-orange-muted text-orange";
-    if (ch === "tiktok") return "bg-pink-100 text-pink-700";
+    if (ch === "tiktok") return "bg-neutral-muted text-neutral";
     return "bg-violet-muted text-violet";
   };
 
@@ -325,28 +324,19 @@ export default function ReturScanPage() {
           </h1>
           <p className="text-[12px] text-muted-foreground">Scan resi retur, tentukan kondisi barang</p>
         </div>
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 px-2.5 text-[11px] rounded-full"
-            onClick={syncRTS}
-            disabled={syncing}
-          >
-            <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Sync..." : "Sync RTS"}
-          </Button>
-          <Link href="/packing-scan/retur/riwayat">
-            <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px] rounded-full">
-              <History className="mr-1 h-3.5 w-3.5" />
-              Riwayat
-            </Button>
-          </Link>
-        </div>
+        <Button
+          size="sm"
+          className="h-8 px-2.5 text-[11px]"
+          onClick={syncRTS}
+          disabled={syncing}
+        >
+          <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+          {syncing ? "Sync..." : "Sync RTS"}
+        </Button>
       </div>
 
       {/* Panduan pakai */}
-      <Card className="rounded-2xl border-info-border bg-info-muted/50">
+      <Card className="rounded-xl border-info-border bg-info-muted/50">
         <CardContent className="py-2.5 px-3">
           <button
             type="button"
@@ -413,7 +403,7 @@ export default function ReturScanPage() {
                 <ul className="text-xs list-disc list-inside pl-1 space-y-0.5">
                   <li>Pastikan <b>kondisi</b> benar sebelum simpan — salah pilih "Baik" padahal rusak bikin stok sistem salah</li>
                   <li>Kalau ragu atau barang nggak bisa diidentifikasi, tanya admin dulu</li>
-                  <li>Semua retur yang udah disimpan bisa dilihat di tombol <b>Riwayat</b> (pojok kanan atas)</li>
+                  <li>Semua retur yang udah disimpan bisa dilihat di menu <b>Riwayat Retur</b> (sidebar kiri)</li>
                 </ul>
               </div>
             </div>
@@ -464,7 +454,7 @@ export default function ReturScanPage() {
 
       {/* Preview */}
       {preview && (
-        <Card className={`rounded-2xl ${preview.source === "manual" ? "border-warning-border bg-warning-muted/50" : "border-info-border bg-info-muted/50"}`}>
+        <Card className={`rounded-xl ${preview.source === "manual" ? "border-warning-border bg-warning-muted/50" : "border-info-border bg-info-muted/50"}`}>
           <CardContent className="py-3 px-3.5 space-y-2.5">
             <div className="flex items-center gap-1.5">
               <Undo2 className={`h-4 w-4 ${preview.source === "manual" ? "text-warning" : "text-info"}`} />
@@ -536,7 +526,7 @@ export default function ReturScanPage() {
               <Button
                 variant={condition === "GOOD" ? "default" : "outline"}
                 size="sm"
-                className={condition === "GOOD" ? "bg-success hover:bg-success/85" : ""}
+                className={condition === "GOOD" ? "bg-success-solid text-white hover:bg-success-solid/85" : ""}
                 onClick={() => setCondition("GOOD")}
               >
                 <CheckCircle className="mr-1.5 h-4 w-4" />
@@ -545,7 +535,7 @@ export default function ReturScanPage() {
               <Button
                 variant={condition === "DAMAGED" ? "default" : "outline"}
                 size="sm"
-                className={condition === "DAMAGED" ? "bg-danger hover:bg-danger/85" : ""}
+                className={condition === "DAMAGED" ? "bg-danger-solid text-white hover:bg-danger-solid/85" : ""}
                 onClick={() => setCondition("DAMAGED")}
               >
                 <AlertCircle className="mr-1.5 h-4 w-4" />
@@ -554,7 +544,7 @@ export default function ReturScanPage() {
               <Button
                 variant={condition === "DIFFERENT" ? "default" : "outline"}
                 size="sm"
-                className={condition === "DIFFERENT" ? "bg-warning hover:bg-warning/85" : ""}
+                className={condition === "DIFFERENT" ? "bg-warning-solid text-white hover:bg-warning-solid/85" : ""}
                 onClick={() => setCondition("DIFFERENT")}
               >
                 <AlertCircle className="mr-1.5 h-4 w-4" />

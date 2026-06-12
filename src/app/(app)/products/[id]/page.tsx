@@ -174,7 +174,7 @@ export default function ProductDetailPage({
           </CardHeader>
           <CardContent>
             {isOutOfStock ? (
-              <Badge className="text-base py-1 bg-danger text-white hover:bg-danger">Stok Habis</Badge>
+              <Badge className="text-base py-1 bg-danger-solid text-white hover:bg-danger-solid">Stok Habis</Badge>
             ) : needsReorder ? (
               <Badge variant="destructive" className="text-base py-1">Perlu Reorder</Badge>
             ) : avgDailySales === 0 ? (

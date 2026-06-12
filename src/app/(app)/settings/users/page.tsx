@@ -196,7 +196,7 @@ export default function UsersPage() {
         </div>
       </div>
 
-      <Card className="rounded-2xl border border-border/60">
+      <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>

@@ -142,13 +142,13 @@ export default function StockOpnamePage() {
             <div className="overflow-x-auto">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
-                <TableRow>
-                  <TableHead className="text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">Tanggal</TableHead>
-                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
-                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
-                  <TableHead className="text-center text-[10px] font-medium uppercase tracking-wide">Progress</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide">Selisih (Rp)</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-medium uppercase tracking-wide whitespace-nowrap">Produk Beda</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Tanggal</TableHead>
+                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
+                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
+                  <TableHead className="text-center text-[10px] font-bold uppercase tracking-wider">Progress</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-bold uppercase tracking-wider">Selisih (Rp)</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Produk Beda</TableHead>
                   <TableHead className="w-10"></TableHead>
                 </TableRow>
               </TableHeader>

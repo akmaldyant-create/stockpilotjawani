@@ -1167,15 +1167,15 @@ export default function PembelianPage() {
                           {group.items.length} SKU · {groupTotalQty.toLocaleString()} unit
                         </span>
                       </div>
-                      <Table className="[&_th]:h-7 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2.5">
+                      <Table className="table-fixed [&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                         <TableHeader>
                           <TableRow className="hover:bg-transparent border-0">
                             <TableHead className="w-10"></TableHead>
                             <TableHead>Produk</TableHead>
-                            <TableHead className="text-right">Stok</TableHead>
-                            <TableHead className="text-right">WMA</TableHead>
-                            <TableHead className="text-right">PO Aktif</TableHead>
-                            <TableHead className="text-right">Order Qty</TableHead>
+                            <TableHead className="w-20 text-right">Stok</TableHead>
+                            <TableHead className="w-20 text-right">WMA</TableHead>
+                            <TableHead className="w-36 text-right">PO Aktif</TableHead>
+                            <TableHead className="w-24 text-right">Order Qty</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>

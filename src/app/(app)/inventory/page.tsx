@@ -227,10 +227,10 @@ export default function InventoryPage() {
                 {columns.map((col) => (
                   <TableHead
                     key={col.key}
-                    className={`sticky top-0 z-10 bg-card border-b cursor-pointer select-none hover:bg-muted/50 ${col.align}`}
+                    className={`sticky top-0 z-10 bg-muted border-b cursor-pointer select-none hover:bg-muted/50 ${col.align}`}
                     onClick={() => toggleSort(col.key)}
                   >
-                    <span className="inline-flex items-center text-[10px] font-medium uppercase tracking-wide">
+                    <span className="inline-flex items-center text-[10px] font-bold uppercase tracking-wider">
                       {col.label}
                       <SortIcon active={sortKey === col.key} dir={sortDir} />
                     </span>

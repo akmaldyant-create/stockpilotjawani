@@ -138,14 +138,14 @@ export default function ProductsPage() {
         <CardContent className="p-0">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
-              <TableRow className="hover:bg-transparent bg-muted/30">
-                <TableHead className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("sku")}>SKU<SortIcon col="sku" /></TableHead>
-                <TableHead className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("name")}>Nama<SortIcon col="name" /></TableHead>
-                <TableHead className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("category")}>Kategori<SortIcon col="category" /></TableHead>
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Satuan</TableHead>
-                <TableHead className="text-right cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("hpp")}>HPP<SortIcon col="hpp" /></TableHead>
-                <TableHead className="text-right cursor-pointer select-none text-[10px] font-medium uppercase tracking-wide" onClick={() => toggleSort("totalStock")}>Stok<SortIcon col="totalStock" /></TableHead>
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("sku")}>SKU<SortIcon col="sku" /></TableHead>
+                <TableHead className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("name")}>Nama<SortIcon col="name" /></TableHead>
+                <TableHead className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("category")}>Kategori<SortIcon col="category" /></TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Satuan</TableHead>
+                <TableHead className="text-right cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("hpp")}>HPP<SortIcon col="hpp" /></TableHead>
+                <TableHead className="text-right cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("totalStock")}>Stok<SortIcon col="totalStock" /></TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

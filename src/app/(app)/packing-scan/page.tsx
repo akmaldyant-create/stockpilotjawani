@@ -442,12 +442,12 @@ export default function PackingScanPage() {
           <CardContent className="p-0">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
-                <TableRow className="bg-muted/30 hover:bg-muted/30">
-                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Resi</TableHead>
-                  <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Channel</TableHead>
-                  <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
-                  <TableHead className="text-[10px] font-medium uppercase tracking-wide">Produk</TableHead>
-                  <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
+                  <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
+                  <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
+                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
+                  <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Tanggal</TableHead>
                   <TableHead className="w-[40px]"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -526,7 +526,7 @@ export default function PackingScanPage() {
         <CardContent className="py-2.5 px-3 flex items-center gap-2.5">
           <UserCircle2 className="h-4 w-4 text-muted-foreground shrink-0" />
           <div className="flex-1">
-            <label className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Kang packing</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Kang packing</label>
             <Select value={packerName} onValueChange={(v) => setPackerName(v ?? "")}>
               <SelectTrigger className="h-8 mt-0.5 text-[12px]">
                 <SelectValue placeholder="Pilih nama packer..." />

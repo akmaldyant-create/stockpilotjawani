@@ -334,21 +334,21 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
           <div className="max-h-[600px] overflow-auto">
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
-                <TableRow>
-                  <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-card border-b w-12">No</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b">SKU</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right whitespace-nowrap">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-muted border-b w-12">No</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right whitespace-nowrap">
                     <button type="button" onClick={() => toggleSort("system")} className="inline-flex items-center gap-1 hover:text-foreground">
                       Stok Sistem {sortIcon("system")}
                     </button>
                   </TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right w-24 sm:w-28">
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-24 sm:w-28">
                     <button type="button" onClick={() => toggleSort("physical")} className="inline-flex items-center gap-1 hover:text-foreground">
                       Stok Fisik {sortIcon("physical")}
                     </button>
                   </TableHead>
-                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-card border-b text-right">
+                  <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-muted border-b text-right">
                     <button type="button" onClick={() => toggleSort("selisih")} className="inline-flex items-center gap-1 hover:text-foreground">
                       Selisih {sortIcon("selisih")}
                     </button>

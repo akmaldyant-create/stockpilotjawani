@@ -157,7 +157,7 @@ export default function ApprovalPage() {
                 </div>
               </div>
               <CardContent className="p-0">
-                <Table className="[&_th]:h-8 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2">
+                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>SKU</TableHead>

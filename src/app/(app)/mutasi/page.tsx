@@ -367,13 +367,13 @@ export default function MutasiPage() {
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">Tanggal</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right text-[10px] font-medium uppercase tracking-wide">Masuk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right text-[10px] font-medium uppercase tracking-wide">Keluar</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-card border-b text-right text-[10px] font-medium uppercase tracking-wide">Net</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">Tanggal</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">SKU</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right text-[10px] font-bold uppercase tracking-wider">Masuk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right text-[10px] font-bold uppercase tracking-wider">Keluar</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right text-[10px] font-bold uppercase tracking-wider">Net</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

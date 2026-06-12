@@ -198,7 +198,7 @@ export default function UsersPage() {
 
       <Card className="rounded-2xl border border-border/60">
         <CardContent className="p-0">
-          <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2">
+          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Nama</TableHead>

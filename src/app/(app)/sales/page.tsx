@@ -275,7 +275,7 @@ export default function SalesPage() {
               <CardContent className="py-3 px-3.5">
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total 14 Hari</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total 14 Hari</p>
                     <p className="text-[22px] font-semibold mt-0.5 tabular-nums leading-none">
                       {data.overall.total14d.toLocaleString()}
                     </p>
@@ -288,7 +288,7 @@ export default function SalesPage() {
             </Card>
             <Card className="rounded-2xl border border-border/60">
               <CardContent className="py-3 px-3.5">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Avg / Hari (7d)</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Avg / Hari (7d)</p>
                 <p className="text-[22px] font-semibold mt-0.5 tabular-nums leading-none">
                   {data.overall.avg7d.toFixed(1)}
                 </p>
@@ -296,7 +296,7 @@ export default function SalesPage() {
             </Card>
             <Card className="rounded-2xl border border-border/60">
               <CardContent className="py-3 px-3.5">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Avg / Hari (14d)</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Avg / Hari (14d)</p>
                 <p className="text-[22px] font-semibold mt-0.5 tabular-nums leading-none">
                   {data.overall.avg14d.toFixed(1)}
                 </p>
@@ -304,7 +304,7 @@ export default function SalesPage() {
             </Card>
             <Card className="rounded-2xl border border-border/60">
               <CardContent className="py-3 px-3.5">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Produk Terjual</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Produk Terjual</p>
                 <p className="text-[22px] font-semibold mt-0.5 tabular-nums leading-none">
                   {data.overall.productCount}
                 </p>
@@ -330,13 +330,13 @@ export default function SalesPage() {
                 <div className="overflow-x-auto">
                   <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent bg-muted/30">
-                        <TableHead className="text-[10px] font-medium uppercase tracking-wide">Kategori</TableHead>
-                        <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
-                        <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Total 14d</TableHead>
-                        <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Avg 7d</TableHead>
-                        <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Avg 14d</TableHead>
-                        <TableHead className="text-[10px] font-medium uppercase tracking-wide">Trend</TableHead>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="text-[10px] font-bold uppercase tracking-wider">Kategori</TableHead>
+                        <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">SKU</TableHead>
+                        <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">Total 14d</TableHead>
+                        <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">Avg 7d</TableHead>
+                        <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">Avg 14d</TableHead>
+                        <TableHead className="text-[10px] font-bold uppercase tracking-wider">Trend</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -381,15 +381,15 @@ export default function SalesPage() {
                   <TableHeader>
                     <TableRow className="hover:bg-transparent bg-muted/30">
                       <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-6"></TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-medium uppercase tracking-wide">Nama</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-medium uppercase tracking-wide">Kategori</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-medium uppercase tracking-wide">Scalev</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-medium uppercase tracking-wide">Shopee</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-medium uppercase tracking-wide">14d</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-medium uppercase tracking-wide">Avg 7d</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-medium uppercase tracking-wide">Avg 14d</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-medium uppercase tracking-wide">Trend</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider">SKU</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider">Nama</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider">Kategori</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-bold uppercase tracking-wider">Scalev</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-bold uppercase tracking-wider">Shopee</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-bold uppercase tracking-wider">14d</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-bold uppercase tracking-wider">Avg 7d</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right text-[10px] font-bold uppercase tracking-wider">Avg 14d</TableHead>
+                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider">Trend</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

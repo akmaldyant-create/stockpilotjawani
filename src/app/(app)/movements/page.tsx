@@ -133,15 +133,15 @@ export default function MovementsPage() {
       <div className="rounded-md border">
         <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
           <TableHeader>
-            <TableRow>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Waktu</TableHead>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Tipe</TableHead>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">SKU</TableHead>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Produk</TableHead>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
-              <TableHead className="text-right text-[10px] font-medium uppercase tracking-wide">Qty</TableHead>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">Catatan</TableHead>
-              <TableHead className="text-[10px] font-medium uppercase tracking-wide">User</TableHead>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Waktu</TableHead>
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Tipe</TableHead>
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">SKU</TableHead>
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
+              <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">Qty</TableHead>
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Catatan</TableHead>
+              <TableHead className="text-[10px] font-bold uppercase tracking-wider">User</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

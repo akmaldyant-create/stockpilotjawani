@@ -263,27 +263,27 @@ export default function RiwayatReturPage() {
         <CardContent className="p-0">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
-              <TableRow className="bg-muted/30 hover:bg-muted/30">
+              <TableRow className="hover:bg-transparent">
                 <TableHead
-                  className="text-[10px] font-medium uppercase tracking-wide cursor-pointer select-none"
+                  className="text-[10px] font-bold uppercase tracking-wider cursor-pointer select-none"
                   onClick={() => { setSortDir((d) => d === "asc" ? "desc" : "asc"); setPage(1); }}
                 >
                   Tanggal<SortIcon active dir={sortDir} />
                 </TableHead>
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Resi</TableHead>
-                <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Channel</TableHead>
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Status</TableHead>
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Kondisi</TableHead>
-                <TableHead className="hidden md:table-cell text-[10px] font-medium uppercase tracking-wide">Gudang</TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
+                <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Kondisi</TableHead>
+                <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
                 <TableHead
-                  className="text-[10px] font-medium uppercase tracking-wide cursor-pointer select-none whitespace-nowrap"
+                  className="text-[10px] font-bold uppercase tracking-wider cursor-pointer select-none whitespace-nowrap"
                   onClick={() => { setSortDir((d) => d === "asc" ? "desc" : "asc"); setPage(1); }}
                 >
                   SLA<SortIcon active dir={sortDir} />
                 </TableHead>
-                <TableHead className="text-[10px] font-medium uppercase tracking-wide">Produk</TableHead>
-                <TableHead className="hidden lg:table-cell text-[10px] font-medium uppercase tracking-wide">Packer</TableHead>
-                <TableHead className="hidden lg:table-cell text-[10px] font-medium uppercase tracking-wide">Catatan</TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
+                <TableHead className="hidden lg:table-cell text-[10px] font-bold uppercase tracking-wider">Packer</TableHead>
+                <TableHead className="hidden lg:table-cell text-[10px] font-bold uppercase tracking-wider">Catatan</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

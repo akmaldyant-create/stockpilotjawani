@@ -175,6 +175,8 @@ export default function PembelianPage() {
   const [ordersTotalPages, setOrdersTotalPages] = useState(1);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [poStats, setPoStats] = useState<{ pendingApproval: number; approved: number; ordered: number; paid: number; received: number; active: number }>({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
+  // Hitungan PO yang IKUT filter (tanggal/search/gudang) — khusus angka di sub-tab Status PO Aktif.
+  const [poStatsFiltered, setPoStatsFiltered] = useState<{ pendingApproval: number; approved: number; ordered: number; paid: number; received: number; active: number }>({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
   const [activeStatusFilter, setActiveStatusFilter] = useState<"all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID">("all");
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [dateFrom, setDateFrom] = useState<string>(defaultDateFrom);
@@ -287,6 +289,22 @@ export default function PembelianPage() {
     } catch { /* ignore */ }
   }, []);
 
+  // Angka sub-tab Status yang ikut filter aktif (tanggal/search/gudang).
+  const fetchPoStatsFiltered = useCallback(async () => {
+    try {
+      const params = new URLSearchParams({ dateFrom, dateTo });
+      if (debouncedSearch) params.set("search", debouncedSearch);
+      if (warehouseFilter) params.set("warehouseId", warehouseFilter);
+      const res = await fetch(`/api/purchase-orders/stats?${params}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data.active === "number" && typeof data.received === "number") {
+          setPoStatsFiltered(data);
+        }
+      }
+    } catch { /* ignore */ }
+  }, [dateFrom, dateTo, debouncedSearch, warehouseFilter]);
+
   const fetchOrders = useCallback(async () => {
     // Only fetch for PO tabs
     if (tab !== "sudah-beli" && tab !== "diterima") return;
@@ -358,6 +376,10 @@ export default function PembelianPage() {
 
   // Fetch orders whenever filters/pagination/tab change
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
+
+  // Angka sub-tab Status ikut filter. Re-fetch saat filter berubah (identitas fetchPoStatsFiltered
+  // ganti) ATAU setelah aksi PO (handler memanggil fetchPoStats → poStats berubah → ikut refresh).
+  useEffect(() => { fetchPoStatsFiltered(); }, [fetchPoStatsFiltered, poStats]);
 
   // Reset page to 1 when filters or tab change (but not when page itself changes)
   const isFirstFilterChange = useRef(true);
@@ -1231,11 +1253,11 @@ export default function PembelianPage() {
               <div className="flex items-center gap-2 px-4 py-2.5 border-b flex-wrap">
                 <span className="text-[11px] font-semibold text-muted-foreground">Status:</span>
                 {([
-                  ["all", `Semua`, poStats.pendingApproval + poStats.approved + poStats.active, "bg-primary border-primary"],
-                  ["PENDING_APPROVAL", `Menunggu`, poStats.pendingApproval, "bg-violet-solid border-violet-solid"],
-                  ["APPROVED", `Siap Diorder`, poStats.approved, "bg-indigo-solid border-indigo-solid"],
-                  ["ORDERED", `Belum Bayar`, poStats.ordered, "bg-info-solid border-info-solid"],
-                  ["PAID", `Sudah Bayar`, poStats.paid, "bg-warning-solid border-warning-solid"],
+                  ["all", `Semua`, poStatsFiltered.pendingApproval + poStatsFiltered.approved + poStatsFiltered.active, "bg-primary border-primary"],
+                  ["PENDING_APPROVAL", `Menunggu`, poStatsFiltered.pendingApproval, "bg-violet-solid border-violet-solid"],
+                  ["APPROVED", `Siap Diorder`, poStatsFiltered.approved, "bg-indigo-solid border-indigo-solid"],
+                  ["ORDERED", `Belum Bayar`, poStatsFiltered.ordered, "bg-info-solid border-info-solid"],
+                  ["PAID", `Sudah Bayar`, poStatsFiltered.paid, "bg-warning-solid border-warning-solid"],
                 ] as ["all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID", string, number, string][]).map(([key, label, count, activeClass]) => {
                   const isActive = activeStatusFilter === key;
                   return (

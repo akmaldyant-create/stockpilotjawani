@@ -1,20 +1,69 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 
 export const maxDuration = 10;
 
+type POStatus = "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
+
 /**
- * Lightweight PO counts for dashboard cards.
- * Independent of date/search filters so totals remain stable as the user navigates.
+ * Hitungan PO per status.
+ * - Tanpa query param → total keseluruhan (dipakai kartu ringkasan atas & label tab).
+ * - Dengan dateFrom/dateTo/search/warehouseId → hitungan tersaring; filternya disamakan
+ *   persis dgn daftar PO di /api/purchase-orders (dipakai sub-tab Status di PO Aktif).
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const { searchParams } = new URL(request.url);
+    const dateFrom = searchParams.get("dateFrom"); // YYYY-MM-DD
+    const dateTo = searchParams.get("dateTo"); // YYYY-MM-DD
+    const search = (searchParams.get("search") ?? "").trim();
+    const warehouseId = searchParams.get("warehouseId");
+
+    // Filter dasar (tanpa status) — disamakan dgn daftar PO biar angkanya konsisten
+    const base: Prisma.PurchaseOrderWhereInput = {};
+    if (warehouseId) base.warehouseId = warehouseId;
+
+    if (dateFrom || dateTo) {
+      const dateFilter: { gte?: Date; lte?: Date } = {};
+      if (dateFrom) dateFilter.gte = new Date(dateFrom);
+      if (dateTo) {
+        const to = new Date(dateTo);
+        to.setHours(23, 59, 59, 999);
+        dateFilter.lte = to;
+      }
+      base.orderDate = dateFilter;
+    }
+
+    if (search) {
+      base.OR = [
+        { poNumber: { contains: search, mode: "insensitive" } },
+        { shopeeOrderNo: { contains: search, mode: "insensitive" } },
+        { supplier: { name: { contains: search, mode: "insensitive" } } },
+        {
+          items: {
+            some: {
+              product: {
+                OR: [
+                  { sku: { contains: search, mode: "insensitive" } },
+                  { name: { contains: search, mode: "insensitive" } },
+                ],
+              },
+            },
+          },
+        },
+      ];
+    }
+
+    const countStatus = (status: POStatus) =>
+      prisma.purchaseOrder.count({ where: { ...base, status } });
+
     const [pendingApproval, approved, ordered, paid, received] = await Promise.all([
-      prisma.purchaseOrder.count({ where: { status: "PENDING_APPROVAL" } }),
-      prisma.purchaseOrder.count({ where: { status: "APPROVED" } }),
-      prisma.purchaseOrder.count({ where: { status: "ORDERED" } }),
-      prisma.purchaseOrder.count({ where: { status: "PAID" } }),
-      prisma.purchaseOrder.count({ where: { status: "RECEIVED" } }),
+      countStatus("PENDING_APPROVAL"),
+      countStatus("APPROVED"),
+      countStatus("ORDERED"),
+      countStatus("PAID"),
+      countStatus("RECEIVED"),
     ]);
 
     return NextResponse.json({ pendingApproval, approved, ordered, paid, received, active: ordered + paid });

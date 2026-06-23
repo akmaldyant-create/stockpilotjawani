@@ -17,6 +17,7 @@ interface POItem {
   id: string;
   quantity: number;
   buyPrice: number;
+  adjustedPrice: number | null;
   warehouseStock: number | null; // stok saat ini di gudang tujuan PO (null kalau gudang belum diset)
   product: { id: string; sku: string; name: string; category: string | null };
 }
@@ -26,12 +27,14 @@ interface PO {
   poNumber: string;
   source: string;
   note: string | null;
+  shopeeOrderNo: string | null;
+  totalInvoice: number | null;
   supplier: { name: string } | null;
   warehouse: { id: string; name: string } | null;
   items: POItem[];
 }
 
-type Decision = { mode: "approve" | "reject"; qty: string; reason: string };
+type Decision = { mode: "approve" | "reject"; reason: string };
 
 export default function ApprovalPage() {
   const { data: session } = useSession();
@@ -53,7 +56,7 @@ export default function ApprovalPage() {
         const next = { ...prev };
         for (const po of list) {
           for (const it of po.items) {
-            if (!next[it.id]) next[it.id] = { mode: "approve", qty: String(it.quantity), reason: "" };
+            if (!next[it.id]) next[it.id] = { mode: "approve", reason: "" };
           }
         }
         return next;
@@ -71,21 +74,11 @@ export default function ApprovalPage() {
   }
 
   async function finalize(po: PO) {
-    // Validasi qty approved
-    for (const it of po.items) {
-      const d = decisions[it.id];
-      if (d?.mode === "approve") {
-        const q = parseInt(d.qty);
-        if (!Number.isFinite(q) || q <= 0) {
-          toast.error(`Qty SKU ${it.product.sku} harus lebih dari 0`);
-          return;
-        }
-      }
-    }
+    // Qty terkunci (pesanan sudah di-CO di Shopee) — head advertiser cuma approve/reject.
     const payload = po.items.map((it) => {
       const d = decisions[it.id];
       return d?.mode === "approve"
-        ? { itemId: it.id, approved: true, approvedQty: parseInt(d.qty) }
+        ? { itemId: it.id, approved: true, approvedQty: it.quantity }
         : { itemId: it.id, approved: false, rejectNote: d?.reason || null };
     });
 
@@ -115,7 +108,7 @@ export default function ApprovalPage() {
         </div>
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Approval Pembelian</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">Setujui / tolak tiap SKU sebelum PO diorder ke supplier</p>
+          <p className="text-[12px] text-muted-foreground mt-0.5">Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar.</p>
         </div>
       </div>
 
@@ -140,7 +133,7 @@ export default function ApprovalPage() {
           const estTotal = po.items.reduce((s, it) => {
             const d = decisions[it.id];
             if (d?.mode !== "approve") return s;
-            return s + it.buyPrice * (parseInt(d.qty) || 0);
+            return s + (it.adjustedPrice ?? it.buyPrice) * it.quantity;
           }, 0);
           return (
             <Card key={po.id} className="rounded-2xl border border-border/60 overflow-hidden">
@@ -151,9 +144,12 @@ export default function ApprovalPage() {
                   <span className="text-xs text-muted-foreground">{po.supplier?.name ?? "Tanpa supplier"}</span>
                   <span className="text-xs text-muted-foreground">· {po.warehouse?.name ?? "-"}</span>
                   <span className="text-xs text-muted-foreground">· {po.items.length} SKU</span>
+                  {po.shopeeOrderNo && (
+                    <span className="text-xs text-muted-foreground">· No. Pesanan <span className="font-mono text-foreground">{po.shopeeOrderNo}</span></span>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Est. <span className="font-semibold text-foreground">Rp {formatRp(estTotal)}</span> · {approvedCount}/{po.items.length} disetujui
+                  Total <span className="font-semibold text-foreground">Rp {formatRp(estTotal)}</span> · {approvedCount}/{po.items.length} disetujui
                 </div>
               </div>
               <CardContent className="p-0">
@@ -170,7 +166,7 @@ export default function ApprovalPage() {
                   </TableHeader>
                   <TableBody>
                     {po.items.map((it) => {
-                      const d = decisions[it.id] ?? { mode: "approve", qty: String(it.quantity), reason: "" };
+                      const d = decisions[it.id] ?? { mode: "approve", reason: "" };
                       const isApprove = d.mode === "approve";
                       return (
                         <TableRow key={it.id} className="hover:bg-transparent">
@@ -193,17 +189,6 @@ export default function ApprovalPage() {
                               >
                                 <Check className="h-3.5 w-3.5" />
                               </Button>
-                              {isApprove && (
-                                <Input
-                                  type="number"
-                                  min={1}
-                                  value={d.qty}
-                                  disabled={!canApprove}
-                                  onChange={(e) => setItem(it.id, { qty: e.target.value })}
-                                  className="h-7 w-16 text-xs text-right"
-                                  title="Qty yang disetujui"
-                                />
-                              )}
                               <Button
                                 size="sm"
                                 variant={!isApprove ? "default" : "outline"}

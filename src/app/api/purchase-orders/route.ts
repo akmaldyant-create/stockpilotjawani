@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
     if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json();
-    const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, items } = body;
+    const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, totalInvoice, items } = body;
 
     if (!source || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
@@ -148,6 +148,33 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Alur baru: PO dibuat lengkap (harga per SKU + No. Pesanan Shopee + total invoice)
+    // karena pesanan sudah di-CO di Shopee, tinggal nunggu approval untuk dibayar.
+    if (source === "shopee" && !(shopeeOrderNo && String(shopeeOrderNo).trim())) {
+      return NextResponse.json({ error: "No. Pesanan Shopee wajib diisi" }, { status: 400 });
+    }
+    for (const it of items) {
+      if (!(parseFloat(String(it.buyPrice)) > 0)) {
+        return NextResponse.json({ error: "Harga beli tiap SKU wajib diisi (> 0)" }, { status: 400 });
+      }
+      if (!(parseInt(String(it.quantity)) > 0)) {
+        return NextResponse.json({ error: "Qty tiap SKU wajib diisi (> 0)" }, { status: 400 });
+      }
+    }
+    const invoice = parseFloat(String(totalInvoice));
+    if (!(invoice > 0)) {
+      return NextResponse.json({ error: "Total invoice wajib diisi (> 0)" }, { status: 400 });
+    }
+
+    // adjustedPrice = harga beli per SKU di-scale proporsional ke total invoice
+    // (nyerap selisih ongkir/diskon), sehingga HPP saat barang diterima akurat.
+    const totalBuy = items.reduce(
+      (s: number, it: { buyPrice: number; quantity: number }) =>
+        s + (parseFloat(String(it.buyPrice)) || 0) * (parseInt(String(it.quantity)) || 0),
+      0
+    );
+    const ratio = totalBuy > 0 ? invoice / totalBuy : 1;
 
     // Generate PO number: PO-YYYYMMDD-XXX
     const today = new Date();
@@ -169,17 +196,22 @@ export async function POST(request: NextRequest) {
         poNumber,
         source,
         status: "PENDING_APPROVAL",
-        shopeeOrderNo: shopeeOrderNo || null,
+        shopeeOrderNo: source === "shopee" ? String(shopeeOrderNo).trim() : null,
         supplierId: supplierId || null,
         warehouseId: warehouseId || null,
         note: note || null,
         expectedDate: expectedDate ? new Date(expectedDate) : null,
+        totalInvoice: invoice,
         items: {
-          create: items.map((item: { productId: string; quantity: number; buyPrice: number }) => ({
-            productId: item.productId,
-            quantity: parseInt(String(item.quantity)),
-            buyPrice: parseFloat(String(item.buyPrice)) || 0,
-          })),
+          create: items.map((item: { productId: string; quantity: number; buyPrice: number }) => {
+            const bp = parseFloat(String(item.buyPrice)) || 0;
+            return {
+              productId: item.productId,
+              quantity: parseInt(String(item.quantity)),
+              buyPrice: bp,
+              adjustedPrice: Math.abs(ratio - 1) > 1e-9 ? bp * ratio : null,
+            };
+          }),
         },
       },
       include: {

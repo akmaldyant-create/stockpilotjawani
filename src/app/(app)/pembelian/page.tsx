@@ -206,6 +206,9 @@ export default function PembelianPage() {
   // Bulk buy dialog
   const [bulkDialog, setBulkDialog] = useState<RopItem[] | null>(null);
   const [bulkQtys, setBulkQtys] = useState<Record<string, string>>({});
+  const [bulkPrices, setBulkPrices] = useState<Record<string, string>>({});
+  const [buyShopeeNo, setBuyShopeeNo] = useState("");
+  const [buyInvoice, setBuyInvoice] = useState("");
   const [buySource, setBuySource] = useState("shopee");
   const [buySupplierId, setBuySupplierId] = useState("");
   const [buyWarehouseId, setBuyWarehouseId] = useState("");
@@ -558,13 +561,20 @@ export default function PembelianPage() {
 
     setBulkDialog(targets);
     setBulkQtys(Object.fromEntries(targets.map((r) => [r.productId, String(r.orderQty)])));
+    // Prefill harga dari harga beli terakhir (kalau ada) — OWNER tinggal sesuaikan ke harga CO Shopee.
+    setBulkPrices(Object.fromEntries(targets.map((r) => {
+      const last = lastSuppliers[r.productId]?.lastBuyPrice;
+      return [r.productId, last ? String(last) : ""];
+    })));
+    setBuyShopeeNo("");
+    setBuyInvoice("");
     setBuySource("shopee");
     setBuySupplierId(autoSupplierId);
     setBuyWarehouseId("");
     setBuyNote("");
     setShowNewSupplier(false);
 
-    // Fetch buy-links count (hint). Harga diisi nanti saat order, jadi gak perlu price hints.
+    // Fetch buy-links count (hint).
     const linksCount: Record<string, number> = {};
     await Promise.all(
       targets.map(async (item) => {
@@ -611,9 +621,13 @@ export default function PembelianPage() {
         .map(item => ({
           productId: item.productId,
           quantity: parseInt(bulkQtys[item.productId]),
+          buyPrice: parseFloat(bulkPrices[item.productId] || "0") || 0,
         }));
 
       if (itemsPayload.length === 0) { toast.error("Minimal 1 produk dengan qty > 0"); setSubmitting(false); return; }
+      if (itemsPayload.some(i => !(i.buyPrice > 0))) { toast.error("Harga beli tiap SKU wajib diisi (> 0)"); setSubmitting(false); return; }
+      if (buySource === "shopee" && !buyShopeeNo.trim()) { toast.error("No. Pesanan Shopee wajib diisi"); setSubmitting(false); return; }
+      if (!(parseFloat(buyInvoice) > 0)) { toast.error("Total invoice wajib diisi (> 0)"); setSubmitting(false); return; }
 
       const res = await fetch("/api/purchase-orders", {
         method: "POST",
@@ -623,6 +637,8 @@ export default function PembelianPage() {
           supplierId: buySupplierId || null,
           warehouseId: buyWarehouseId || null,
           note: buyNote || null,
+          shopeeOrderNo: buySource === "shopee" ? buyShopeeNo.trim() : null,
+          totalInvoice: parseFloat(buyInvoice) || 0,
           items: itemsPayload,
         }),
       });
@@ -1255,7 +1271,8 @@ export default function PembelianPage() {
                 {([
                   ["all", `Semua`, poStatsFiltered.pendingApproval + poStatsFiltered.approved + poStatsFiltered.active, "bg-primary border-primary"],
                   ["PENDING_APPROVAL", `Menunggu`, poStatsFiltered.pendingApproval, "bg-violet-solid border-violet-solid"],
-                  ["APPROVED", `Siap Diorder`, poStatsFiltered.approved, "bg-indigo-solid border-indigo-solid"],
+                  // "Siap Diorder" (APPROVED) cuma tampil buat PO lama — alur baru langsung ke Belum Bayar.
+                  ...(poStatsFiltered.approved > 0 ? [["APPROVED", `Siap Diorder`, poStatsFiltered.approved, "bg-indigo-solid border-indigo-solid"]] : []),
                   ["ORDERED", `Belum Bayar`, poStatsFiltered.ordered, "bg-info-solid border-info-solid"],
                   ["PAID", `Sudah Bayar`, poStatsFiltered.paid, "bg-warning-solid border-warning-solid"],
                 ] as ["all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID", string, number, string][]).map(([key, label, count, activeClass]) => {
@@ -1816,15 +1833,25 @@ export default function PembelianPage() {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-2 mb-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-2">
+              {buySource === "shopee" && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs">No. Pesanan Shopee</Label>
+                  <Input placeholder="cth. 2506XXXXXXXX" value={buyShopeeNo} onChange={(e) => setBuyShopeeNo(e.target.value)} className="h-9 font-mono text-sm" />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Total Invoice (Rp)</Label>
+                <Input type="number" min={0} placeholder="Total bayar + ongkir" value={buyInvoice} onChange={(e) => setBuyInvoice(e.target.value)} className="h-9 text-right" />
+              </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Catatan</Label>
                 <Input placeholder="Opsional" value={buyNote} onChange={(e) => setBuyNote(e.target.value)} className="h-9" />
               </div>
-              <p className="text-[11px] text-muted-foreground rounded-md bg-muted/50 px-2.5 py-1.5">
-                Harga, No. Pesanan Shopee, &amp; total invoice diisi nanti setelah PO di-approve (saat benar-benar order).
-              </p>
             </div>
+            <p className="text-[11px] text-muted-foreground rounded-md bg-muted/50 px-2.5 py-1.5 mb-4">
+              Pesanan sudah di-CO di Shopee. Isi harga per SKU + total invoice (termasuk ongkir/diskon). Setelah di-approve head advertiser → langsung masuk Belum Bayar.
+            </p>
 
             {/* Items */}
             <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-4">
@@ -1836,7 +1863,9 @@ export default function PembelianPage() {
                     <TableHead className="sticky top-0 bg-muted/80 text-xs text-right">
                       {buyWarehouseId ? `Stok ${warehouses.find(w => w.id === buyWarehouseId)?.name ?? ""}` : "Stok Total"}
                     </TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-24">Qty</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-20">Qty</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-28">Harga Beli</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-24">Subtotal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1866,7 +1895,13 @@ export default function PembelianPage() {
                         })()}
                       </TableCell>
                       <TableCell className="text-right py-2">
-                        <Input type="number" min={1} value={bulkQtys[item.productId] ?? ""} onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-20 text-sm text-right ml-auto" />
+                        <Input type="number" min={1} value={bulkQtys[item.productId] ?? ""} onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-16 text-sm text-right ml-auto" />
+                      </TableCell>
+                      <TableCell className="text-right py-2">
+                        <Input type="number" min={0} placeholder="0" value={bulkPrices[item.productId] ?? ""} onChange={(e) => setBulkPrices((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-24 text-sm text-right ml-auto" />
+                      </TableCell>
+                      <TableCell className="text-right py-2 font-mono text-xs text-muted-foreground">
+                        Rp {formatRp((parseFloat(bulkPrices[item.productId] || "0") || 0) * (parseInt(bulkQtys[item.productId] || "0") || 0))}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -1876,14 +1911,28 @@ export default function PembelianPage() {
 
             {/* Validation messages */}
             {(() => {
+              const activeItems = bulkDialog.filter(i => parseInt(bulkQtys[i.productId] || "0") > 0);
+              const itemsSubtotal = activeItems.reduce((s, i) => s + (parseFloat(bulkPrices[i.productId] || "0") || 0) * (parseInt(bulkQtys[i.productId] || "0") || 0), 0);
+              const invoiceNum = parseFloat(buyInvoice) || 0;
               const errors: string[] = [];
               if (!buySupplierId) errors.push("Supplier wajib dipilih");
               if (!buyWarehouseId) errors.push("Gudang tujuan wajib dipilih");
-              // Harga / No.Shopee / invoice diisi setelah approval. Buy-links cuma hint (non-blocking).
+              if (activeItems.length === 0) errors.push("Minimal 1 produk dengan qty > 0");
+              if (activeItems.some(i => !(parseFloat(bulkPrices[i.productId] || "0") > 0))) errors.push("Harga beli tiap SKU wajib diisi (> 0)");
+              if (buySource === "shopee" && !buyShopeeNo.trim()) errors.push("No. Pesanan Shopee wajib diisi");
+              if (!(invoiceNum > 0)) errors.push("Total invoice wajib diisi (> 0)");
               const canSubmit = errors.length === 0;
 
               return (
                 <>
+                  {itemsSubtotal > 0 && (
+                    <div className="flex items-center justify-between gap-3 text-[11.5px] mb-2 rounded-md bg-muted/50 px-2.5 py-1.5">
+                      <span className="text-muted-foreground">Subtotal item: <span className="font-mono text-foreground">Rp {formatRp(itemsSubtotal)}</span></span>
+                      {invoiceNum > 0 && Math.abs(invoiceNum - itemsSubtotal) > 0.5 && (
+                        <span className="text-muted-foreground">Selisih ongkir/diskon: <span className="font-mono text-warning">Rp {formatRp(invoiceNum - itemsSubtotal)}</span></span>
+                      )}
+                    </div>
+                  )}
                   {errors.length > 0 && (
                     <div className="text-xs text-danger space-y-0.5 mb-2">
                       {errors.map((e, i) => <p key={i}>• {e}</p>)}
@@ -1891,7 +1940,7 @@ export default function PembelianPage() {
                   )}
                   <div className="flex gap-2">
                     <Button onClick={handleBulkBuy} disabled={submitting || !canSubmit} className="flex-1">
-                      {submitting ? "Menyimpan..." : `Ajukan Approval — ${bulkDialog.length} SKU`}
+                      {submitting ? "Menyimpan..." : `Ajukan Approval — ${activeItems.length || bulkDialog.length} SKU`}
                     </Button>
                     <Button variant="outline" onClick={() => setBulkDialog(null)}>Batal</Button>
                   </div>

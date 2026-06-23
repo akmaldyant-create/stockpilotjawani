@@ -22,8 +22,9 @@ type Decision = {
 };
 
 // POST — Finalize approval PO: head advertiser approve/reject tiap SKU.
-// Approved → quantity di-set ke approvedQty, status item APPROVED.
-// Rejected → item dihapus (dibuang). PO → APPROVED (atau CANCELLED kalau semua di-reject).
+// Qty terkunci (pesanan sudah di-CO di Shopee) → head advertiser hanya approve/reject, tidak ubah qty.
+// Approved → status item APPROVED (qty tetap).
+// Rejected → item dihapus (dibuang). PO → ORDERED/"Belum Bayar" (atau CANCELLED kalau semua di-reject).
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -61,27 +62,22 @@ export async function POST(
           { status: 400 }
         );
       }
-      if (d.approved) {
-        const q = parseInt(String(d.approvedQty));
-        if (!Number.isFinite(q) || q <= 0) {
-          return NextResponse.json(
-            { error: "Qty yang disetujui harus lebih dari 0" },
-            { status: 400 }
-          );
-        }
-      }
     }
 
-    const approvedCount = po.items.filter((i) => decisionByItem.get(i.id)!.approved).length;
+    const survivors = po.items.filter((i) => decisionByItem.get(i.id)!.approved);
+    const approvedCount = survivors.length;
+    // Total invoice di-recompute dari item yang lolos (no-op kalau tidak ada reject;
+    // kalau ada reject → total nyusut ke item yang benar-benar disetujui).
+    const newTotal = survivors.reduce((s, i) => s + (i.adjustedPrice ?? i.buyPrice) * i.quantity, 0);
 
     await prisma.$transaction(async (tx) => {
       for (const item of po.items) {
         const d = decisionByItem.get(item.id)!;
         if (d.approved) {
-          const q = parseInt(String(d.approvedQty));
+          // Qty terkunci: pakai quantity asli, head advertiser tidak ubah qty.
           await tx.purchaseOrderItem.update({
             where: { id: item.id },
-            data: { approvalStatus: "APPROVED", approvedQty: q, quantity: q },
+            data: { approvalStatus: "APPROVED", approvedQty: item.quantity },
           });
         } else {
           // Reject = buang item dari PO.
@@ -92,9 +88,11 @@ export async function POST(
       await tx.purchaseOrder.update({
         where: { id },
         data: {
-          status: approvedCount > 0 ? "APPROVED" : "CANCELLED",
+          // Approve langsung masuk "Belum Bayar" (ORDERED) — alur baru tanpa tahap "Siap Diorder".
+          status: approvedCount > 0 ? "ORDERED" : "CANCELLED",
           approvedById: access.userId,
           approvedAt: new Date(),
+          ...(approvedCount > 0 ? { totalInvoice: newTotal } : {}),
         },
       });
     }, { timeout: 60_000, maxWait: 5_000 });
@@ -103,9 +101,9 @@ export async function POST(
     return NextResponse.json({
       ok: true,
       approvedCount,
-      status: approvedCount > 0 ? "APPROVED" : "CANCELLED",
+      status: approvedCount > 0 ? "ORDERED" : "CANCELLED",
       message: approvedCount > 0
-        ? `Approval selesai — ${approvedCount} SKU disetujui`
+        ? `Approval selesai — ${approvedCount} SKU disetujui, masuk Belum Bayar`
         : "Semua SKU ditolak — PO dibatalkan",
       order,
     });

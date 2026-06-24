@@ -1781,7 +1781,7 @@ export default function PembelianPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Supplier</Label>
+                <Label className="text-xs">Supplier <span className="text-danger">*</span></Label>
                 {showNewSupplier ? (
                   <div className="space-y-1.5">
                     <Input placeholder="Paste link Shopee atau ketik nama" value={newSupplierName} onChange={(e) => {
@@ -1823,7 +1823,7 @@ export default function PembelianPage() {
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Gudang Tujuan</Label>
+                <Label className="text-xs">Gudang Tujuan <span className="text-danger">*</span></Label>
                 <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={buyWarehouseId} onChange={(e) => setBuyWarehouseId(e.target.value)}>
                   <option value="">Pilih gudang</option>
                   {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
@@ -1833,12 +1833,12 @@ export default function PembelianPage() {
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-2">
               {buySource === "shopee" && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs">No. Pesanan Shopee</Label>
+                  <Label className="text-xs">No. Pesanan Shopee <span className="text-danger">*</span></Label>
                   <Input placeholder="cth. 2506XXXXXXXX" value={buyShopeeNo} onChange={(e) => setBuyShopeeNo(e.target.value)} className="h-9 font-mono text-sm" />
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label className="text-xs">Total Invoice (Rp)</Label>
+                <Label className="text-xs">Total Invoice (Rp) <span className="text-danger">*</span></Label>
                 <Input type="number" min={0} placeholder="Total bayar + ongkir" value={buyInvoice} onChange={(e) => setBuyInvoice(e.target.value)} className="h-9 text-right" />
               </div>
               <div className="space-y-1.5">
@@ -1855,20 +1855,18 @@ export default function PembelianPage() {
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent bg-muted/30">
-                    <TableHead className="sticky top-0 bg-muted/80 text-[11px]">SKU</TableHead>
                     <TableHead className="sticky top-0 bg-muted/80 text-[11px]">Nama</TableHead>
                     <TableHead className="hidden sm:table-cell sticky top-0 bg-muted/80 text-[11px] text-right">
                       {buyWarehouseId ? `Stok ${warehouses.find(w => w.id === buyWarehouseId)?.name ?? ""}` : "Stok Total"}
                     </TableHead>
                     <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-16">Qty</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-24">Harga Beli</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-24">Harga Beli <span className="text-danger">*</span></TableHead>
                     <TableHead className="hidden sm:table-cell sticky top-0 bg-muted/80 text-[11px] text-right w-24">Subtotal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {bulkDialog.map((item) => (
                     <TableRow key={item.productId} className="hover:bg-muted/20">
-                      <TableCell className="font-mono text-[10.5px] text-primary py-2 whitespace-nowrap">{item.sku}</TableCell>
                       <TableCell className="py-2">
                         <div className="flex items-center gap-1.5">
                           <button className="text-[13px] leading-tight text-primary hover:underline text-left" onClick={() => openBuyLinks(item.productId, item.name)}>
@@ -1930,10 +1928,8 @@ export default function PembelianPage() {
                       )}
                     </div>
                   )}
-                  {errors.length > 0 && (
-                    <div className="text-xs text-danger space-y-0.5 mb-2">
-                      {errors.map((e, i) => <p key={i}>• {e}</p>)}
-                    </div>
+                  {!canSubmit && (
+                    <p className="text-[11px] text-muted-foreground mb-2">Lengkapi field bertanda <span className="text-danger font-semibold">*</span> dulu.</p>
                   )}
                   <div className="flex gap-2">
                     <Button onClick={handleBulkBuy} disabled={submitting || !canSubmit} className="flex-1">

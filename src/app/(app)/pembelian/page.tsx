@@ -561,11 +561,8 @@ export default function PembelianPage() {
 
     setBulkDialog(targets);
     setBulkQtys(Object.fromEntries(targets.map((r) => [r.productId, String(r.orderQty)])));
-    // Prefill harga dari harga beli terakhir (kalau ada) — OWNER tinggal sesuaikan ke harga CO Shopee.
-    setBulkPrices(Object.fromEntries(targets.map((r) => {
-      const last = lastSuppliers[r.productId]?.lastBuyPrice;
-      return [r.productId, last ? String(last) : ""];
-    })));
+    // Harga dikosongin — tiap CO Shopee harganya beda, jadi diisi manual tiap buat PO.
+    setBulkPrices({});
     setBuyShopeeNo("");
     setBuyInvoice("");
     setBuySource("shopee");
@@ -1858,23 +1855,23 @@ export default function PembelianPage() {
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent bg-muted/30">
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs">SKU</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs">Nama</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right">
+                    <TableHead className="sticky top-0 bg-muted/80 text-[11px]">SKU</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-[11px]">Nama</TableHead>
+                    <TableHead className="hidden sm:table-cell sticky top-0 bg-muted/80 text-[11px] text-right">
                       {buyWarehouseId ? `Stok ${warehouses.find(w => w.id === buyWarehouseId)?.name ?? ""}` : "Stok Total"}
                     </TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-20">Qty</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-28">Harga Beli</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-24">Subtotal</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-16">Qty</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-24">Harga Beli</TableHead>
+                    <TableHead className="hidden sm:table-cell sticky top-0 bg-muted/80 text-[11px] text-right w-24">Subtotal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {bulkDialog.map((item) => (
                     <TableRow key={item.productId} className="hover:bg-muted/20">
-                      <TableCell className="font-mono text-xs text-primary py-2">{item.sku}</TableCell>
+                      <TableCell className="font-mono text-[10.5px] text-primary py-2 whitespace-nowrap">{item.sku}</TableCell>
                       <TableCell className="py-2">
                         <div className="flex items-center gap-1.5">
-                          <button className="text-sm text-primary hover:underline text-left" onClick={() => openBuyLinks(item.productId, item.name)}>
+                          <button className="text-[13px] leading-tight text-primary hover:underline text-left" onClick={() => openBuyLinks(item.productId, item.name)}>
                             {item.name}
                           </button>
                           {(buyLinksCount[item.productId] ?? 0) >= 1 ? (
@@ -1884,7 +1881,7 @@ export default function PembelianPage() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right py-2">
+                      <TableCell className="hidden sm:table-cell text-right py-2">
                         {(() => {
                           if (buyWarehouseId) {
                             const whName = warehouses.find(w => w.id === buyWarehouseId)?.name;
@@ -1895,12 +1892,12 @@ export default function PembelianPage() {
                         })()}
                       </TableCell>
                       <TableCell className="text-right py-2">
-                        <Input type="number" min={1} value={bulkQtys[item.productId] ?? ""} onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-16 text-sm text-right ml-auto" />
+                        <Input type="number" min={1} value={bulkQtys[item.productId] ?? ""} onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-14 text-sm text-right ml-auto" />
                       </TableCell>
                       <TableCell className="text-right py-2">
                         <Input type="number" min={0} placeholder="0" value={bulkPrices[item.productId] ?? ""} onChange={(e) => setBulkPrices((p) => ({ ...p, [item.productId]: e.target.value }))} className="h-8 w-24 text-sm text-right ml-auto" />
                       </TableCell>
-                      <TableCell className="text-right py-2 font-mono text-xs text-muted-foreground">
+                      <TableCell className="hidden sm:table-cell text-right py-2 font-mono text-xs text-muted-foreground">
                         Rp {formatRp((parseFloat(bulkPrices[item.productId] || "0") || 0) * (parseInt(bulkQtys[item.productId] || "0") || 0))}
                       </TableCell>
                     </TableRow>

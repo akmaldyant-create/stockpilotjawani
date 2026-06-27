@@ -3,17 +3,30 @@ import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { fetchAllMengantarPages } from "@/lib/mengantar-fetch";
 
-// Window: ambil RTS dengan createdAt 60 hari terakhir (atau dari backfillCutoff kalau lebih awal).
-// Sebelum cutoff dianggap irrelevant — paket retur yang dibuat sebelum tanggal ini
-// asumsinya sudah ditangani manual atau tidak relevan dengan operasional saat ini.
-// 60 hari biar paket yang createdAt-nya lama tapi baru RTS sekarang masih ke-catch
-// (API Mengantar cuma support filter dateRange by createdAt, bukan lastStatusChange).
-const RTS_RANGE_DAYS = 60;
+// Window: scan SELURUH antrian RTS yang masih aktif — bukan cuma createdAt baru.
+// API Mengantar cuma bisa filter dateRange by createdAt (BUKAN tanggal jadi RTS) DAN
+// antriannya di-sort createdAt desc. Jadi paket yang baru RTS sekarang tapi createdAt
+// lama nyangkut di tengah antrian dan KEBUANG kalau window-nya sempit (root cause resi
+// yang createdAt > window tapi baru retur). Window harus selebar kedalaman realistis
+// siklus create->RTS (per audit antrian: max ~176 hari) biar kebawa semua.
+// Tetap di-clamp ke backfillCutoff (floor: sebelum itu dianggap ditangani manual).
+// NB: full-scan ini layak karena fetch pakai size=500 (lihat fetchAllMengantarPages
+// di bawah) — ~80 halaman / ~64s, selesai jauh di bawah deadline 240s.
+const RTS_RANGE_DAYS = 240;
 export const DEFAULT_BACKFILL_CUTOFF = new Date("2026-03-01T00:00:00.000Z");
 
 // Window untuk daily incremental: hanya upsert resi dengan lastStatusChange dalam 48 jam terakhir.
 // Resi yang masih di pipeline RTS tapi tidak update >48h hanya disentuh syncedAt-nya (cheap update).
 export const DEFAULT_FRESH_HOURS = 48;
+
+// Anti-flood backlog: full-scan antrian RTS narik RIBUAN paket — per audit antrian, ~87%
+// di antaranya jadi RTS > 60 hari lalu (kemungkinan besar sudah ditangani manual di gudang,
+// cuma tidak pernah di-scan di StockPilot). Cuma BIKIN PendingReturn baru buat paket yang
+// jadi RTS dalam window ini — yang beneran masih actionable buat di-scan. Gate di TANGGAL RTS
+// (arrivedAt), bukan createdAt (createdAt = sumbu yang salah, itu root cause bug aslinya).
+// Berlaku di semua mode (termasuk backfill) — discovery tetap full, create-nya yang dijaga.
+// Row yang SUDAH ada di DB tidak terpengaruh gate ini (lifecycle-nya jalan seperti biasa).
+export const CREATE_MAX_RTS_AGE_DAYS = 30;
 
 // Filter "sampai gudang shipper" per ekspedisi — hasil verifikasi via tracking_id.history:
 //
@@ -121,7 +134,7 @@ export async function doSync(opts: SyncOpts = {}) {
   if (startDate < backfillCutoff) startDate.setTime(backfillCutoff.getTime());
 
   const { orders: allOrders, fetchComplete, stats: fetchStats } = await fetchAllMengantarPages<MengantarOrder>({
-    baseUrl, apiKey, category: "rts", startDate, endDate,
+    baseUrl, apiKey, category: "rts", startDate, endDate, size: 500,
   });
   console.log(`[rts-sync] fetched ${allOrders.length} unique orders in ${fetchStats.pages} pages (${fetchStats.elapsedMs}ms, stoppedBy=${fetchStats.stoppedBy}, complete=${fetchComplete})`);
 
@@ -160,6 +173,7 @@ export async function doSync(opts: SyncOpts = {}) {
     skippedNoResi: 0,
     skippedNoWarehouse: 0,
     skippedNoMapping: 0,
+    skippedStaleRts: 0,
     unmappedItems: [] as string[],
   };
   const unmappedNames = new Set<string>();
@@ -280,6 +294,11 @@ export async function doSync(opts: SyncOpts = {}) {
     const log = returnLogByResi.get(draft.resi);
     const markReceivedFrom = log ? { id: log.id, createdAt: log.createdAt } : undefined;
     if (!existing) {
+      // Gate anti-flood: skip create kalau RTS-nya udah lama (stale backlog). Tetap create
+      // kalau sudah ada ReturnLog (markReceivedFrom) biar jejak konsisten.
+      const rtsRecent = draft.arrivedAt != null
+        && Date.now() - draft.arrivedAt.getTime() <= CREATE_MAX_RTS_AGE_DAYS * 86400 * 1000;
+      if (!rtsRecent && !markReceivedFrom) { stats.skippedStaleRts++; continue; }
       toCreate.push({ draft, markReceivedFrom });
     } else {
       const isFresh = draft.arrivedAt != null && draft.arrivedAt.getTime() >= freshCutoffMs;

@@ -1,0 +1,137 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { listInProcessForInput, type ScalevInputOrderRaw } from "@/lib/scalev-client";
+import { validateKodeposBatch } from "@/lib/kodepos";
+
+export const maxDuration = 300;
+
+// Tarik order Scalev status in_process, saring notes, validasi kodepos, lalu
+// upsert ke staging InputMengantarOrder. TERPISAH dari sync sales (scalev/sync).
+// Dipicu manual dari tombol di halaman Input Mengantar.
+
+function courierMengantar(o: ScalevInputOrderRaw): string | null {
+  const cs = o.courier_service;
+  return cs?.code_mengantar ?? cs?.courier?.code_mengantar ?? null;
+}
+function serviceCode(o: ScalevInputOrderRaw): string | null {
+  return o.courier_service?.code ?? o.courier_service?.name ?? null;
+}
+function goods(o: ScalevInputOrderRaw): { desc: string | null; qty: number } {
+  const fv = o.final_variants ?? {};
+  const names = Object.keys(fv);
+  const qty = Object.values(fv).reduce((a, b) => a + (Number(b) || 0), 0);
+  return { desc: names.length ? names.join(", ") : null, qty };
+}
+
+export async function POST() {
+  try {
+    const orders = await listInProcessForInput();
+    const currentIds = orders.map((o) => o.id);
+
+    // Jangan proses ulang order yang SUDAH terkirim (idempotensi).
+    const sentIds = new Set(
+      (
+        await prisma.inputMengantarOrder.findMany({
+          where: { scalevOrderId: { in: currentIds }, bucket: "sent" },
+          select: { scalevOrderId: true },
+        })
+      ).map((x) => x.scalevOrderId),
+    );
+
+    const toProcess = orders.filter((o) => !sentIds.has(o.id));
+
+    // Validasi kodepos untuk order tanpa notes (1 query batch).
+    const noNotesIdx: number[] = [];
+    toProcess.forEach((o, i) => {
+      if (!(o.notes && String(o.notes).trim())) noNotesIdx.push(i);
+    });
+    const validation = await validateKodeposBatch(
+      prisma,
+      noNotesIdx.map((i) => {
+        const d = toProcess[i].destination_address ?? {};
+        return { province: d.province, city: d.city, kecamatan: d.subdistrict, postalCode: d.postal_code };
+      }),
+    );
+    const validByIdx = new Map<number, (typeof validation)[number]>();
+    noNotesIdx.forEach((origIdx, k) => validByIdx.set(origIdx, validation[k]));
+
+    const counts = { ready: 0, needs_review: 0, bad_kodepos: 0 };
+
+    // Upsert per-order (chunked concurrency).
+    const CHUNK = 20;
+    for (let i = 0; i < toProcess.length; i += CHUNK) {
+      const slice = toProcess.slice(i, i + CHUNK);
+      await Promise.all(
+        slice.map((o, j) => {
+          const idx = i + j;
+          const d = o.destination_address ?? {};
+          const hasNotes = !!(o.notes && String(o.notes).trim());
+          const v = validByIdx.get(idx);
+
+          let bucket: "ready" | "needs_review" | "bad_kodepos";
+          let suggestedKodepos: string | null = null;
+          let validationNote: string | null = null;
+          if (hasNotes) {
+            bucket = "needs_review";
+          } else if (v?.valid) {
+            bucket = "ready";
+          } else {
+            bucket = "bad_kodepos";
+            suggestedKodepos = v?.suggestion ?? null;
+            validationNote = v?.note ?? null;
+          }
+          counts[bucket]++;
+
+          const g = goods(o);
+          const data = {
+            orderId: o.order_id,
+            bucket,
+            receiverName: d.name ?? null,
+            receiverPhone: d.phone ?? null,
+            address: d.address ?? null,
+            province: d.province ?? null,
+            city: d.city ?? null,
+            kecamatan: d.subdistrict ?? null,
+            postalCode: d.postal_code ?? null,
+            notes: o.notes ?? null,
+            courier: courierMengantar(o),
+            courierService: serviceCode(o),
+            origin: o.warehouse?.name ?? null, // nama gudang = PICKUP_NAME Mengantar
+            weight: o.total_weight ?? null,
+            quantity: g.qty || null,
+            goodsDesc: g.desc,
+            codAmount: o.payment_method === "cod" ? Math.round(Number(o.gross_revenue) || 0) : 0,
+            paymentMethod: o.payment_method ?? null,
+            suggestedKodepos,
+            validationNote,
+          };
+
+          return prisma.inputMengantarOrder.upsert({
+            where: { scalevOrderId: o.id },
+            create: { scalevOrderId: o.id, ...data },
+            update: data,
+          });
+        }),
+      );
+    }
+
+    // Bersihkan entri lama non-terminal yang sudah tidak in_process lagi.
+    const del = await prisma.inputMengantarOrder.deleteMany({
+      where: { bucket: { in: ["ready", "needs_review", "bad_kodepos"] }, scalevOrderId: { notIn: currentIds } },
+    });
+
+    return NextResponse.json({
+      success: true,
+      pulled: orders.length,
+      skippedSent: sentIds.size,
+      counts,
+      removedStale: del.count,
+    });
+  } catch (error) {
+    console.error("Input Mengantar pull error:", error);
+    return NextResponse.json(
+      { error: "Tarik order gagal: " + (error instanceof Error ? error.message : "Unknown") },
+      { status: 500 },
+    );
+  }
+}

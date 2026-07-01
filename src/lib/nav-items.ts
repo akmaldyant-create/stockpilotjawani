@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   BookOpen,
   ScanBarcode,
+  Truck,
   Undo2,
   History,
   Store,
@@ -33,6 +34,7 @@ export const navItems: NavItem[] = [
   // Operasional harian
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, feature: "dashboard" },
   { href: "/packing-scan", label: "Packing Scan", icon: ScanBarcode, feature: "packing-scan" },
+  { href: "/input-mengantar", label: "Input Mengantar", icon: Truck, feature: "input-mengantar" },
   { href: "/packing-scan/riwayat", label: "Riwayat Packing", icon: History, feature: "packing-scan" },
   { href: "/packing-scan/retur", label: "Retur", icon: Undo2, feature: "packing-scan" },
   { href: "/packing-scan/retur/riwayat", label: "Riwayat Retur", icon: History, feature: "packing-scan" },

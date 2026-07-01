@@ -1,0 +1,275 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, XCircle } from "lucide-react";
+import { toast } from "sonner";
+
+type Row = {
+  id: string;
+  scalevOrderId: number;
+  orderId: string;
+  bucket: string;
+  receiverName: string | null;
+  receiverPhone: string | null;
+  province: string | null;
+  city: string | null;
+  kecamatan: string | null;
+  postalCode: string | null;
+  notes: string | null;
+  courier: string | null;
+  courierService: string | null;
+  weight: number | null;
+  quantity: number | null;
+  goodsDesc: string | null;
+  codAmount: number;
+  suggestedKodepos: string | null;
+  validationNote: string | null;
+  resi: string | null;
+  sentAt: string | null;
+  sendError: string | null;
+};
+
+type Bucket = "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed";
+type ListResp = {
+  buckets: Record<Bucket, Row[]>;
+  counts: Record<Bucket, number>;
+  lastPulledAt: string | null;
+};
+
+const TABS: { key: Bucket; label: string; icon: typeof Truck; tone: string }[] = [
+  { key: "ready", label: "Siap Input", icon: CheckCircle2, tone: "text-success" },
+  { key: "needs_review", label: "Perlu Dicek", icon: AlertTriangle, tone: "text-warning" },
+  { key: "bad_kodepos", label: "Kodepos Bermasalah", icon: MapPinOff, tone: "text-danger" },
+  { key: "sent", label: "Terkirim", icon: PackageCheck, tone: "text-info" },
+  { key: "failed", label: "Gagal", icon: XCircle, tone: "text-danger" },
+];
+
+function fmtDate(s: string | null): string {
+  if (!s) return "-";
+  try {
+    return new Date(s).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "-";
+  }
+}
+
+export default function InputMengantarPage() {
+  const [data, setData] = useState<ListResp | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pulling, setPulling] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [tab, setTab] = useState<Bucket>("ready");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/input-mengantar/list");
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal memuat");
+      setData(json);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memuat data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function handlePull() {
+    setPulling(true);
+    try {
+      const res = await fetch("/api/input-mengantar/pull", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal menarik order");
+      const c = json.counts ?? {};
+      toast.success(
+        `Ditarik ${json.pulled} order — Siap ${c.ready ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}`,
+      );
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal menarik order");
+    } finally {
+      setPulling(false);
+    }
+  }
+
+  async function handleSendAll() {
+    const ready = data?.buckets.ready ?? [];
+    if (ready.length === 0) {
+      toast.info("Tidak ada order siap kirim");
+      return;
+    }
+    if (!confirm(`Kirim ${ready.length} order ke Mengantar sekarang?`)) return;
+    setSending(true);
+    try {
+      const res = await fetch("/api/input-mengantar/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderIds: ready.map((r) => r.scalevOrderId) }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal mengirim");
+      if (json.dryRun) {
+        toast.warning(json.note ?? "Mode uji: order tidak dibuat.");
+      } else {
+        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0}`);
+      }
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal mengirim ke Mengantar");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const counts = data?.counts;
+  const rows = data?.buckets[tab] ?? [];
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-2">
+            <Truck className="h-5 w-5 text-primary" /> Input Mengantar
+          </h1>
+          <p className="text-[12px] text-muted-foreground">
+            Tarik order Scalev (status in process), validasi kodepos, lalu kirim ke Mengantar.
+            {data?.lastPulledAt ? ` Terakhir ditarik: ${fmtDate(data.lastPulledAt)}` : ""}
+          </p>
+        </div>
+        <Button onClick={handlePull} disabled={pulling}>
+          <RefreshCw className={`h-4 w-4 ${pulling ? "animate-spin" : ""}`} />
+          {pulling ? "Menarik..." : "Tarik Order Hari Ini"}
+        </Button>
+      </div>
+
+      {/* Stat tiles */}
+      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.key;
+          return (
+            <button key={t.key} onClick={() => setTab(t.key)} className="text-left">
+              <Card className={`rounded-xl transition-colors ${active ? "ring-2 ring-primary" : "ring-1 ring-border"}`}>
+                <CardContent className="py-3 px-3.5">
+                  <Icon className={`h-4 w-4 ${t.tone} mb-0.5`} />
+                  <p className="text-[22px] font-semibold tabular-nums leading-tight">{counts?.[t.key] ?? 0}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t.label}</p>
+                </CardContent>
+              </Card>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Action bar for ready bucket */}
+      {tab === "ready" && (
+        <div className="flex justify-end">
+          <Button onClick={handleSendAll} disabled={sending || rows.length === 0} variant="default">
+            <Send className="h-4 w-4" />
+            {sending ? "Mengirim..." : `Kirim ${rows.length} ke Mengantar`}
+          </Button>
+        </div>
+      )}
+
+      {/* Table */}
+      <Card className="ring-1 ring-border">
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="py-12 text-center text-muted-foreground">Memuat data...</div>
+          ) : rows.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground">
+              <Truck className="h-10 w-10 mx-auto mb-3 opacity-40" />
+              <p className="font-medium">Belum ada order di keranjang ini</p>
+              <p className="text-[12px]">Klik &quot;Tarik Order Hari Ini&quot; untuk mulai.</p>
+            </div>
+          ) : (
+            <BucketTable bucket={tab} rows={rows} />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function BucketTable({ bucket, rows }: { bucket: Bucket; rows: Row[] }) {
+  return (
+    <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
+      <TableHeader>
+        <TableRow className="bg-muted/50 hover:bg-muted/50">
+          <TableHead>Order ID</TableHead>
+          <TableHead>Penerima</TableHead>
+          <TableHead>Tujuan</TableHead>
+          <TableHead>Kodepos</TableHead>
+          {bucket === "bad_kodepos" && <TableHead>Saran</TableHead>}
+          {bucket === "needs_review" && <TableHead>Notes</TableHead>}
+          {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
+          {bucket === "sent" && <TableHead>Resi</TableHead>}
+          {bucket === "failed" && <TableHead>Error</TableHead>}
+          <TableHead className="text-right">Qty</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.id}>
+            <TableCell className="font-mono text-[12px]">{r.orderId}</TableCell>
+            <TableCell className="max-w-[160px] truncate">{r.receiverName ?? "-"}</TableCell>
+            <TableCell className="text-[12px]">
+              {r.kecamatan ?? "-"}
+              <span className="text-muted-foreground">, {r.city ?? "-"}</span>
+            </TableCell>
+            <TableCell className="font-mono text-[12px]">
+              {bucket === "bad_kodepos" ? (
+                <span className="text-danger">{r.postalCode ?? "kosong"}</span>
+              ) : (
+                r.postalCode ?? "-"
+              )}
+            </TableCell>
+            {bucket === "bad_kodepos" && (
+              <TableCell>
+                {r.suggestedKodepos ? (
+                  <Badge variant="success" className="font-mono">{r.suggestedKodepos}</Badge>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground">{r.validationNote ?? "cek manual"}</span>
+                )}
+              </TableCell>
+            )}
+            {bucket === "needs_review" && (
+              <TableCell className="max-w-[240px]">
+                <span className="text-[12px] text-warning line-clamp-2">{r.notes}</span>
+              </TableCell>
+            )}
+            {(bucket === "ready" || bucket === "sent") && (
+              <TableCell className="text-[12px]">
+                {r.courier ?? "-"}
+                {r.courierService ? <span className="text-muted-foreground"> {r.courierService}</span> : null}
+              </TableCell>
+            )}
+            {bucket === "sent" && <TableCell className="font-mono text-[12px]">{r.resi ?? "-"}</TableCell>}
+            {bucket === "failed" && (
+              <TableCell className="max-w-[240px]">
+                <span className="text-[11px] text-danger line-clamp-2">{r.sendError ?? "-"}</span>
+              </TableCell>
+            )}
+            <TableCell className="text-right tabular-nums">{r.quantity ?? "-"}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

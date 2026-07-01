@@ -124,3 +124,67 @@ export async function listOrders(
   }
   return all;
 }
+
+// ── Fitur "Input Mengantar" ─────────────────────────────────────────────────
+// Order level-detail (alamat, notes, kurir, berat) untuk disiapkan ke Mengantar.
+// SENGAJA terpisah dari listOrders()/ScalevOrderRaw yang dipakai sync SALES —
+// tujuan beda: sync sales cuma butuh agregat, ini butuh alamat penerima lengkap.
+
+export type ScalevDestinationAddress = {
+  name?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  province?: string | null;
+  city?: string | null;
+  subdistrict?: string | null; // = kecamatan
+  postal_code?: string | null; // = kodepos
+};
+
+// courier_service dari Scalev = OBJEK (bukan string). `code_mengantar` = kurir
+// padanan di Mengantar (mis. "JNE"), `code` = layanan (mis. "REG"). Inilah sumber
+// "kurir ikut data Scalev".
+export type ScalevCourierService = {
+  id?: number;
+  name?: string; // "REG"
+  code?: string; // "REG"
+  code_mengantar?: string; // "JNE"
+  courier?: { id?: number; name?: string; code?: string; code_mengantar?: string } | null;
+};
+
+export type ScalevInputOrderRaw = {
+  id: number;
+  order_id: string;
+  status: string;
+  notes?: string | null;
+  destination_address?: ScalevDestinationAddress | null;
+  final_variants?: Record<string, number>; // variantName → qty (nama barang + jumlah)
+  total_weight?: number | null;
+  courier_service?: ScalevCourierService | null;
+  // Gudang asal = objek. `name` cocok persis dengan PICKUP_NAME di Mengantar
+  // (mis. "HAVANA STORE (KEDIRI)") → dipakai untuk resolve alamat pickup Mengantar.
+  warehouse?: { id?: number; name?: string; contact_name?: string; contact_phone?: string } | null;
+  payment_method?: string | null;
+  gross_revenue?: number | null;
+};
+
+// Kolom yang diminta dari REST (list default cuma ringkasan — harus eksplisit).
+const INPUT_ORDER_COLUMNS =
+  "order_id,status,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue";
+
+/** Tarik SEMUA order status in_process (paginate cursor sampai habis). */
+export async function listInProcessForInput(): Promise<ScalevInputOrderRaw[]> {
+  const all: ScalevInputOrderRaw[] = [];
+  let nextCursor: string | undefined;
+  while (true) {
+    const page = await apiGet<ScalevPage<ScalevInputOrderRaw>>("/orders", {
+      page_size: 25,
+      status: "in_process",
+      columns: INPUT_ORDER_COLUMNS,
+      next_cursor: nextCursor,
+    });
+    all.push(...page.data);
+    if (!page.has_next || !page.next_cursor || page.data.length === 0) break;
+    nextCursor = page.next_cursor;
+  }
+  return all;
+}

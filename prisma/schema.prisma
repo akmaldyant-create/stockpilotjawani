@@ -622,3 +622,63 @@ model MengantarSyncState {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+// Tabel referensi kodepos resmi Mengantar (dari Daftar_Kodepos.xlsx, ~82rb baris).
+// cityKey/kecKey = versi ter-normalisasi (lihat src/lib/kodepos.ts) untuk pencocokan
+// cepat & toleran ejaan. Di-isi sekali via scripts/import-kodepos.ts.
+model KodeposRef {
+  id        String @id @default(cuid())
+  province  String
+  city      String
+  kecamatan String
+  kelurahan String
+  kodepos   String
+  cityKey   String
+  kecKey    String
+
+  @@index([cityKey, kecKey])
+  @@index([kecKey])
+  @@index([kodepos])
+}
+
+// Staging order Scalev (status in_process) yang disiapkan untuk diinput ke Mengantar.
+// Di-upsert per tarikan manual; unique scalevOrderId untuk dedup + anti-dobel kirim.
+// bucket: "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed"
+model InputMengantarOrder {
+  id            String @id @default(cuid())
+  scalevOrderId Int    @unique
+  orderId       String
+  bucket        String
+
+  receiverName  String?
+  receiverPhone String?
+  address       String?
+  province      String?
+  city          String?
+  kecamatan     String?
+  postalCode    String?
+  notes         String?
+
+  courier        String?
+  courierService String?
+  origin         String?
+  weight         Int?
+  quantity       Int?
+  goodsDesc      String?
+  codAmount      Int     @default(0)
+  paymentMethod  String?
+
+  destinationCode  String?
+  suggestedKodepos String?
+  validationNote   String?
+
+  resi      String?
+  sentAt    DateTime?
+  sendError String?
+
+  pulledAt  DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bucket])
+  @@index([pulledAt])
+}

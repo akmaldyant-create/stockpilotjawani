@@ -12,6 +12,7 @@ import type { UserRole } from "@prisma/client";
 export type FeatureKey =
   | "dashboard"
   | "packing-scan"
+  | "input-mengantar"
   | "upload"
   | "inventory"
   | "products"
@@ -44,6 +45,7 @@ const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 export const FEATURES: Feature[] = [
   { key: "dashboard", label: "Dashboard", pagePrefixes: ["/dashboard"], apiGetPrefixes: ["/api/rop", "/api/inventory", "/api/sales", "/api/stock-movements", "/api/unmapped-items", "/api/purchase-orders"] },
   { key: "packing-scan", label: "Packing Scan & Retur", pagePrefixes: ["/packing-scan"], apiWritePrefixes: ["/api/packing-scan", "/api/returns", "/api/packers", "/api/outbound-orders"] },
+  { key: "input-mengantar", label: "Input Mengantar", pagePrefixes: ["/input-mengantar"], apiWritePrefixes: ["/api/input-mengantar"] },
   { key: "upload", label: "Quick Upload", pagePrefixes: ["/upload"], apiWritePrefixes: ["/api/upload"] },
   { key: "inventory", label: "Stok", pagePrefixes: ["/inventory"], apiWritePrefixes: ["/api/inventory"], apiGetPrefixes: ["/api/stock-movements", "/api/stock-mutations"] },
   { key: "products", label: "Produk", pagePrefixes: ["/products"], apiWritePrefixes: ["/api/products"] },

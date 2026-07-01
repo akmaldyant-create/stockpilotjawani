@@ -1,0 +1,161 @@
+// Pencocokan kodepos ↔ kecamatan untuk fitur Input Mengantar.
+//
+// KodeposRef (tabel referensi resmi Mengantar) menyimpan nama daerah versi kanonik
+// plus kolom `cityKey`/`kecKey` yang sudah dinormalisasi. Data order dari Scalev
+// ejaannya sering beda tipis (huruf besar/kecil, "Kota"/"Kabupaten", ejaan ganda
+// dalam kurung, atau dipisah "/") — makanya sisi order kita ekspansi jadi beberapa
+// varian saat mencocokkan, sementara sisi tabel disimpan kanonik.
+//
+// PENTING: import-kodepos.ts memakai normalizeCity()/normalizeName() yang SAMA untuk
+// mengisi cityKey/kecKey — jadi kedua sisi konsisten. Jangan ubah salah satu saja.
+
+import type { PrismaClient } from "@prisma/client";
+
+/** lowercase, buang aksen & tanda baca, rapikan spasi. */
+export function normalizeName(s: string | null | undefined): string {
+  return (s ?? "")
+    .toString()
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** normalizeName + buang prefix "Kota/Kabupaten/Kab." di depan nama kota. */
+export function normalizeCity(s: string | null | undefined): string {
+  return normalizeName(s).replace(/^(kota administrasi |kota |kabupaten |kab )/, "").trim();
+}
+
+/**
+ * Hasilkan kandidat normalisasi dari 1 nama daerah yang mungkin punya ejaan ganda:
+ *  - "Tanah Sareal (Tanah Sereal)"  → ["tanah sareal", "tanah sereal"]
+ *  - "Pabean Cantian/Cantikan"      → ["pabean cantian cantikan", "pabean cantian", "pabean cantikan", "cantikan"]
+ * `stripCityPrefix`=true untuk nama kota (buang Kota/Kabupaten).
+ */
+export function nameVariants(raw: string | null | undefined, stripCityPrefix = false): string[] {
+  const norm = stripCityPrefix ? normalizeCity : normalizeName;
+  const src = (raw ?? "").toString();
+  if (!src.trim()) return [];
+
+  const candidates = new Set<string>();
+  candidates.add(src);                               // apa adanya
+  candidates.add(src.replace(/\(.*?\)/g, " "));      // buang isi kurung → "Tanah Sareal"
+  const paren = src.match(/\(([^)]+)\)/);
+  if (paren) candidates.add(paren[1]);               // isi kurung → "Tanah Sereal"
+
+  // Tangani "/" pada nama tanpa kurung: "Pabean Cantian/Cantikan"
+  const base = src.replace(/\(.*?\)/g, " ").trim();
+  if (base.includes("/")) {
+    const segs = base.split("/").map((s) => s.trim()).filter(Boolean);
+    const firstWords = segs[0].split(/\s+/);
+    const prefix = firstWords.slice(0, -1).join(" "); // kata sebelum token beralternatif
+    segs.forEach((seg, i) => {
+      candidates.add(seg);                            // segmen utuh
+      const token = i === 0 ? firstWords[firstWords.length - 1] : seg.split(/\s+/)[0];
+      candidates.add(prefix ? `${prefix} ${token}` : token);
+    });
+    candidates.add(base.replace(/\//g, " "));         // gabung semua → "pabean cantian cantikan"
+  }
+
+  const out = new Set<string>();
+  for (const c of candidates) {
+    const n = norm(c);
+    if (n) out.add(n);
+  }
+  return [...out];
+}
+
+export type KodeposCheckInput = {
+  province?: string | null;
+  city?: string | null;
+  kecamatan?: string | null;
+  postalCode?: string | null;
+};
+
+export type KodeposResult = {
+  /** true kalau kodepos order termasuk daftar valid untuk (kota+kecamatan) tsb. */
+  valid: boolean;
+  /** kodepos valid untuk kecamatan itu (untuk saran perbaikan). */
+  validCodes: string[];
+  /** null kalau valid; kalau tidak: kodepos yang disarankan, atau catatan kenapa gagal. */
+  suggestion: string | null;
+  note: string | null;
+};
+
+const zip5 = (s: unknown): string => (String(s ?? "").match(/\d{5}/) ?? [""])[0];
+
+/**
+ * Validasi banyak order sekaligus dengan HANYA 1 query DB.
+ * Mengembalikan hasil sejajar index dengan `inputs`.
+ */
+export async function validateKodeposBatch(
+  prisma: PrismaClient,
+  inputs: KodeposCheckInput[],
+): Promise<KodeposResult[]> {
+  // Kumpulkan semua kandidat kecKey untuk 1 query "IN".
+  const perInput = inputs.map((o) => ({
+    cityKeys: nameVariants(o.city, true),
+    kecKeys: nameVariants(o.kecamatan, false),
+    zip: zip5(o.postalCode),
+  }));
+  const allKecKeys = [...new Set(perInput.flatMap((p) => p.kecKeys))];
+
+  if (allKecKeys.length === 0) {
+    return inputs.map(() => ({ valid: false, validCodes: [], suggestion: null, note: "kecamatan kosong" }));
+  }
+
+  const rows = await prisma.kodeposRef.findMany({
+    where: { kecKey: { in: allKecKeys } },
+    select: { cityKey: true, kecKey: true, kodepos: true, kecamatan: true, city: true },
+  });
+
+  // Index: `${cityKey}|${kecKey}` → Set(kodepos); dan kecKey → Set(kodepos) sebagai fallback.
+  const byCityKec = new Map<string, Set<string>>();
+  const byKec = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const z = zip5(r.kodepos);
+    if (!z) continue;
+    const k1 = `${r.cityKey}|${r.kecKey}`;
+    (byCityKec.get(k1) ?? byCityKec.set(k1, new Set()).get(k1)!).add(z);
+    (byKec.get(r.kecKey) ?? byKec.set(r.kecKey, new Set()).get(r.kecKey)!).add(z);
+  }
+
+  return perInput.map((p) => {
+    if (!p.zip) return { valid: false, validCodes: [], suggestion: null, note: "kodepos order kosong/invalid" };
+
+    // Cari set kodepos untuk pasangan (kota, kecamatan) — coba semua kombinasi varian.
+    let codes: Set<string> | undefined;
+    for (const ck of p.cityKeys) {
+      for (const kk of p.kecKeys) {
+        const s = byCityKec.get(`${ck}|${kk}`);
+        if (s && s.size) { codes = s; break; }
+      }
+      if (codes) break;
+    }
+    // Fallback: kecamatan cocok tapi kota tidak (nama kota beda) — tetap pakai untuk saran.
+    let scopeMatched = !!codes;
+    if (!codes) {
+      for (const kk of p.kecKeys) {
+        const s = byKec.get(kk);
+        if (s && s.size) { codes = s; break; }
+      }
+    }
+
+    if (!codes) {
+      return { valid: false, validCodes: [], suggestion: null, note: "kecamatan tidak ditemukan di tabel Mengantar" };
+    }
+    const validCodes = [...codes].sort();
+    if (codes.has(p.zip)) {
+      return { valid: true, validCodes, suggestion: null, note: null };
+    }
+    return {
+      valid: false,
+      validCodes,
+      suggestion: validCodes[0] ?? null,
+      note: scopeMatched
+        ? "kodepos tidak cocok dengan kecamatan"
+        : "kodepos tidak cocok (kota tidak persis, dicek via kecamatan)",
+    };
+  });
+}

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 export const maxDuration = 30;
 
-const BUCKETS = ["ready", "needs_review", "bad_kodepos", "sent", "failed"] as const;
+const BUCKETS = ["ready", "needs_review", "bad_kodepos", "sent", "failed", "excluded"] as const;
 type Bucket = (typeof BUCKETS)[number];
 
 // Kembalikan isi staging dikelompokkan per keranjang untuk halaman Input Mengantar.

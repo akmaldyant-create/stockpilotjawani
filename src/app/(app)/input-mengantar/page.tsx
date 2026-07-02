@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, XCircle, ShieldAlert } from "lucide-react";
+import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, XCircle, ShieldAlert, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { isJavaBaliProvince } from "@/lib/region";
 
@@ -59,7 +59,7 @@ function isRiskyReceiver(r: Row): boolean {
   return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
 }
 
-type Bucket = "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed";
+type Bucket = "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed" | "excluded";
 type ListResp = {
   buckets: Record<Bucket, Row[]>;
   counts: Record<Bucket, number>;
@@ -72,6 +72,7 @@ const TABS: { key: Bucket; label: string; icon: typeof Truck; tone: string }[] =
   { key: "bad_kodepos", label: "Kodepos Bermasalah", icon: MapPinOff, tone: "text-danger" },
   { key: "sent", label: "Terkirim", icon: PackageCheck, tone: "text-info" },
   { key: "failed", label: "Gagal", icon: XCircle, tone: "text-danger" },
+  { key: "excluded", label: "Dihapus", icon: Trash2, tone: "text-neutral" },
 ];
 
 function fmtDate(s: string | null): string {
@@ -198,7 +199,7 @@ export default function InputMengantarPage() {
       </div>
 
       {/* Stat tiles */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
@@ -253,6 +254,45 @@ export default function InputMengantarPage() {
 function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; onFixed: () => void }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
+
+  async function submitExclude(scalevOrderId: string, orderId: string) {
+    if (!confirm(`Hapus order ${orderId} dari Siap Input? Order ini gak akan diinput ke Mengantar.`)) return;
+    setFixingId(scalevOrderId);
+    try {
+      const res = await fetch("/api/input-mengantar/exclude", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal");
+      toast.success(`Order ${orderId} dihapus dari Siap Input`);
+      onFixed();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal menghapus order");
+    } finally {
+      setFixingId(null);
+    }
+  }
+
+  async function submitRestore(scalevOrderId: string, orderId: string) {
+    setFixingId(scalevOrderId);
+    try {
+      const res = await fetch("/api/input-mengantar/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal");
+      toast.success(`Order ${orderId} dikembalikan ke Siap Input`);
+      onFixed();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal mengembalikan order");
+    } finally {
+      setFixingId(null);
+    }
+  }
 
   async function submitMove(scalevOrderId: string) {
     setFixingId(scalevOrderId);
@@ -323,6 +363,7 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
           {bucket === "sent" && <TableHead>Resi</TableHead>}
           {bucket === "failed" && <TableHead>Error</TableHead>}
           <TableHead className="text-right">Qty</TableHead>
+          {(bucket === "ready" || bucket === "excluded") && <TableHead className="text-right">Aksi</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -423,6 +464,32 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
               </TableCell>
             )}
             <TableCell className="text-right tabular-nums">{r.quantity ?? "-"}</TableCell>
+            {bucket === "ready" && (
+              <TableCell className="text-right">
+                <Button
+                  size="icon-sm"
+                  variant="destructive"
+                  title="Hapus dari Siap Input"
+                  disabled={fixingId === r.scalevOrderId}
+                  onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </TableCell>
+            )}
+            {bucket === "excluded" && (
+              <TableCell className="text-right">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={fixingId === r.scalevOrderId}
+                  onClick={() => submitRestore(r.scalevOrderId, r.orderId)}
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                  {fixingId === r.scalevOrderId ? "..." : "Kembalikan"}
+                </Button>
+              </TableCell>
+            )}
           </TableRow>
           );
         })}

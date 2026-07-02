@@ -28,17 +28,18 @@ export async function POST() {
     const orders = await listInProcessForInput();
     const currentIds = orders.map((o) => o.id);
 
-    // Jangan proses ulang order yang SUDAH terkirim (idempotensi).
-    const sentIds = new Set(
+    // Jangan proses ulang order yang SUDAH terkirim ATAU sengaja di-hapus user (idempotensi
+    // + biar order yg di-exclude gak balik lagi ke "ready" selama masih in_process di Scalev).
+    const skipIds = new Set(
       (
         await prisma.inputMengantarOrder.findMany({
-          where: { scalevOrderId: { in: currentIds }, bucket: "sent" },
+          where: { scalevOrderId: { in: currentIds }, bucket: { in: ["sent", "excluded"] } },
           select: { scalevOrderId: true },
         })
       ).map((x) => x.scalevOrderId),
     );
 
-    const toProcess = orders.filter((o) => !sentIds.has(o.id));
+    const toProcess = orders.filter((o) => !skipIds.has(o.id));
 
     // Validasi kodepos untuk order tanpa notes (1 query batch).
     const noNotesIdx: number[] = [];
@@ -123,7 +124,7 @@ export async function POST() {
     return NextResponse.json({
       success: true,
       pulled: orders.length,
-      skippedSent: sentIds.size,
+      skipped: skipIds.size,
       counts,
       removedStale: del.count,
     });

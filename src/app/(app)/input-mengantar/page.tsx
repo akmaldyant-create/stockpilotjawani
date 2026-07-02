@@ -212,6 +212,29 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
 
+  async function submitMove(scalevOrderId: string) {
+    setFixingId(scalevOrderId);
+    try {
+      const res = await fetch("/api/input-mengantar/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal");
+      if (json.bucket === "ready") {
+        toast.success("Dipindah ke Siap Input");
+      } else {
+        toast.warning(`Kodepos bermasalah (${json.note ?? "cek"}) → masuk keranjang Kodepos Bermasalah`);
+      }
+      onFixed();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memindahkan");
+    } finally {
+      setFixingId(null);
+    }
+  }
+
   async function submitFix(scalevOrderId: string, postalCode: string, force = false) {
     if (!/^\d{5}$/.test(postalCode)) {
       toast.error("Kodepos harus 5 digit");
@@ -302,8 +325,19 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
               </TableCell>
             )}
             {bucket === "needs_review" && (
-              <TableCell className="max-w-[240px]">
-                <span className="text-[12px] text-warning line-clamp-2">{r.notes}</span>
+              <TableCell className="max-w-[320px]">
+                <div className="flex items-start gap-2">
+                  <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    disabled={fixingId === r.scalevOrderId}
+                    onClick={() => submitMove(r.scalevOrderId)}
+                  >
+                    {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
+                  </Button>
+                </div>
               </TableCell>
             )}
             {(bucket === "ready" || bucket === "sent") && (

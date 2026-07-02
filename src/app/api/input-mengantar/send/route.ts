@@ -15,7 +15,7 @@ export const maxDuration = 300;
 // TANPA benar-benar membuat order — untuk tes aman sebelum kirim sungguhan.
 
 type SendResult = {
-  scalevOrderId: number;
+  scalevOrderId: string;
   orderId: string;
   ok: boolean;
   resi?: string | null;
@@ -27,7 +27,7 @@ type SendResult = {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
-    const ids: number[] = Array.isArray(body.scalevOrderIds) ? body.scalevOrderIds.map(Number) : [];
+    const ids: string[] = Array.isArray(body.scalevOrderIds) ? body.scalevOrderIds.map(String) : [];
     // GERBANG KEAMANAN: create order sungguhan hanya aktif kalau env di-set eksplisit.
     // Tanpa itu, paksa dryRun — mencegah order berbayar terbuat sebelum tes 1-order.
     const sendEnabled = process.env.INPUT_MENGANTAR_SEND_ENABLED === "1";

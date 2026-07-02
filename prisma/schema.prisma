@@ -646,7 +646,7 @@ model KodeposRef {
 // bucket: "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed"
 model InputMengantarOrder {
   id            String @id @default(cuid())
-  scalevOrderId Int    @unique
+  scalevOrderId String @unique // UUID Scalev (bukan angka)
   orderId       String
   bucket        String
 

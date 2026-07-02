@@ -152,7 +152,7 @@ export type ScalevCourierService = {
 };
 
 export type ScalevInputOrderRaw = {
-  id: number;
+  id: string; // UUID Scalev
   order_id: string;
   status: string;
   notes?: string | null;

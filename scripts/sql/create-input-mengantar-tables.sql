@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS "KodeposRef_kodepos_idx" ON "KodeposRef"("kodepos");
 
 CREATE TABLE IF NOT EXISTS "InputMengantarOrder" (
   "id"               TEXT NOT NULL,
-  "scalevOrderId"    INTEGER NOT NULL,
+  "scalevOrderId"    TEXT NOT NULL,
   "orderId"          TEXT NOT NULL,
   "bucket"           TEXT NOT NULL,
   "receiverName"     TEXT,

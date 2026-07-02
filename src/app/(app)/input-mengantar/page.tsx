@@ -17,7 +17,7 @@ import { toast } from "sonner";
 
 type Row = {
   id: string;
-  scalevOrderId: number;
+  scalevOrderId: string;
   orderId: string;
   bucket: string;
   receiverName: string | null;

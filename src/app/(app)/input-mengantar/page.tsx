@@ -13,8 +13,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, XCircle } from "lucide-react";
+import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, XCircle, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
+import { isJavaBaliProvince } from "@/lib/region";
 
 type Row = {
   id: string;
@@ -39,7 +40,24 @@ type Row = {
   resi: string | null;
   sentAt: string | null;
   sendError: string | null;
+  receiverScoreRate: number | null;
+  receiverScoreTotal: number | null;
+  receiverScoreRts: number | null;
+  receiverScoreUndelivered: number | null;
+  receiverScoreCheckedAt: string | null;
 };
+
+function scoreTier(rate: number | null): "success" | "warning" | "danger" {
+  if (rate === null || rate >= 8) return "success";
+  if (rate >= 6) return "warning";
+  return "danger";
+}
+
+/** Buruk DAN luar Jawa-Bali (ongkir/RTS lebih mahal) → order yang wajib dicek manual. */
+function isRiskyReceiver(r: Row): boolean {
+  if (!r.receiverScoreCheckedAt || !r.receiverScoreTotal) return false;
+  return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
+}
 
 type Bucket = "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed";
 type ListResp = {
@@ -70,6 +88,7 @@ export default function InputMengantarPage() {
   const [loading, setLoading] = useState(true);
   const [pulling, setPulling] = useState(false);
   const [sending, setSending] = useState(false);
+  const [checkingScore, setCheckingScore] = useState(false);
   const [tab, setTab] = useState<Bucket>("ready");
 
   const load = useCallback(async () => {
@@ -139,6 +158,23 @@ export default function InputMengantarPage() {
     }
   }
 
+  async function handleCheckScore() {
+    setCheckingScore(true);
+    try {
+      const res = await fetch("/api/input-mengantar/receiver-score", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal cek skor");
+      toast.success(
+        `Skor dicek untuk ${json.checked} order (${json.uniquePhones} nomor unik)${json.failed ? `, ${json.failed} gagal` : ""}`,
+      );
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal cek skor penerima");
+    } finally {
+      setCheckingScore(false);
+    }
+  }
+
   const counts = data?.counts;
   const rows = data?.buckets[tab] ?? [];
 
@@ -182,7 +218,11 @@ export default function InputMengantarPage() {
 
       {/* Action bar for ready bucket */}
       {tab === "ready" && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button onClick={handleCheckScore} disabled={checkingScore || rows.length === 0} variant="outline">
+            <ShieldAlert className={`h-4 w-4 ${checkingScore ? "animate-pulse" : ""}`} />
+            {checkingScore ? "Mengecek..." : "Cek Skor Penerima"}
+          </Button>
           <Button onClick={handleSendAll} disabled={sending || rows.length === 0} variant="default">
             <Send className="h-4 w-4" />
             {sending ? "Mengirim..." : `Kirim ${rows.length} ke Mengantar`}
@@ -279,16 +319,24 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
           {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
           {bucket === "needs_review" && <TableHead>Notes</TableHead>}
           {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
+          {bucket === "ready" && <TableHead>Skor Penerima</TableHead>}
           {bucket === "sent" && <TableHead>Resi</TableHead>}
           {bucket === "failed" && <TableHead>Error</TableHead>}
           <TableHead className="text-right">Qty</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((r) => (
-          <TableRow key={r.id}>
+        {rows.map((r) => {
+          const risky = bucket === "ready" && isRiskyReceiver(r);
+          return (
+          <TableRow key={r.id} className={risky ? "bg-danger-muted/60 hover:bg-danger-muted" : undefined}>
             <TableCell className="font-mono text-[12px]">{r.orderId}</TableCell>
-            <TableCell className="max-w-[160px] truncate">{r.receiverName ?? "-"}</TableCell>
+            <TableCell className="max-w-[160px] truncate">
+              <span className="inline-flex items-center gap-1">
+                {risky && <AlertTriangle className="h-3 w-3 text-danger shrink-0" />}
+                {r.receiverName ?? "-"}
+              </span>
+            </TableCell>
             <TableCell className="text-[12px]">
               {r.kecamatan ?? "-"}
               <span className="text-muted-foreground">, {r.city ?? "-"}</span>
@@ -348,6 +396,26 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
                 {r.courierService ? <span className="text-muted-foreground"> {r.courierService}</span> : null}
               </TableCell>
             )}
+            {bucket === "ready" && (
+              <TableCell>
+                {isJavaBaliProvince(r.province) ? (
+                  <span className="text-[11px] text-muted-foreground">Jawa/Bali</span>
+                ) : !r.receiverScoreCheckedAt ? (
+                  <span className="text-[11px] text-muted-foreground">belum dicek</span>
+                ) : !r.receiverScoreTotal ? (
+                  <Badge variant="neutral">Belum ada histori</Badge>
+                ) : (
+                  <div className="flex flex-col gap-0.5">
+                    <Badge variant={scoreTier(r.receiverScoreRate)}>{r.receiverScoreRate?.toFixed(1)}/10</Badge>
+                    <span className="text-[10px] text-muted-foreground">
+                      {r.receiverScoreTotal} order
+                      {r.receiverScoreRts ? ` · ${r.receiverScoreRts} RTS` : ""}
+                      {r.receiverScoreUndelivered ? ` · ${r.receiverScoreUndelivered} gagal` : ""}
+                    </span>
+                  </div>
+                )}
+              </TableCell>
+            )}
             {bucket === "sent" && <TableCell className="font-mono text-[12px]">{r.resi ?? "-"}</TableCell>}
             {bucket === "failed" && (
               <TableCell className="max-w-[240px]">
@@ -356,7 +424,8 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
             )}
             <TableCell className="text-right tabular-nums">{r.quantity ?? "-"}</TableCell>
           </TableRow>
-        ))}
+          );
+        })}
       </TableBody>
     </Table>
   );

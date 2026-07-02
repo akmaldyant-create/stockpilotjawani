@@ -672,6 +672,15 @@ model InputMengantarOrder {
   suggestedKodepos String?
   validationNote   String?
 
+  // Histori skor penerima dari Mengantar (getReceiverScoreByNumberUser), untuk kurir
+  // yang dipakai order ini. Di-cache di sini (bukan fetch live tiap render) karena
+  // API-nya per no. HP — dipanggil manual lewat tombol "Cek Skor Penerima".
+  receiverScoreRate        Float?
+  receiverScoreTotal       Int?
+  receiverScoreRts         Int?
+  receiverScoreUndelivered Int?
+  receiverScoreCheckedAt   DateTime?
+
   resi      String?
   sentAt    DateTime?
   sendError String?

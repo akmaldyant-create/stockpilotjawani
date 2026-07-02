@@ -94,6 +94,33 @@ export function pickPickupByName(pickups: MengantarAddress[], warehouseName: str
   );
 }
 
+export type MengantarCourierScore = { total: number; delivered: number; rts: number; undelivered: number; rate: number };
+export type MengantarReceiverScore = Record<string, MengantarCourierScore>;
+
+/** "6281223504747" / "081223504747" → "81223504747" (format yang dipakai param `search`). */
+function phoneForScoreSearch(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("62")) return digits.slice(2);
+  if (digits.startsWith("0")) return digits.slice(1);
+  return digits;
+}
+
+/** Histori pengiriman penerima per kurir (dipakai flag buyer bermasalah, terutama luar Jawa-Bali). */
+export async function getReceiverScore(phone: string): Promise<MengantarReceiverScore> {
+  const search = phoneForScoreSearch(phone);
+  if (!search) return {};
+  const resp = await mgGet<{ data?: Record<string, unknown> }>(`getReceiverScoreByNumberUser?search=${encodeURIComponent(search)}`);
+  const data = resp.data ?? {};
+  const out: MengantarReceiverScore = {};
+  for (const [courier, v] of Object.entries(data)) {
+    if (!v || typeof v !== "object" || !("total" in v)) continue; // kurir tanpa histori dikirim sbg {}
+    const c = v as { total?: number; delivered?: number; rts?: number; undelivered?: number; rate?: number };
+    if (typeof c.total !== "number") continue;
+    out[courier] = { total: c.total, delivered: c.delivered ?? 0, rts: c.rts ?? 0, undelivered: c.undelivered ?? 0, rate: c.rate ?? 0 };
+  }
+  return out;
+}
+
 export type PickupTimeSlot = { _id: string; date: number; time: string };
 
 /** Slot waktu jemput yang tersedia, urut dari yang paling dekat. */

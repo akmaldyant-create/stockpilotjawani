@@ -124,10 +124,12 @@ export default function InputMengantarPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal mengirim");
+      const nBatch = json.batches?.length ?? 0;
+      const okBatch = (json.batches ?? []).filter((b: { ok: boolean }) => b.ok).length;
       if (json.dryRun) {
-        toast.warning(json.note ?? "Mode uji: order tidak dibuat.");
+        toast.warning(`${json.note ?? "Mode uji: order tidak dibuat."} (${nBatch} batch gudang+kurir tersusun)`);
       } else {
-        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0}`);
+        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil`);
       }
       await load();
     } catch (e) {

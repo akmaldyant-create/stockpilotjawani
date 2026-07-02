@@ -1,13 +1,14 @@
 // Client untuk MEMBUAT order di Mengantar (write). Terpisah dari mengantar-fetch.ts
-// (yang read-only poll). Alur create butuh 2 resolusi via API Mengantar:
-//   1. Penerima: /address/search?keyword=<kodepos> → pilih record yg kecamatan+zip cocok
-//      → dapat _id (RECEIVER_AUTOFILL) + DESTINATION_CODE.
-//   2. Pickup/origin: /address (alamat tersimpan) → cocokkan PICKUP_NAME dgn nama gudang
-//      Scalev (mis. "HAVANA STORE (KEDIRI)") → dapat _id (SHIPPER_AUTOFILL).
+// (yang read-only poll). Format create HASIL REKAM LANGSUNG dari network request
+// dashboard Mengantar (bukan tebakan) — 1 panggilan = 1 courier + 1 pickup address +
+// N orders (= 1 "batch" di Mengantar, sama seperti upload Excel per gudang+kurir).
 //
-// CATATAN KEAMANAN: create = aksi berbayar & sulit dibatalkan. Route send memakai mode
-// dryRun untuk memvalidasi resolusi tanpa benar-benar POST. Format payload create
-// (multipart, nama field) mengikuti dokumentasi resmi; FINALISASI lewat tes 1 order.
+// Alur create butuh resolusi via API Mengantar:
+//   1. Penerima: /address/search?keyword=<kodepos> → pilih record yg kecamatan+zip
+//      cocok → dapat _id (customerAddressDataId) + DESTINATION_CODE.
+//   2. Pickup/origin: /address (alamat tersimpan) → cocokkan PICKUP_NAME dgn nama
+//      gudang Scalev (mis. "HAVANA STORE (KEDIRI)") → dapat PICKUP_AUTOFILL.
+//   3. Slot jemput: /time → pakai slot pertama yang tersedia.
 
 import { normalizeName } from "@/lib/kodepos";
 
@@ -21,7 +22,7 @@ function ensureConfig() {
 }
 
 function publicUrl(path: string): string {
-  // new URL() ikut men-strip whitespace nyasar.
+  // new URL() ikut men-strip whitespace nyasar di env.
   return new URL(`${BASE_URL}/api/public/${API_KEY}/${path}`).toString();
 }
 
@@ -52,6 +53,7 @@ export type MengantarAddress = {
   ORIGIN_CODE?: string;
   PICKUP_NAME?: string;
   PICKUP_ADDRESS?: string;
+  PICKUP_AUTOFILL?: string;
 };
 
 const zip5 = (s: unknown): string => (String(s ?? "").match(/\d{5}/) ?? [""])[0];
@@ -60,7 +62,7 @@ const zip5 = (s: unknown): string => (String(s ?? "").match(/\d{5}/) ?? [""])[0]
 export async function resolveReceiver(opts: {
   postalCode: string;
   kecamatan?: string | null;
-}): Promise<{ autofillId: string; destinationCode: string; kelurahan?: string; picked: MengantarAddress } | null> {
+}): Promise<{ autofillId: string; destinationCode: string; picked: MengantarAddress } | null> {
   const zip = zip5(opts.postalCode);
   if (!zip) return null;
   const resp = await mgGet<{ data?: MengantarAddress[] }>(`address/search?keyword=${encodeURIComponent(zip)}`);
@@ -70,15 +72,9 @@ export async function resolveReceiver(opts: {
   const kec = normalizeName(opts.kecamatan);
   const byZip = rows.filter((r) => zip5(r.ZIP_CODE) === zip);
   const pool = byZip.length ? byZip : rows;
-  // utamakan kecamatan (DISTRICT_NAME) yang cocok
   const picked = pool.find((r) => normalizeName(r.DISTRICT_NAME) === kec) ?? pool[0];
   if (!picked?._id || !picked.DESTINATION_CODE) return null;
-  return {
-    autofillId: picked._id,
-    destinationCode: picked.DESTINATION_CODE,
-    kelurahan: picked.SUBDISTRICT_NAME,
-    picked,
-  };
+  return { autofillId: picked._id, destinationCode: picked.DESTINATION_CODE, picked };
 }
 
 /** Ambil semua alamat pickup tersimpan (untuk resolve SHIPPER_AUTOFILL by nama gudang). */
@@ -98,63 +94,71 @@ export function pickPickupByName(pickups: MengantarAddress[], warehouseName: str
   );
 }
 
-export type CreateOrderInput = {
-  receiverAutofillId: string;
-  receiverName: string;
-  receiverPhone: string;
-  receiverAddr1: string;
-  destinationCode: string;
-  shipperAutofillId: string;
-  courier: string; // code_mengantar, mis "JNE"
-  serviceCode: string; // mis "REG"
-  weight: number; // gram
-  qty: number;
-  goodsDesc: string;
-  goodsAmount: number;
-  codAmount: number; // 0 kalau non-COD
+export type PickupTimeSlot = { _id: string; date: number; time: string };
+
+/** Slot waktu jemput yang tersedia, urut dari yang paling dekat. */
+export async function listPickupTimeSlots(): Promise<PickupTimeSlot[]> {
+  const resp = await mgGet<{ data?: PickupTimeSlot[] }>("time");
+  return resp.data ?? [];
+}
+
+export type MengantarOrderPayload = {
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  customerAddressDataId: string; // _id dari address/search (penerima)
+  COD: string; // "0" kalau non-COD
+  parcelContent: string;
+  destinationMark?: string;
+  deliveryInstruction?: string;
+  dontIncludeSubdistrict?: boolean;
+  weight: number; // kg
+  quantity: number;
+};
+
+export type CreateBatchResult = {
+  success: boolean;
+  data: Array<{ cnote_no?: string; DESTINATION_CODE?: string; _id?: string; [k: string]: unknown }>;
+  batch?: string;
+  batch_id?: string;
+  errors?: unknown[];
+  raw: unknown;
 };
 
 /**
- * Rakit payload create sesuai nama field docs Mengantar. Dikembalikan sebagai objek
- * biar bisa di-inspect saat dryRun sebelum benar-benar dikirim.
+ * Buat 1 batch order: 1 courier + 1 alamat pickup + N order. Sesuai format resmi
+ * (direkam dari network request dashboard Mengantar saat upload Excel):
+ *   POST /order  (multipart)  courier=<kode>  pickup=<JSON>  orders=<JSON array>
  */
-export function buildCreatePayload(i: CreateOrderInput): Record<string, string> {
-  const isCod = i.codAmount > 0;
-  return {
-    RECEIVER_AUTOFILL: i.receiverAutofillId,
-    RECEIVER_NAME: i.receiverName,
-    RECEIVER_PHONE: i.receiverPhone,
-    RECEIVER_ADDR1: i.receiverAddr1,
-    DESTINATION_CODE: i.destinationCode,
-    SHIPPER_AUTOFILL: i.shipperAutofillId,
-    COURIER: i.courier,
-    SERVICE_CODE: i.serviceCode,
-    WEIGHT: String(i.weight || 1000),
-    QTY: String(i.qty || 1),
-    GOODS_DESC: i.goodsDesc || "-",
-    GOODS_AMOUNT: String(Math.round(i.goodsAmount || 0)),
-    COD_FLAG: isCod ? "2" : "0",
-    COD_AMOUNT: String(Math.round(i.codAmount || 0)),
-  };
-}
-
-/** POST create order. Mengembalikan resi (cnote) bila sukses. */
-export async function createOrder(payload: Record<string, string>): Promise<{ resi: string | null; raw: unknown }> {
+export async function createBatchOrder(opts: {
+  courier: string;
+  pickupAddressId: string;
+  timeId: string;
+  orders: MengantarOrderPayload[];
+}): Promise<CreateBatchResult> {
   ensureConfig();
+  const pickup = { type: "scheduledPickup", volume: "volumeMotor", address_id: opts.pickupAddressId, time_id: opts.timeId };
+
   const form = new FormData();
-  for (const [k, v] of Object.entries(payload)) form.append(k, v);
+  form.append("courier", opts.courier);
+  form.append("pickup", JSON.stringify(pickup));
+  form.append("orders", JSON.stringify(opts.orders));
 
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), 20_000);
+  const t = setTimeout(() => controller.abort(), 30_000);
   try {
     const res = await fetch(publicUrl("order"), { method: "POST", body: form, signal: controller.signal });
     const text = await res.text();
-    if (!res.ok) throw new MengantarError(`Mengantar create HTTP ${res.status}: ${text.slice(0, 300)}`);
+    if (!res.ok) throw new MengantarError(`Mengantar create HTTP ${res.status}: ${text.slice(0, 400)}`);
     const json = JSON.parse(text);
-    if (json?.success === false) throw new MengantarError(`Mengantar create success=false: ${text.slice(0, 300)}`);
-    const data = json?.data ?? json;
-    const resi = data?.cnote_no ?? data?.CNOTE_NO ?? data?.resi ?? null;
-    return { resi, raw: json };
+    return {
+      success: json?.success !== false,
+      data: Array.isArray(json?.data) ? json.data : [],
+      batch: json?.batch,
+      batch_id: json?.batch_id,
+      errors: json?.errors,
+      raw: json,
+    };
   } finally {
     clearTimeout(t);
   }

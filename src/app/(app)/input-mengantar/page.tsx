@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -199,7 +200,7 @@ export default function InputMengantarPage() {
               <p className="text-[12px]">Klik &quot;Tarik Order Hari Ini&quot; untuk mulai.</p>
             </div>
           ) : (
-            <BucketTable bucket={tab} rows={rows} />
+            <BucketTable bucket={tab} rows={rows} onFixed={load} />
           )}
         </CardContent>
       </Card>
@@ -207,7 +208,41 @@ export default function InputMengantarPage() {
   );
 }
 
-function BucketTable({ bucket, rows }: { bucket: Bucket; rows: Row[] }) {
+function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; onFixed: () => void }) {
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [fixingId, setFixingId] = useState<string | null>(null);
+
+  async function submitFix(scalevOrderId: string, postalCode: string, force = false) {
+    if (!/^\d{5}$/.test(postalCode)) {
+      toast.error("Kodepos harus 5 digit");
+      return;
+    }
+    setFixingId(scalevOrderId);
+    try {
+      const res = await fetch("/api/input-mengantar/fix-kodepos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderId, postalCode, force }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal");
+      if (json.ok) {
+        toast.success(`Kodepos ${postalCode} valid → dipindah ke Siap Input`);
+        onFixed();
+      } else {
+        // tidak cocok: tawarkan paksa
+        const valid = (json.validCodes ?? []).slice(0, 5).join(", ") || "-";
+        if (confirm(`Kodepos ${postalCode} tidak cocok dengan kecamatan (valid: ${valid}).\nTetap pindahkan ke Siap Input?`)) {
+          await submitFix(scalevOrderId, postalCode, true);
+        }
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memperbaiki kodepos");
+    } finally {
+      setFixingId(null);
+    }
+  }
+
   return (
     <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
       <TableHeader>
@@ -216,7 +251,7 @@ function BucketTable({ bucket, rows }: { bucket: Bucket; rows: Row[] }) {
           <TableHead>Penerima</TableHead>
           <TableHead>Tujuan</TableHead>
           <TableHead>Kodepos</TableHead>
-          {bucket === "bad_kodepos" && <TableHead>Saran</TableHead>}
+          {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
           {bucket === "needs_review" && <TableHead>Notes</TableHead>}
           {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
           {bucket === "sent" && <TableHead>Resi</TableHead>}
@@ -242,10 +277,27 @@ function BucketTable({ bucket, rows }: { bucket: Bucket; rows: Row[] }) {
             </TableCell>
             {bucket === "bad_kodepos" && (
               <TableCell>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    value={edits[r.scalevOrderId] ?? r.suggestedKodepos ?? ""}
+                    onChange={(e) => setEdits((s) => ({ ...s, [r.scalevOrderId]: e.target.value.replace(/\D/g, "").slice(0, 5) }))}
+                    placeholder="kodepos"
+                    inputMode="numeric"
+                    className="h-8 w-24 font-mono text-[12px]"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={fixingId === r.scalevOrderId}
+                    onClick={() => submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.suggestedKodepos ?? "").trim())}
+                  >
+                    {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
+                  </Button>
+                </div>
                 {r.suggestedKodepos ? (
-                  <Badge variant="success" className="font-mono">{r.suggestedKodepos}</Badge>
+                  <span className="text-[10px] text-muted-foreground">saran: {r.suggestedKodepos}</span>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground">{r.validationNote ?? "cek manual"}</span>
+                  <span className="text-[10px] text-muted-foreground">{r.validationNote ?? "cek manual"}</span>
                 )}
               </TableCell>
             )}

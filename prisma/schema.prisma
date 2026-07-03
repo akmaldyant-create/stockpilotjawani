@@ -643,7 +643,7 @@ model KodeposRef {
 
 // Staging order Scalev (status in_process) yang disiapkan untuk diinput ke Mengantar.
 // Di-upsert per tarikan manual; unique scalevOrderId untuk dedup + anti-dobel kirim.
-// bucket: "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed"
+// bucket: "ready" | "needs_review" | "bad_kodepos" | "stok_kurang" | "sent" | "failed" | "excluded"
 model InputMengantarOrder {
   id            String @id @default(cuid())
   scalevOrderId String @unique // UUID Scalev (bukan angka)
@@ -668,9 +668,21 @@ model InputMengantarOrder {
   codAmount      Int     @default(0)
   paymentMethod  String?
 
+  // Rincian barang per baris (dari Scalev final_variants): [{ name, qty }]. Diisi saat
+  // "Tarik Order"; dipakai oleh cek stok/gudang saat "Kirim" (lihat mengantar-stock-check.ts).
+  // goodsDesc/quantity di atas TETAP dipertahankan (gabungan) untuk kompatibilitas tampilan lama.
+  lineItems Json?
+
   destinationCode  String?
   suggestedKodepos String?
   validationNote   String?
+
+  // Nama gudang (Warehouse.name) yang disarankan sistem saat bucket=needs_review karena
+  // gudang di Scalev (origin) ternyata tidak punya stoknya tapi gudang lain punya.
+  suggestedWarehouse String?
+  // Alasan spesifik kenapa order masuk bucket "needs_review", null = kasus lama (notes/kodepos):
+  // "gudang_mismatch" | "unmapped_item" | "origin_unrecognized" | "legacy_unresolvable"
+  needsReviewReason String?
 
   // Histori skor penerima dari Mengantar (getReceiverScoreByNumberUser), untuk kurir
   // yang dipakai order ini. Di-cache di sini (bukan fetch live tiap render) karena

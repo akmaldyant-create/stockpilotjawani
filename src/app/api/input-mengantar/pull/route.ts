@@ -16,11 +16,14 @@ function courierMengantar(o: ScalevInputOrderRaw): string | null {
 function serviceCode(o: ScalevInputOrderRaw): string | null {
   return o.courier_service?.code ?? o.courier_service?.name ?? null;
 }
-function goods(o: ScalevInputOrderRaw): { desc: string | null; qty: number } {
+function goods(o: ScalevInputOrderRaw): { desc: string | null; qty: number; lineItems: { name: string; qty: number }[] } {
   const fv = o.final_variants ?? {};
-  const names = Object.keys(fv);
-  const qty = Object.values(fv).reduce((a, b) => a + (Number(b) || 0), 0);
-  return { desc: names.length ? names.join(", ") : null, qty };
+  // Simpan rincian per barang (dipakai cek stok/gudang saat "Kirim") SEKALIGUS teks
+  // gabungan + total qty (dipakai tampilan/parcelContent Mengantar seperti sebelumnya).
+  const entries = Object.entries(fv).map(([name, v]) => ({ name, qty: Number(v) || 0 }));
+  const names = entries.map((e) => e.name);
+  const qty = entries.reduce((a, e) => a + e.qty, 0);
+  return { desc: names.length ? names.join(", ") : null, qty, lineItems: entries };
 }
 
 export async function POST() {
@@ -103,6 +106,7 @@ export async function POST() {
             goodsDesc: g.desc,
             codAmount: o.payment_method === "cod" ? Math.round(Number(o.gross_revenue) || 0) : 0,
             paymentMethod: o.payment_method ?? null,
+            lineItems: g.lineItems,
             suggestedKodepos,
             validationNote,
           };
@@ -118,7 +122,10 @@ export async function POST() {
 
     // Bersihkan entri lama non-terminal yang sudah tidak in_process lagi.
     const del = await prisma.inputMengantarOrder.deleteMany({
-      where: { bucket: { in: ["ready", "needs_review", "bad_kodepos"] }, scalevOrderId: { notIn: currentIds } },
+      where: {
+        bucket: { in: ["ready", "needs_review", "bad_kodepos", "stok_kurang"] },
+        scalevOrderId: { notIn: currentIds },
+      },
     });
 
     return NextResponse.json({

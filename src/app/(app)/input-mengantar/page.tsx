@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -13,9 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, XCircle, ShieldAlert, Trash2, Undo2 } from "lucide-react";
+import { Truck, RefreshCw, Send, CheckCircle2, AlertTriangle, MapPinOff, PackageCheck, PackageX, XCircle, ShieldAlert, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { isJavaBaliProvince } from "@/lib/region";
+import Link from "next/link";
 
 type Row = {
   id: string;
@@ -31,12 +32,15 @@ type Row = {
   notes: string | null;
   courier: string | null;
   courierService: string | null;
+  origin: string | null;
   weight: number | null;
   quantity: number | null;
   goodsDesc: string | null;
   codAmount: number;
   suggestedKodepos: string | null;
   validationNote: string | null;
+  suggestedWarehouse: string | null;
+  needsReviewReason: string | null;
   resi: string | null;
   sentAt: string | null;
   sendError: string | null;
@@ -59,7 +63,7 @@ function isRiskyReceiver(r: Row): boolean {
   return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
 }
 
-type Bucket = "ready" | "needs_review" | "bad_kodepos" | "sent" | "failed" | "excluded";
+type Bucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang" | "sent" | "failed" | "excluded";
 type ListResp = {
   buckets: Record<Bucket, Row[]>;
   counts: Record<Bucket, number>;
@@ -70,6 +74,7 @@ const TABS: { key: Bucket; label: string; icon: typeof Truck; tone: string }[] =
   { key: "ready", label: "Siap Input", icon: CheckCircle2, tone: "text-success" },
   { key: "needs_review", label: "Perlu Dicek", icon: AlertTriangle, tone: "text-warning" },
   { key: "bad_kodepos", label: "Kodepos Bermasalah", icon: MapPinOff, tone: "text-danger" },
+  { key: "stok_kurang", label: "Stok Kurang", icon: PackageX, tone: "text-danger" },
   { key: "sent", label: "Terkirim", icon: PackageCheck, tone: "text-info" },
   { key: "failed", label: "Gagal", icon: XCircle, tone: "text-danger" },
   { key: "excluded", label: "Dihapus", icon: Trash2, tone: "text-neutral" },
@@ -146,10 +151,14 @@ export default function InputMengantarPage() {
       if (!res.ok) throw new Error(json.error ?? "Gagal mengirim");
       const nBatch = json.batches?.length ?? 0;
       const okBatch = (json.batches ?? []).filter((b: { ok: boolean }) => b.ok).length;
+      const divertedSuffix =
+        (json.diverted?.needsReview ?? 0) > 0 || (json.diverted?.stokKurang ?? 0) > 0
+          ? ` — dipindah ke Perlu Dicek ${json.diverted?.needsReview ?? 0}, Stok Kurang ${json.diverted?.stokKurang ?? 0}`
+          : "";
       if (json.dryRun) {
-        toast.warning(`${json.note ?? "Mode uji: order tidak dibuat."} (${nBatch} batch gudang+kurir tersusun)`);
+        toast.warning(`${json.note ?? "Mode uji: order tidak dibuat."} (${nBatch} batch gudang+kurir tersusun)${divertedSuffix}`);
       } else {
-        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil`);
+        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${divertedSuffix}`);
       }
       await load();
     } catch (e) {
@@ -199,7 +208,7 @@ export default function InputMengantarPage() {
       </div>
 
       {/* Stat tiles */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
@@ -256,7 +265,7 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
   const [fixingId, setFixingId] = useState<string | null>(null);
 
   async function submitExclude(scalevOrderId: string, orderId: string) {
-    if (!confirm(`Hapus order ${orderId} dari Siap Input? Order ini gak akan diinput ke Mengantar.`)) return;
+    if (!confirm(`Hapus order ${orderId}? Order ini gak akan diinput ke Mengantar.`)) return;
     setFixingId(scalevOrderId);
     try {
       const res = await fetch("/api/input-mengantar/exclude", {
@@ -266,7 +275,7 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Order ${orderId} dihapus dari Siap Input`);
+      toast.success(`Order ${orderId} dihapus`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus order");
@@ -289,6 +298,44 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengembalikan order");
+    } finally {
+      setFixingId(null);
+    }
+  }
+
+  async function submitFixGudang(scalevOrderId: string, warehouseName?: string) {
+    setFixingId(scalevOrderId);
+    try {
+      const res = await fetch("/api/input-mengantar/fix-gudang", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderId, warehouseName }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal");
+      toast.success(`Gudang diubah ke ${json.origin} → dipindah ke Siap Input`);
+      onFixed();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memindahkan gudang");
+    } finally {
+      setFixingId(null);
+    }
+  }
+
+  async function submitReleaseStokKurang(scalevOrderId: string, orderId: string) {
+    setFixingId(scalevOrderId);
+    try {
+      const res = await fetch("/api/input-mengantar/release-stok-kurang", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scalevOrderId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Gagal");
+      toast.success(`Order ${orderId} dipindah ke Siap Input`);
+      onFixed();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memindahkan order");
     } finally {
       setFixingId(null);
     }
@@ -357,13 +404,14 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
           <TableHead>Tujuan</TableHead>
           <TableHead>Kodepos</TableHead>
           {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
-          {bucket === "needs_review" && <TableHead>Notes</TableHead>}
+          {bucket === "needs_review" && <TableHead>Kenapa Perlu Dicek</TableHead>}
+          {bucket === "stok_kurang" && <TableHead>Catatan Stok</TableHead>}
           {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
           {bucket === "ready" && <TableHead>Skor Penerima</TableHead>}
           {bucket === "sent" && <TableHead>Resi</TableHead>}
           {bucket === "failed" && <TableHead>Error</TableHead>}
           <TableHead className="text-right">Qty</TableHead>
-          {(bucket === "ready" || bucket === "excluded") && <TableHead className="text-right">Aksi</TableHead>}
+          {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -417,18 +465,68 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
             )}
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
-                <div className="flex items-start gap-2">
-                  <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0"
-                    disabled={fixingId === r.scalevOrderId}
-                    onClick={() => submitMove(r.scalevOrderId)}
-                  >
-                    {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
-                  </Button>
-                </div>
+                {!r.needsReviewReason && (
+                  <div className="flex items-start gap-2">
+                    <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      disabled={fixingId === r.scalevOrderId}
+                      onClick={() => submitMove(r.scalevOrderId)}
+                    >
+                      {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
+                    </Button>
+                  </div>
+                )}
+                {r.needsReviewReason === "gudang_mismatch" && (
+                  <div className="flex items-start gap-2">
+                    <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.validationNote}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      disabled={fixingId === r.scalevOrderId || !r.suggestedWarehouse}
+                      onClick={() => submitFixGudang(r.scalevOrderId)}
+                    >
+                      {fixingId === r.scalevOrderId ? "..." : `Pindah ke ${r.suggestedWarehouse}`}
+                    </Button>
+                  </div>
+                )}
+                {r.needsReviewReason === "origin_unrecognized" && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[12px] text-warning line-clamp-2">{r.validationNote}</span>
+                    <div className="flex gap-1">
+                      {["Kediri", "Bogor", "Depok"].map((wh) => (
+                        <Button
+                          key={wh}
+                          size="sm"
+                          variant="outline"
+                          disabled={fixingId === r.scalevOrderId}
+                          onClick={() => submitFixGudang(r.scalevOrderId, wh)}
+                        >
+                          {wh}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {r.needsReviewReason === "unmapped_item" && (
+                  <div className="flex items-start gap-2">
+                    <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.validationNote}</span>
+                    <Link href="/mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0" })}>
+                      Buka Pemetaan
+                    </Link>
+                  </div>
+                )}
+                {r.needsReviewReason === "legacy_unresolvable" && (
+                  <span className="text-[12px] text-warning line-clamp-2">{r.validationNote}</span>
+                )}
+              </TableCell>
+            )}
+            {bucket === "stok_kurang" && (
+              <TableCell className="max-w-[360px]">
+                <span className="text-[12px] text-danger line-clamp-3">{r.validationNote}</span>
               </TableCell>
             )}
             {(bucket === "ready" || bucket === "sent") && (
@@ -488,6 +586,29 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
                   <Undo2 className="h-3.5 w-3.5" />
                   {fixingId === r.scalevOrderId ? "..." : "Kembalikan"}
                 </Button>
+              </TableCell>
+            )}
+            {bucket === "stok_kurang" && (
+              <TableCell className="text-right">
+                <div className="flex justify-end gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={fixingId === r.scalevOrderId}
+                    onClick={() => submitReleaseStokKurang(r.scalevOrderId, r.orderId)}
+                  >
+                    {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="destructive"
+                    title="Hapus order ini"
+                    disabled={fixingId === r.scalevOrderId}
+                    onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </TableCell>
             )}
           </TableRow>

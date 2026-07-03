@@ -123,7 +123,7 @@ export default function InputMengantarPage() {
       if (!res.ok) throw new Error(json.error ?? "Gagal menarik order");
       const c = json.counts ?? {};
       toast.success(
-        `Ditarik ${json.pulled} order — Siap ${c.ready ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}`,
+        `Ditarik ${json.pulled} order — Siap ${c.ready ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}, Stok kurang ${c.stok_kurang ?? 0}`,
       );
       await load();
     } catch (e) {

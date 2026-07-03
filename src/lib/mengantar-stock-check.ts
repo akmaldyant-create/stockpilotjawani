@@ -245,3 +245,66 @@ export async function classifyOrdersForSend(
 
   return result;
 }
+
+export type ApplyStockGateResult<T> = {
+  proceedRows: T[];
+  divertedRows: T[];
+  diverted: { needsReview: number; stokKurang: number };
+};
+
+/**
+ * Jalankan classifyOrdersForSend() DAN tulis hasilnya ke DB (bucket, validationNote,
+ * needsReviewReason, suggestedWarehouse untuk order yang dialihkan; UnmappedItem untuk
+ * barang yang belum ke-mapping). Dipakai di dua tempat: pull/route.ts (revalidasi bucket
+ * "ready" tiap kali "Tarik Order" diklik) dan send/route.ts mode non-dryRun (gerbang
+ * terakhir sebelum benar-benar kirim ke Mengantar).
+ */
+export async function applyStockGate<T extends OrderForStockCheck>(
+  prisma: PrismaClient,
+  rows: T[],
+): Promise<ApplyStockGateResult<T>> {
+  const classification = await classifyOrdersForSend(prisma, rows);
+  const divertedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status !== "proceed");
+  const proceedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status === "proceed");
+  const diverted = { needsReview: 0, stokKurang: 0 };
+
+  if (divertedRows.length === 0) return { proceedRows, divertedRows, diverted };
+
+  diverted.needsReview = divertedRows.filter((r) => classification.get(r.scalevOrderId)?.status === "needs_review").length;
+  diverted.stokKurang = divertedRows.filter((r) => classification.get(r.scalevOrderId)?.status === "stok_kurang").length;
+
+  const unmappedNames = new Set<string>();
+  await Promise.all(
+    divertedRows.map((r) => {
+      const c = classification.get(r.scalevOrderId)!;
+      if (c.status === "proceed") return null; // tidak mungkin terjadi (sudah difilter), jaga TS narrowing
+      if (c.status === "stok_kurang") {
+        return prisma.inputMengantarOrder.update({
+          where: { scalevOrderId: r.scalevOrderId },
+          data: { bucket: "stok_kurang", validationNote: c.note, needsReviewReason: null, suggestedWarehouse: null },
+        });
+      }
+      if (c.reason === "unmapped_item") c.unmappedNames.forEach((n) => unmappedNames.add(n));
+      return prisma.inputMengantarOrder.update({
+        where: { scalevOrderId: r.scalevOrderId },
+        data: {
+          bucket: "needs_review",
+          validationNote: c.note,
+          needsReviewReason: c.reason,
+          suggestedWarehouse: c.reason === "gudang_mismatch" ? c.suggestedWarehouse : null,
+        },
+      });
+    }),
+  );
+  await Promise.all(
+    [...unmappedNames].map((name) =>
+      prisma.unmappedItem.upsert({
+        where: { itemName_source: { itemName: name, source: "mengantar" } },
+        create: { itemName: name, source: "mengantar", orderCount: 1 },
+        update: { orderCount: { increment: 1 }, lastSeen: new Date() },
+      }),
+    ),
+  );
+
+  return { proceedRows, divertedRows, diverted };
+}

@@ -2,12 +2,19 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { listInProcessForInput, type ScalevInputOrderRaw } from "@/lib/scalev-client";
 import { validateKodeposBatch } from "@/lib/kodepos";
+import { applyStockGate } from "@/lib/mengantar-stock-check";
 
 export const maxDuration = 300;
 
 // Tarik order Scalev status in_process, saring notes, validasi kodepos, lalu
 // upsert ke staging InputMengantarOrder. TERPISAH dari sync sales (scalev/sync).
 // Dipicu manual dari tombol di halaman Input Mengantar.
+//
+// Setelah bucket kodepos-based selesai, SEMUA order yang jadi "ready" (baik baru
+// maupun yang sudah ready dari pull sebelumnya) direvalidasi lagi lewat cek gudang/stok
+// (applyStockGate) — biar tab "Siap Input" selalu mencerminkan kondisi stok terkini,
+// bukan cuma dicek pas mau "Kirim". Cek yang sama diulang lagi di send/route.ts sebagai
+// gerbang terakhir (stok bisa berubah di antara waktu tarik & kirim).
 
 function courierMengantar(o: ScalevInputOrderRaw): string | null {
   const cs = o.courier_service;
@@ -59,7 +66,7 @@ export async function POST() {
     const validByIdx = new Map<number, (typeof validation)[number]>();
     noNotesIdx.forEach((origIdx, k) => validByIdx.set(origIdx, validation[k]));
 
-    const counts = { ready: 0, needs_review: 0, bad_kodepos: 0 };
+    const counts = { ready: 0, needs_review: 0, bad_kodepos: 0, stok_kurang: 0 };
 
     // Upsert per-order (chunked concurrency).
     const CHUNK = 20;
@@ -127,6 +134,17 @@ export async function POST() {
         scalevOrderId: { notIn: currentIds },
       },
     });
+
+    // Revalidasi gudang/stok untuk semua order yang sekarang bucket-nya "ready" (baru
+    // maupun lama) — order yang gagal dipindah ke needs_review/stok_kurang, mengurangi
+    // counts.ready dan menambah counts lainnya sesuai hasil.
+    const readyRows = await prisma.inputMengantarOrder.findMany({ where: { bucket: "ready" } });
+    if (readyRows.length > 0) {
+      const gate = await applyStockGate(prisma, readyRows);
+      counts.ready = gate.proceedRows.length;
+      counts.needs_review += gate.diverted.needsReview;
+      counts.stok_kurang += gate.diverted.stokKurang;
+    }
 
     return NextResponse.json({
       success: true,

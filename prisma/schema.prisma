@@ -673,6 +673,11 @@ model InputMengantarOrder {
   // goodsDesc/quantity di atas TETAP dipertahankan (gabungan) untuk kompatibilitas tampilan lama.
   lineItems Json?
 
+  // ScalevStore.id (cuid) hasil resolve dari store.id Scalev — dipakai supaya barang belum
+  // ke-mapping ditandai source="scalev" (bukan "mengantar") kalau tokonya requireMapping.
+  // Referensi longgar (bukan @relation) sesuai konvensi kolom lain di model ini.
+  storeId String?
+
   destinationCode  String?
   suggestedKodepos String?
   validationNote   String?

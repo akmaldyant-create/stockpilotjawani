@@ -165,11 +165,15 @@ export type ScalevInputOrderRaw = {
   warehouse?: { id?: number; name?: string; contact_name?: string; contact_phone?: string } | null;
   payment_method?: string | null;
   gross_revenue?: number | null;
+  // Dipakai buat resolve ke ScalevStore lokal (cocokkan store.id ↔ ScalevStore.scalevStoreId)
+  // supaya barang belum ke-mapping bisa ditandai source="scalev" (bukan "mengantar") kalau
+  // tokonya requireMapping — biar nongol di tab Scalev di halaman Pemetaan Produk.
+  store?: { id: number; name: string } | null;
 };
 
 // Kolom yang diminta dari REST (list default cuma ringkasan — harus eksplisit).
 const INPUT_ORDER_COLUMNS =
-  "order_id,status,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue";
+  "order_id,status,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue,store";
 
 /** Tarik SEMUA order status in_process (paginate cursor sampai habis). */
 export async function listInProcessForInput(): Promise<ScalevInputOrderRaw[]> {

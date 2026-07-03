@@ -15,6 +15,7 @@
 
 import type { PrismaClient } from "@prisma/client";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
+import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 
 export type LineItem = { name: string; qty: number };
 
@@ -25,6 +26,10 @@ export type OrderForStockCheck = {
   goodsDesc: string | null;
   quantity: number | null;
   lineItems: unknown;
+  // ScalevStore.id (cuid) hasil resolve saat "Tarik Order" — dipakai buat nentuin barang
+  // belum ke-mapping ditandai source "scalev" (kalau tokonya requireMapping) atau
+  // "mengantar" (fallback, biar tetap kelihatan di suatu tempat).
+  storeId: string | null;
 };
 
 export type StockClassification =
@@ -273,7 +278,7 @@ export async function applyStockGate<T extends OrderForStockCheck>(
   diverted.needsReview = divertedRows.filter((r) => classification.get(r.scalevOrderId)?.status === "needs_review").length;
   diverted.stokKurang = divertedRows.filter((r) => classification.get(r.scalevOrderId)?.status === "stok_kurang").length;
 
-  const unmappedNames = new Set<string>();
+  const unmappedEntries: { name: string; storeId: string | null }[] = [];
   await Promise.all(
     divertedRows.map((r) => {
       const c = classification.get(r.scalevOrderId)!;
@@ -284,7 +289,7 @@ export async function applyStockGate<T extends OrderForStockCheck>(
           data: { bucket: "stok_kurang", validationNote: c.note, needsReviewReason: null, suggestedWarehouse: null },
         });
       }
-      if (c.reason === "unmapped_item") c.unmappedNames.forEach((n) => unmappedNames.add(n));
+      if (c.reason === "unmapped_item") c.unmappedNames.forEach((n) => unmappedEntries.push({ name: n, storeId: r.storeId }));
       return prisma.inputMengantarOrder.update({
         where: { scalevOrderId: r.scalevOrderId },
         data: {
@@ -296,15 +301,31 @@ export async function applyStockGate<T extends OrderForStockCheck>(
       });
     }),
   );
-  await Promise.all(
-    [...unmappedNames].map((name) =>
-      prisma.unmappedItem.upsert({
-        where: { itemName_source: { itemName: name, source: "mengantar" } },
-        create: { itemName: name, source: "mengantar", orderCount: 1 },
-        update: { orderCount: { increment: 1 }, lastSeen: new Date() },
-      }),
-    ),
-  );
+
+  if (unmappedEntries.length > 0) {
+    // Barang belum ke-mapping ditandai source="scalev" (nongol di tab Scalev di halaman
+    // Pemetaan Produk) kalau tokonya requireMapping — datanya memang dari Scalev. Kalau
+    // toko gak ketemu/gak requireMapping, fallback ke source="mengantar" biar tetap
+    // kelihatan di suatu tempat (bukan hilang diam-diam).
+    const storeIds = [...new Set(unmappedEntries.map((e) => e.storeId).filter((x): x is string => x != null))];
+    const stores = storeIds.length
+      ? await prisma.scalevStore.findMany({ where: { id: { in: storeIds } }, select: { id: true, requireMapping: true } })
+      : [];
+    const requireMappingById = new Map(stores.map((s) => [s.id, s.requireMapping]));
+
+    const groups = new Map<string, { source: string; storeId: string | null; names: Set<string> }>();
+    for (const e of unmappedEntries) {
+      const requireMapping = e.storeId ? requireMappingById.get(e.storeId) === true : false;
+      const source = requireMapping ? "scalev" : "mengantar";
+      const storeId = requireMapping ? e.storeId : null;
+      const key = `${source}|${storeId ?? ""}`;
+      const g = groups.get(key) ?? { source, storeId, names: new Set<string>() };
+      g.names.add(e.name);
+      groups.set(key, g);
+    }
+
+    await Promise.all([...groups.values()].map((g) => bulkUpsertUnmappedItems(g.names, g.source, g.storeId)));
+  }
 
   return { proceedRows, divertedRows, diverted };
 }

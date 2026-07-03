@@ -51,6 +51,14 @@ export async function POST() {
 
     const toProcess = orders.filter((o) => !skipIds.has(o.id));
 
+    // Resolve store.id Scalev tiap order ke ScalevStore internal (dipakai cek stok buat
+    // nentuin barang belum ke-mapping ditandai source "scalev" atau "mengantar").
+    const scalevStoreIds = [...new Set(toProcess.map((o) => o.store?.id).filter((x): x is number => x != null))];
+    const stores = scalevStoreIds.length
+      ? await prisma.scalevStore.findMany({ where: { scalevStoreId: { in: scalevStoreIds } }, select: { id: true, scalevStoreId: true } })
+      : [];
+    const storeIdByScalevId = new Map(stores.map((s) => [s.scalevStoreId, s.id]));
+
     // Validasi kodepos untuk order tanpa notes (1 query batch).
     const noNotesIdx: number[] = [];
     toProcess.forEach((o, i) => {
@@ -114,6 +122,7 @@ export async function POST() {
             codAmount: o.payment_method === "cod" ? Math.round(Number(o.gross_revenue) || 0) : 0,
             paymentMethod: o.payment_method ?? null,
             lineItems: g.lineItems,
+            storeId: o.store?.id != null ? (storeIdByScalevId.get(o.store.id) ?? null) : null,
             suggestedKodepos,
             validationNote,
           };

@@ -156,22 +156,30 @@ type StokKurangGroup = { sku: string; shortages: SkuShortage[]; rows: Row[]; old
 
 /** Kelompokkan order "stok_kurang" per SKU yang kurang (grup dengan order tertua tampil paling
  * atas), supaya Akmal bisa lihat sekaligus siapa saja yang bersaing atas SKU yang sama dan
- * memutuskan mana yang diproses duluan (lihat catatan di release-stok-kurang/route.ts). */
+ * memutuskan mana yang diproses duluan (lihat catatan di release-stok-kurang/route.ts).
+ *
+ * 1 order bisa kurang di LEBIH DARI 1 SKU sekaligus (mis. varian bundle "ALL IN" yang butuh
+ * beberapa produk yang semuanya kebetulan lagi kurang) — order itu HARUS muncul di semua
+ * grup SKU yang relevan, bukan cuma SKU pertama yang disebut di catatannya. Kalau cuma
+ * dimasukkan ke grup pertama, grup SKU lain jadi kelihatan "kurang order" padahal order-nya
+ * ada tapi nyasar ke grup lain. */
 function buildStokKurangGroups(rows: Row[]): StokKurangGroup[] {
   const groups = new Map<string, StokKurangGroup>();
   for (const r of rows) {
     const shortages = parseShortages(r.validationNote);
-    const key = shortages[0]?.sku ?? "Lainnya";
-    let g = groups.get(key);
-    if (!g) {
-      g = { sku: key, shortages: [], rows: [], oldestPulledAt: r.pulledAt };
-      groups.set(key, g);
+    const keys = shortages.length > 0 ? [...new Set(shortages.map((s) => s.sku))] : ["Lainnya"];
+    for (const key of keys) {
+      let g = groups.get(key);
+      if (!g) {
+        g = { sku: key, shortages: [], rows: [], oldestPulledAt: r.pulledAt };
+        groups.set(key, g);
+      }
+      for (const s of shortages.filter((x) => x.sku === key)) {
+        if (!g.shortages.some((x) => x.sku === s.sku && x.warehouse === s.warehouse)) g.shortages.push(s);
+      }
+      g.rows.push(r);
+      if (r.pulledAt < g.oldestPulledAt) g.oldestPulledAt = r.pulledAt;
     }
-    for (const s of shortages) {
-      if (!g.shortages.some((x) => x.sku === s.sku && x.warehouse === s.warehouse)) g.shortages.push(s);
-    }
-    g.rows.push(r);
-    if (r.pulledAt < g.oldestPulledAt) g.oldestPulledAt = r.pulledAt;
   }
   const list = [...groups.values()];
   for (const g of list) g.rows.sort((a, b) => a.pulledAt.localeCompare(b.pulledAt));
@@ -757,7 +765,9 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
                       <span className="font-normal text-muted-foreground">
                         ·{" "}
                         {g.shortages.length > 0
-                          ? g.shortages.map((s) => `gudang ${s.warehouse}: butuh ${s.needed}, stok ${s.available}`).join(" · ")
+                          ? g.shortages
+                              .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
+                              .join(" · ")
                           : "catatan stok tidak terbaca"}
                       </span>
                     </span>

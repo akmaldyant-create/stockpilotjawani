@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { Fragment, useState, useEffect, useCallback, useMemo } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,9 @@ type Row = {
   receiverScoreRts: number | null;
   receiverScoreUndelivered: number | null;
   receiverScoreCheckedAt: string | null;
+  paymentMethod: string | null;
+  pulledAt: string;
+  kodeposCandidates: { kodepos: string; kelurahan: string; kecamatan: string; city: string }[];
 };
 
 function scoreTier(rate: number | null): "success" | "warning" | "danger" {
@@ -61,6 +64,119 @@ function scoreTier(rate: number | null): "success" | "warning" | "danger" {
 function isRiskyReceiver(r: Row): boolean {
   if (!r.receiverScoreCheckedAt || !r.receiverScoreTotal) return false;
   return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
+}
+
+/** Sel skor penerima — dipakai di tab Siap Input & Stok Kurang (skornya sama, dicache di kolom receiverScore*). */
+function ReceiverScoreCell({ r }: { r: Row }) {
+  if (isJavaBaliProvince(r.province)) return <span className="text-[11px] text-muted-foreground">Jawa/Bali</span>;
+  if (!r.receiverScoreCheckedAt) return <span className="text-[11px] text-muted-foreground">belum dicek</span>;
+  if (!r.receiverScoreTotal) return <Badge variant="neutral">Belum ada histori</Badge>;
+  return (
+    <div className="flex flex-col gap-0.5">
+      <Badge variant={scoreTier(r.receiverScoreRate)}>{r.receiverScoreRate?.toFixed(1)}/10</Badge>
+      <span className="text-[10px] text-muted-foreground">
+        {r.receiverScoreTotal} order
+        {r.receiverScoreRts ? ` · ${r.receiverScoreRts} RTS` : ""}
+        {r.receiverScoreUndelivered ? ` · ${r.receiverScoreUndelivered} gagal` : ""}
+      </span>
+    </div>
+  );
+}
+
+function PaymentBadge({ r }: { r: Row }) {
+  return r.paymentMethod === "cod" ? <Badge variant="orange">COD</Badge> : <Badge variant="neutral">Non-COD</Badge>;
+}
+
+/** Isian kodepos dengan saran: pas tampil langsung keisi kandidat pertama (kalau input masih
+ * kosong), dan pas diketik muncul daftar kandidat lain (kodepos + kelurahan/kecamatan) yang
+ * cocok dengan digit yang sudah diketik — bantu pilih kodepos yang benar tanpa nebak-nebak. */
+function KodeposAutocomplete({
+  value,
+  candidates,
+  onChange,
+}: {
+  value: string;
+  candidates: Row["kodeposCandidates"];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const filtered = value ? candidates.filter((c) => c.kodepos.startsWith(value)) : candidates;
+
+  return (
+    <div className="relative">
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 5))}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        placeholder="kodepos"
+        inputMode="numeric"
+        className="h-8 w-24 font-mono text-[12px]"
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute z-10 mt-1 max-h-40 w-60 overflow-y-auto rounded-lg border border-border bg-popover py-1 shadow-md">
+          {filtered.map((c) => (
+            <button
+              key={`${c.kodepos}-${c.kelurahan}`}
+              type="button"
+              className="block w-full px-2 py-1 text-left text-[11px] hover:bg-muted"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange(c.kodepos);
+                setOpen(false);
+              }}
+            >
+              <span className="font-mono font-medium text-popover-foreground">{c.kodepos}</span>
+              <span className="text-muted-foreground"> — {c.kelurahan}, {c.kecamatan}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type SkuShortage = { sku: string; warehouse: string; needed: number; ordersCount: number; available: number };
+
+/** Parse baris catatan stok dari classifyOrdersForSend() (mengantar-stock-check.ts), mis.
+ * "SKU ABC123 @ gudang Kediri: butuh total 10 dari 3 order (ORD-1, ORD-2, ORD-3), stok cuma 4."
+ * Bisa lebih dari 1 match kalau 1 order butuh beberapa SKU yang sama-sama kurang. */
+function parseShortages(note: string | null): SkuShortage[] {
+  if (!note) return [];
+  const re = /SKU\s+(\S+)\s+@\s+gudang\s+([^:]+):\s+butuh total\s+(\d+)\s+dari\s+(\d+)\s+order\s+\([^)]*\),\s+stok cuma\s+(\d+)\./g;
+  const out: SkuShortage[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(note))) {
+    out.push({ sku: m[1], warehouse: m[2].trim(), needed: Number(m[3]), ordersCount: Number(m[4]), available: Number(m[5]) });
+  }
+  return out;
+}
+
+type StokKurangGroup = { sku: string; shortages: SkuShortage[]; rows: Row[]; oldestPulledAt: string };
+
+/** Kelompokkan order "stok_kurang" per SKU yang kurang (grup dengan order tertua tampil paling
+ * atas), supaya Akmal bisa lihat sekaligus siapa saja yang bersaing atas SKU yang sama dan
+ * memutuskan mana yang diproses duluan (lihat catatan di release-stok-kurang/route.ts). */
+function buildStokKurangGroups(rows: Row[]): StokKurangGroup[] {
+  const groups = new Map<string, StokKurangGroup>();
+  for (const r of rows) {
+    const shortages = parseShortages(r.validationNote);
+    const key = shortages[0]?.sku ?? "Lainnya";
+    let g = groups.get(key);
+    if (!g) {
+      g = { sku: key, shortages: [], rows: [], oldestPulledAt: r.pulledAt };
+      groups.set(key, g);
+    }
+    for (const s of shortages) {
+      if (!g.shortages.some((x) => x.sku === s.sku && x.warehouse === s.warehouse)) g.shortages.push(s);
+    }
+    g.rows.push(r);
+    if (r.pulledAt < g.oldestPulledAt) g.oldestPulledAt = r.pulledAt;
+  }
+  const list = [...groups.values()];
+  for (const g of list) g.rows.sort((a, b) => a.pulledAt.localeCompare(b.pulledAt));
+  list.sort((a, b) => a.oldestPulledAt.localeCompare(b.oldestPulledAt));
+  return list;
 }
 
 type Bucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang" | "sent" | "failed" | "excluded";
@@ -395,29 +511,14 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
     }
   }
 
-  return (
-    <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
-      <TableHeader>
-        <TableRow className="bg-muted/50 hover:bg-muted/50">
-          <TableHead>Order ID</TableHead>
-          <TableHead>Penerima</TableHead>
-          <TableHead>Tujuan</TableHead>
-          <TableHead>Kodepos</TableHead>
-          {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
-          {bucket === "needs_review" && <TableHead>Kenapa Perlu Dicek</TableHead>}
-          {bucket === "stok_kurang" && <TableHead>Catatan Stok</TableHead>}
-          {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
-          {bucket === "ready" && <TableHead>Skor Penerima</TableHead>}
-          {bucket === "sent" && <TableHead>Resi</TableHead>}
-          {bucket === "failed" && <TableHead>Error</TableHead>}
-          <TableHead className="text-right">Qty</TableHead>
-          {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => {
-          const risky = bucket === "ready" && isRiskyReceiver(r);
-          return (
+  const groupedStokKurang = useMemo(
+    () => (bucket === "stok_kurang" ? buildStokKurangGroups(rows) : []),
+    [bucket, rows],
+  );
+
+  function renderRow(r: Row) {
+    const risky = bucket === "ready" && isRiskyReceiver(r);
+    return (
           <TableRow key={r.id} className={risky ? "bg-danger-muted/60 hover:bg-danger-muted" : undefined}>
             <TableCell className="font-mono text-[12px]">{r.orderId}</TableCell>
             <TableCell className="max-w-[160px] truncate">
@@ -440,18 +541,18 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
             {bucket === "bad_kodepos" && (
               <TableCell>
                 <div className="flex items-center gap-1.5">
-                  <Input
-                    value={edits[r.scalevOrderId] ?? r.suggestedKodepos ?? ""}
-                    onChange={(e) => setEdits((s) => ({ ...s, [r.scalevOrderId]: e.target.value.replace(/\D/g, "").slice(0, 5) }))}
-                    placeholder="kodepos"
-                    inputMode="numeric"
-                    className="h-8 w-24 font-mono text-[12px]"
+                  <KodeposAutocomplete
+                    value={edits[r.scalevOrderId] ?? r.suggestedKodepos ?? r.kodeposCandidates[0]?.kodepos ?? ""}
+                    candidates={r.kodeposCandidates}
+                    onChange={(v) => setEdits((s) => ({ ...s, [r.scalevOrderId]: v }))}
                   />
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={fixingId === r.scalevOrderId}
-                    onClick={() => submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.suggestedKodepos ?? "").trim())}
+                    onClick={() =>
+                      submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.suggestedKodepos ?? r.kodeposCandidates[0]?.kodepos ?? "").trim())
+                    }
                   >
                     {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
                   </Button>
@@ -465,7 +566,7 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
             )}
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
-                {!r.needsReviewReason && (
+                {!r.needsReviewReason && r.postalCode && (
                   <div className="flex items-start gap-2">
                     <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
                     <Button
@@ -477,6 +578,31 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
                     >
                       {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
                     </Button>
+                  </div>
+                )}
+                {!r.needsReviewReason && !r.postalCode && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] text-warning line-clamp-2">{r.notes}</span>
+                    <div className="flex items-center gap-1.5">
+                      <KodeposAutocomplete
+                        value={edits[r.scalevOrderId] ?? r.kodeposCandidates[0]?.kodepos ?? ""}
+                        candidates={r.kodeposCandidates}
+                        onChange={(v) => setEdits((s) => ({ ...s, [r.scalevOrderId]: v }))}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={fixingId === r.scalevOrderId}
+                        onClick={() =>
+                          submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.kodeposCandidates[0]?.kodepos ?? "").trim())
+                        }
+                      >
+                        {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
+                      </Button>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">
+                      {r.kodeposCandidates.length > 0 ? "Kodepos kosong — cek saran di atas" : "Kodepos kosong — isi manual dulu"}
+                    </span>
                   </div>
                 )}
                 {r.needsReviewReason === "gudang_mismatch" && (
@@ -524,35 +650,20 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
                 )}
               </TableCell>
             )}
-            {bucket === "stok_kurang" && (
-              <TableCell className="max-w-[360px]">
-                <span className="text-[12px] text-danger line-clamp-3">{r.validationNote}</span>
-              </TableCell>
-            )}
             {(bucket === "ready" || bucket === "sent") && (
               <TableCell className="text-[12px]">
                 {r.courier ?? "-"}
                 {r.courierService ? <span className="text-muted-foreground"> {r.courierService}</span> : null}
               </TableCell>
             )}
-            {bucket === "ready" && (
+            {(bucket === "ready" || bucket === "stok_kurang") && (
               <TableCell>
-                {isJavaBaliProvince(r.province) ? (
-                  <span className="text-[11px] text-muted-foreground">Jawa/Bali</span>
-                ) : !r.receiverScoreCheckedAt ? (
-                  <span className="text-[11px] text-muted-foreground">belum dicek</span>
-                ) : !r.receiverScoreTotal ? (
-                  <Badge variant="neutral">Belum ada histori</Badge>
-                ) : (
-                  <div className="flex flex-col gap-0.5">
-                    <Badge variant={scoreTier(r.receiverScoreRate)}>{r.receiverScoreRate?.toFixed(1)}/10</Badge>
-                    <span className="text-[10px] text-muted-foreground">
-                      {r.receiverScoreTotal} order
-                      {r.receiverScoreRts ? ` · ${r.receiverScoreRts} RTS` : ""}
-                      {r.receiverScoreUndelivered ? ` · ${r.receiverScoreUndelivered} gagal` : ""}
-                    </span>
-                  </div>
-                )}
+                <ReceiverScoreCell r={r} />
+              </TableCell>
+            )}
+            {bucket === "stok_kurang" && (
+              <TableCell>
+                <PaymentBadge r={r} />
               </TableCell>
             )}
             {bucket === "sent" && <TableCell className="font-mono text-[12px]">{r.resi ?? "-"}</TableCell>}
@@ -612,8 +723,50 @@ function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; o
               </TableCell>
             )}
           </TableRow>
-          );
-        })}
+    );
+  }
+
+  return (
+    <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
+      <TableHeader>
+        <TableRow className="bg-muted/50 hover:bg-muted/50">
+          <TableHead>Order ID</TableHead>
+          <TableHead>Penerima</TableHead>
+          <TableHead>Tujuan</TableHead>
+          <TableHead>Kodepos</TableHead>
+          {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
+          {bucket === "needs_review" && <TableHead>Kenapa Perlu Dicek</TableHead>}
+          {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
+          {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Skor Penerima</TableHead>}
+          {bucket === "stok_kurang" && <TableHead>Pembayaran</TableHead>}
+          {bucket === "sent" && <TableHead>Resi</TableHead>}
+          {bucket === "failed" && <TableHead>Error</TableHead>}
+          <TableHead className="text-right">Qty</TableHead>
+          {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {bucket === "stok_kurang"
+          ? groupedStokKurang.map((g) => (
+              <Fragment key={g.sku}>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableCell colSpan={8} className="py-1.5">
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold normal-case tracking-normal text-foreground">
+                      <PackageX className="h-3.5 w-3.5 text-danger shrink-0" />
+                      SKU {g.sku}
+                      <span className="font-normal text-muted-foreground">
+                        ·{" "}
+                        {g.shortages.length > 0
+                          ? g.shortages.map((s) => `gudang ${s.warehouse}: butuh ${s.needed}, stok ${s.available}`).join(" · ")
+                          : "catatan stok tidak terbaca"}
+                      </span>
+                    </span>
+                  </TableCell>
+                </TableRow>
+                {g.rows.map((r) => renderRow(r))}
+              </Fragment>
+            ))
+          : rows.map((r) => renderRow(r))}
       </TableBody>
     </Table>
   );

@@ -159,3 +159,63 @@ export async function validateKodeposBatch(
     };
   });
 }
+
+export type KodeposCandidate = { kodepos: string; kelurahan: string; kecamatan: string; city: string };
+
+/**
+ * Daftar kandidat kodepos (beserta nama kelurahan/kecamatan) untuk (kota, kecamatan) order —
+ * dipakai buat isian kodepos di tab "Kodepos Bermasalah" & "Perlu Dicek" (autocomplete: langsung
+ * kasih saran begitu tampil, dan tampilkan pilihan lain pas diketik). Pola pencocokan SAMA
+ * dengan validateKodeposBatch() (kota+kecamatan dulu, fallback kecamatan saja) supaya konsisten.
+ */
+export async function suggestKodeposCandidates(
+  prisma: PrismaClient,
+  inputs: { city?: string | null; kecamatan?: string | null }[],
+): Promise<KodeposCandidate[][]> {
+  const perInput = inputs.map((o) => ({
+    cityKeys: nameVariants(o.city, true),
+    kecKeys: nameVariants(o.kecamatan, false),
+  }));
+  const allKecKeys = [...new Set(perInput.flatMap((p) => p.kecKeys))];
+  if (allKecKeys.length === 0) return inputs.map(() => []);
+
+  const rows = await prisma.kodeposRef.findMany({
+    where: { kecKey: { in: allKecKeys } },
+    select: { cityKey: true, kecKey: true, kodepos: true, kecamatan: true, kelurahan: true, city: true },
+  });
+
+  const byCityKec = new Map<string, KodeposCandidate[]>();
+  const byKec = new Map<string, KodeposCandidate[]>();
+  for (const r of rows) {
+    const cand: KodeposCandidate = { kodepos: r.kodepos, kelurahan: r.kelurahan, kecamatan: r.kecamatan, city: r.city };
+    const k1 = `${r.cityKey}|${r.kecKey}`;
+    (byCityKec.get(k1) ?? byCityKec.set(k1, []).get(k1)!).push(cand);
+    (byKec.get(r.kecKey) ?? byKec.set(r.kecKey, []).get(r.kecKey)!).push(cand);
+  }
+
+  const dedupeSort = (list: KodeposCandidate[]): KodeposCandidate[] => {
+    const seen = new Set<string>();
+    const out: KodeposCandidate[] = [];
+    for (const c of [...list].sort((a, b) => a.kodepos.localeCompare(b.kodepos))) {
+      const key = `${c.kodepos}|${c.kelurahan}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(c);
+    }
+    return out;
+  };
+
+  return perInput.map((p) => {
+    for (const ck of p.cityKeys) {
+      for (const kk of p.kecKeys) {
+        const list = byCityKec.get(`${ck}|${kk}`);
+        if (list && list.length) return dedupeSort(list);
+      }
+    }
+    for (const kk of p.kecKeys) {
+      const list = byKec.get(kk);
+      if (list && list.length) return dedupeSort(list);
+    }
+    return [];
+  });
+}

@@ -311,6 +311,7 @@ export default function InputMengantarPage() {
 
   const counts = data?.counts;
   const rows = data?.buckets[tab] ?? [];
+  const unmappedCount = (data?.buckets.needs_review ?? []).filter((r) => r.needsReviewReason === "unmapped_item").length;
 
   return (
     <div className="space-y-4">
@@ -330,6 +331,19 @@ export default function InputMengantarPage() {
           {pulling ? "Menarik..." : "Tarik Order Hari Ini"}
         </Button>
       </div>
+
+      {/* Banner: produk belum dipetakan — tampil di tab manapun, gak cuma pas buka "Perlu Dicek" */}
+      {unmappedCount > 0 && (
+        <div className="flex items-center gap-3 rounded-xl border border-warning-border bg-warning-muted px-4 py-3">
+          <AlertTriangle className="h-4 w-4 text-warning shrink-0" />
+          <p className="flex-1 text-[13px] text-warning">
+            <span className="font-semibold">{unmappedCount} order</span> berisi produk yang belum dipetakan ke Mengantar — order ini gak bisa dikirim sampai dipetakan.
+          </p>
+          <Link href="/mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0 bg-background" })}>
+            Buka Pemetaan
+          </Link>
+        </div>
+      )}
 
       {/* Stat tiles */}
       <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">

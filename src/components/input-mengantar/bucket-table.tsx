@@ -59,6 +59,7 @@ export type Row = {
   receiverScoreUndelivered: number | null;
   receiverScoreCheckedAt: string | null;
   paymentMethod: string | null;
+  confirmedAt: string | null;
   pulledAt: string;
   kodeposCandidates: { kodepos: string; kelurahan: string; kecamatan: string; city: string }[];
 };
@@ -77,6 +78,48 @@ export function fmtDate(s: string | null): string {
   } catch {
     return "-";
   }
+}
+
+/** Tanggal saja (tanpa jam) di zona WIB — dipakai kolom "Tgl Konfirmasi". */
+export function fmtDateOnly(s: string | null): string {
+  if (!s) return "-";
+  try {
+    return new Date(s).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Jakarta" });
+  } catch {
+    return "-";
+  }
+}
+
+// Hari kalender WIB (UTC+7) dari timestamp konfirmasi — dipakai buat urutan prioritas
+// yang PERSIS sama dengan server (mengantar-stock-check.ts: comparePriority).
+function confirmedDayKey(s: string | null): number {
+  if (!s) return Number.POSITIVE_INFINITY;
+  const t = new Date(s).getTime();
+  if (isNaN(t)) return Number.POSITIVE_INFINITY;
+  const wib = new Date(t + 7 * 60 * 60 * 1000);
+  return Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate());
+}
+
+/** Urutan prioritas fulfillment untuk TAMPILAN — cermin dari comparePriority di server:
+ *  tanggal konfirmasi (per hari) → COD dulu → skor lebih tinggi (null paling bawah) → waktu persis → id. */
+export function comparePriorityRow(a: Row, b: Row): number {
+  const da = confirmedDayKey(a.confirmedAt);
+  const db = confirmedDayKey(b.confirmedAt);
+  if (da !== db) return da - db;
+  const codA = a.paymentMethod === "cod";
+  const codB = b.paymentMethod === "cod";
+  if (codA !== codB) return codA ? -1 : 1;
+  const sa = a.receiverScoreRate;
+  const sb = b.receiverScoreRate;
+  if (sa !== sb) {
+    if (sa == null) return 1;
+    if (sb == null) return -1;
+    return sb - sa;
+  }
+  const ta = a.confirmedAt ? new Date(a.confirmedAt).getTime() : Number.POSITIVE_INFINITY;
+  const tb = b.confirmedAt ? new Date(b.confirmedAt).getTime() : Number.POSITIVE_INFINITY;
+  if (ta !== tb) return ta - tb;
+  return a.scalevOrderId < b.scalevOrderId ? -1 : a.scalevOrderId > b.scalevOrderId ? 1 : 0;
 }
 
 function scoreTier(rate: number | null): "success" | "warning" | "danger" {
@@ -207,8 +250,11 @@ function buildStokKurangGroups(rows: Row[]): StokKurangGroup[] {
     }
   }
   const list = [...groups.values()];
-  for (const g of list) g.rows.sort((a, b) => a.pulledAt.localeCompare(b.pulledAt));
-  list.sort((a, b) => a.oldestPulledAt.localeCompare(b.oldestPulledAt));
+  // Urut PER PRIORITAS fulfillment (bukan lagi waktu tarik): dalam tiap grup SKU, order
+  // teratas = paling didahulukan (giliran pertama dapat stok). Grup diurut berdasar order
+  // teratasnya. Ini mencerminkan alokasi otomatis yang dipakai server.
+  for (const g of list) g.rows.sort(comparePriorityRow);
+  list.sort((a, b) => comparePriorityRow(a.rows[0], b.rows[0]));
   return list;
 }
 
@@ -362,6 +408,13 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     [bucket, rows],
   );
 
+  // Di keranjang Siap Input, tampilkan urut prioritas fulfillment juga (paling atas = paling
+  // didahulukan) biar konsisten dengan urutan alokasi stok.
+  const displayRows = useMemo(
+    () => (bucket === "ready" ? [...rows].sort(comparePriorityRow) : rows),
+    [bucket, rows],
+  );
+
   function renderRow(r: Row) {
     const risky = bucket === "ready" && isRiskyReceiver(r);
     return (
@@ -503,6 +556,9 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
               </TableCell>
             )}
             {(bucket === "ready" || bucket === "stok_kurang") && (
+              <TableCell className="text-[12px] whitespace-nowrap">{fmtDateOnly(r.confirmedAt)}</TableCell>
+            )}
+            {(bucket === "ready" || bucket === "stok_kurang") && (
               <TableCell>
                 <ReceiverScoreCell r={r} />
               </TableCell>
@@ -583,6 +639,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
           {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
           {bucket === "needs_review" && <TableHead>Kenapa Perlu Dicek</TableHead>}
           {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
+          {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Tgl Konfirmasi</TableHead>}
           {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Skor Penerima</TableHead>}
           {bucket === "stok_kurang" && <TableHead>Pembayaran</TableHead>}
           {bucket === "sent" && <TableHead>Resi</TableHead>}
@@ -596,7 +653,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
           ? groupedStokKurang.map((g) => (
               <Fragment key={g.sku}>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableCell colSpan={8} className="py-1.5">
+                  <TableCell colSpan={9} className="py-1.5">
                     <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold normal-case tracking-normal text-foreground">
                       <PackageX className="h-3.5 w-3.5 text-danger shrink-0" />
                       SKU {g.sku}
@@ -607,6 +664,8 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                               .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
                               .join(" · ")
                           : "catatan stok tidak terbaca"}
+                        {" · "}
+                        <span className="italic">urut prioritas — paling atas = giliran berikutnya dapat stok</span>
                       </span>
                     </span>
                   </TableCell>
@@ -614,7 +673,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 {g.rows.map((r) => renderRow(r))}
               </Fragment>
             ))
-          : rows.map((r) => renderRow(r))}
+          : displayRows.map((r) => renderRow(r))}
       </TableBody>
     </Table>
   );

@@ -30,7 +30,53 @@ export type OrderForStockCheck = {
   // belum ke-mapping ditandai source "scalev" (kalau tokonya requireMapping) atau
   // "mengantar" (fallback, biar tetap kelihatan di suatu tempat).
   storeId: string | null;
+  // === Kunci prioritas fulfillment (dipakai saat stok rebutan di Tahap 4) ===
+  // Waktu konfirmasi order di Scalev. Order lebih awal (per HARI, zona WIB) didahulukan.
+  confirmedAt: Date | null;
+  // "cod" → didahulukan di antara order tanggal sama (barang keluar tanpa dibayar dulu).
+  paymentMethod: string | null;
+  // Skor penerima Mengantar (0-10) buat tiebreak antar COD tanggal sama; null = belum ada
+  // histori → ditaruh paling bawah (dahulukan yang punya histori). Di-cache di kolom row.
+  receiverScoreRate: number | null;
 };
+
+// Zona WIB (UTC+7) — "tanggal konfirmasi" dihitung sebagai hari kalender Indonesia, bukan UTC
+// (mis. 2026-07-07T23:00Z = 2026-07-08 06:00 WIB → dihitung sebagai tanggal 8, bukan 7).
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+function confirmedDayKey(d: Date | null): number {
+  if (!d) return Number.POSITIVE_INFINITY; // tanpa tanggal konfirmasi = prioritas paling akhir
+  const wib = new Date(d.getTime() + WIB_OFFSET_MS);
+  return Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate());
+}
+
+/**
+ * Urutan prioritas fulfillment saat stok rebutan. Return < 0 kalau `a` lebih didahulukan.
+ * Aturan (dari Akmal): 1) tanggal konfirmasi lebih awal (per hari WIB) → 2) COD dulu →
+ * 3) skor penerima lebih tinggi (null/tanpa histori paling bawah) → 4) tiebreak
+ * deterministik: waktu konfirmasi persis lalu scalevOrderId (biar hasilnya stabil & bisa direproduksi).
+ */
+export function comparePriority(a: OrderForStockCheck, b: OrderForStockCheck): number {
+  const da = confirmedDayKey(a.confirmedAt);
+  const db = confirmedDayKey(b.confirmedAt);
+  if (da !== db) return da - db; // 1. tanggal lebih awal dulu
+
+  const codA = a.paymentMethod === "cod";
+  const codB = b.paymentMethod === "cod";
+  if (codA !== codB) return codA ? -1 : 1; // 2. COD dulu
+
+  const sa = a.receiverScoreRate;
+  const sb = b.receiverScoreRate;
+  if (sa !== sb) {
+    if (sa == null) return 1; // 3. tanpa histori → paling bawah (dahulukan yang punya histori)
+    if (sb == null) return -1;
+    return sb - sa; // skor lebih tinggi dulu
+  }
+
+  const ta = a.confirmedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  const tb = b.confirmedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  if (ta !== tb) return ta - tb; // 4a. waktu konfirmasi persis
+  return a.scalevOrderId < b.scalevOrderId ? -1 : a.scalevOrderId > b.scalevOrderId ? 1 : 0; // 4b. id
+}
 
 export type StockClassification =
   | { status: "proceed" }
@@ -70,12 +116,26 @@ function resolveLineItems(o: OrderForStockCheck): LineItem[] | null {
   return null;
 }
 
-export async function classifyOrdersForSend(
+export type ClassifyDetailed = {
+  classification: Map<string, StockClassification>;
+  // scalevOrderId order yang bersaing di (produk, gudang) yang stoknya oversubscribe —
+  // dipakai lapisan orchestrator buat auto-cek skor penerima HANYA untuk kandidat COD ini
+  // (biar hemat & di bawah batas 60 detik Vercel), lalu klasifikasi diulang dengan skor lengkap.
+  contendedOrderIds: Set<string>;
+};
+
+/**
+ * Versi lengkap yang JUGA membalikkan daftar order yang bersaing (contended) — dipakai
+ * mengantar-prioritize.ts. Untuk pemakaian biasa (map bucket saja), pakai
+ * classifyOrdersForSend() di bawah.
+ */
+export async function classifyOrdersForSendDetailed(
   prisma: PrismaClient,
   orders: OrderForStockCheck[],
-): Promise<Map<string, StockClassification>> {
+): Promise<ClassifyDetailed> {
   const result = new Map<string, StockClassification>();
-  if (orders.length === 0) return result;
+  const contendedOrderIds = new Set<string>();
+  if (orders.length === 0) return { classification: result, contendedOrderIds };
 
   // Tahap 0: resolve rincian barang; order yang gagal (legacy_unresolvable) langsung
   // diklasifikasi, sisanya lanjut.
@@ -94,7 +154,7 @@ export async function classifyOrdersForSend(
     lineItemsByOrder.set(o.scalevOrderId, items);
     stage0.push(o);
   }
-  if (stage0.length === 0) return result;
+  if (stage0.length === 0) return { classification: result, contendedOrderIds };
 
   // Tahap 1: cocokkan nama barang ke Product lewat ScalevMapping (1 query, tabelnya
   // kecil — pola sama seperti upload/mengantar/route.ts). 1 nama bisa map ke banyak
@@ -142,7 +202,7 @@ export async function classifyOrdersForSend(
     demandByOrder.set(o.scalevOrderId, demand);
     stage1.push(o);
   }
-  if (stage1.length === 0) return result;
+  if (stage1.length === 0) return { classification: result, contendedOrderIds };
 
   // Tahap 2: muat gudang aktif + stok yang relevan (2 query, semua batched).
   const warehouses = await prisma.warehouse.findMany({ where: { isActive: true } });
@@ -208,12 +268,17 @@ export async function classifyOrdersForSend(
     // tertulis, biar munculnya di "stok_kurang" dengan catatan yang jujur.
     forAggregation.push({ order: o, warehouseId: claimedId, demand });
   }
-  if (forAggregation.length === 0) return result;
+  if (forAggregation.length === 0) return { classification: result, contendedOrderIds };
 
-  // Tahap 4: jumlahkan total kebutuhan per (produk, gudang) di SELURUH order yang mau
-  // dikirim bareng. Kalau total > stok, SEMUA order yang nyumbang ke situ (bukan cuma
-  // sebagian) masuk "stok_kurang" — order tunggal yang butuhnya sendiri sudah melebihi
-  // stok otomatis kena jalur yang sama (jadi "1 order" di catatannya).
+  // Tahap 4: ALOKASI STOK PER PRIORITAS (bukan lagi "semua kalah"). Order diurut dari
+  // prioritas tertinggi (lihat comparePriority: tanggal konfirmasi → COD → skor penerima),
+  // lalu stok dibagikan dari atas. Tiap order yang SEMUA barangnya masih kebagian sisa stok
+  // "menang" (proceed) dan sisa stok dipotong; yang tidak muat → "stok_kurang". Order besar
+  // yang tak muat DILEWATI (loop tetap lanjut), jadi order kecil berprioritas lebih rendah
+  // tetap bisa dapat sisa stok — stok tidak nganggur.
+
+  // 4a. Agregasi kebutuhan per (produk, gudang) untuk deteksi contended + catatan per-SKU.
+  //     Format catatan DIPERTAHANKAN persis (parser di tabel Stok Kurang mengandalkannya).
   const totalDemand = new Map<string, number>(); // `${productId}_${warehouseId}` -> qty
   const contributors = new Map<string, { orderId: string; scalevOrderId: string }[]>();
   for (const { order, warehouseId, demand } of forAggregation) {
@@ -225,30 +290,61 @@ export async function classifyOrdersForSend(
       contributors.set(key, list);
     }
   }
-
-  const shortNoteByOrder = new Map<string, string[]>();
+  const contendedKeys = new Set<string>();
+  const noteByKey = new Map<string, string>();
   for (const [key, total] of totalDemand) {
     const available = stockMap.get(key) ?? 0;
-    if (total <= available) continue;
-    const [productId, warehouseId] = key.split("_");
+    if (total <= available) continue; // cukup buat semua → bukan rebutan
+    contendedKeys.add(key);
+    const [productId, warehouseId] = key.split("_"); // cuid tidak mengandung "_", aman di-split
     const sku = skuByProductId.get(productId) ?? productId;
     const whName = whNameById.get(warehouseId) ?? warehouseId;
     const list = contributors.get(key)!;
     const orderIdList = list.map((c) => c.orderId).join(", ");
-    const line = `SKU ${sku} @ gudang ${whName}: butuh total ${total} dari ${list.length} order (${orderIdList}), stok cuma ${available}.`;
-    for (const c of list) {
-      const arr = shortNoteByOrder.get(c.scalevOrderId) ?? [];
-      arr.push(line);
-      shortNoteByOrder.set(c.scalevOrderId, arr);
+    noteByKey.set(key, `SKU ${sku} @ gudang ${whName}: butuh total ${total} dari ${list.length} order (${orderIdList}), stok cuma ${available}.`);
+  }
+
+  // 4b. Alokasi greedy mengikuti urutan prioritas.
+  const sorted = [...forAggregation].sort((a, b) => comparePriority(a.order, b.order));
+  const remaining = new Map(stockMap); // salinan stok yang dipotong tiap order menang
+  for (const { order, warehouseId, demand } of sorted) {
+    // Tandai order yang bersaing (buat auto-cek skor COD di orchestrator).
+    for (const productId of demand.keys()) {
+      if (contendedKeys.has(`${productId}_${warehouseId}`)) {
+        contendedOrderIds.add(order.scalevOrderId);
+        break;
+      }
+    }
+
+    const canFulfill = [...demand.entries()].every(
+      ([pid, qty]) => (remaining.get(`${pid}_${warehouseId}`) ?? 0) >= qty,
+    );
+    if (canFulfill) {
+      for (const [pid, qty] of demand) {
+        const k = `${pid}_${warehouseId}`;
+        remaining.set(k, (remaining.get(k) ?? 0) - qty);
+      }
+      result.set(order.scalevOrderId, { status: "proceed" });
+    } else {
+      // Kalah rebutan: catat SKU yang bikin dia gak muat (pakai catatan agregat per-key).
+      const lines: string[] = [];
+      for (const productId of demand.keys()) {
+        const note = noteByKey.get(`${productId}_${warehouseId}`);
+        if (note && !lines.includes(note)) lines.push(note);
+      }
+      result.set(order.scalevOrderId, { status: "stok_kurang", note: lines.join(" ") });
     }
   }
 
-  for (const { order } of forAggregation) {
-    const notes = shortNoteByOrder.get(order.scalevOrderId);
-    result.set(order.scalevOrderId, notes ? { status: "stok_kurang", note: notes.join(" ") } : { status: "proceed" });
-  }
+  return { classification: result, contendedOrderIds };
+}
 
-  return result;
+/** Klasifikasi bucket saja (map scalevOrderId → status). Wrapper murni dari versi Detailed. */
+export async function classifyOrdersForSend(
+  prisma: PrismaClient,
+  orders: OrderForStockCheck[],
+): Promise<Map<string, StockClassification>> {
+  return (await classifyOrdersForSendDetailed(prisma, orders)).classification;
 }
 
 /**
@@ -303,8 +399,12 @@ export type ApplyStockGateResult<T> = {
 export async function applyStockGate<T extends OrderForStockCheck>(
   prisma: PrismaClient,
   rows: T[],
+  // Opsional: klasifikasi yang sudah dihitung di luar (mis. hasil classifyWithAutoScore di
+  // mengantar-prioritize.ts, yang sudah auto-cek skor COD). Kalau kosong, dihitung di sini
+  // pakai skor yang ada (tanpa auto-cek).
+  precomputed?: Map<string, StockClassification>,
 ): Promise<ApplyStockGateResult<T>> {
-  const classification = await classifyOrdersForSend(prisma, rows);
+  const classification = precomputed ?? (await classifyOrdersForSend(prisma, rows));
   const divertedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status !== "proceed");
   const proceedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status === "proceed");
   const diverted = { needsReview: 0, stokKurang: 0 };

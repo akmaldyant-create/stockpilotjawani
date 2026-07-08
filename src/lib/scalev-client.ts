@@ -155,6 +155,9 @@ export type ScalevInputOrderRaw = {
   id: string; // UUID Scalev
   order_id: string;
   status: string;
+  // Waktu order dikonfirmasi (ISO 8601, UTC/"Z"). Dipakai sbg kunci prioritas utama
+  // fulfillment saat stok rebutan (order lebih awal didahulukan).
+  confirmed_time?: string | null;
   notes?: string | null;
   destination_address?: ScalevDestinationAddress | null;
   final_variants?: Record<string, number>; // variantName → qty (nama barang + jumlah)
@@ -173,7 +176,7 @@ export type ScalevInputOrderRaw = {
 
 // Kolom yang diminta dari REST (list default cuma ringkasan — harus eksplisit).
 const INPUT_ORDER_COLUMNS =
-  "order_id,status,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue,store";
+  "order_id,status,confirmed_time,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue,store";
 
 /** Tarik SEMUA order status in_process (paginate cursor sampai habis). */
 export async function listInProcessForInput(): Promise<ScalevInputOrderRaw[]> {

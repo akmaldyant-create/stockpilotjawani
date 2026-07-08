@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { listInProcessForInput, type ScalevInputOrderRaw } from "@/lib/scalev-client";
 import { validateKodeposBatch } from "@/lib/kodepos";
-import { classifyOrdersForSend, recordUnmappedItems, type OrderForStockCheck } from "@/lib/mengantar-stock-check";
+import { recordUnmappedItems } from "@/lib/mengantar-stock-check";
+import { classifyWithAutoScore, finalizeBucket, type PriorityOrder } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 300;
 
@@ -60,10 +61,10 @@ export async function POST() {
     const goodsByIdx = toProcess.map((o) => goods(o));
     const storeIdByIdx = toProcess.map((o) => (o.store?.id != null ? (storeIdByScalevId.get(o.store.id) ?? null) : null));
 
-    // TAHAP 1: stok/gudang — dicek DULUAN untuk SEMUA order (fungsi murni, belum nulis DB;
-    // order-nya sendiri belum ada di InputMengantarOrder jadi applyStockGate/update gak bisa
-    // dipakai di sini, makanya classifyOrdersForSend dipanggil langsung).
-    const stockInputs: OrderForStockCheck[] = toProcess.map((o, i) => ({
+    // TAHAP 1: stok/gudang — dicek DULUAN untuk SEMUA order, SEKALIGUS memprioritaskan
+    // (tanggal konfirmasi → COD → skor penerima) saat stok rebutan + auto-cek skor kandidat
+    // COD. Order-nya sendiri belum ada di InputMengantarOrder jadi classify dipanggil langsung.
+    const stockInputs: PriorityOrder[] = toProcess.map((o, i) => ({
       scalevOrderId: o.id,
       orderId: o.order_id,
       origin: o.warehouse?.name ?? null,
@@ -71,8 +72,17 @@ export async function POST() {
       quantity: goodsByIdx[i].qty || null,
       lineItems: goodsByIdx[i].lineItems,
       storeId: storeIdByIdx[i],
+      confirmedAt: o.confirmed_time ? new Date(o.confirmed_time) : null,
+      paymentMethod: o.payment_method ?? null,
+      receiverScoreRate: null, // fresh dari Scalev
+      receiverPhone: o.destination_address?.phone ?? null,
+      courier: courierMengantar(o),
+      receiverScoreCheckedAt: null,
     }));
-    const stockClassification = await classifyOrdersForSend(prisma, stockInputs);
+    // maxScoreFetch: 0 — Tarik Order sudah berat (paginate Scalev + upsert ratusan row);
+    // jangan tambah panggilan skor ~2dtk/order di sini (risiko lewat 60s Vercel). Prioritas
+    // pakai tanggal+COD+skor-cache; auto-cek skor diurus saat Reprioritas (halaman dibuka).
+    const stockClassification = await classifyWithAutoScore(prisma, stockInputs, { maxScoreFetch: 0 });
 
     // TAHAP 2: kodepos — cuma untuk order yang lolos tahap stok.
     const passedStockIdx: number[] = [];
@@ -102,36 +112,18 @@ export async function POST() {
           const d = o.destination_address ?? {};
           const stockC = stockClassification.get(o.id)!;
 
-          let bucket: "ready" | "needs_review" | "bad_kodepos" | "stok_kurang";
-          let suggestedKodepos: string | null = null;
-          let validationNote: string | null = null;
-          let needsReviewReason: string | null = null;
-          let suggestedWarehouse: string | null = null;
-
-          if (stockC.status === "stok_kurang") {
-            bucket = "stok_kurang";
-            validationNote = stockC.note;
-          } else if (stockC.status === "needs_review") {
-            bucket = "needs_review";
-            validationNote = stockC.note;
-            needsReviewReason = stockC.reason;
-            if (stockC.reason === "gudang_mismatch") suggestedWarehouse = stockC.suggestedWarehouse;
-            if (stockC.reason === "unmapped_item") {
-              stockC.unmappedNames.forEach((n) => unmappedEntries.push({ name: n, storeId: storeIdByIdx[idx] }));
-            }
-          } else {
-            // Lolos stok → TAHAP 2: kodepos.
-            const v = validByIdx.get(idx);
-            if (!v?.valid) {
-              bucket = "bad_kodepos";
-              suggestedKodepos = v?.suggestion ?? null;
-              validationNote = v?.note ?? null;
-            } else {
-              // Lolos kodepos → TAHAP 3: notes.
-              const hasNotes = !!(o.notes && String(o.notes).trim());
-              bucket = hasNotes ? "needs_review" : "ready";
-            }
+          // Rekam barang belum ke-mapping (efek samping yang tidak ditangani finalizeBucket).
+          if (stockC.status === "needs_review" && stockC.reason === "unmapped_item") {
+            stockC.unmappedNames.forEach((n) => unmappedEntries.push({ name: n, storeId: storeIdByIdx[idx] }));
           }
+
+          // Bucket akhir lewat gerbang bersama: stok → kodepos → notes.
+          const hasNotes = !!(o.notes && String(o.notes).trim());
+          const { bucket, suggestedKodepos, validationNote, needsReviewReason, suggestedWarehouse } = finalizeBucket(
+            stockC,
+            validByIdx.get(idx),
+            hasNotes,
+          );
           counts[bucket]++;
 
           const g = goodsByIdx[idx];
@@ -154,6 +146,7 @@ export async function POST() {
             goodsDesc: g.desc,
             codAmount: o.payment_method === "cod" ? Math.round(Number(o.gross_revenue) || 0) : 0,
             paymentMethod: o.payment_method ?? null,
+            confirmedAt: o.confirmed_time ? new Date(o.confirmed_time) : null,
             lineItems: g.lineItems,
             storeId: storeIdByIdx[idx],
             suggestedKodepos,

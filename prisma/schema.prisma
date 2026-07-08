@@ -702,9 +702,16 @@ model InputMengantarOrder {
   sentAt    DateTime?
   sendError String?
 
+  // Waktu order dikonfirmasi di Scalev (dari field confirmed_time). Kunci prioritas UTAMA
+  // saat stok rebutan: order dengan tanggal konfirmasi lebih awal didahulukan. Nullable
+  // untuk order lama yang ditarik sebelum kolom ini ada (keisi otomatis saat Tarik Order
+  // berikutnya selama order masih in_process di Scalev).
+  confirmedAt DateTime?
+
   pulledAt  DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([bucket])
   @@index([pulledAt])
+  @@index([confirmedAt])
 }

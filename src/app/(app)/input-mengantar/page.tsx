@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Truck, RefreshCw, Send, ShieldAlert, AlertTriangle, ChevronRight, History } from "lucide-react";
+import { Truck, RefreshCw, Send, ShieldAlert, AlertTriangle, ChevronRight, History, ArrowDownUp } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
@@ -19,6 +19,7 @@ export default function InputMengantarPage() {
   const [pulling, setPulling] = useState(false);
   const [sending, setSending] = useState(false);
   const [checkingScore, setCheckingScore] = useState(false);
+  const [reprioritizing, setReprioritizing] = useState(false);
   const [tab, setTab] = useState<Bucket>("ready");
 
   const load = useCallback(async () => {
@@ -35,9 +36,36 @@ export default function InputMengantarPage() {
     }
   }, []);
 
+  // Hitung ulang prioritas terhadap stok terkini (tanpa narik Scalev), lalu muat. Dipanggil
+  // otomatis saat halaman dibuka — jadi antrian selalu segar, mis. setelah stok direstock,
+  // order backlog otomatis "naik" ke Siap Input tanpa perlu klik apa pun.
+  const reprioritizeThenLoad = useCallback(
+    async (announce = false) => {
+      setReprioritizing(true);
+      try {
+        const res = await fetch("/api/input-mengantar/reprioritize", { method: "POST" });
+        const json = await res.json().catch(() => ({}));
+        if (announce && res.ok) {
+          toast.success(`Prioritas diperbarui — ${json.changed ?? 0} order berpindah keranjang`);
+        }
+      } catch {
+        // best-effort: kalau gagal, tetap tampilkan data apa adanya
+      } finally {
+        setReprioritizing(false);
+      }
+      await load();
+    },
+    [load],
+  );
+
   useEffect(() => {
-    load();
-  }, [load]);
+    // Tampilkan data yang ada dulu (cepat), baru prioritaskan ulang di belakang (kali pertama
+    // bisa agak lama karena auto-cek skor backlog — datanya tetap kelihatan selama proses).
+    (async () => {
+      await load();
+      await reprioritizeThenLoad();
+    })();
+  }, [load, reprioritizeThenLoad]);
 
   async function handlePull() {
     setPulling(true);
@@ -84,7 +112,9 @@ export default function InputMengantarPage() {
       } else {
         toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${divertedSuffix}`);
       }
-      await load();
+      // Setelah kirim, stok berkurang → prioritaskan ulang biar order 'ready' lain yang jadi
+      // kurang otomatis turun ke Stok Kurang (dan sebaliknya).
+      await reprioritizeThenLoad();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengirim ke Mengantar");
     } finally {
@@ -130,6 +160,10 @@ export default function InputMengantarPage() {
           <Link href="/input-mengantar/riwayat" className={buttonVariants({ variant: "outline" })}>
             <History className="h-4 w-4" /> Riwayat
           </Link>
+          <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
+            <ArrowDownUp className={`h-4 w-4 ${reprioritizing ? "animate-pulse" : ""}`} />
+            {reprioritizing ? "Memprioritaskan..." : "Prioritaskan Ulang"}
+          </Button>
           <Button onClick={handlePull} disabled={pulling}>
             <RefreshCw className={`h-4 w-4 ${pulling ? "animate-spin" : ""}`} />
             {pulling ? "Menarik..." : "Tarik Order Hari Ini"}

@@ -690,8 +690,6 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                                 .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
                                 .join(" · ")
                             : "catatan stok tidak terbaca"}
-                          {" · "}
-                          <span className="italic">urut prioritas — paling atas = giliran berikutnya dapat stok</span>
                         </span>
                       </span>
                     </TableCell>

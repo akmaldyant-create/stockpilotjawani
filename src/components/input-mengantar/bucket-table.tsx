@@ -138,7 +138,7 @@ function isRiskyReceiver(r: Row): boolean {
 function ReceiverScoreCell({ r }: { r: Row }) {
   if (isJavaBaliProvince(r.province)) return <span className="text-[11px] text-muted-foreground">Jawa/Bali</span>;
   if (!r.receiverScoreCheckedAt) return <span className="text-[11px] text-muted-foreground">belum dicek</span>;
-  if (!r.receiverScoreTotal) return <Badge variant="neutral">Belum ada histori</Badge>;
+  if (!r.receiverScoreTotal) return <span className="text-muted-foreground">-</span>;
   return (
     <div className="flex flex-col gap-0.5">
       <Badge variant={scoreTier(r.receiverScoreRate)}>{r.receiverScoreRate?.toFixed(1)}/10</Badge>

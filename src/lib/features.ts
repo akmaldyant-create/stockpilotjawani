@@ -18,6 +18,7 @@ export type FeatureKey =
   | "products"
   | "mutasi"
   | "stock-opname"
+  | "stock-transfer"
   | "sales"
   | "pembelian"
   | "approval"
@@ -51,6 +52,7 @@ export const FEATURES: Feature[] = [
   { key: "products", label: "Produk", pagePrefixes: ["/products"], apiWritePrefixes: ["/api/products"] },
   { key: "mutasi", label: "Mutasi Stok", pagePrefixes: ["/mutasi", "/movements"], apiWritePrefixes: ["/api/stock-mutations"], apiGetPrefixes: ["/api/stock-movements"] },
   { key: "stock-opname", label: "Stock Opname", pagePrefixes: ["/stock-opname"], apiWritePrefixes: ["/api/opname"] },
+  { key: "stock-transfer", label: "Transfer Stok", pagePrefixes: ["/transfer-stok"], apiWritePrefixes: ["/api/stock-transfers"], apiGetPrefixes: ["/api/inventory"] },
   { key: "sales", label: "Sales", pagePrefixes: ["/sales"], apiWritePrefixes: ["/api/sales"] },
   { key: "pembelian", label: "Pembelian", pagePrefixes: ["/pembelian"], apiWritePrefixes: ["/api/purchase-orders", "/api/suppliers"], apiGetPrefixes: ["/api/rop"] },
   { key: "approval", label: "Approval", pagePrefixes: ["/approval"], apiGetPrefixes: ["/api/purchase-orders"], apiPostMatchers: [/^\/api\/purchase-orders\/[^/]+\/approve$/] },
@@ -68,7 +70,7 @@ export const ALL_FEATURE_KEYS: FeatureKey[] = FEATURES.map((f) => f.key);
 
 export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   OWNER: ALL_FEATURE_KEYS,
-  WAREHOUSE_STAFF: ["packing-scan", "stock-opname"],
+  WAREHOUSE_STAFF: ["packing-scan", "stock-opname", "stock-transfer"],
   HEAD_ADVERTISER: ["approval"],
   FINANCE: ["pembelian"], // akses halaman pembelian; aksi spesifik (bayar) di-authz di route
 };

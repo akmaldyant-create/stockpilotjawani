@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   BookOpen,
   ScanBarcode,
+  ArrowLeftRight,
   Truck,
   Undo2,
   History,
@@ -46,6 +47,7 @@ export const navItems: NavItem[] = [
   { href: "/inventory", label: "Stok", icon: Warehouse, feature: "inventory" },
   { href: "/products", label: "Produk", icon: Package, feature: "products" },
   { href: "/mutasi", label: "Mutasi Stok", icon: Activity, feature: "mutasi" },
+  { href: "/transfer-stok", label: "Transfer Stok", icon: ArrowLeftRight, feature: "stock-transfer" },
   { href: "/stock-opname", label: "Stock Opname", icon: ClipboardCheck, feature: "stock-opname" },
 
   { divider: true },

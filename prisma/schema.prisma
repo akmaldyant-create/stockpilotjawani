@@ -26,6 +26,8 @@ model User {
   stockMovements   StockMovement[]
   scannedOutbounds OutboundOrder[]
   approvedPurchaseOrders PurchaseOrder[] @relation("POApprover")
+  createdTransfers  StockTransfer[] @relation("TransferCreatedBy")
+  receivedTransfers StockTransfer[] @relation("TransferReceivedBy")
 
   @@index([warehouseId])
 }
@@ -69,6 +71,7 @@ model Product {
   returnLogItems     ReturnLogItem[]
   pendingReturnItems PendingReturnItem[]
   mengantarOrderItems MengantarOrderItem[]
+  stockTransferItems StockTransferItem[]
   @@index([sku])
   @@index([name])
   @@index([category])
@@ -95,6 +98,8 @@ model Warehouse {
   returnLogs      ReturnLog[]
   pendingReturns  PendingReturn[]
   users           User[]
+  transfersFrom   StockTransfer[] @relation("TransferFrom")
+  transfersTo     StockTransfer[] @relation("TransferTo")
 }
 
 model Inventory {
@@ -714,4 +719,57 @@ model InputMengantarOrder {
   @@index([bucket])
   @@index([pulledAt])
   @@index([confirmedAt])
+}
+
+// Transfer stok antar gudang (mis. Kediri → Depok). PENTING: transfer TIDAK menyentuh
+// StockMutation sama sekali — ini bukan HPP keluar, cuma pindah lokasi. Yang bergerak
+// hanya Inventory per gudang. Alur: DIKIRIM (stok asal langsung dikurangi, barang jadi
+// "dalam perjalanan") → DITERIMA (gudang tujuan konfirmasi qty aktual, stok tujuan
+// ditambah) atau DIBATALKAN (stok dikembalikan ke gudang asal).
+// Selisih (sentQty ≠ receivedQty) SENGAJA tidak di-write-off otomatis — di-flag untuk
+// ditindaklanjuti manual (barang ketemu / hilang beneran) biar tidak ada rugi tersembunyi.
+enum TransferStatus {
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model StockTransfer {
+  id              String         @id @default(cuid())
+  transferNo      String         @unique // TRF-YYYYMMDD-XXX
+  fromWarehouseId String
+  toWarehouseId   String
+  status          TransferStatus @default(IN_TRANSIT)
+  note            String?
+  createdById     String?
+  receivedById    String?
+  sentAt          DateTime       @default(now()) // saat dibuat/dikirim (stok asal berkurang)
+  receivedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  fromWarehouse Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  toWarehouse   Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  createdBy     User?     @relation("TransferCreatedBy", fields: [createdById], references: [id])
+  receivedBy    User?     @relation("TransferReceivedBy", fields: [receivedById], references: [id])
+  items         StockTransferItem[]
+
+  @@index([status])
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+  @@index([createdAt])
+}
+
+model StockTransferItem {
+  id          String @id @default(cuid())
+  transferId  String
+  productId   String
+  sentQty     Int    // jumlah yang dikirim dari gudang asal
+  receivedQty Int?   // jumlah aktual diterima gudang tujuan (null selama masih dalam perjalanan)
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([transferId])
+  @@index([productId])
 }

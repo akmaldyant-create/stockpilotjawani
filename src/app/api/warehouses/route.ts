@@ -1,14 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    // ?all=1 → kembalikan semua gudang aktif walau STAFF (dipakai form Transfer Stok untuk
+    // memilih gudang TUJUAN yang bukan gudang si staff). Default tetap scoped ke gudang staff.
+    const all = new URL(request.url).searchParams.get("all") === "1";
+
     const where: Record<string, unknown> = { isActive: true };
-    if (access.role === "WAREHOUSE_STAFF" && access.warehouseId) {
+    if (!all && access.role === "WAREHOUSE_STAFF" && access.warehouseId) {
       where.id = access.warehouseId;
     }
 

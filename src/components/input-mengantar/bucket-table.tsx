@@ -15,6 +15,8 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   MapPinOff,
   PackageCheck,
   PackageX,
@@ -271,6 +273,19 @@ export const TAB_META: Record<Bucket, { label: string; icon: LucideIcon; tone: s
 export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; onFixed: () => void }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
+  // Grup SKU di tab Stok Kurang tertutup by default (bisa numpuk banyak order per SKU) —
+  // dibuka per SKU pas mau dicek/diproses. Key = nama SKU, jadi status buka/tutup tetap
+  // nyantol ke SKU yang sama walau daftar order-nya berubah (refresh, ada yang di-release).
+  const [expandedSkus, setExpandedSkus] = useState<Set<string>>(new Set());
+
+  function toggleSkuGroup(sku: string) {
+    setExpandedSkus((prev) => {
+      const next = new Set(prev);
+      if (next.has(sku)) next.delete(sku);
+      else next.add(sku);
+      return next;
+    });
+  }
 
   async function submitExclude(scalevOrderId: string, orderId: string) {
     if (!confirm(`Hapus order ${orderId}? Order ini gak akan diinput ke Mengantar.`)) return;
@@ -650,29 +665,41 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       </TableHeader>
       <TableBody>
         {bucket === "stok_kurang"
-          ? groupedStokKurang.map((g) => (
-              <Fragment key={g.sku}>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableCell colSpan={9} className="py-1.5">
-                    <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold normal-case tracking-normal text-foreground">
-                      <PackageX className="h-3.5 w-3.5 text-danger shrink-0" />
-                      SKU {g.sku}
-                      <span className="font-normal text-muted-foreground">
-                        ·{" "}
-                        {g.shortages.length > 0
-                          ? g.shortages
-                              .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
-                              .join(" · ")
-                          : "catatan stok tidak terbaca"}
-                        {" · "}
-                        <span className="italic">urut prioritas — paling atas = giliran berikutnya dapat stok</span>
+          ? groupedStokKurang.map((g) => {
+              const isExpanded = expandedSkus.has(g.sku);
+              return (
+                <Fragment key={g.sku}>
+                  <TableRow
+                    className="cursor-pointer bg-muted/40 select-none hover:bg-muted/60"
+                    onClick={() => toggleSkuGroup(g.sku)}
+                    aria-expanded={isExpanded}
+                  >
+                    <TableCell colSpan={9} className="py-1.5">
+                      <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold normal-case tracking-normal text-foreground">
+                        {isExpanded ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        )}
+                        <PackageX className="h-3.5 w-3.5 text-danger shrink-0" />
+                        SKU {g.sku}
+                        <span className="font-normal text-muted-foreground">
+                          · {g.rows.length} order ·{" "}
+                          {g.shortages.length > 0
+                            ? g.shortages
+                                .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
+                                .join(" · ")
+                            : "catatan stok tidak terbaca"}
+                          {" · "}
+                          <span className="italic">urut prioritas — paling atas = giliran berikutnya dapat stok</span>
+                        </span>
                       </span>
-                    </span>
-                  </TableCell>
-                </TableRow>
-                {g.rows.map((r) => renderRow(r))}
-              </Fragment>
-            ))
+                    </TableCell>
+                  </TableRow>
+                  {isExpanded && g.rows.map((r) => renderRow(r))}
+                </Fragment>
+              );
+            })
           : displayRows.map((r) => renderRow(r))}
       </TableBody>
     </Table>

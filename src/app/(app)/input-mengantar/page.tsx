@@ -42,7 +42,6 @@ export default function InputMengantarPage() {
   const [tab, setTab] = useState<Bucket>("ready");
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const res = await fetch("/api/input-mengantar/list");
       const json = await res.json();
@@ -51,6 +50,9 @@ export default function InputMengantarPage() {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memuat data");
     } finally {
+      // Loading penuh hanya dipakai saat halaman pertama kali dibuka. Refresh setelah aksi
+      // harus mempertahankan BucketTable supaya filter, grup expand, dan posisi scroll tidak
+      // kembali ke awal setiap kali satu order selesai diperbaiki.
       setLoading(false);
     }
   }, []);

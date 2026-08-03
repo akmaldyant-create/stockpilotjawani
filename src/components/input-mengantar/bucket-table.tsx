@@ -161,10 +161,6 @@ function ReceiverScoreCell({ r }: { r: Row }) {
   );
 }
 
-function PaymentBadge({ r }: { r: Row }) {
-  return r.paymentMethod === "cod" ? <Badge variant="orange">COD</Badge> : <Badge variant="neutral">Non-COD</Badge>;
-}
-
 /** Isian kodepos dengan saran: pas tampil langsung keisi kandidat pertama (kalau input masih
  * kosong), dan pas diketik muncul daftar kandidat lain (kodepos + kelurahan/kecamatan) yang
  * cocok dengan digit yang sudah diketik — bantu pilih kodepos yang benar tanpa nebak-nebak. */
@@ -254,6 +250,19 @@ const STOCK_ISSUE_META: Record<string, { label: string; description: string }> =
 function stockIssueReason(r: Row, shortages = parseShortages(r.validationNote)): string {
   if (shortages.length > 0) return "insufficient_stock";
   return r.needsReviewReason && r.needsReviewReason in STOCK_ISSUE_META ? r.needsReviewReason : "other";
+}
+
+function shortWarehouseName(origin: string | null): string {
+  const upper = (origin ?? "").toUpperCase();
+  if (upper.includes("KEDIRI")) return "Kediri";
+  if (upper.includes("BOGOR")) return "Bogor";
+  if (upper.includes("DEPOK")) return "Depok";
+  return origin?.trim() || "Gudang asal";
+}
+
+function mismatchSkuLabel(note: string | null): string {
+  const match = note?.match(/stok SKU (.+?) tidak cukup/i);
+  return match?.[1]?.trim() || "SKU belum diketahui";
 }
 
 /** Kelompokkan order masalah stok per SKU. Tidak ada aksi bypass manual; order hanya dapat
@@ -484,28 +493,28 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     [bucket, filteredRows],
   );
 
-  const showPaymentFilter = bucket === "ready" || bucket === "stok_kurang";
+  const showPaymentFilter = bucket === "ready";
   const showWarehouseFilter = (bucket === "ready" || bucket === "stok_kurang") && warehouseOptions.length > 1;
   const showIssueFilter = bucket === "stok_kurang";
   const hasActiveFilters = Boolean(search) || paymentFilter !== "all" || warehouseFilter !== "all" || issueFilter !== "all";
-  const showScoreColumn =
-    (bucket === "ready" || bucket === "stok_kurang") &&
-    filteredRows.some((r) => r.paymentMethod === "cod" && Boolean(r.receiverScoreCheckedAt));
+  const showScoreColumn = bucket === "ready" && filteredRows.some((r) => r.paymentMethod === "cod" && Boolean(r.receiverScoreCheckedAt));
 
   function renderStockIssue(r: Row) {
     if (r.needsReviewReason === "gudang_mismatch") {
+      const sourceWarehouse = shortWarehouseName(r.origin);
+      const skuLabel = mismatchSkuLabel(r.validationNote);
       return (
-        <div className="flex items-start gap-2">
-          <span className="text-[12px] text-danger line-clamp-2 flex-1">{r.validationNote}</span>
+        <div className="flex flex-col items-start gap-1">
           <Button
             size="sm"
             variant="outline"
-            className="shrink-0"
+            className="shrink-0 font-medium"
             disabled={fixingId === r.scalevOrderId || !r.suggestedWarehouse}
             onClick={() => r.suggestedWarehouse && submitFixGudang(r.scalevOrderId, r.orderId, r.suggestedWarehouse)}
           >
-            {fixingId === r.scalevOrderId ? "..." : `Pindah ke ${r.suggestedWarehouse}`}
+            {fixingId === r.scalevOrderId ? "..." : `Ganti gudang ${sourceWarehouse} → ${r.suggestedWarehouse ?? "-"}`}
           </Button>
+          <p className="max-w-[300px] truncate text-[11px] text-muted-foreground">SKU {skuLabel}</p>
         </div>
       );
     }
@@ -560,13 +569,15 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
               {r.kecamatan ?? "-"}
               <span className="text-muted-foreground">, {r.city ?? "-"}</span>
             </TableCell>
-            <TableCell className="font-mono text-[12px]">
-              {bucket === "bad_kodepos" ? (
-                <span className="text-danger">{r.postalCode ?? "kosong"}</span>
-              ) : (
-                r.postalCode ?? "-"
-              )}
-            </TableCell>
+            {bucket !== "stok_kurang" && (
+              <TableCell className="font-mono text-[12px]">
+                {bucket === "bad_kodepos" ? (
+                  <span className="text-danger">{r.postalCode ?? "kosong"}</span>
+                ) : (
+                  r.postalCode ?? "-"
+                )}
+              </TableCell>
+            )}
             {bucket === "bad_kodepos" && (
               <TableCell>
                 <div className="flex items-center gap-1.5">
@@ -617,17 +628,12 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 {r.courierService ? <span className="text-muted-foreground"> {r.courierService}</span> : null}
               </TableCell>
             )}
-            {(bucket === "ready" || bucket === "stok_kurang") && (
+            {bucket === "ready" && (
               <TableCell className="text-[12px] whitespace-nowrap">{fmtDateOnly(r.confirmedAt)}</TableCell>
             )}
             {showScoreColumn && (
               <TableCell>
                 <ReceiverScoreCell r={r} />
-              </TableCell>
-            )}
-            {bucket === "stok_kurang" && (
-              <TableCell>
-                <PaymentBadge r={r} />
               </TableCell>
             )}
             {bucket === "sent" && <TableCell className="font-mono text-[12px]">{r.resi ?? "-"}</TableCell>}
@@ -636,7 +642,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 <span className="text-[11px] text-danger line-clamp-2">{r.sendError ?? "-"}</span>
               </TableCell>
             )}
-            <TableCell className="text-right tabular-nums">{r.quantity ?? "-"}</TableCell>
+            {bucket !== "stok_kurang" && <TableCell className="text-right tabular-nums">{r.quantity ?? "-"}</TableCell>}
             {bucket === "ready" && (
               <TableCell className="text-right">
                 <Button
@@ -684,7 +690,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     );
   }
 
-  const stockColumnCount = 9 + (showScoreColumn ? 1 : 0);
+  const stockColumnCount = 5;
 
   return (
     <div className="min-w-0">
@@ -780,17 +786,16 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 <TableHead>Order ID</TableHead>
                 <TableHead>Penerima</TableHead>
                 <TableHead>Tujuan</TableHead>
-                <TableHead>Kodepos</TableHead>
+                {bucket !== "stok_kurang" && <TableHead>Kodepos</TableHead>}
                 {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
                 {bucket === "stok_kurang" && <TableHead>Masalah / Tindakan</TableHead>}
                 {bucket === "needs_review" && <TableHead>Notes yang Perlu Dicek</TableHead>}
                 {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
-                {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Tgl Konfirmasi</TableHead>}
+                {bucket === "ready" && <TableHead>Tgl Konfirmasi</TableHead>}
                 {showScoreColumn && <TableHead>Skor (Perebutan)</TableHead>}
-                {bucket === "stok_kurang" && <TableHead>Pembayaran</TableHead>}
                 {bucket === "sent" && <TableHead>Resi</TableHead>}
                 {bucket === "failed" && <TableHead>Error</TableHead>}
-                <TableHead className="text-right">Qty</TableHead>
+                {bucket !== "stok_kurang" && <TableHead className="text-right">Qty</TableHead>}
                 {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
               </TableRow>
             </TableHeader>

@@ -292,7 +292,7 @@ function buildStokKurangGroups(rows: Row[]): StokKurangGroup[] {
       if (!g) {
         g = {
           key: groupKey,
-          label: sku ? `SKU ${sku}` : STOCK_ISSUE_META[reason].label,
+          label: sku ?? STOCK_ISSUE_META[reason].label,
           issueReason: sku ? "insufficient_stock" : reason,
           shortages: [],
           rows: [],
@@ -506,7 +506,19 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
   const hasActiveFilters = Boolean(search) || paymentFilter !== "all" || warehouseFilter !== "all" || issueFilter !== "all";
   const showScoreColumn = bucket === "ready";
 
-  function renderStockIssue(r: Row) {
+  function renderStockIssue(r: Row, groupSku?: string) {
+    const shortages = parseShortages(r.validationNote).filter((shortage) => !groupSku || shortage.sku === groupSku);
+    if (shortages.length > 0) {
+      return (
+        <div className="flex flex-col gap-0.5">
+          {shortages.map((shortage) => (
+            <span key={`${shortage.sku}-${shortage.warehouse}`} className="text-[12px] text-danger">
+              Gudang {shortage.warehouse} · butuh {shortage.needed} · stok {shortage.available}
+            </span>
+          ))}
+        </div>
+      );
+    }
     if (r.needsReviewReason === "gudang_mismatch") {
       const sourceWarehouse = shortWarehouseName(r.origin);
       const skuLabel = mismatchSkuLabel(r.validationNote);
@@ -561,7 +573,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     return <span className="text-[12px] text-danger line-clamp-2">{r.validationNote ?? "Menunggu stok tersedia sesuai urutan prioritas."}</span>;
   }
 
-  function renderRow(r: Row) {
+  function renderRow(r: Row, groupSku?: string) {
     const risky = bucket === "ready" && isRiskyReceiver(r);
     return (
           <TableRow key={r.id} className={risky ? "bg-danger-muted/60 hover:bg-danger-muted" : undefined}>
@@ -612,7 +624,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 )}
               </TableCell>
             )}
-            {bucket === "stok_kurang" && <TableCell className="max-w-[360px]">{renderStockIssue(r)}</TableCell>}
+            {bucket === "stok_kurang" && <TableCell className="max-w-[360px]">{renderStockIssue(r, groupSku)}</TableCell>}
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
                 <div className="flex items-start gap-2">
@@ -810,6 +822,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
               {bucket === "stok_kurang"
                 ? groupedStokKurang.map((group) => {
                     const isExpanded = expandedGroups.has(group.key);
+                    const groupSku = group.key.startsWith("sku:") ? group.key.slice(4) : undefined;
                     const detail =
                       group.shortages.length > 0
                         ? group.shortages
@@ -837,7 +850,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                             </button>
                           </TableCell>
                         </TableRow>
-                        {isExpanded && group.rows.map((row) => renderRow(row))}
+                        {isExpanded && group.rows.map((row) => renderRow(row, groupSku))}
                       </Fragment>
                     );
                   })

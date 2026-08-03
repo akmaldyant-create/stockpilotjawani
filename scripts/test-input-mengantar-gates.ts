@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { PrismaClient } from "@prisma/client";
 import { comparePriority, classifyOrdersForSendDetailed, type OrderForStockCheck } from "../src/lib/mengantar-stock-check";
 import { finalizeBucket, hasPendingNotes } from "../src/lib/mengantar-prioritize";
+import { canonicalMengantarOrigin } from "../src/lib/stock-mutation";
 
 function order(overrides: Partial<OrderForStockCheck> & Pick<OrderForStockCheck, "scalevOrderId">): OrderForStockCheck {
   return {
@@ -78,9 +79,17 @@ function testGateSequence(): void {
   assert.equal(hasPendingNotes("   ", null), false);
 }
 
+function testCanonicalMengantarOrigin(): void {
+  assert.equal(canonicalMengantarOrigin("Depok"), "HAVANA STORE (DEPOK)");
+  assert.equal(canonicalMengantarOrigin("HAVANA STORE (DEPOK)"), "HAVANA STORE (DEPOK)");
+  assert.equal(canonicalMengantarOrigin("Bogor"), "HAVANA STORE (BOGOR)");
+  assert.equal(canonicalMengantarOrigin(null), null);
+}
+
 async function main(): Promise<void> {
   testPriority();
   testGateSequence();
+  testCanonicalMengantarOrigin();
   await testStockAllocation();
   console.log("Input Mengantar gate tests: OK");
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { suggestKodeposCandidates } from "@/lib/kodepos";
+import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 
 export const maxDuration = 30;
 
@@ -32,7 +33,11 @@ export async function GET() {
     const bucketsWithCandidates = Object.fromEntries(
       BUCKETS.map((b) => [
         b,
-        buckets[b].map((r) => ({ ...r, kodeposCandidates: candidatesByOrderId.get(r.scalevOrderId) ?? [] })),
+        buckets[b].map((r) => ({
+          ...r,
+          origin: canonicalMengantarOrigin(r.origin),
+          kodeposCandidates: candidatesByOrderId.get(r.scalevOrderId) ?? [],
+        })),
       ]),
     ) as Record<Bucket, unknown[]>;
 

@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
+import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 
 export const maxDuration = 15;
 
 // Perbaiki gudang order di keranjang "stok_kurang" yang sebabnya gudang_mismatch
 // (stok ada di gudang lain) atau origin_unrecognized (nama gudang Scalev tak dikenal).
 // `warehouseName` opsional: kalau kosong, pakai saran sistem (order.suggestedWarehouse).
-// Aman menulis nama pendek (mis. "Depok") ke `origin` — pickPickupByName tetap
-// mencocokkan ke "HAVANA STORE (DEPOK)" lewat pencocokan substring.
+// `origin` selalu disimpan sebagai nama pickup lengkap (mis. "HAVANA STORE (DEPOK)")
+// supaya filter dan batch tidak terpecah antara nama internal dan nama dari Scalev.
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -30,13 +31,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Gudang "${target}" tidak dikenali/aktif` }, { status: 400 });
     }
 
+    const canonicalOrigin = canonicalMengantarOrigin(warehouse.name);
     await prisma.inputMengantarOrder.update({
       where: { scalevOrderId },
-      data: { origin: warehouse.name },
+      data: { origin: canonicalOrigin },
     });
     await reprioritizeInputMengantar(prisma);
     const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
-    return NextResponse.json({ ok: true, bucket: updated.bucket, origin: warehouse.name });
+    return NextResponse.json({ ok: true, bucket: updated.bucket, origin: canonicalOrigin });
   } catch (e) {
     console.error("fix-gudang error:", e);
     return NextResponse.json({ error: "Gagal: " + (e instanceof Error ? e.message : "Unknown") }, { status: 500 });

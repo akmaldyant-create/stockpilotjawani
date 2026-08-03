@@ -163,3 +163,13 @@ export function parseOriginToWarehouse(origin: string): string | null {
   if (upper.includes("DEPOK")) return "Depok";
   return null;
 }
+
+/**
+ * Seragamkan nama gudang untuk payload/tampilan Input Mengantar. Scalev mengirim nama
+ * pickup lengkap, sedangkan perbaikan gudang internal memakai Warehouse.name yang pendek.
+ */
+export function canonicalMengantarOrigin(origin: string | null | undefined): string | null {
+  const warehouse = parseOriginToWarehouse(origin ?? "");
+  if (!warehouse) return origin?.trim() || null;
+  return `HAVANA STORE (${warehouse.toUpperCase()})`;
+}

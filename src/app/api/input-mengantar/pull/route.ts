@@ -4,6 +4,7 @@ import { listInProcessForInput, type ScalevInputOrderRaw } from "@/lib/scalev-cl
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { recordUnmappedItems } from "@/lib/mengantar-stock-check";
 import { classifyWithAutoScore, finalizeBucket, hasPendingNotes, type PriorityOrder } from "@/lib/mengantar-prioritize";
+import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 
 export const maxDuration = 300;
 
@@ -66,7 +67,7 @@ export async function POST() {
     const stockInputs: PriorityOrder[] = toProcess.map((o, i) => ({
       scalevOrderId: o.id,
       orderId: o.order_id,
-      origin: o.warehouse?.name ?? null,
+      origin: canonicalMengantarOrigin(o.warehouse?.name),
       goodsDesc: goodsByIdx[i].desc,
       quantity: goodsByIdx[i].qty || null,
       lineItems: goodsByIdx[i].lineItems,
@@ -142,7 +143,7 @@ export async function POST() {
             notes: o.notes ?? null,
             courier: courierMengantar(o),
             courierService: serviceCode(o),
-            origin: o.warehouse?.name ?? null, // nama gudang = PICKUP_NAME Mengantar
+            origin: canonicalMengantarOrigin(o.warehouse?.name), // nama gudang = PICKUP_NAME Mengantar
             weight: o.total_weight ?? null,
             quantity: g.qty || null,
             goodsDesc: g.desc,

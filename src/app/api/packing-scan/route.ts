@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { recordOutflow, InsufficientStockError } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 import { isStockGateOn } from "@/lib/stock-gate";
+import { markInputMengantarAllocationPacked } from "@/lib/input-mengantar-cycle";
 
 type Shortage = { productId: string; required: number; available: number };
 class ShortStockError extends Error {
@@ -138,6 +139,9 @@ export async function POST(request: NextRequest) {
             orderDate: today,
           },
         });
+        // `resi` adalah jembatan Input Mengantar ↔ Packing. Menutup alokasi di transaksi
+        // yang sama mencegah kapasitas terlepas kalau outflow/mark SCANNED gagal di tengah.
+        await markInputMengantarAllocationPacked(tx, order.resi, now);
       }, { timeout: 30_000, maxWait: 5_000 });
     } catch (err) {
       if (err instanceof ShortStockError || err instanceof InsufficientStockError) {

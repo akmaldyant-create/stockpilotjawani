@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
+import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
 
 export const maxDuration = 15;
 
@@ -15,6 +16,10 @@ export async function POST(request: NextRequest) {
     const order = await prisma.inputMengantarOrder.findUnique({ where: { scalevOrderId } });
     if (!order) return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
     if (order.bucket !== "excluded") return NextResponse.json({ error: "Order bukan di keranjang Dihapus" }, { status: 400 });
+    const run = await getActiveInputMengantarRun(prisma);
+    if (!run || order.runId !== run.id) {
+      return NextResponse.json({ error: "Siklus order ini sudah ditutup. Order akan dinilai lagi pada tarikan berikutnya." }, { status: 409 });
+    }
 
     await prisma.inputMengantarOrder.update({ where: { scalevOrderId }, data: { bucket: "stok_kurang" } });
     await reprioritizeInputMengantar(prisma);

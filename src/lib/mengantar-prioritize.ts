@@ -10,11 +10,14 @@ import type { InputMengantarOrder, PrismaClient } from "@prisma/client";
 import {
   classifyOrdersForSendDetailed,
   comparePriority,
+  type ClassifyDetailed,
   type OrderForStockCheck,
+  type StockCheckOptions,
   type StockClassification,
 } from "@/lib/mengantar-stock-check";
 import { getReceiverScore } from "@/lib/mengantar-create";
 import { validateKodeposBatch, type KodeposResult } from "@/lib/kodepos";
+import { refillInputMengantarRun } from "@/lib/input-mengantar-cycle";
 
 export type ActiveBucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang";
 export const ACTIVE_INPUT_BUCKETS: ActiveBucket[] = ["stok_kurang", "bad_kodepos", "needs_review", "ready"];
@@ -45,11 +48,19 @@ export type PriorityOrder = OrderForStockCheck & {
 export async function classifyWithAutoScore(
   prisma: PrismaClient,
   orders: PriorityOrder[],
-  opts: { maxScoreFetch?: number } = {},
+  opts: { maxScoreFetch?: number; stock?: StockCheckOptions } = {},
 ): Promise<Map<string, StockClassification>> {
+  return (await classifyWithAutoScoreDetailed(prisma, orders, opts)).classification;
+}
+
+export async function classifyWithAutoScoreDetailed(
+  prisma: PrismaClient,
+  orders: PriorityOrder[],
+  opts: { maxScoreFetch?: number; stock?: StockCheckOptions } = {},
+): Promise<ClassifyDetailed> {
   const maxScoreFetch = opts.maxScoreFetch ?? Number.POSITIVE_INFINITY;
-  const first = await classifyOrdersForSendDetailed(prisma, orders);
-  if (maxScoreFetch <= 0) return first.classification;
+  const first = await classifyOrdersForSendDetailed(prisma, orders, opts.stock);
+  if (maxScoreFetch <= 0) return first;
 
   // Kandidat auto-cek: seluruh order yang lolos stok pada lintasan pertama, ditambah semua
   // order yang bersaing (calon pemenangnya bisa berubah setelah skor COD diketahui).
@@ -67,7 +78,7 @@ export async function classifyWithAutoScore(
         o.courier,
     )
     .sort(comparePriority);
-  if (needScore.length === 0) return first.classification;
+  if (needScore.length === 0) return first;
 
   // Dedup per no HP (1 no HP bisa punya beberapa order), lalu batasi jumlah no HP per run.
   const byPhone = new Map<string, PriorityOrder[]>();
@@ -120,7 +131,7 @@ export async function classifyWithAutoScore(
   }
 
   // Lintasan ke-2: klasifikasi ulang dengan skor yang sudah lengkap (mutasi in-memory di atas).
-  return (await classifyOrdersForSendDetailed(prisma, orders)).classification;
+  return classifyOrdersForSendDetailed(prisma, orders, opts.stock);
 }
 
 export type FinalizedBucket = {
@@ -256,25 +267,25 @@ export async function evaluateInputMengantarRows(
 }
 
 /**
- * Hitung ulang seluruh state machine untuk SEMUA order aktif dengan stok terkini dan skor cache:
- * stok/masalah data → kodepos → notes → siap. Ini memastikan order yang sedang memperbaiki
- * kodepos/notes juga bisa turun lagi ke Masalah Stok kalau persediaannya berubah.
+ * Isi slot kosong pada siklus aktif tanpa mengacak order yang sudah menang stok. Gerbang
+ * downstream tidak pernah kembali ke stok hanya karena kodepos/notes diperbaiki.
  */
 export async function reprioritizeInputMengantar(
   prisma: PrismaClient,
-  opts: { additionalOrderIds?: string[] } = {},
+  _opts: { additionalOrderIds?: string[] } = {},
 ): Promise<ReprioritizeResult> {
-  const additionalOrderIds = opts.additionalOrderIds ?? [];
-  const rows = await prisma.inputMengantarOrder.findMany({
-    where: {
-      OR: [
-        { bucket: { in: ACTIVE_INPUT_BUCKETS } },
-        ...(additionalOrderIds.length > 0
-          ? [{ scalevOrderId: { in: additionalOrderIds }, bucket: "failed" }]
-          : []),
-      ],
-    },
-  });
-  const evaluated = await evaluateInputMengantarRows(prisma, rows);
-  return { considered: evaluated.considered, changed: evaluated.changed, counts: evaluated.counts };
+  void _opts;
+  const refill = await refillInputMengantarRun(prisma);
+  const counts: Record<ActiveBucket, number> = { ready: 0, needs_review: 0, bad_kodepos: 0, stok_kurang: 0 };
+  if (refill.runId) {
+    const grouped = await prisma.inputMengantarOrder.groupBy({
+      by: ["bucket"],
+      where: { runId: refill.runId, bucket: { in: ACTIVE_INPUT_BUCKETS } },
+      _count: { _all: true },
+    });
+    for (const row of grouped) {
+      if ((ACTIVE_INPUT_BUCKETS as string[]).includes(row.bucket)) counts[row.bucket as ActiveBucket] = row._count._all;
+    }
+  }
+  return { considered: refill.considered, changed: refill.promoted.length, counts };
 }

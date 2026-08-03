@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
-import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
+import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 30;
 
@@ -34,11 +34,12 @@ export async function POST(request: NextRequest) {
       where: { scalevOrderId },
       data: {
         postalCode,
+        bucket: hasPendingNotes(order.notes, order.reviewedNotes) ? "needs_review" : "ready",
         suggestedKodepos: null,
         validationNote: null,
+        needsReviewReason: null,
       },
     });
-    await reprioritizeInputMengantar(prisma);
     const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
     return NextResponse.json({ ok: true, valid: true, bucket: updated.bucket });
   } catch (e) {

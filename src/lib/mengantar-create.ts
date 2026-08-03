@@ -1,13 +1,12 @@
 // Client untuk MEMBUAT order di Mengantar (write). Terpisah dari mengantar-fetch.ts
-// (yang read-only poll). Format create HASIL REKAM LANGSUNG dari network request
-// dashboard Mengantar (bukan tebakan) — 1 panggilan = 1 courier + 1 pickup address +
-// N orders (= 1 "batch" di Mengantar, sama seperti upload Excel per gudang+kurir).
+// (yang read-only poll). Format create mengikuti Mengantar Public API: JSON body
+// berisi courier, pickup, dan orders. 1 panggilan = 1 courier + 1 pickup + N orders.
 //
 // Alur create butuh resolusi via API Mengantar:
 //   1. Penerima: /address/search?keyword=<kodepos> → pilih record yg kecamatan+zip
 //      cocok → dapat _id (customerAddressDataId) + DESTINATION_CODE.
 //   2. Pickup/origin: /address (alamat tersimpan) → cocokkan PICKUP_NAME dgn nama
-//      gudang Scalev (mis. "HAVANA STORE (KEDIRI)") → dapat PICKUP_AUTOFILL.
+//      gudang Scalev (mis. "HAVANA STORE (KEDIRI)") → pakai `_id` alamat pengguna.
 //   3. Slot jemput: /time → pakai slot pertama yang tersedia.
 
 import { normalizeName } from "@/lib/kodepos";
@@ -26,20 +25,42 @@ function publicUrl(path: string): string {
   return new URL(`${BASE_URL}/api/public/${API_KEY}/${path}`).toString();
 }
 
-async function mgGet<T = unknown>(path: string, timeoutMs = 15_000): Promise<T> {
+const GET_ATTEMPTS = 2;
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+async function mgGet<T = unknown>(path: string, timeoutMs = 12_000): Promise<T> {
   ensureConfig();
-  const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(publicUrl(path), { method: "GET", cache: "no-store", signal: controller.signal });
-    const body = await res.text();
-    if (!res.ok) throw new MengantarError(`Mengantar GET ${path} HTTP ${res.status}: ${body.slice(0, 200)}`);
-    const json = JSON.parse(body);
-    if (json?.success === false) throw new MengantarError(`Mengantar GET ${path} success=false: ${body.slice(0, 200)}`);
-    return json as T;
-  } finally {
-    clearTimeout(t);
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= GET_ATTEMPTS; attempt++) {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(publicUrl(path), { method: "GET", cache: "no-store", signal: controller.signal });
+      const body = await res.text();
+      if (!res.ok) {
+        const error = new MengantarError(`Mengantar GET ${path} HTTP ${res.status}: ${body.slice(0, 200)}`);
+        if (res.status < 500 && res.status !== 429) throw Object.assign(error, { fatal: true });
+        throw error;
+      }
+      const json = JSON.parse(body);
+      if (json?.success === false) {
+        throw Object.assign(new MengantarError(`Mengantar GET ${path} success=false: ${body.slice(0, 200)}`), { fatal: true });
+      }
+      return json as T;
+    } catch (error) {
+      lastError = error;
+      if ((error as { fatal?: boolean })?.fatal || attempt === GET_ATTEMPTS) break;
+    } finally {
+      clearTimeout(t);
+    }
   }
+  if (isAbortError(lastError)) {
+    throw new MengantarError(`Mengantar GET ${path} timeout setelah ${GET_ATTEMPTS} percobaan`);
+  }
+  throw lastError instanceof Error ? lastError : new MengantarError(`Mengantar GET ${path} gagal`);
 }
 
 export type MengantarAddress = {
@@ -129,12 +150,11 @@ export async function listPickupTimeSlots(): Promise<PickupTimeSlot[]> {
   return resp.data ?? [];
 }
 
-export type MengantarOrderPayload = {
+type MengantarOrderPayloadBase = {
   customerName: string;
   customerPhone: string;
   customerAddress: string;
   customerAddressDataId: string; // _id dari address/search (penerima)
-  COD: string; // "0" kalau non-COD
   parcelContent: string;
   destinationMark?: string;
   deliveryInstruction?: string;
@@ -142,6 +162,32 @@ export type MengantarOrderPayload = {
   weight: number; // kg
   quantity: number;
 };
+
+export type MengantarOrderPayload = MengantarOrderPayloadBase & (
+  | { COD: number; goodsValue?: never }
+  | { goodsValue: number; COD?: never }
+);
+
+/** Public API Mengantar menerima 10-15 digit tanpa spasi, tanda +, atau strip. */
+export function normalizeMengantarPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) {
+    throw new MengantarError("Nomor penerima harus berisi 10-15 digit");
+  }
+  return digits;
+}
+
+/**
+ * Aturan bisnis Jawani: kedua field Mengantar memakai TOTAL BAYAR Scalev.
+ * COD hanya menentukan nama field (`COD` vs `goodsValue`), bukan nominalnya.
+ */
+export function buildMengantarPayment(isCod: boolean, totalPayment: number): { COD: number } | { goodsValue: number } {
+  const normalized = Math.round(Number(totalPayment));
+  if (!Number.isFinite(normalized) || normalized <= 0) {
+    throw new MengantarError(`Total bayar ${isCod ? "COD" : "non-COD"} harus lebih dari 0`);
+  }
+  return isCod ? { COD: normalized } : { goodsValue: normalized };
+}
 
 export type CreateBatchResult = {
   success: boolean;
@@ -152,10 +198,38 @@ export type CreateBatchResult = {
   raw: unknown;
 };
 
+export type CreateBatchBody = {
+  courier: string;
+  pickup: {
+    type: "scheduledPickup";
+    volume: "volumeMotor";
+    address_id: string;
+    time_id: string;
+  };
+  orders: MengantarOrderPayload[];
+};
+
+export function buildCreateBatchBody(opts: {
+  courier: string;
+  pickupAddressId: string;
+  timeId: string;
+  orders: MengantarOrderPayload[];
+}): CreateBatchBody {
+  return {
+    courier: opts.courier,
+    pickup: {
+      type: "scheduledPickup",
+      volume: "volumeMotor",
+      address_id: opts.pickupAddressId,
+      time_id: opts.timeId,
+    },
+    orders: opts.orders,
+  };
+}
+
 /**
- * Buat 1 batch order: 1 courier + 1 alamat pickup + N order. Sesuai format resmi
- * (direkam dari network request dashboard Mengantar saat upload Excel):
- *   POST /order  (multipart)  courier=<kode>  pickup=<JSON>  orders=<JSON array>
+ * Buat 1 batch order: 1 courier + 1 alamat pickup + N order.
+ *   POST /order  Content-Type: application/json  { courier, pickup, orders }
  */
 export async function createBatchOrder(opts: {
   courier: string;
@@ -164,17 +238,18 @@ export async function createBatchOrder(opts: {
   orders: MengantarOrderPayload[];
 }): Promise<CreateBatchResult> {
   ensureConfig();
-  const pickup = { type: "scheduledPickup", volume: "volumeMotor", address_id: opts.pickupAddressId, time_id: opts.timeId };
-
-  const form = new FormData();
-  form.append("courier", opts.courier);
-  form.append("pickup", JSON.stringify(pickup));
-  form.append("orders", JSON.stringify(opts.orders));
+  const body = buildCreateBatchBody(opts);
 
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), 30_000);
+  // Batch puluhan order bisa diproses lebih dari 30 detik oleh Mengantar.
+  const t = setTimeout(() => controller.abort(), 120_000);
   try {
-    const res = await fetch(publicUrl("order"), { method: "POST", body: form, signal: controller.signal });
+    const res = await fetch(publicUrl("order"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
     const text = await res.text();
     if (!res.ok) throw new MengantarError(`Mengantar create HTTP ${res.status}: ${text.slice(0, 400)}`);
     const json = JSON.parse(text);

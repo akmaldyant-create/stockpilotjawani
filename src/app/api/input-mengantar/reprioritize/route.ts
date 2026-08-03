@@ -4,10 +4,8 @@ import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 60;
 
-// Hitung ulang prioritas fulfillment atas order yang tersimpan (bucket "ready" & "stok_kurang")
-// memakai stok TERKINI — TANPA narik ulang dari Scalev. Dipanggil otomatis saat halaman Input
-// Mengantar dibuka (biar antrian selalu segar terhadap stok sekarang, mis. setelah restock)
-// dan bisa juga dipicu manual lewat tombol "Prioritaskan Ulang".
+// Isi slot kosong memakai antrean Masalah Stok tanpa mengacak pemenang run yang sudah
+// dialokasikan. Kodepos/notes/ready tidak pernah diturunkan kembali ke gerbang stok.
 export async function POST() {
   try {
     const result = await reprioritizeInputMengantar(prisma);

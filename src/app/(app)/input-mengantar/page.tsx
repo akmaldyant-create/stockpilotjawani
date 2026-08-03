@@ -57,9 +57,8 @@ export default function InputMengantarPage() {
     }
   }, []);
 
-  // Hitung ulang prioritas terhadap stok terkini (tanpa narik Scalev), lalu muat. Dipanggil
-  // otomatis saat halaman dibuka — jadi antrian selalu segar, mis. setelah stok direstock,
-  // order backlog otomatis "naik" ke Siap Input tanpa perlu klik apa pun.
+  // Isi slot alokasi yang kosong (tanpa narik Scalev), lalu muat. Pemenang yang sudah masuk
+  // kodepos/notes/ready tidak diacak atau diturunkan kembali ke gerbang stok.
   const reprioritizeThenLoad = useCallback(
     async (announce = false) => {
       setReprioritizing(true);
@@ -80,8 +79,8 @@ export default function InputMengantarPage() {
   );
 
   useEffect(() => {
-      // Tampilkan data yang ada dulu, lalu hitung ulang semua gerbang memakai stok terkini dan
-      // skor cache hasil Tarik Order. Tidak ada panggilan API skor dari proses ini.
+      // Tampilkan data yang ada dulu, lalu isi slot kosong memakai skor cache hasil Tarik Order.
+      // Tidak ada panggilan API skor dan tidak ada pengacakan pemenang dari proses ini.
     (async () => {
       await load();
       await reprioritizeThenLoad();
@@ -106,7 +105,7 @@ export default function InputMengantarPage() {
     }
   }
 
-  async function handleSendAll() {
+  async function handleSendAll(dryRun = false) {
     const ready = data?.buckets.ready ?? [];
     if (ready.length === 0) {
       toast.info("Tidak ada order siap kirim");
@@ -118,7 +117,7 @@ export default function InputMengantarPage() {
       const res = await fetch("/api/input-mengantar/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scalevOrderIds: ready.map((r) => r.scalevOrderId) }),
+        body: JSON.stringify({ scalevOrderIds: ready.map((r) => r.scalevOrderId), dryRun }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal mengirim");
@@ -134,9 +133,16 @@ export default function InputMengantarPage() {
         toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${divertedSuffix}`);
       }
       setSendReviewOpen(false);
-      // Setelah kirim, stok berkurang → prioritaskan ulang biar order aktif yang terdampak
-      // kembali ke Masalah Stok (dan sebaliknya).
-      await reprioritizeThenLoad();
+      if (json.dryRun) {
+        await load();
+      } else if (json.cycleClosed) {
+        // Kirim sukses menutup run aktif. Tarik ulang langsung membuka siklus baru dengan
+        // stok fisik dikurangi alokasi resi yang masih menunggu Packing.
+        await handlePull();
+      } else {
+        // Gagal sebagian/timeout: jangan reset atau tarik ulang secara buta.
+        await load();
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengirim ke Mengantar");
     } finally {
@@ -182,7 +188,7 @@ export default function InputMengantarPage() {
           </Link>
           <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
             <ArrowDownUp className={`h-4 w-4 ${reprioritizing ? "animate-pulse" : ""}`} />
-            {reprioritizing ? "Mengecek ulang..." : "Cek Ulang Semua Order"}
+            {reprioritizing ? "Mengisi slot..." : "Isi Slot Stok Kosong"}
           </Button>
           <Button onClick={handlePull} disabled={pulling}>
             <RefreshCw className={`h-4 w-4 ${pulling ? "animate-spin" : ""}`} />
@@ -316,7 +322,11 @@ export default function InputMengantarPage() {
             <Button variant="outline" onClick={() => setSendReviewOpen(false)} disabled={sending}>
               Batal
             </Button>
-            <Button onClick={handleSendAll} disabled={sending || readySummary.orders === 0}>
+            <Button variant="secondary" onClick={() => handleSendAll(true)} disabled={sending || readySummary.orders === 0}>
+              <Send className="h-4 w-4" />
+              {sending ? "Menguji..." : `Uji ${readySummary.orders} tanpa kirim`}
+            </Button>
+            <Button onClick={() => handleSendAll(false)} disabled={sending || readySummary.orders === 0}>
               <Send className="h-4 w-4" />
               {sending ? "Mengirim..." : `Kirim ${readySummary.orders} Order`}
             </Button>

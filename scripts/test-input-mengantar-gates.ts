@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { comparePriority, classifyOrdersForSendDetailed, type OrderForStockCheck } from "../src/lib/mengantar-stock-check";
 import { finalizeBucket, hasPendingNotes } from "../src/lib/mengantar-prioritize";
 import { canonicalMengantarOrigin } from "../src/lib/stock-mutation";
+import { getAwaitingPackingStock } from "../src/lib/input-mengantar-cycle";
 
 function order(overrides: Partial<OrderForStockCheck> & Pick<OrderForStockCheck, "scalevOrderId">): OrderForStockCheck {
   return {
@@ -45,6 +46,53 @@ async function testStockAllocation(): Promise<void> {
   assert.equal(result.classification.get("score-7")?.status, "proceed");
   assert.equal(result.classification.get("score-6")?.status, "stok_kurang");
   assert.deepEqual([...result.contendedOrderIds].sort(), orders.map((x) => x.scalevOrderId).sort());
+  assert.equal(result.allocations.size, 3, "setiap pemenang harus punya snapshot alokasi");
+  assert.deepEqual(result.allocations.get("score-9")?.items, [{ productId: "product-a", quantity: 1 }]);
+}
+
+async function testTenOrdersEightStockAndPendingPacking(): Promise<void> {
+  const fakePrisma = {
+    scalevMapping: {
+      findMany: async () => [{ itemName: "Produk A", qtyPerOrder: 1, product: { id: "product-a", sku: "SKU-A" } }],
+    },
+    warehouse: {
+      findMany: async () => [{ id: "warehouse-kediri", name: "Kediri", isActive: true }],
+    },
+    inventory: {
+      findMany: async () => [{ productId: "product-a", warehouseId: "warehouse-kediri", quantity: 10 }],
+    },
+  } as unknown as PrismaClient;
+  const orders = Array.from({ length: 10 }, (_, index) => order({
+    scalevOrderId: `order-${index + 1}`,
+    paymentMethod: index % 2 === 0 ? "cod" : "transfer",
+    confirmedAt: new Date(`2026-08-03T00:${String(index).padStart(2, "0")}:00.000Z`),
+    receiverScoreRate: 10 - index,
+  }));
+
+  // Dua pcs masih menunggu Packing dari siklus sebelumnya: kapasitas alokasi = 10 - 2 = 8.
+  const reservedStock = new Map([["product-a_warehouse-kediri", 2]]);
+  const result = await classifyOrdersForSendDetailed(fakePrisma, orders, { reservedStock });
+  const winners = orders.filter((item) => result.classification.get(item.scalevOrderId)?.status === "proceed");
+  const losers = orders.filter((item) => result.classification.get(item.scalevOrderId)?.status === "stok_kurang");
+  assert.equal(winners.length, 8);
+  assert.equal(losers.length, 2);
+  assert.equal(result.allocations.size, 8);
+}
+
+async function testPendingPackingDeduplicatedByResi(): Promise<void> {
+  const fakePrisma = {
+    inputMengantarAllocation: {
+      findMany: async () => [{ resi: "RESI-1", warehouseId: "warehouse-kediri", items: [{ productId: "product-a", quantity: 2 }] }],
+    },
+    outboundOrder: {
+      findMany: async () => [
+        { resi: "RESI-1", warehouseId: "warehouse-kediri", items: [{ productId: "product-a", quantity: 2 }] },
+        { resi: "RESI-2", warehouseId: "warehouse-kediri", items: [{ productId: "product-a", quantity: 3 }] },
+      ],
+    },
+  } as unknown as PrismaClient;
+  const reserved = await getAwaitingPackingStock(fakePrisma);
+  assert.equal(reserved.get("product-a_warehouse-kediri"), 5, "resi yang sama hanya boleh dihitung sekali");
 }
 
 function testPriority(): void {
@@ -91,6 +139,8 @@ async function main(): Promise<void> {
   testGateSequence();
   testCanonicalMengantarOrigin();
   await testStockAllocation();
+  await testTenOrdersEightStockAndPendingPacking();
+  await testPendingPackingDeduplicatedByResi();
   console.log("Input Mengantar gate tests: OK");
 }
 

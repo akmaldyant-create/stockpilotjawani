@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { listInProcessForInput, type ScalevInputOrderRaw } from "@/lib/scalev-client";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { recordUnmappedItems } from "@/lib/mengantar-stock-check";
-import { classifyWithAutoScore, finalizeBucket, hasPendingNotes, type PriorityOrder } from "@/lib/mengantar-prioritize";
+import { classifyWithAutoScoreDetailed, finalizeBucket, hasPendingNotes, type PriorityOrder } from "@/lib/mengantar-prioritize";
+import { getAwaitingPackingStock, saveRunAllocation, startInputMengantarRun } from "@/lib/input-mengantar-cycle";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 
 export const maxDuration = 300;
@@ -39,13 +40,14 @@ export async function POST() {
     const currentIds = orders.map((o) => o.id);
 
     // Muat state lama untuk menjaga persetujuan notes yang isinya belum berubah. Order yang
-    // sudah terkirim/dihapus tetap tidak ditarik ulang selama masih in_process di Scalev.
+    // sudah terkirim atau hasil kirimnya belum pasti dilindungi lintas siklus. "Dihapus"
+    // cuma berlaku pada satu run dan boleh dievaluasi lagi pada tarikan berikutnya.
     const existingRows = await prisma.inputMengantarOrder.findMany({
       where: { scalevOrderId: { in: currentIds } },
       select: { scalevOrderId: true, bucket: true, reviewedNotes: true },
     });
     const existingById = new Map(existingRows.map((x) => [x.scalevOrderId, x]));
-    const skipIds = new Set(existingRows.filter((x) => ["sent", "excluded"].includes(x.bucket)).map((x) => x.scalevOrderId));
+    const skipIds = new Set(existingRows.filter((x) => ["sent", "send_uncertain"].includes(x.bucket)).map((x) => x.scalevOrderId));
 
     const toProcess = orders.filter((o) => !skipIds.has(o.id));
 
@@ -85,7 +87,11 @@ export async function POST() {
     // Dua lintasan di dalam fungsi ini memastikan API skor dipanggil saat Tarik Order saja:
     // semua calon order siap memperoleh skor, lalu pembagian stok final diulang. Skor
     // non-COD disimpan untuk pengecekan tampilan dan tidak memengaruhi pembagian stok.
-    const stockClassification = await classifyWithAutoScore(prisma, stockInputs);
+    const awaitingPacking = await getAwaitingPackingStock(prisma);
+    const stockResult = await classifyWithAutoScoreDetailed(prisma, stockInputs, {
+      stock: { reservedStock: awaitingPacking },
+    });
+    const stockClassification = stockResult.classification;
 
     // TAHAP 2: kodepos — cuma untuk order yang lolos tahap stok.
     const passedStockIdx: number[] = [];
@@ -101,6 +107,10 @@ export async function POST() {
     );
     const validByIdx = new Map<number, (typeof validation)[number]>();
     passedStockIdx.forEach((origIdx, k) => validByIdx.set(origIdx, validation[k]));
+
+    // Baru tutup run lama setelah seluruh fetch/klasifikasi eksternal berhasil. Kalau Scalev,
+    // skor, atau validasi kodepos gagal, siklus yang sedang dikerjakan staf tetap utuh.
+    const run = await startInputMengantarRun(prisma);
 
     const counts = { ready: 0, needs_review: 0, bad_kodepos: 0, stok_kurang: 0 };
     const unmappedEntries: { name: string; storeId: string | null }[] = [];
@@ -133,6 +143,7 @@ export async function POST() {
           const data = {
             orderId: o.order_id,
             bucket,
+            runId: run.id,
             receiverName: d.name ?? null,
             receiverPhone: d.phone ?? null,
             address: d.address ?? null,
@@ -147,7 +158,10 @@ export async function POST() {
             weight: o.total_weight ?? null,
             quantity: g.qty || null,
             goodsDesc: g.desc,
-            codAmount: o.payment_method === "cod" ? Math.round(Number(o.gross_revenue) || 0) : 0,
+            // Nama kolom `codAmount` dipertahankan untuk kompatibilitas database lama,
+            // tetapi nilainya adalah TOTAL BAYAR Scalev untuk COD maupun non-COD.
+            // Ke Mengantar, nilai ini dikirim sebagai `COD` atau `goodsValue` sesuai metode.
+            codAmount: Math.round(Number(o.gross_revenue) || 0),
             paymentMethod: o.payment_method ?? null,
             confirmedAt: o.confirmed_time ? new Date(o.confirmed_time) : null,
             lineItems: g.lineItems,
@@ -174,6 +188,14 @@ export async function POST() {
           });
         }),
       );
+    }
+
+    // Simpan snapshot SKU+qty pemenang stok. Ini alokasi lunak: Inventory tidak berubah.
+    // Snapshot akan beralih menjadi AWAITING_PACKING setelah Mengantar mengembalikan resi.
+    for (const o of toProcess) {
+      const allocation = stockResult.allocations.get(o.id);
+      if (!allocation) continue;
+      await saveRunAllocation(prisma, run.id, { scalevOrderId: o.id, orderId: o.order_id }, allocation);
     }
 
     if (unmappedEntries.length > 0) await recordUnmappedItems(prisma, unmappedEntries);

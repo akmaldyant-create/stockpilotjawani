@@ -74,6 +74,7 @@ export type ListResp = {
   buckets: Record<Bucket, Row[]>;
   counts: Record<Bucket, number>;
   lastPulledAt: string | null;
+  activeRunId?: string | null;
 };
 
 export function fmtDate(s: string | null): string {
@@ -329,6 +330,7 @@ export const TAB_META: Record<Bucket, { label: string; icon: LucideIcon; tone: s
 export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; onFixed: () => void }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [warehouseFilter, setWarehouseFilter] = useState("all");
@@ -349,8 +351,17 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     });
   }
 
+  function toggleSelected(scalevOrderId: string) {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(scalevOrderId)) next.delete(scalevOrderId);
+      else next.add(scalevOrderId);
+      return next;
+    });
+  }
+
   async function submitExclude(scalevOrderId: string, orderId: string) {
-    if (!confirm(`Keluarkan order ${orderId} dari alur Input Mengantar?\n\nOrder akan masuk riwayat Dihapus dan masih bisa dikembalikan.`)) return;
+    if (!confirm(`Keluarkan order ${orderId} dari siklus ini?\n\nSlot stoknya langsung diberikan ke prioritas berikutnya. Order dapat dinilai lagi pada tarikan berikutnya.`)) return;
     setFixingId(scalevOrderId);
     try {
       const res = await fetch("/api/input-mengantar/exclude", {
@@ -360,7 +371,11 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Order ${orderId} dikeluarkan dari Input Mengantar`);
+      const replacements = Array.isArray(json.promoted) ? json.promoted : [];
+      const replacementText = replacements.length > 0
+        ? ` ${replacements.map((item: { orderId: string; bucket: string }) => `${item.orderId} menggantikan → ${labelForBucket(item.bucket)}`).join(", ")}.`
+        : " Belum ada order pengganti yang seluruh SKU-nya muat.";
+      toast.success(`Order ${orderId} dikeluarkan dari siklus.${replacementText}`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus order");
@@ -408,48 +423,50 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     }
   }
 
-  async function submitMove(scalevOrderId: string) {
-    setFixingId(scalevOrderId);
+  async function submitBulkKodepos(targetRows: Row[]) {
+    if (targetRows.length === 0) return toast.error("Pilih minimal satu order");
+    const editsToSave = targetRows.map((row) => ({
+      scalevOrderId: row.scalevOrderId,
+      postalCode: (edits[row.scalevOrderId] ?? row.suggestedKodepos ?? row.kodeposCandidates[0]?.kodepos ?? "").trim(),
+    }));
+    const invalidCount = editsToSave.filter((item) => !/^\d{5}$/.test(item.postalCode)).length;
+    if (invalidCount > 0) return toast.error(`${invalidCount} order belum memiliki kodepos 5 digit`);
+    setFixingId("bulk");
     try {
-      const res = await fetch("/api/input-mengantar/move", {
+      const res = await fetch("/api/input-mengantar/fix-kodepos/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scalevOrderId }),
+        body: JSON.stringify({ edits: editsToSave }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Notes sudah dicek → ${labelForBucket(json.bucket)}`);
+      toast.success(`${json.moved?.length ?? 0} order lanjut, ${json.invalid?.length ?? 0} kodepos masih perlu diperbaiki`);
+      setSelectedIds(new Set());
       onFixed();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memindahkan");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan kodepos");
     } finally {
       setFixingId(null);
     }
   }
 
-  async function submitFix(scalevOrderId: string, postalCode: string) {
-    if (!/^\d{5}$/.test(postalCode)) {
-      toast.error("Kodepos harus 5 digit");
-      return;
-    }
-    setFixingId(scalevOrderId);
+  async function submitBulkNotes(targetRows: Row[]) {
+    if (targetRows.length === 0) return toast.error("Pilih minimal satu order");
+    setFixingId("bulk");
     try {
-      const res = await fetch("/api/input-mengantar/fix-kodepos", {
+      const res = await fetch("/api/input-mengantar/move/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scalevOrderId, postalCode }),
+        body: JSON.stringify({ scalevOrderIds: targetRows.map((row) => row.scalevOrderId) }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      if (json.ok) {
-        toast.success(`Kodepos ${postalCode} valid → ${labelForBucket(json.bucket)}`);
-        onFixed();
-      } else {
-        const valid = (json.validCodes ?? []).slice(0, 5).join(", ") || "-";
-        toast.error(`Kodepos tidak cocok. Kode yang valid: ${valid}`);
-      }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memperbaiki kodepos");
+      toast.success(`${json.moved?.length ?? 0} order sudah dicek → Siap Input`);
+      if ((json.diverted?.length ?? 0) > 0) toast.warning(`${json.diverted.length} order kembali ke Kodepos Bermasalah`);
+      setSelectedIds(new Set());
+      onFixed();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menandai notes");
     } finally {
       setFixingId(null);
     }
@@ -499,6 +516,18 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     () => (bucket === "ready" ? [...filteredRows].sort(comparePriorityRow) : filteredRows),
     [bucket, filteredRows],
   );
+  const selectable = bucket === "bad_kodepos" || bucket === "needs_review";
+  const selectedVisibleRows = filteredRows.filter((row) => selectedIds.has(row.scalevOrderId));
+  const allVisibleSelected = selectable && filteredRows.length > 0 && selectedVisibleRows.length === filteredRows.length;
+
+  function toggleAllVisible() {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (allVisibleSelected) filteredRows.forEach((row) => next.delete(row.scalevOrderId));
+      else filteredRows.forEach((row) => next.add(row.scalevOrderId));
+      return next;
+    });
+  }
 
   const showPaymentFilter = bucket === "ready";
   const showWarehouseFilter = (bucket === "ready" || bucket === "stok_kurang") && warehouseOptions.length > 1;
@@ -577,6 +606,17 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     const risky = bucket === "ready" && isRiskyReceiver(r);
     return (
           <TableRow key={r.id} className={risky ? "bg-danger-muted/60 hover:bg-danger-muted" : undefined}>
+            {selectable && (
+              <TableCell className="w-10">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(r.scalevOrderId)}
+                  onChange={() => toggleSelected(r.scalevOrderId)}
+                  aria-label={`Pilih order ${r.orderId}`}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+              </TableCell>
+            )}
             <TableCell className="font-mono text-[12px]">{r.orderId}</TableCell>
             <TableCell className="max-w-[160px] truncate">
               <span className="inline-flex items-center gap-1">
@@ -606,16 +646,6 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                     onChange={(v) => setEdits((s) => ({ ...s, [r.scalevOrderId]: v }))}
                     ariaLabel={`Kodepos pengganti untuk order ${r.orderId}`}
                   />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={fixingId === r.scalevOrderId}
-                    onClick={() =>
-                      submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.suggestedKodepos ?? r.kodeposCandidates[0]?.kodepos ?? "").trim())
-                    }
-                  >
-                    {fixingId === r.scalevOrderId ? "..." : "Simpan & Lanjut"}
-                  </Button>
                 </div>
                 {r.suggestedKodepos ? (
                   <span className="text-[10px] text-muted-foreground">Saran sistem berdasarkan kecamatan: {r.suggestedKodepos}</span>
@@ -627,18 +657,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             {bucket === "stok_kurang" && <TableCell className="max-w-[360px]">{renderStockIssue(r, groupSku)}</TableCell>}
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
-                <div className="flex items-start gap-2">
-                  <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0"
-                    disabled={fixingId === r.scalevOrderId}
-                    onClick={() => submitMove(r.scalevOrderId)}
-                  >
-                    {fixingId === r.scalevOrderId ? "..." : "Tandai Sudah Dicek"}
-                  </Button>
-                </div>
+                <span className="text-[12px] text-warning line-clamp-2">{r.notes}</span>
               </TableCell>
             )}
             {(bucket === "ready" || bucket === "sent") && (
@@ -662,6 +681,21 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
               </TableCell>
             )}
             {bucket !== "stok_kurang" && <TableCell className="text-right tabular-nums">{r.quantity ?? "-"}</TableCell>}
+            {bucket === "needs_review" && (
+              <TableCell className="text-right">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger hover:bg-danger-muted hover:text-danger"
+                  aria-label={`Keluarkan order ${r.orderId} dari siklus`}
+                  disabled={fixingId !== null}
+                  onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {fixingId === r.scalevOrderId ? "..." : "Keluarkan"}
+                </Button>
+              </TableCell>
+            )}
             {bucket === "ready" && (
               <TableCell className="text-right">
                 <Button
@@ -788,6 +822,24 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
           </Button>
         )}
 
+        {selectable && (
+          <>
+            <Button variant="outline" size="sm" onClick={toggleAllVisible} disabled={fixingId === "bulk" || filteredRows.length === 0}>
+              {allVisibleSelected ? "Batal pilih semua" : `Pilih semua yang tampil (${filteredRows.length})`}
+            </Button>
+            {bucket === "bad_kodepos" && (
+              <Button size="sm" onClick={() => submitBulkKodepos(selectedVisibleRows)} disabled={fixingId === "bulk" || selectedVisibleRows.length === 0}>
+                {fixingId === "bulk" ? "Menyimpan..." : `Simpan & Lanjut (${selectedVisibleRows.length})`}
+              </Button>
+            )}
+            {bucket === "needs_review" && (
+              <Button size="sm" onClick={() => submitBulkNotes(selectedVisibleRows)} disabled={fixingId === "bulk" || selectedVisibleRows.length === 0}>
+                {fixingId === "bulk" ? "Menyimpan..." : `Tandai Sudah Dicek (${selectedVisibleRows.length})`}
+              </Button>
+            )}
+          </>
+        )}
+
         <span className="ml-auto whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
           {hasActiveFilters ? `Menampilkan ${filteredRows.length} dari ${rows.length} order` : `${rows.length} order`}
         </span>
@@ -802,6 +854,17 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
           <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
             <TableHeader className="sticky top-0 z-10 shadow-sm">
               <TableRow className="bg-muted/90 hover:bg-muted/90">
+                {selectable && (
+                  <TableHead className="w-10">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleAllVisible}
+                      aria-label="Pilih semua order yang tampil"
+                      className="h-4 w-4 rounded border-border accent-primary"
+                    />
+                  </TableHead>
+                )}
                 <TableHead>Order ID</TableHead>
                 <TableHead>Penerima</TableHead>
                 <TableHead>Tujuan</TableHead>
@@ -815,7 +878,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 {bucket === "sent" && <TableHead>Resi</TableHead>}
                 {bucket === "failed" && <TableHead>Error</TableHead>}
                 {bucket !== "stok_kurang" && <TableHead className="text-right">Qty</TableHead>}
-                {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
+                {(bucket === "ready" || bucket === "needs_review" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>

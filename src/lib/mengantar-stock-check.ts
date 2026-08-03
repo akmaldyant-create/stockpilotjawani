@@ -83,6 +83,18 @@ export type StockClassification =
   | { status: "stok_kurang"; reason: "legacy_unresolvable"; note: string }
   | { status: "stok_kurang"; reason: "insufficient_stock"; note: string };
 
+export type StockAllocation = {
+  warehouseId: string;
+  warehouseName: string;
+  items: { productId: string; quantity: number }[];
+};
+
+export type StockCheckOptions = {
+  // Alokasi run sebelumnya yang sudah dikirim ke Mengantar tetapi belum di-scan Packing.
+  // Nilai ini mengurangi kapasitas pembagian tanpa mengubah Inventory fisik.
+  reservedStock?: ReadonlyMap<string, number>;
+};
+
 /**
  * Ambil rincian barang [{name, qty}] dari 1 order. Prioritas kolom `lineItems`
  * (diisi saat "Tarik Order" sejak fitur ini ada). Order lama tanpa lineItems: fallback
@@ -115,6 +127,7 @@ function resolveLineItems(o: OrderForStockCheck): LineItem[] | null {
 
 export type ClassifyDetailed = {
   classification: Map<string, StockClassification>;
+  allocations: Map<string, StockAllocation>;
   // scalevOrderId order yang bersaing di (produk, gudang) yang stoknya oversubscribe —
   // dipakai lapisan orchestrator agar seluruh calon pemenang memperoleh skor sebelum
   // klasifikasi akhir (skor non-COD hanya untuk tampilan).
@@ -129,10 +142,12 @@ export type ClassifyDetailed = {
 export async function classifyOrdersForSendDetailed(
   prisma: PrismaClient,
   orders: OrderForStockCheck[],
+  opts: StockCheckOptions = {},
 ): Promise<ClassifyDetailed> {
   const result = new Map<string, StockClassification>();
+  const allocations = new Map<string, StockAllocation>();
   const contendedOrderIds = new Set<string>();
-  if (orders.length === 0) return { classification: result, contendedOrderIds };
+  if (orders.length === 0) return { classification: result, allocations, contendedOrderIds };
 
   // Tahap 0: resolve rincian barang; order yang gagal (legacy_unresolvable) langsung
   // diklasifikasi, sisanya lanjut.
@@ -151,7 +166,7 @@ export async function classifyOrdersForSendDetailed(
     lineItemsByOrder.set(o.scalevOrderId, items);
     stage0.push(o);
   }
-  if (stage0.length === 0) return { classification: result, contendedOrderIds };
+  if (stage0.length === 0) return { classification: result, allocations, contendedOrderIds };
 
   // Tahap 1: cocokkan nama barang ke Product lewat ScalevMapping (1 query, tabelnya
   // kecil — pola sama seperti upload/mengantar/route.ts). 1 nama bisa map ke banyak
@@ -199,7 +214,7 @@ export async function classifyOrdersForSendDetailed(
     demandByOrder.set(o.scalevOrderId, demand);
     stage1.push(o);
   }
-  if (stage1.length === 0) return { classification: result, contendedOrderIds };
+  if (stage1.length === 0) return { classification: result, allocations, contendedOrderIds };
 
   // Tahap 2: muat gudang aktif + stok yang relevan (2 query, semua batched).
   const warehouses = await prisma.warehouse.findMany({ where: { isActive: true } });
@@ -212,7 +227,11 @@ export async function classifyOrdersForSendDetailed(
   });
   const stockMap = new Map<string, number>();
   for (const r of inventoryRows) stockMap.set(`${r.productId}_${r.warehouseId}`, Math.max(0, r.quantity));
-  const stockOf = (productId: string, warehouseId: string) => stockMap.get(`${productId}_${warehouseId}`) ?? 0;
+  const effectiveStockMap = new Map(stockMap);
+  for (const [key, quantity] of opts.reservedStock ?? []) {
+    effectiveStockMap.set(key, Math.max(0, (effectiveStockMap.get(key) ?? 0) - Math.max(0, quantity)));
+  }
+  const stockOf = (productId: string, warehouseId: string) => effectiveStockMap.get(`${productId}_${warehouseId}`) ?? 0;
 
   // Tahap 3 (per order, tanpa query DB tambahan): cek apakah gudang yang tertulis di
   // Scalev sendirian sudah cukup. Kalau tidak, cari 1 gudang lain yang standalone cukup
@@ -265,7 +284,7 @@ export async function classifyOrdersForSendDetailed(
     // tertulis, biar munculnya di "stok_kurang" dengan catatan yang jujur.
     forAggregation.push({ order: o, warehouseId: claimedId, demand });
   }
-  if (forAggregation.length === 0) return { classification: result, contendedOrderIds };
+  if (forAggregation.length === 0) return { classification: result, allocations, contendedOrderIds };
 
   // Tahap 4: ALOKASI STOK PER PRIORITAS (bukan lagi "semua kalah"). Order diurut dari
   // prioritas tertinggi (lihat comparePriority: tanggal konfirmasi → COD → skor penerima),
@@ -290,7 +309,7 @@ export async function classifyOrdersForSendDetailed(
   const contendedKeys = new Set<string>();
   const noteByKey = new Map<string, string>();
   for (const [key, total] of totalDemand) {
-    const available = stockMap.get(key) ?? 0;
+    const available = effectiveStockMap.get(key) ?? 0;
     if (total <= available) continue; // cukup buat semua → bukan rebutan
     contendedKeys.add(key);
     const [productId, warehouseId] = key.split("_"); // cuid tidak mengandung "_", aman di-split
@@ -303,7 +322,7 @@ export async function classifyOrdersForSendDetailed(
 
   // 4b. Alokasi greedy mengikuti urutan prioritas.
   const sorted = [...forAggregation].sort((a, b) => comparePriority(a.order, b.order));
-  const remaining = new Map(stockMap); // salinan stok yang dipotong tiap order menang
+  const remaining = new Map(effectiveStockMap); // stok fisik dikurangi alokasi menunggu Packing
   for (const { order, warehouseId, demand } of sorted) {
     // Tandai order yang bersaing agar seluruh calon pemenang ikut dicek skornya.
     for (const productId of demand.keys()) {
@@ -322,6 +341,11 @@ export async function classifyOrdersForSendDetailed(
         remaining.set(k, (remaining.get(k) ?? 0) - qty);
       }
       result.set(order.scalevOrderId, { status: "proceed" });
+      allocations.set(order.scalevOrderId, {
+        warehouseId,
+        warehouseName: whNameById.get(warehouseId) ?? warehouseId,
+        items: [...demand.entries()].map(([productId, quantity]) => ({ productId, quantity })),
+      });
     } else {
       // Kalah rebutan: catat SKU yang bikin dia gak muat (pakai catatan agregat per-key).
       const lines: string[] = [];
@@ -333,15 +357,16 @@ export async function classifyOrdersForSendDetailed(
     }
   }
 
-  return { classification: result, contendedOrderIds };
+  return { classification: result, allocations, contendedOrderIds };
 }
 
 /** Klasifikasi bucket saja (map scalevOrderId → status). Wrapper murni dari versi Detailed. */
 export async function classifyOrdersForSend(
   prisma: PrismaClient,
   orders: OrderForStockCheck[],
+  opts: StockCheckOptions = {},
 ): Promise<Map<string, StockClassification>> {
-  return (await classifyOrdersForSendDetailed(prisma, orders)).classification;
+  return (await classifyOrdersForSendDetailed(prisma, orders, opts)).classification;
 }
 
 /**

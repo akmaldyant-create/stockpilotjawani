@@ -9,25 +9,25 @@ datasource db {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  name           String
-  email          String   @unique
-  hashedPassword String
-  plainPassword  String?  // salinan plaintext utk dilihat OWNER (PIN-gated). Direkam saat create/reset password.
-  role           UserRole @default(OWNER)
-  warehouseId    String?
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  hashedPassword  String
+  plainPassword   String? // salinan plaintext utk dilihat OWNER (PIN-gated). Direkam saat create/reset password.
+  role            UserRole @default(OWNER)
+  warehouseId     String?
   isActive        Boolean  @default(true)
   allowedFeatures String[] @default([])
   createdById     String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  warehouse        Warehouse? @relation(fields: [warehouseId], references: [id])
-  stockMovements   StockMovement[]
-  scannedOutbounds OutboundOrder[]
+  warehouse              Warehouse?      @relation(fields: [warehouseId], references: [id])
+  stockMovements         StockMovement[]
+  scannedOutbounds       OutboundOrder[]
   approvedPurchaseOrders PurchaseOrder[] @relation("POApprover")
-  createdTransfers  StockTransfer[] @relation("TransferCreatedBy")
-  receivedTransfers StockTransfer[] @relation("TransferReceivedBy")
+  createdTransfers       StockTransfer[] @relation("TransferCreatedBy")
+  receivedTransfers      StockTransfer[] @relation("TransferReceivedBy")
 
   @@index([warehouseId])
 }
@@ -40,38 +40,39 @@ enum UserRole {
 }
 
 model Product {
-  id            String   @id @default(cuid())
-  sku           String   @unique
-  name          String
-  category      String?
-  description   String?
-  unit          String   @default("pcs")
-  imageUrl      String?
-  isActive      Boolean  @default(true)
-  reorderEnabled Boolean @default(true)
-  leadTimeDays  Int      @default(5)
-  safetyStock   Int      @default(0)
-  manualHpp     Float?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String   @id @default(cuid())
+  sku            String   @unique
+  name           String
+  category       String?
+  description    String?
+  unit           String   @default("pcs")
+  imageUrl       String?
+  isActive       Boolean  @default(true)
+  reorderEnabled Boolean  @default(true)
+  leadTimeDays   Int      @default(5)
+  safetyStock    Int      @default(0)
+  manualHpp      Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  inventory       Inventory[]
-  stockMovements  StockMovement[]
-  dailySales      DailySales[]
-  stockSnapshots  StockSnapshot[]
-  stockMutations  StockMutation[]
-  scalevMappings  ScalevMapping[]
-  shopeeMappings  ShopeeMapping[]
-  purchaseOrderItems PurchaseOrderItem[]
-  buyLinks           ProductBuyLink[]
-  stockOpnameItems   StockOpnameItem[]
-  gudangMappings     GudangMapping[]
-  outboundOrderItems         OutboundOrderItem[] @relation("OutboundOrderItemProduct")
-  outboundOrderItemOriginals OutboundOrderItem[] @relation("OutboundOrderItemOriginalProduct")
-  returnLogItems     ReturnLogItem[]
-  pendingReturnItems PendingReturnItem[]
-  mengantarOrderItems MengantarOrderItem[]
-  stockTransferItems StockTransferItem[]
+  inventory                  Inventory[]
+  stockMovements             StockMovement[]
+  dailySales                 DailySales[]
+  stockSnapshots             StockSnapshot[]
+  stockMutations             StockMutation[]
+  scalevMappings             ScalevMapping[]
+  shopeeMappings             ShopeeMapping[]
+  purchaseOrderItems         PurchaseOrderItem[]
+  buyLinks                   ProductBuyLink[]
+  stockOpnameItems           StockOpnameItem[]
+  gudangMappings             GudangMapping[]
+  outboundOrderItems         OutboundOrderItem[]  @relation("OutboundOrderItemProduct")
+  outboundOrderItemOriginals OutboundOrderItem[]  @relation("OutboundOrderItemOriginalProduct")
+  returnLogItems             ReturnLogItem[]
+  pendingReturnItems         PendingReturnItem[]
+  mengantarOrderItems        MengantarOrderItem[]
+  stockTransferItems         StockTransferItem[]
+
   @@index([sku])
   @@index([name])
   @@index([category])
@@ -87,19 +88,19 @@ model Warehouse {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  inventory       Inventory[]
-  stockMovements  StockMovement[]
-  stockSnapshots  StockSnapshot[]
-  stockMutations  StockMutation[]
-  purchaseOrders  PurchaseOrder[]
-  shopeeMappings  ShopeeMapping[]
-  stockOpnames    StockOpname[]
-  outboundOrders  OutboundOrder[]
-  returnLogs      ReturnLog[]
-  pendingReturns  PendingReturn[]
-  users           User[]
-  transfersFrom   StockTransfer[] @relation("TransferFrom")
-  transfersTo     StockTransfer[] @relation("TransferTo")
+  inventory      Inventory[]
+  stockMovements StockMovement[]
+  stockSnapshots StockSnapshot[]
+  stockMutations StockMutation[]
+  purchaseOrders PurchaseOrder[]
+  shopeeMappings ShopeeMapping[]
+  stockOpnames   StockOpname[]
+  outboundOrders OutboundOrder[]
+  returnLogs     ReturnLog[]
+  pendingReturns PendingReturn[]
+  users          User[]
+  transfersFrom  StockTransfer[] @relation("TransferFrom")
+  transfersTo    StockTransfer[] @relation("TransferTo")
 }
 
 model Inventory {
@@ -183,7 +184,7 @@ model UnmappedItem {
   id         String   @id @default(cuid())
   itemName   String
   source     String   @default("scalev") // "scalev" | "mengantar"
-  storeId    String?  // FK ke ScalevStore (untuk Scalev source — diisi dari cron)
+  storeId    String? // FK ke ScalevStore (untuk Scalev source — diisi dari cron)
   lastSeen   DateTime @default(now())
   orderCount Int      @default(1)
 
@@ -222,28 +223,28 @@ model Supplier {
 }
 
 model PurchaseOrder {
-  id            String    @id @default(cuid())
-  poNumber      String    @unique
-  source        String    // "shopee" | "wa"
-  shopeeOrderNo String?
-  supplierId    String?
-  warehouseId   String?
-  note          String?
-  status        POStatus  @default(PENDING_APPROVAL)
-  orderDate     DateTime  @default(now())
-  expectedDate  DateTime?
-  receivedDate  DateTime?
-  totalInvoice  Float?
-  invoiceImageUrl  String?
-  paymentProofUrl  String?
-  approvedById  String?
-  approvedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  poNumber        String    @unique
+  source          String // "shopee" | "wa"
+  shopeeOrderNo   String?
+  supplierId      String?
+  warehouseId     String?
+  note            String?
+  status          POStatus  @default(PENDING_APPROVAL)
+  orderDate       DateTime  @default(now())
+  expectedDate    DateTime?
+  receivedDate    DateTime?
+  totalInvoice    Float?
+  invoiceImageUrl String?
+  paymentProofUrl String?
+  approvedById    String?
+  approvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  supplier   Supplier?  @relation(fields: [supplierId], references: [id])
-  warehouse  Warehouse? @relation(fields: [warehouseId], references: [id])
-  approvedBy User?      @relation("POApprover", fields: [approvedById], references: [id])
+  supplier   Supplier?           @relation(fields: [supplierId], references: [id])
+  warehouse  Warehouse?          @relation(fields: [warehouseId], references: [id])
+  approvedBy User?               @relation("POApprover", fields: [approvedById], references: [id])
   items      PurchaseOrderItem[]
 
   @@index([status])
@@ -255,11 +256,11 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderItem {
-  id              String @id @default(cuid())
+  id              String             @id @default(cuid())
   purchaseOrderId String
   productId       String
   quantity        Int
-  buyPrice        Float  @default(0)
+  buyPrice        Float              @default(0)
   adjustedPrice   Float?
   receivedQty     Int?
   approvalStatus  ItemApprovalStatus @default(PENDING)
@@ -291,12 +292,12 @@ model StockMutation {
 }
 
 model ShopeeMapping {
-  id          String  @id @default(cuid())
+  id          String   @id @default(cuid())
   skuInduk    String
   namaVariasi String
   productId   String
   warehouseId String?
-  qtyPerOrder Int     @default(1)
+  qtyPerOrder Int      @default(1)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -325,14 +326,14 @@ enum OpnameStatus {
 }
 
 model StockOpname {
-  id          String       @id @default(cuid())
-  warehouseId String
-  date        DateTime     @db.Date
-  status      OpnameStatus @default(DRAFT)
-  startedAt   DateTime     @default(now())
-  completedAt DateTime?
-  note        String?
-  createdAt   DateTime     @default(now())
+  id               String       @id @default(cuid())
+  warehouseId      String
+  date             DateTime     @db.Date
+  status           OpnameStatus @default(DRAFT)
+  startedAt        DateTime     @default(now())
+  completedAt      DateTime?
+  note             String?
+  createdAt        DateTime     @default(now())
   correctionUsedAt DateTime?
   correctionUsedBy String?
 
@@ -367,20 +368,20 @@ enum OutboundStatus {
 }
 
 model OutboundOrder {
-  id            String         @id @default(cuid())
-  resi          String         @unique
-  channel       String         // "scalev" | "shopee" | "mengantar" | "tiktok"
-  warehouseId   String
-  orderDate     DateTime       @db.Date
-  status        OutboundStatus @default(PENDING)
-  rawItemName   String?
-  scannedAt     DateTime?
-  scannedById   String?
-  packedByName  String?        // nama kang packing dari dropdown manual
-  createdAt     DateTime       @default(now())
+  id           String         @id @default(cuid())
+  resi         String         @unique
+  channel      String // "scalev" | "shopee" | "mengantar" | "tiktok"
+  warehouseId  String
+  orderDate    DateTime       @db.Date
+  status       OutboundStatus @default(PENDING)
+  rawItemName  String?
+  scannedAt    DateTime?
+  scannedById  String?
+  packedByName String? // nama kang packing dari dropdown manual
+  createdAt    DateTime       @default(now())
 
-  warehouse Warehouse          @relation(fields: [warehouseId], references: [id])
-  scannedBy User?              @relation(fields: [scannedById], references: [id])
+  warehouse Warehouse           @relation(fields: [warehouseId], references: [id])
+  scannedBy User?               @relation(fields: [scannedById], references: [id])
   items     OutboundOrderItem[]
 
   @@index([status])
@@ -390,11 +391,11 @@ model OutboundOrder {
 }
 
 model OutboundOrderItem {
-  id                 String  @id @default(cuid())
-  outboundOrderId    String
-  productId          String
-  quantity           Int
-  originalProductId  String? // terisi kalau packer ganti produk saat scan
+  id                String  @id @default(cuid())
+  outboundOrderId   String
+  productId         String
+  quantity          Int
+  originalProductId String? // terisi kalau packer ganti produk saat scan
 
   outboundOrder   OutboundOrder @relation(fields: [outboundOrderId], references: [id], onDelete: Cascade)
   product         Product       @relation("OutboundOrderItemProduct", fields: [productId], references: [id], onDelete: Cascade)
@@ -420,14 +421,14 @@ enum ReturnCondition {
 model ReturnLog {
   id           String          @id @default(cuid())
   resi         String          @unique
-  channel      String          // "mengantar" | "shopee" | "tiktok" | dll
+  channel      String // "mengantar" | "shopee" | "tiktok" | dll
   warehouseId  String
   condition    ReturnCondition
   packedByName String?
   notes        String?
   createdAt    DateTime        @default(now())
 
-  warehouse Warehouse        @relation(fields: [warehouseId], references: [id])
+  warehouse Warehouse       @relation(fields: [warehouseId], references: [id])
   items     ReturnLogItem[]
 
   @@index([condition])
@@ -455,17 +456,17 @@ model ReturnLogItem {
 // disimpan sebagai jejak (bukan dihapus) — hilangnya resi dari API setelah ini
 // nggak akan menghapus row.
 model PendingReturn {
-  id           String   @id @default(cuid())
-  resi         String   @unique
-  channel      String   // "mengantar" untuk sekarang
-  warehouseId  String
-  rawItemName  String?  // GOODS_DESC asli
-  syncedAt     DateTime @default(now())
-  arrivedAt    DateTime? // tanggal paket sampai gudang shipper (dari lastStatusChange API, pod_code=Return POD Scan)
-  receivedAt   DateTime?
-  receivedReturnLogId String? @unique
+  id                  String    @id @default(cuid())
+  resi                String    @unique
+  channel             String // "mengantar" untuk sekarang
+  warehouseId         String
+  rawItemName         String? // GOODS_DESC asli
+  syncedAt            DateTime  @default(now())
+  arrivedAt           DateTime? // tanggal paket sampai gudang shipper (dari lastStatusChange API, pod_code=Return POD Scan)
+  receivedAt          DateTime?
+  receivedReturnLogId String?   @unique
 
-  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  warehouse Warehouse           @relation(fields: [warehouseId], references: [id])
   items     PendingReturnItem[]
 
   @@index([channel])
@@ -498,7 +499,7 @@ model PendingScalevSale {
   id         String   @id @default(cuid())
   itemName   String
   orderDate  DateTime // tanggal sales (sudah di-normalize ke awal hari)
-  quantity   Int      // raw qty dari CSV, akan dikalikan qtyPerOrder saat flush
+  quantity   Int // raw qty dari CSV, akan dikalikan qtyPerOrder saat flush
   source     String   @default("scalev") // "scalev" atau "mengantar" (mengantar pakai mapping yang sama)
   uploadedAt DateTime @default(now())
 
@@ -513,11 +514,11 @@ model PendingShopeeOrder {
   id              String   @id @default(cuid())
   skuInduk        String
   namaVariasi     String
-  orderDate       DateTime @db.Date   // waktuPesananDibuat (untuk DailySales)
-  quantity        Int                  // raw qty, dikalikan qtyPerOrder saat flush
-  resi            String?              // untuk OutboundOrder
-  status          String               // original status dari CSV
-  waktuPengiriman String?              // raw date string untuk outflow date
+  orderDate       DateTime @db.Date // waktuPesananDibuat (untuk DailySales)
+  quantity        Int // raw qty, dikalikan qtyPerOrder saat flush
+  resi            String? // untuk OutboundOrder
+  status          String // original status dari CSV
+  waktuPengiriman String? // raw date string untuk outflow date
   mode            String   @default("both") // "sales" | "outflow" | "both" — mode saat upload
   uploadedAt      DateTime @default(now())
 
@@ -539,7 +540,7 @@ model GudangMapping {
 model ProductBuyLink {
   id        String   @id @default(cuid())
   productId String
-  label     String   // "Shopee - Toko ABC", "Tokopedia", dll
+  label     String // "Shopee - Toko ABC", "Tokopedia", dll
   url       String
   createdAt DateTime @default(now())
 
@@ -564,13 +565,13 @@ model ScalevMapping {
 }
 
 model ScalevStore {
-  id             String   @id @default(cuid())
-  scalevStoreId  Int      @unique
+  id             String  @id @default(cuid())
+  scalevStoreId  Int     @unique
   businessId     Int
   name           String
   customDomain   String?
   logoUrl        String?
-  requireMapping Boolean  @default(false)
+  requireMapping Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -652,10 +653,11 @@ model KodeposRef {
 // Di-upsert per tarikan manual; unique scalevOrderId untuk dedup + anti-dobel kirim.
 // bucket: "ready" | "needs_review" | "bad_kodepos" | "stok_kurang" | "sent" | "failed" | "excluded"
 model InputMengantarOrder {
-  id            String @id @default(cuid())
-  scalevOrderId String @unique // UUID Scalev (bukan angka)
+  id            String  @id @default(cuid())
+  scalevOrderId String  @unique // UUID Scalev (bukan angka)
   orderId       String
   bucket        String
+  runId         String?
 
   receiverName  String?
   receiverPhone String?
@@ -695,7 +697,7 @@ model InputMengantarOrder {
   // Alasan spesifik hambatan gerbang stok. Nama kolom dipertahankan agar migrasi lama aman;
   // nilainya dipakai saat bucket="stok_kurang": "gudang_mismatch" | "unmapped_item" |
   // "origin_unrecognized" | "legacy_unresolvable" | "insufficient_stock".
-  needsReviewReason String?
+  needsReviewReason  String?
 
   // Salinan persis notes Scalev yang terakhir disetujui staf. Kalau notes saat ini berbeda,
   // order wajib kembali melewati bucket "needs_review" sebelum boleh "ready".
@@ -723,9 +725,67 @@ model InputMengantarOrder {
   pulledAt  DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  run InputMengantarRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
   @@index([bucket])
+  @@index([runId])
   @@index([pulledAt])
   @@index([confirmedAt])
+}
+
+// Satu putaran kerja Input Mengantar: tarik → alokasi → kodepos → notes → kirim.
+// Hanya satu run ACTIVE pada satu waktu. Run ditutup setelah kirim sukses atau ketika
+// staf sengaja menarik ulang sehingga kandidat dan alokasi dihitung dari awal.
+model InputMengantarRun {
+  id          String    @id @default(cuid())
+  status      String    @default("ACTIVE") // "ACTIVE" | "CLOSED"
+  closeReason String?
+  startedAt   DateTime  @default(now())
+  closedAt    DateTime?
+
+  orders      InputMengantarOrder[]
+  allocations InputMengantarAllocation[]
+
+  @@index([status])
+  @@index([startedAt])
+}
+
+// Alokasi lunak: TIDAK mengurangi Inventory. Setelah Mengantar membuat resi, status
+// AWAITING_PACKING ikut mengurangi kapasitas alokasi run berikutnya. Scan Packing yang
+// benar-benar mencatat barang keluar mengubahnya menjadi PACKED.
+model InputMengantarAllocation {
+  id                String    @id @default(cuid())
+  runId             String
+  scalevOrderId     String
+  orderId           String
+  resi              String?   @unique
+  warehouseId       String
+  status            String    @default("ALLOCATED") // ALLOCATED | AWAITING_PACKING | UNCERTAIN | PACKED | RELEASED
+  releaseReason     String?
+  allocatedAt       DateTime  @default(now())
+  awaitingPackingAt DateTime?
+  packedAt          DateTime?
+  releasedAt        DateTime?
+
+  run   InputMengantarRun              @relation(fields: [runId], references: [id], onDelete: Cascade)
+  items InputMengantarAllocationItem[]
+
+  @@unique([runId, scalevOrderId])
+  @@index([scalevOrderId])
+  @@index([status])
+  @@index([warehouseId, status])
+}
+
+model InputMengantarAllocationItem {
+  id           String @id @default(cuid())
+  allocationId String
+  productId    String
+  quantity     Int
+
+  allocation InputMengantarAllocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+
+  @@unique([allocationId, productId])
+  @@index([productId])
 }
 
 // Transfer stok antar gudang (mis. Kediri → Depok). PENTING: transfer TIDAK menyentuh
@@ -755,10 +815,10 @@ model StockTransfer {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  fromWarehouse Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
-  toWarehouse   Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id])
-  createdBy     User?     @relation("TransferCreatedBy", fields: [createdById], references: [id])
-  receivedBy    User?     @relation("TransferReceivedBy", fields: [receivedById], references: [id])
+  fromWarehouse Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  toWarehouse   Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  createdBy     User?               @relation("TransferCreatedBy", fields: [createdById], references: [id])
+  receivedBy    User?               @relation("TransferReceivedBy", fields: [receivedById], references: [id])
   items         StockTransferItem[]
 
   @@index([status])
@@ -771,8 +831,8 @@ model StockTransferItem {
   id          String @id @default(cuid())
   transferId  String
   productId   String
-  sentQty     Int    // jumlah yang dikirim dari gudang asal
-  receivedQty Int?   // jumlah aktual diterima gudang tujuan (null selama masih dalam perjalanan)
+  sentQty     Int // jumlah yang dikirim dari gudang asal
+  receivedQty Int? // jumlah aktual diterima gudang tujuan (null selama masih dalam perjalanan)
 
   transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
   product  Product       @relation(fields: [productId], references: [id], onDelete: Cascade)

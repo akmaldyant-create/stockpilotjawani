@@ -8,6 +8,14 @@ import {
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
+async function lockInputMengantarCycle(tx: Prisma.TransactionClient): Promise<void> {
+  // pg_advisory_xact_lock returns PostgreSQL `void`. Prisma cannot deserialize
+  // `void` through $queryRaw, so cast the ignored result to a supported type.
+  await tx.$queryRawUnsafe<Array<{ locked: string }>>(
+    "SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))::text AS locked",
+  );
+}
+
 export type PromotedOrder = {
   scalevOrderId: string;
   orderId: string;
@@ -88,7 +96,7 @@ export async function getActiveInputMengantarRun(db: DbClient) {
 /** Memulai tarikan baru. Alokasi run lama yang belum terkirim dilepas, Inventory tidak berubah. */
 export async function startInputMengantarRun(prisma: PrismaClient, reason = "manual_pull") {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))");
+    await lockInputMengantarCycle(tx);
     const activeRuns = await tx.inputMengantarRun.findMany({ where: { status: "ACTIVE" }, select: { id: true } });
     const activeIds = activeRuns.map((run) => run.id);
     if (activeIds.length > 0) {
@@ -202,7 +210,7 @@ export async function refillInputMengantarRun(db: DbClient, requestedRunId?: str
 
 export async function excludeAndRefillInputMengantar(prisma: PrismaClient, scalevOrderId: string) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))");
+    await lockInputMengantarCycle(tx);
     const run = await tx.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } });
     if (!run) throw new Error("Tidak ada siklus Input Mengantar aktif");
     const order = await tx.inputMengantarOrder.findFirst({ where: { scalevOrderId, runId: run.id } });
@@ -246,7 +254,7 @@ export async function markAllocationUncertain(
 /** Tutup data aktif. Riwayat sent dan alokasi menunggu Packing tetap disimpan. */
 export async function closeActiveInputMengantarRun(prisma: PrismaClient, reason = "send_completed") {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))");
+    await lockInputMengantarCycle(tx);
     const run = await tx.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } });
     if (!run) return null;
     const now = new Date();

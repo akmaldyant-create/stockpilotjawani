@@ -1,9 +1,28 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Truck, RefreshCw, Send, AlertTriangle, ChevronRight, History, ArrowDownUp } from "lucide-react";
+import {
+  Truck,
+  RefreshCw,
+  Send,
+  AlertTriangle,
+  ChevronRight,
+  History,
+  ArrowDownUp,
+  PackageCheck,
+  Warehouse,
+  Banknote,
+} from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { toast } from "sonner";
 import Link from "next/link";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
@@ -19,6 +38,7 @@ export default function InputMengantarPage() {
   const [pulling, setPulling] = useState(false);
   const [sending, setSending] = useState(false);
   const [reprioritizing, setReprioritizing] = useState(false);
+  const [sendReviewOpen, setSendReviewOpen] = useState(false);
   const [tab, setTab] = useState<Bucket>("ready");
 
   const load = useCallback(async () => {
@@ -88,9 +108,9 @@ export default function InputMengantarPage() {
     const ready = data?.buckets.ready ?? [];
     if (ready.length === 0) {
       toast.info("Tidak ada order siap kirim");
+      setSendReviewOpen(false);
       return;
     }
-    if (!confirm(`Kirim ${ready.length} order ke Mengantar sekarang?`)) return;
     setSending(true);
     try {
       const res = await fetch("/api/input-mengantar/send", {
@@ -111,6 +131,7 @@ export default function InputMengantarPage() {
       } else {
         toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${divertedSuffix}`);
       }
+      setSendReviewOpen(false);
       // Setelah kirim, stok berkurang → prioritaskan ulang biar order aktif yang terdampak
       // kembali ke Masalah Stok (dan sebaliknya).
       await reprioritizeThenLoad();
@@ -124,18 +145,33 @@ export default function InputMengantarPage() {
   const counts = data?.counts;
   const rows = data?.buckets[tab] ?? [];
   const unmappedCount = (data?.buckets.stok_kurang ?? []).filter((r) => r.needsReviewReason === "unmapped_item").length;
+  const readySummary = useMemo(() => {
+    const ready = data?.buckets.ready ?? [];
+    const warehouses = new Map<string, number>();
+    for (const row of ready) {
+      const name = row.origin?.trim() || "Gudang belum diketahui";
+      warehouses.set(name, (warehouses.get(name) ?? 0) + 1);
+    }
+    return {
+      orders: ready.length,
+      quantity: ready.reduce((total, row) => total + (row.quantity ?? 0), 0),
+      cod: ready.filter((row) => row.paymentMethod === "cod").length,
+      nonCod: ready.filter((row) => row.paymentMethod !== "cod").length,
+      warehouses: [...warehouses.entries()].sort((a, b) => b[1] - a[1]),
+    };
+  }, [data]);
 
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-6">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-2">
             <Truck className="h-5 w-5 text-primary" /> Input Mengantar
           </h1>
-          <p className="text-[12px] text-muted-foreground">
-            Tarik order Scalev (status in process) → skor COD yang berebut → cek stok → cek kodepos → cek notes → kirim ke Mengantar.
-            {data?.lastPulledAt ? ` Terakhir ditarik: ${fmtDate(data.lastPulledAt)}` : ""}
+          <p className="mt-0.5 text-[12px] text-muted-foreground">
+            Order diperiksa berurutan: stok → kodepos → notes → siap dikirim.
+            {data?.lastPulledAt ? ` Terakhir tarik: ${fmtDate(data.lastPulledAt)}.` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -144,11 +180,11 @@ export default function InputMengantarPage() {
           </Link>
           <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
             <ArrowDownUp className={`h-4 w-4 ${reprioritizing ? "animate-pulse" : ""}`} />
-            {reprioritizing ? "Memprioritaskan..." : "Prioritaskan Ulang"}
+            {reprioritizing ? "Mengecek ulang..." : "Cek Ulang Semua Order"}
           </Button>
           <Button onClick={handlePull} disabled={pulling}>
             <RefreshCw className={`h-4 w-4 ${pulling ? "animate-spin" : ""}`} />
-            {pulling ? "Menarik..." : "Tarik Order Hari Ini"}
+            {pulling ? "Menarik..." : "Tarik Order dari Scalev"}
           </Button>
         </div>
       </div>
@@ -174,7 +210,12 @@ export default function InputMengantarPage() {
           const active = tab === key;
           return (
             <Fragment key={key}>
-              <button onClick={() => setTab(key)} className="flex-1 text-left">
+              <button
+                onClick={() => setTab(key)}
+                className="flex-1 text-left"
+                aria-pressed={active}
+                aria-label={`${meta.label}, ${counts?.[key] ?? 0} order`}
+              >
                 <Card className={`h-full rounded-xl transition-colors ${active ? "ring-2 ring-primary" : "ring-1 ring-border"}`}>
                   <CardContent className="py-3 px-3.5">
                     <Icon className={`h-4 w-4 ${meta.tone} mb-0.5`} />
@@ -196,9 +237,9 @@ export default function InputMengantarPage() {
       {/* Action bar for ready bucket */}
       {tab === "ready" && (
         <div className="flex justify-end gap-2">
-          <Button onClick={handleSendAll} disabled={sending || rows.length === 0} variant="default">
+          <Button onClick={() => setSendReviewOpen(true)} disabled={sending || rows.length === 0} variant="default">
             <Send className="h-4 w-4" />
-            {sending ? "Mengirim..." : `Kirim ${rows.length} ke Mengantar`}
+            {sending ? "Mengirim..." : `Tinjau & Kirim ${rows.length} Order`}
           </Button>
         </div>
       )}
@@ -212,13 +253,74 @@ export default function InputMengantarPage() {
             <div className="py-12 text-center text-muted-foreground">
               <Truck className="h-10 w-10 mx-auto mb-3 opacity-40" />
               <p className="font-medium">Belum ada order di keranjang ini</p>
-              <p className="text-[12px]">Klik &quot;Tarik Order Hari Ini&quot; untuk mulai.</p>
+              <p className="text-[12px]">Klik &quot;Tarik Order dari Scalev&quot; untuk mulai.</p>
             </div>
           ) : (
-            <BucketTable bucket={tab} rows={rows} onFixed={load} />
+            <BucketTable key={tab} bucket={tab} rows={rows} onFixed={load} />
           )}
         </CardContent>
       </Card>
+
+      <Sheet open={sendReviewOpen} onOpenChange={setSendReviewOpen}>
+        <SheetContent className="sm:max-w-md">
+          <SheetHeader className="border-b border-border">
+            <SheetTitle>Tinjau pengiriman ke Mengantar</SheetTitle>
+            <SheetDescription>
+              Sistem akan memeriksa ulang stok, kodepos, dan notes sebelum membuat order. Order yang tidak lagi lolos akan dikembalikan ke tahap masalahnya.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="space-y-4 overflow-y-auto px-4">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-border bg-muted/30 p-3">
+                <PackageCheck className="mb-2 h-4 w-4 text-success" />
+                <p className="text-[11px] text-muted-foreground">Order siap</p>
+                <p className="text-xl font-semibold tabular-nums">{readySummary.orders}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/30 p-3">
+                <Send className="mb-2 h-4 w-4 text-primary" />
+                <p className="text-[11px] text-muted-foreground">Total barang</p>
+                <p className="text-xl font-semibold tabular-nums">{readySummary.quantity}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/30 p-3">
+                <Banknote className="mb-2 h-4 w-4 text-warning" />
+                <p className="text-[11px] text-muted-foreground">COD</p>
+                <p className="text-xl font-semibold tabular-nums">{readySummary.cod}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/30 p-3">
+                <Banknote className="mb-2 h-4 w-4 text-info" />
+                <p className="text-[11px] text-muted-foreground">Non-COD</p>
+                <p className="text-xl font-semibold tabular-nums">{readySummary.nonCod}</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border">
+              <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
+                <Warehouse className="h-4 w-4 text-muted-foreground" />
+                <p className="text-[12px] font-semibold">Pembagian gudang</p>
+              </div>
+              <div className="divide-y divide-border">
+                {readySummary.warehouses.map(([warehouse, total]) => (
+                  <div key={warehouse} className="flex items-center justify-between px-3 py-2 text-[12px]">
+                    <span>{warehouse}</span>
+                    <span className="font-semibold tabular-nums">{total} order</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setSendReviewOpen(false)} disabled={sending}>
+              Batal
+            </Button>
+            <Button onClick={handleSendAll} disabled={sending || readySummary.orders === 0}>
+              <Send className="h-4 w-4" />
+              {sending ? "Mengirim..." : `Kirim ${readySummary.orders} Order`}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

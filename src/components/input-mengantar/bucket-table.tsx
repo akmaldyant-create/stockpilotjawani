@@ -20,14 +20,17 @@ import {
   MapPinOff,
   PackageCheck,
   PackageX,
+  Search,
   Trash2,
   Undo2,
+  X,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { isJavaBaliProvince } from "@/lib/region";
 import Link from "next/link";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export type Row = {
   id: string;
@@ -138,8 +141,13 @@ function isRiskyReceiver(r: Row): boolean {
 
 /** Skor hanya tersedia untuk COD yang benar-benar berebut stok saat proses Tarik Order. */
 function ReceiverScoreCell({ r }: { r: Row }) {
-  if (r.paymentMethod !== "cod") return <span className="text-[11px] text-muted-foreground">—</span>;
-  if (!r.receiverScoreCheckedAt) return <span className="text-[11px] text-muted-foreground">tidak berebut</span>;
+  if (r.paymentMethod !== "cod" || !r.receiverScoreCheckedAt) {
+    return (
+      <span className="text-[11px] text-muted-foreground" title="Skor tidak dipakai karena order ini tidak berebut stok">
+        —
+      </span>
+    );
+  }
   if (!r.receiverScoreTotal) return <span className="text-muted-foreground">-</span>;
   return (
     <div className="flex flex-col gap-0.5">
@@ -164,10 +172,12 @@ function KodeposAutocomplete({
   value,
   candidates,
   onChange,
+  ariaLabel,
 }: {
   value: string;
   candidates: Row["kodeposCandidates"];
   onChange: (v: string) => void;
+  ariaLabel: string;
 }) {
   const [open, setOpen] = useState(false);
   const filtered = value ? candidates.filter((c) => c.kodepos.startsWith(value)) : candidates;
@@ -180,6 +190,7 @@ function KodeposAutocomplete({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder="kodepos"
+        aria-label={ariaLabel}
         inputMode="numeric"
         className="h-8 w-24 font-mono text-[12px]"
       />
@@ -222,7 +233,28 @@ function parseShortages(note: string | null): SkuShortage[] {
   return out;
 }
 
-type StokKurangGroup = { sku: string; shortages: SkuShortage[]; rows: Row[]; oldestPulledAt: string };
+type StokKurangGroup = {
+  key: string;
+  label: string;
+  issueReason: string;
+  shortages: SkuShortage[];
+  rows: Row[];
+  oldestPulledAt: string;
+};
+
+const STOCK_ISSUE_META: Record<string, { label: string; description: string }> = {
+  insufficient_stock: { label: "Stok tidak cukup", description: "stok habis atau kalah urutan prioritas" },
+  unmapped_item: { label: "Produk belum dipetakan", description: "produk belum terhubung ke SKU StockPilot" },
+  gudang_mismatch: { label: "Gudang perlu dipindahkan", description: "stok tersedia di gudang lain" },
+  origin_unrecognized: { label: "Gudang asal tidak dikenali", description: "nama gudang Scalev perlu dipilih manual" },
+  legacy_unresolvable: { label: "Data order lama tidak lengkap", description: "rincian barang belum dapat diperiksa" },
+  other: { label: "Masalah stok lainnya", description: "data order perlu diperiksa" },
+};
+
+function stockIssueReason(r: Row, shortages = parseShortages(r.validationNote)): string {
+  if (shortages.length > 0) return "insufficient_stock";
+  return r.needsReviewReason && r.needsReviewReason in STOCK_ISSUE_META ? r.needsReviewReason : "other";
+}
 
 /** Kelompokkan order masalah stok per SKU. Tidak ada aksi bypass manual; order hanya dapat
  * maju setelah penyebab gerbang stok selesai dan evaluator menyatakan stoknya lolos.
@@ -236,14 +268,23 @@ function buildStokKurangGroups(rows: Row[]): StokKurangGroup[] {
   const groups = new Map<string, StokKurangGroup>();
   for (const r of rows) {
     const shortages = parseShortages(r.validationNote);
-    const keys = shortages.length > 0 ? [...new Set(shortages.map((s) => s.sku))] : ["Lainnya"];
-    for (const key of keys) {
-      let g = groups.get(key);
+    const reason = stockIssueReason(r, shortages);
+    const keys = shortages.length > 0 ? [...new Set(shortages.map((s) => `sku:${s.sku}`))] : [`issue:${reason}`];
+    for (const groupKey of keys) {
+      const sku = groupKey.startsWith("sku:") ? groupKey.slice(4) : null;
+      let g = groups.get(groupKey);
       if (!g) {
-        g = { sku: key, shortages: [], rows: [], oldestPulledAt: r.pulledAt };
-        groups.set(key, g);
+        g = {
+          key: groupKey,
+          label: sku ? `SKU ${sku}` : STOCK_ISSUE_META[reason].label,
+          issueReason: sku ? "insufficient_stock" : reason,
+          shortages: [],
+          rows: [],
+          oldestPulledAt: r.pulledAt,
+        };
+        groups.set(groupKey, g);
       }
-      for (const s of shortages.filter((x) => x.sku === key)) {
+      for (const s of shortages.filter((x) => x.sku === sku)) {
         if (!g.shortages.some((x) => x.sku === s.sku && x.warehouse === s.warehouse)) g.shortages.push(s);
       }
       g.rows.push(r);
@@ -272,25 +313,28 @@ export const TAB_META: Record<Bucket, { label: string; icon: LucideIcon; tone: s
 export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; onFixed: () => void }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
-  // Grup SKU di tab Masalah Stok tertutup by default (bisa numpuk banyak order per SKU).
-  // Key = nama SKU, jadi status buka/tutup tetap nyantol saat daftar berubah.
-  const [expandedSkus, setExpandedSkus] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [warehouseFilter, setWarehouseFilter] = useState("all");
+  const [issueFilter, setIssueFilter] = useState("all");
+  // Grup masalah stok tertutup by default. Key stabil per SKU atau jenis masalah.
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   function labelForBucket(value: string): string {
     return value in TAB_META ? TAB_META[value as Bucket].label : value;
   }
 
-  function toggleSkuGroup(sku: string) {
-    setExpandedSkus((prev) => {
+  function toggleStockGroup(key: string) {
+    setExpandedGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(sku)) next.delete(sku);
-      else next.add(sku);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   }
 
   async function submitExclude(scalevOrderId: string, orderId: string) {
-    if (!confirm(`Hapus order ${orderId}? Order ini gak akan diinput ke Mengantar.`)) return;
+    if (!confirm(`Keluarkan order ${orderId} dari alur Input Mengantar?\n\nOrder akan masuk riwayat Dihapus dan masih bisa dikembalikan.`)) return;
     setFixingId(scalevOrderId);
     try {
       const res = await fetch("/api/input-mengantar/exclude", {
@@ -300,7 +344,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Order ${orderId} dihapus`);
+      toast.success(`Order ${orderId} dikeluarkan dari Input Mengantar`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus order");
@@ -328,7 +372,8 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     }
   }
 
-  async function submitFixGudang(scalevOrderId: string, warehouseName?: string) {
+  async function submitFixGudang(scalevOrderId: string, orderId: string, warehouseName: string) {
+    if (!confirm(`Pindahkan order ${orderId} ke gudang ${warehouseName}?\n\nSetelah dipindahkan, seluruh gerbang akan diperiksa ulang.`)) return;
     setFixingId(scalevOrderId);
     try {
       const res = await fetch("/api/input-mengantar/fix-gudang", {
@@ -357,7 +402,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Notes disetujui → ${labelForBucket(json.bucket)}`);
+      toast.success(`Notes sudah dicek → ${labelForBucket(json.bucket)}`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memindahkan");
@@ -394,17 +439,58 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     }
   }
 
+  const warehouseOptions = useMemo(
+    () => [...new Set(rows.map((r) => r.origin?.trim()).filter((value): value is string => Boolean(value)))].sort(),
+    [rows],
+  );
+  const issueOptions = useMemo(() => [...new Set(rows.map((r) => stockIssueReason(r)))], [rows]);
+
+  const filteredRows = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("id-ID");
+    return rows.filter((r) => {
+      if (query) {
+        const haystack = [
+          r.orderId,
+          r.receiverName,
+          r.kecamatan,
+          r.city,
+          r.postalCode,
+          r.goodsDesc,
+          r.validationNote,
+          r.notes,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLocaleLowerCase("id-ID");
+        if (!haystack.includes(query)) return false;
+      }
+      if (paymentFilter === "cod" && r.paymentMethod !== "cod") return false;
+      if (paymentFilter === "non_cod" && r.paymentMethod === "cod") return false;
+      if (warehouseFilter !== "all" && r.origin?.trim() !== warehouseFilter) return false;
+      if (issueFilter !== "all" && stockIssueReason(r) !== issueFilter) return false;
+      return true;
+    });
+  }, [issueFilter, paymentFilter, rows, search, warehouseFilter]);
+
   const groupedStokKurang = useMemo(
-    () => (bucket === "stok_kurang" ? buildStokKurangGroups(rows) : []),
-    [bucket, rows],
+    () => (bucket === "stok_kurang" ? buildStokKurangGroups(filteredRows) : []),
+    [bucket, filteredRows],
   );
 
   // Di keranjang Siap Input, tampilkan urut prioritas fulfillment juga (paling atas = paling
   // didahulukan) biar konsisten dengan urutan alokasi stok.
   const displayRows = useMemo(
-    () => (bucket === "ready" ? [...rows].sort(comparePriorityRow) : rows),
-    [bucket, rows],
+    () => (bucket === "ready" ? [...filteredRows].sort(comparePriorityRow) : filteredRows),
+    [bucket, filteredRows],
   );
+
+  const showPaymentFilter = bucket === "ready" || bucket === "stok_kurang";
+  const showWarehouseFilter = (bucket === "ready" || bucket === "stok_kurang") && warehouseOptions.length > 1;
+  const showIssueFilter = bucket === "stok_kurang";
+  const hasActiveFilters = Boolean(search) || paymentFilter !== "all" || warehouseFilter !== "all" || issueFilter !== "all";
+  const showScoreColumn =
+    (bucket === "ready" || bucket === "stok_kurang") &&
+    filteredRows.some((r) => r.paymentMethod === "cod" && Boolean(r.receiverScoreCheckedAt));
 
   function renderStockIssue(r: Row) {
     if (r.needsReviewReason === "gudang_mismatch") {
@@ -416,7 +502,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             variant="outline"
             className="shrink-0"
             disabled={fixingId === r.scalevOrderId || !r.suggestedWarehouse}
-            onClick={() => submitFixGudang(r.scalevOrderId)}
+            onClick={() => r.suggestedWarehouse && submitFixGudang(r.scalevOrderId, r.orderId, r.suggestedWarehouse)}
           >
             {fixingId === r.scalevOrderId ? "..." : `Pindah ke ${r.suggestedWarehouse}`}
           </Button>
@@ -434,7 +520,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 size="sm"
                 variant="outline"
                 disabled={fixingId === r.scalevOrderId}
-                onClick={() => submitFixGudang(r.scalevOrderId, wh)}
+                onClick={() => submitFixGudang(r.scalevOrderId, r.orderId, wh)}
               >
                 {wh}
               </Button>
@@ -488,6 +574,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                     value={edits[r.scalevOrderId] ?? r.suggestedKodepos ?? r.kodeposCandidates[0]?.kodepos ?? ""}
                     candidates={r.kodeposCandidates}
                     onChange={(v) => setEdits((s) => ({ ...s, [r.scalevOrderId]: v }))}
+                    ariaLabel={`Kodepos pengganti untuk order ${r.orderId}`}
                   />
                   <Button
                     size="sm"
@@ -501,7 +588,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                   </Button>
                 </div>
                 {r.suggestedKodepos ? (
-                  <span className="text-[10px] text-muted-foreground">saran: {r.suggestedKodepos}</span>
+                  <span className="text-[10px] text-muted-foreground">Saran sistem berdasarkan kecamatan: {r.suggestedKodepos}</span>
                 ) : (
                   <span className="text-[10px] text-muted-foreground">{r.validationNote ?? "cek manual"}</span>
                 )}
@@ -519,7 +606,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                     disabled={fixingId === r.scalevOrderId}
                     onClick={() => submitMove(r.scalevOrderId)}
                   >
-                    {fixingId === r.scalevOrderId ? "..." : "Setujui Notes"}
+                    {fixingId === r.scalevOrderId ? "..." : "Tandai Sudah Dicek"}
                   </Button>
                 </div>
               </TableCell>
@@ -533,7 +620,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             {(bucket === "ready" || bucket === "stok_kurang") && (
               <TableCell className="text-[12px] whitespace-nowrap">{fmtDateOnly(r.confirmedAt)}</TableCell>
             )}
-            {(bucket === "ready" || bucket === "stok_kurang") && (
+            {showScoreColumn && (
               <TableCell>
                 <ReceiverScoreCell r={r} />
               </TableCell>
@@ -553,13 +640,15 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             {bucket === "ready" && (
               <TableCell className="text-right">
                 <Button
-                  size="icon-sm"
-                  variant="destructive"
-                  title="Hapus dari Siap Input"
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger hover:bg-danger-muted hover:text-danger"
+                  aria-label={`Keluarkan order ${r.orderId} dari Siap Input`}
                   disabled={fixingId === r.scalevOrderId}
                   onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
+                  {fixingId === r.scalevOrderId ? "..." : "Keluarkan"}
                 </Button>
               </TableCell>
             )}
@@ -579,13 +668,15 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             {bucket === "stok_kurang" && (
               <TableCell className="text-right">
                 <Button
-                  size="icon-sm"
-                  variant="destructive"
-                  title="Hapus order ini"
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger hover:bg-danger-muted hover:text-danger"
+                  aria-label={`Keluarkan order ${r.orderId} dari Masalah Stok`}
                   disabled={fixingId === r.scalevOrderId}
                   onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
+                  {fixingId === r.scalevOrderId ? "..." : "Keluarkan"}
                 </Button>
               </TableCell>
             )}
@@ -593,64 +684,156 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     );
   }
 
+  const stockColumnCount = 9 + (showScoreColumn ? 1 : 0);
+
   return (
-    <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
-      <TableHeader>
-        <TableRow className="bg-muted/50 hover:bg-muted/50">
-          <TableHead>Order ID</TableHead>
-          <TableHead>Penerima</TableHead>
-          <TableHead>Tujuan</TableHead>
-          <TableHead>Kodepos</TableHead>
-          {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
-          {bucket === "stok_kurang" && <TableHead>Masalah / Tindakan</TableHead>}
-          {bucket === "needs_review" && <TableHead>Notes yang Perlu Dicek</TableHead>}
-          {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
-          {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Tgl Konfirmasi</TableHead>}
-          {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Skor Penerima</TableHead>}
-          {bucket === "stok_kurang" && <TableHead>Pembayaran</TableHead>}
-          {bucket === "sent" && <TableHead>Resi</TableHead>}
-          {bucket === "failed" && <TableHead>Error</TableHead>}
-          <TableHead className="text-right">Qty</TableHead>
-          {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {bucket === "stok_kurang"
-          ? groupedStokKurang.map((g) => {
-              const isExpanded = expandedSkus.has(g.sku);
-              return (
-                <Fragment key={g.sku}>
-                  <TableRow
-                    className="cursor-pointer bg-muted/40 select-none hover:bg-muted/60"
-                    onClick={() => toggleSkuGroup(g.sku)}
-                    aria-expanded={isExpanded}
-                  >
-                    <TableCell colSpan={10} className="py-1.5">
-                      <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold normal-case tracking-normal text-foreground">
-                        {isExpanded ? (
-                          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        )}
-                        <PackageX className="h-3.5 w-3.5 text-danger shrink-0" />
-                        SKU {g.sku}
-                        <span className="font-normal text-muted-foreground">
-                          · {g.rows.length} order ·{" "}
-                          {g.shortages.length > 0
-                            ? g.shortages
-                                .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
-                                .join(" · ")
-                            : "masalah pemetaan/gudang/data stok"}
-                        </span>
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                  {isExpanded && g.rows.map((r) => renderRow(r))}
-                </Fragment>
-              );
-            })
-          : displayRows.map((r) => renderRow(r))}
-      </TableBody>
-    </Table>
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-3 py-2">
+        <div className="relative min-w-[260px] max-w-sm flex-1">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari Order ID, penerima, SKU, atau tujuan..."
+            aria-label="Cari order Input Mengantar"
+            className="h-8 pl-8 text-[12px]"
+          />
+        </div>
+
+        {showIssueFilter && (
+          <Select value={issueFilter} onValueChange={(value) => setIssueFilter(value ?? "all")}>
+            <SelectTrigger className="w-[210px] text-[12px]" aria-label="Filter jenis masalah stok">
+              <SelectValue>
+                {(value: string | null) => (value && value !== "all" ? STOCK_ISSUE_META[value]?.label : "Semua masalah stok")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua masalah stok</SelectItem>
+              {issueOptions.map((value) => (
+                <SelectItem key={value} value={value}>{STOCK_ISSUE_META[value].label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        {showWarehouseFilter && (
+          <Select value={warehouseFilter} onValueChange={(value) => setWarehouseFilter(value ?? "all")}>
+            <SelectTrigger className="w-[170px] text-[12px]" aria-label="Filter gudang">
+              <SelectValue>
+                {(value: string | null) => (!value || value === "all" ? "Semua gudang" : value)}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua gudang</SelectItem>
+              {warehouseOptions.map((warehouse) => (
+                <SelectItem key={warehouse} value={warehouse}>{warehouse}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        {showPaymentFilter && (
+          <Select value={paymentFilter} onValueChange={(value) => setPaymentFilter(value ?? "all")}>
+            <SelectTrigger className="w-[145px] text-[12px]" aria-label="Filter pembayaran">
+              <SelectValue>
+                {(value: string | null) => (value === "cod" ? "COD" : value === "non_cod" ? "Non-COD" : "Semua pembayaran")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua pembayaran</SelectItem>
+              <SelectItem value="cod">COD</SelectItem>
+              <SelectItem value="non_cod">Non-COD</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+
+        {hasActiveFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearch("");
+              setPaymentFilter("all");
+              setWarehouseFilter("all");
+              setIssueFilter("all");
+            }}
+          >
+            <X className="h-3.5 w-3.5" />
+            Reset filter
+          </Button>
+        )}
+
+        <span className="ml-auto whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+          {hasActiveFilters ? `Menampilkan ${filteredRows.length} dari ${rows.length} order` : `${rows.length} order`}
+        </span>
+      </div>
+
+      {filteredRows.length === 0 ? (
+        <div className="py-12 text-center text-[12px] text-muted-foreground">
+          Tidak ada order yang cocok dengan pencarian atau filter.
+        </div>
+      ) : (
+        <div className="max-h-[calc(100vh-360px)] min-h-[220px] overflow-auto [&>[data-slot=table-container]]:overflow-visible">
+          <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
+            <TableHeader className="sticky top-0 z-10 shadow-sm">
+              <TableRow className="bg-muted/90 hover:bg-muted/90">
+                <TableHead>Order ID</TableHead>
+                <TableHead>Penerima</TableHead>
+                <TableHead>Tujuan</TableHead>
+                <TableHead>Kodepos</TableHead>
+                {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
+                {bucket === "stok_kurang" && <TableHead>Masalah / Tindakan</TableHead>}
+                {bucket === "needs_review" && <TableHead>Notes yang Perlu Dicek</TableHead>}
+                {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
+                {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Tgl Konfirmasi</TableHead>}
+                {showScoreColumn && <TableHead>Skor (Perebutan)</TableHead>}
+                {bucket === "stok_kurang" && <TableHead>Pembayaran</TableHead>}
+                {bucket === "sent" && <TableHead>Resi</TableHead>}
+                {bucket === "failed" && <TableHead>Error</TableHead>}
+                <TableHead className="text-right">Qty</TableHead>
+                {(bucket === "ready" || bucket === "excluded" || bucket === "stok_kurang") && <TableHead className="text-right">Aksi</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {bucket === "stok_kurang"
+                ? groupedStokKurang.map((group) => {
+                    const isExpanded = expandedGroups.has(group.key);
+                    const detail =
+                      group.shortages.length > 0
+                        ? group.shortages
+                            .map((shortage) => `gudang ${shortage.warehouse}: butuh ${shortage.needed} dari ${shortage.ordersCount} order, stok ${shortage.available}`)
+                            .join(" · ")
+                        : STOCK_ISSUE_META[group.issueReason].description;
+                    return (
+                      <Fragment key={group.key}>
+                        <TableRow className="bg-muted/40 select-none hover:bg-muted/60">
+                          <TableCell colSpan={stockColumnCount} className="p-0">
+                            <button
+                              type="button"
+                              className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px] font-semibold normal-case tracking-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                              onClick={() => toggleStockGroup(group.key)}
+                              aria-expanded={isExpanded}
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              )}
+                              <PackageX className="h-3.5 w-3.5 shrink-0 text-danger" />
+                              {group.label}
+                              <span className="font-normal text-muted-foreground">· {group.rows.length} order · {detail}</span>
+                            </button>
+                          </TableCell>
+                        </TableRow>
+                        {isExpanded && group.rows.map((row) => renderRow(row))}
+                      </Fragment>
+                    );
+                  })
+                : displayRows.map((row) => renderRow(row))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
   );
 }

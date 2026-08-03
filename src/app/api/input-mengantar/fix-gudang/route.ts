@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 15;
 
-// Perbaiki gudang order di keranjang "needs_review" yang sebabnya gudang_mismatch
+// Perbaiki gudang order di keranjang "stok_kurang" yang sebabnya gudang_mismatch
 // (stok ada di gudang lain) atau origin_unrecognized (nama gudang Scalev tak dikenal).
 // `warehouseName` opsional: kalau kosong, pakai saran sistem (order.suggestedWarehouse).
 // Aman menulis nama pendek (mis. "Depok") ke `origin` — pickPickupByName tetap
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
 
     const order = await prisma.inputMengantarOrder.findUnique({ where: { scalevOrderId } });
     if (!order) return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
-    if (order.bucket !== "needs_review" || !["gudang_mismatch", "origin_unrecognized"].includes(order.needsReviewReason ?? "")) {
+    if (order.bucket !== "stok_kurang" || !["gudang_mismatch", "origin_unrecognized"].includes(order.needsReviewReason ?? "")) {
       return NextResponse.json({ error: "Order ini bukan kasus gudang salah/tidak dikenali" }, { status: 400 });
     }
 
@@ -31,9 +32,11 @@ export async function POST(request: NextRequest) {
 
     await prisma.inputMengantarOrder.update({
       where: { scalevOrderId },
-      data: { origin: warehouse.name, bucket: "ready", suggestedWarehouse: null, needsReviewReason: null, validationNote: null },
+      data: { origin: warehouse.name },
     });
-    return NextResponse.json({ ok: true, bucket: "ready", origin: warehouse.name });
+    await reprioritizeInputMengantar(prisma);
+    const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
+    return NextResponse.json({ ok: true, bucket: updated.bucket, origin: warehouse.name });
   } catch (e) {
     console.error("fix-gudang error:", e);
     return NextResponse.json({ error: "Gagal: " + (e instanceof Error ? e.message : "Unknown") }, { status: 500 });

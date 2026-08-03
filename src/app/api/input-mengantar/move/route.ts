@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
+import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 30;
 
-// Pindahkan order dari "needs_review" (sudah dicek notes-nya oleh user) ke "ready".
-// Order needs_review BELUM divalidasi kodepos saat pull (disisihkan karena ada notes),
-// jadi divalidasi di sini: valid → ready; tidak valid → bad_kodepos (biar diperbaiki).
+// Setujui notes pada gerbang "Perlu Dicek". Kodepos diverifikasi lagi sebagai pengaman,
+// lalu SELURUH state machine dijalankan ulang; route ini tidak pernah menulis "ready" langsung.
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
 
     const order = await prisma.inputMengantarOrder.findUnique({ where: { scalevOrderId } });
     if (!order) return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
-    if (order.bucket === "sent") return NextResponse.json({ error: "Order sudah terkirim" }, { status: 400 });
+    if (order.bucket !== "needs_review") return NextResponse.json({ error: "Order bukan di gerbang Perlu Dicek" }, { status: 400 });
+    if (!order.notes?.trim()) return NextResponse.json({ error: "Order tidak memiliki notes untuk disetujui" }, { status: 400 });
 
     const [res] = await validateKodeposBatch(prisma, [
       { province: order.province, city: order.city, kecamatan: order.kecamatan, postalCode: order.postalCode },
@@ -24,9 +25,11 @@ export async function POST(request: NextRequest) {
     if (res.valid) {
       await prisma.inputMengantarOrder.update({
         where: { scalevOrderId },
-        data: { bucket: "ready", suggestedKodepos: null, validationNote: null },
+        data: { reviewedNotes: order.notes },
       });
-      return NextResponse.json({ ok: true, bucket: "ready" });
+      await reprioritizeInputMengantar(prisma);
+      const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
+      return NextResponse.json({ ok: true, bucket: updated.bucket });
     }
 
     // Kodepos bermasalah → alihkan ke bad_kodepos supaya user perbaiki kodepos dulu.

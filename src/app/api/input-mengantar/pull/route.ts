@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { listInProcessForInput, type ScalevInputOrderRaw } from "@/lib/scalev-client";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { recordUnmappedItems } from "@/lib/mengantar-stock-check";
-import { classifyWithAutoScore, finalizeBucket, type PriorityOrder } from "@/lib/mengantar-prioritize";
+import { classifyWithAutoScore, finalizeBucket, hasPendingNotes, type PriorityOrder } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 300;
 
@@ -37,16 +37,14 @@ export async function POST() {
     const orders = await listInProcessForInput();
     const currentIds = orders.map((o) => o.id);
 
-    // Jangan proses ulang order yang SUDAH terkirim ATAU sengaja di-hapus user (idempotensi
-    // + biar order yg di-exclude gak balik lagi ke "ready" selama masih in_process di Scalev).
-    const skipIds = new Set(
-      (
-        await prisma.inputMengantarOrder.findMany({
-          where: { scalevOrderId: { in: currentIds }, bucket: { in: ["sent", "excluded"] } },
-          select: { scalevOrderId: true },
-        })
-      ).map((x) => x.scalevOrderId),
-    );
+    // Muat state lama untuk menjaga persetujuan notes yang isinya belum berubah. Order yang
+    // sudah terkirim/dihapus tetap tidak ditarik ulang selama masih in_process di Scalev.
+    const existingRows = await prisma.inputMengantarOrder.findMany({
+      where: { scalevOrderId: { in: currentIds } },
+      select: { scalevOrderId: true, bucket: true, reviewedNotes: true },
+    });
+    const existingById = new Map(existingRows.map((x) => [x.scalevOrderId, x]));
+    const skipIds = new Set(existingRows.filter((x) => ["sent", "excluded"].includes(x.bucket)).map((x) => x.scalevOrderId));
 
     const toProcess = orders.filter((o) => !skipIds.has(o.id));
 
@@ -78,11 +76,13 @@ export async function POST() {
       receiverPhone: o.destination_address?.phone ?? null,
       courier: courierMengantar(o),
       receiverScoreCheckedAt: null,
+      receiverScoreTotal: null,
+      receiverScoreRts: null,
+      receiverScoreUndelivered: null,
     }));
-    // maxScoreFetch: 0 — Tarik Order sudah berat (paginate Scalev + upsert ratusan row);
-    // jangan tambah panggilan skor ~2dtk/order di sini (risiko lewat 60s Vercel). Prioritas
-    // pakai tanggal+COD+skor-cache; auto-cek skor diurus saat Reprioritas (halaman dibuka).
-    const stockClassification = await classifyWithAutoScore(prisma, stockInputs, { maxScoreFetch: 0 });
+    // Dua lintasan di dalam fungsi ini memastikan API skor hanya dipanggil untuk COD yang
+    // benar-benar berebut stok, lalu pembagian stok final diulang memakai skor tersebut.
+    const stockClassification = await classifyWithAutoScore(prisma, stockInputs);
 
     // TAHAP 2: kodepos — cuma untuk order yang lolos tahap stok.
     const passedStockIdx: number[] = [];
@@ -113,16 +113,16 @@ export async function POST() {
           const stockC = stockClassification.get(o.id)!;
 
           // Rekam barang belum ke-mapping (efek samping yang tidak ditangani finalizeBucket).
-          if (stockC.status === "needs_review" && stockC.reason === "unmapped_item") {
+          if (stockC.status === "stok_kurang" && stockC.reason === "unmapped_item") {
             stockC.unmappedNames.forEach((n) => unmappedEntries.push({ name: n, storeId: storeIdByIdx[idx] }));
           }
 
           // Bucket akhir lewat gerbang bersama: stok → kodepos → notes.
-          const hasNotes = !!(o.notes && String(o.notes).trim());
+          const pendingNotes = hasPendingNotes(o.notes, existingById.get(o.id)?.reviewedNotes);
           const { bucket, suggestedKodepos, validationNote, needsReviewReason, suggestedWarehouse } = finalizeBucket(
             stockC,
             validByIdx.get(idx),
-            hasNotes,
+            pendingNotes,
           );
           counts[bucket]++;
 
@@ -153,6 +153,15 @@ export async function POST() {
             validationNote,
             needsReviewReason,
             suggestedWarehouse,
+            ...(stockInputs[idx].receiverScoreCheckedAt
+              ? {
+                  receiverScoreRate: stockInputs[idx].receiverScoreRate,
+                  receiverScoreTotal: stockInputs[idx].receiverScoreTotal,
+                  receiverScoreRts: stockInputs[idx].receiverScoreRts,
+                  receiverScoreUndelivered: stockInputs[idx].receiverScoreUndelivered,
+                  receiverScoreCheckedAt: stockInputs[idx].receiverScoreCheckedAt,
+                }
+              : {}),
           };
 
           return prisma.inputMengantarOrder.upsert({

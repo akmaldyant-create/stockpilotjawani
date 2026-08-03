@@ -3,15 +3,10 @@
 // (tidak menulis ke DB) — pola sama seperti validateKodeposBatch() di kodepos.ts,
 // supaya bisa dites langsung lewat script tsx tanpa efek samping.
 //
-// Aturan (lihat plan "Cek Gudang & Stok Sebelum Kirim ke Mengantar"):
-//  1. Gudang di Scalev (origin) tidak punya stok tapi gudang lain punya → "needs_review"
-//     (gudang_mismatch), TIDAK auto-pindah — manusia yang konfirmasi.
-//  2. Total kebutuhan stok di 1 gudang untuk SEMUA order yang mau dikirim bareng melebihi
-//     stok yang ada (termasuk kasus rebutan antar order) → SEMUA order yang nyumbang ke
-//     situ masuk "stok_kurang", bukan cuma sebagian — sistem tidak boleh diam-diam milih
-//     pemenang.
-//  3. Barang yang namanya belum ke-mapping ke Product/SKU → diblokir ("needs_review",
-//     unmapped_item).
+// Semua hambatan di gerbang pertama tetap berada di bucket "stok_kurang" (ditampilkan sebagai
+// "Masalah Stok"): stok habis/kalah prioritas, gudang salah/tidak dikenali, produk belum
+// dipetakan, atau rincian barang lama tidak bisa dibaca. Bucket "needs_review" hanya untuk
+// notes, setelah order lolos stok DAN kodepos.
 
 import type { PrismaClient } from "@prisma/client";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
@@ -80,11 +75,11 @@ export function comparePriority(a: OrderForStockCheck, b: OrderForStockCheck): n
 
 export type StockClassification =
   | { status: "proceed" }
-  | { status: "needs_review"; reason: "gudang_mismatch"; suggestedWarehouse: string | null; note: string }
-  | { status: "needs_review"; reason: "unmapped_item"; note: string; unmappedNames: string[] }
-  | { status: "needs_review"; reason: "origin_unrecognized"; note: string }
-  | { status: "needs_review"; reason: "legacy_unresolvable"; note: string }
-  | { status: "stok_kurang"; note: string };
+  | { status: "stok_kurang"; reason: "gudang_mismatch"; suggestedWarehouse: string | null; note: string }
+  | { status: "stok_kurang"; reason: "unmapped_item"; note: string; unmappedNames: string[] }
+  | { status: "stok_kurang"; reason: "origin_unrecognized"; note: string }
+  | { status: "stok_kurang"; reason: "legacy_unresolvable"; note: string }
+  | { status: "stok_kurang"; reason: "insufficient_stock"; note: string };
 
 /**
  * Ambil rincian barang [{name, qty}] dari 1 order. Prioritas kolom `lineItems`
@@ -145,7 +140,7 @@ export async function classifyOrdersForSendDetailed(
     const items = resolveLineItems(o);
     if (!items) {
       result.set(o.scalevOrderId, {
-        status: "needs_review",
+        status: "stok_kurang",
         reason: "legacy_unresolvable",
         note: 'Order ini ditarik sebelum fitur cek stok ada dan berisi beberapa barang sekaligus, jadi rincian per-barangnya tidak lengkap. Klik "Tarik Order Hari Ini" lagi supaya datanya lengkap, baru bisa dicek.',
       });
@@ -192,7 +187,7 @@ export async function classifyOrdersForSendDetailed(
     }
     if (unmapped.length > 0) {
       result.set(o.scalevOrderId, {
-        status: "needs_review",
+        status: "stok_kurang",
         reason: "unmapped_item",
         note: `Barang "${unmapped.join(", ")}" belum ada pemetaan ke produk/SKU, jadi stoknya belum bisa dicek. Lengkapi dulu pemetaannya di halaman Pemetaan Produk.`,
         unmappedNames: unmapped,
@@ -228,7 +223,7 @@ export async function classifyOrdersForSendDetailed(
     const claimedId = claimedName ? whIdByName.get(claimedName) : undefined;
     if (!claimedName || !claimedId) {
       result.set(o.scalevOrderId, {
-        status: "needs_review",
+        status: "stok_kurang",
         reason: "origin_unrecognized",
         note: `Nama gudang asal dari Scalev ("${o.origin ?? "-"}") tidak dikenali sebagai salah satu gudang aktif (Kediri/Bogor/Depok). Pilih gudang yang benar secara manual.`,
       });
@@ -255,7 +250,7 @@ export async function classifyOrdersForSendDetailed(
       const best = alternatives[0].warehouse;
       const skuList = [...demand.keys()].map((pid) => skuByProductId.get(pid) ?? pid).join(", ");
       result.set(o.scalevOrderId, {
-        status: "needs_review",
+        status: "stok_kurang",
         reason: "gudang_mismatch",
         suggestedWarehouse: best.name,
         note: `Gudang di Scalev: ${claimedName}, tapi stok SKU ${skuList} tidak cukup di sana. Stok cukup di gudang ${best.name} — cek & pindahkan manual kalau memang benar.`,
@@ -332,7 +327,7 @@ export async function classifyOrdersForSendDetailed(
         const note = noteByKey.get(`${productId}_${warehouseId}`);
         if (note && !lines.includes(note)) lines.push(note);
       }
-      result.set(order.scalevOrderId, { status: "stok_kurang", note: lines.join(" ") });
+      result.set(order.scalevOrderId, { status: "stok_kurang", reason: "insufficient_stock", note: lines.join(" ") });
     }
   }
 
@@ -349,9 +344,8 @@ export async function classifyOrdersForSend(
 
 /**
  * Catat barang yang belum ke-mapping ke UnmappedItem (dipakai halaman Pemetaan Produk).
- * Dipisah dari applyStockGate() supaya bisa dipanggil juga dari pull/route.ts, yang
- * mengklasifikasi order SEBELUM baris InputMengantarOrder-nya ada di DB (jadi gak bisa
- * lewat applyStockGate yang nge-update baris existing).
+ * Dipisah dari klasifikasi supaya bisa dipanggil pull/route.ts setelah hasil gerbang stok
+ * diketahui, tanpa mencampur efek samping ke algoritme pembagian stok.
  */
 export async function recordUnmappedItems(
   prisma: PrismaClient,
@@ -381,64 +375,4 @@ export async function recordUnmappedItems(
   }
 
   await Promise.all([...groups.values()].map((g) => bulkUpsertUnmappedItems(g.names, g.source, g.storeId)));
-}
-
-export type ApplyStockGateResult<T> = {
-  proceedRows: T[];
-  divertedRows: T[];
-  diverted: { needsReview: number; stokKurang: number };
-};
-
-/**
- * Jalankan classifyOrdersForSend() DAN tulis hasilnya ke DB (bucket, validationNote,
- * needsReviewReason, suggestedWarehouse untuk order yang dialihkan; UnmappedItem untuk
- * barang yang belum ke-mapping). Dipakai di dua tempat: pull/route.ts (revalidasi bucket
- * "ready" tiap kali "Tarik Order" diklik) dan send/route.ts mode non-dryRun (gerbang
- * terakhir sebelum benar-benar kirim ke Mengantar).
- */
-export async function applyStockGate<T extends OrderForStockCheck>(
-  prisma: PrismaClient,
-  rows: T[],
-  // Opsional: klasifikasi yang sudah dihitung di luar (mis. hasil classifyWithAutoScore di
-  // mengantar-prioritize.ts, yang sudah auto-cek skor COD). Kalau kosong, dihitung di sini
-  // pakai skor yang ada (tanpa auto-cek).
-  precomputed?: Map<string, StockClassification>,
-): Promise<ApplyStockGateResult<T>> {
-  const classification = precomputed ?? (await classifyOrdersForSend(prisma, rows));
-  const divertedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status !== "proceed");
-  const proceedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status === "proceed");
-  const diverted = { needsReview: 0, stokKurang: 0 };
-
-  if (divertedRows.length === 0) return { proceedRows, divertedRows, diverted };
-
-  diverted.needsReview = divertedRows.filter((r) => classification.get(r.scalevOrderId)?.status === "needs_review").length;
-  diverted.stokKurang = divertedRows.filter((r) => classification.get(r.scalevOrderId)?.status === "stok_kurang").length;
-
-  const unmappedEntries: { name: string; storeId: string | null }[] = [];
-  await Promise.all(
-    divertedRows.map((r) => {
-      const c = classification.get(r.scalevOrderId)!;
-      if (c.status === "proceed") return null; // tidak mungkin terjadi (sudah difilter), jaga TS narrowing
-      if (c.status === "stok_kurang") {
-        return prisma.inputMengantarOrder.update({
-          where: { scalevOrderId: r.scalevOrderId },
-          data: { bucket: "stok_kurang", validationNote: c.note, needsReviewReason: null, suggestedWarehouse: null },
-        });
-      }
-      if (c.reason === "unmapped_item") c.unmappedNames.forEach((n) => unmappedEntries.push({ name: n, storeId: r.storeId }));
-      return prisma.inputMengantarOrder.update({
-        where: { scalevOrderId: r.scalevOrderId },
-        data: {
-          bucket: "needs_review",
-          validationNote: c.note,
-          needsReviewReason: c.reason,
-          suggestedWarehouse: c.reason === "gudang_mismatch" ? c.suggestedWarehouse : null,
-        },
-      });
-    }),
-  );
-
-  await recordUnmappedItems(prisma, unmappedEntries);
-
-  return { proceedRows, divertedRows, diverted };
 }

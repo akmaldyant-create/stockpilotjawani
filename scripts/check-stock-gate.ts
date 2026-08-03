@@ -23,11 +23,10 @@ async function main() {
     console.log(`  → ${JSON.stringify(c)}\n`);
   }
 
-  const summary = { proceed: 0, needs_review: 0, stok_kurang: 0 };
+  const summary = { proceed: 0, masalah_stok: 0 };
   for (const c of classification.values()) {
     if (c.status === "proceed") summary.proceed++;
-    else if (c.status === "needs_review") summary.needs_review++;
-    else summary.stok_kurang++;
+    else summary.masalah_stok++;
   }
   console.log("Ringkasan:", summary);
 }

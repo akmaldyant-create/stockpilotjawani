@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Truck, RefreshCw, Send, ShieldAlert, AlertTriangle, ChevronRight, History, ArrowDownUp } from "lucide-react";
+import { Truck, RefreshCw, Send, AlertTriangle, ChevronRight, History, ArrowDownUp } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
@@ -18,7 +18,6 @@ export default function InputMengantarPage() {
   const [loading, setLoading] = useState(true);
   const [pulling, setPulling] = useState(false);
   const [sending, setSending] = useState(false);
-  const [checkingScore, setCheckingScore] = useState(false);
   const [reprioritizing, setReprioritizing] = useState(false);
   const [tab, setTab] = useState<Bucket>("ready");
 
@@ -59,8 +58,8 @@ export default function InputMengantarPage() {
   );
 
   useEffect(() => {
-    // Tampilkan data yang ada dulu (cepat), baru prioritaskan ulang di belakang (kali pertama
-    // bisa agak lama karena auto-cek skor backlog — datanya tetap kelihatan selama proses).
+      // Tampilkan data yang ada dulu, lalu hitung ulang semua gerbang memakai stok terkini dan
+      // skor cache hasil Tarik Order. Tidak ada panggilan API skor dari proses ini.
     (async () => {
       await load();
       await reprioritizeThenLoad();
@@ -75,7 +74,7 @@ export default function InputMengantarPage() {
       if (!res.ok) throw new Error(json.error ?? "Gagal menarik order");
       const c = json.counts ?? {};
       toast.success(
-        `Ditarik ${json.pulled} order — Stok kurang ${c.stok_kurang ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Siap ${c.ready ?? 0}`,
+        `Ditarik ${json.pulled} order — Masalah stok ${c.stok_kurang ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Siap ${c.ready ?? 0}`,
       );
       await load();
     } catch (e) {
@@ -104,16 +103,16 @@ export default function InputMengantarPage() {
       const nBatch = json.batches?.length ?? 0;
       const okBatch = (json.batches ?? []).filter((b: { ok: boolean }) => b.ok).length;
       const divertedSuffix =
-        (json.diverted?.needsReview ?? 0) > 0 || (json.diverted?.stokKurang ?? 0) > 0
-          ? ` — dipindah ke Perlu Dicek ${json.diverted?.needsReview ?? 0}, Stok Kurang ${json.diverted?.stokKurang ?? 0}`
+        (json.diverted?.needsReview ?? 0) > 0 || (json.diverted?.badKodepos ?? 0) > 0 || (json.diverted?.stokKurang ?? 0) > 0
+          ? ` — tertahan: Masalah Stok ${json.diverted?.stokKurang ?? 0}, Kodepos ${json.diverted?.badKodepos ?? 0}, Perlu Dicek ${json.diverted?.needsReview ?? 0}`
           : "";
       if (json.dryRun) {
         toast.warning(`${json.note ?? "Mode uji: order tidak dibuat."} (${nBatch} batch gudang+kurir tersusun)${divertedSuffix}`);
       } else {
         toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${divertedSuffix}`);
       }
-      // Setelah kirim, stok berkurang → prioritaskan ulang biar order 'ready' lain yang jadi
-      // kurang otomatis turun ke Stok Kurang (dan sebaliknya).
+      // Setelah kirim, stok berkurang → prioritaskan ulang biar order aktif yang terdampak
+      // kembali ke Masalah Stok (dan sebaliknya).
       await reprioritizeThenLoad();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengirim ke Mengantar");
@@ -122,26 +121,9 @@ export default function InputMengantarPage() {
     }
   }
 
-  async function handleCheckScore() {
-    setCheckingScore(true);
-    try {
-      const res = await fetch("/api/input-mengantar/receiver-score", { method: "POST" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Gagal cek skor");
-      toast.success(
-        `Skor dicek untuk ${json.checked} order (${json.uniquePhones} nomor unik)${json.failed ? `, ${json.failed} gagal` : ""}`,
-      );
-      await load();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal cek skor penerima");
-    } finally {
-      setCheckingScore(false);
-    }
-  }
-
   const counts = data?.counts;
   const rows = data?.buckets[tab] ?? [];
-  const unmappedCount = (data?.buckets.needs_review ?? []).filter((r) => r.needsReviewReason === "unmapped_item").length;
+  const unmappedCount = (data?.buckets.stok_kurang ?? []).filter((r) => r.needsReviewReason === "unmapped_item").length;
 
   return (
     <div className="space-y-4">
@@ -152,7 +134,7 @@ export default function InputMengantarPage() {
             <Truck className="h-5 w-5 text-primary" /> Input Mengantar
           </h1>
           <p className="text-[12px] text-muted-foreground">
-            Tarik order Scalev (status in process) → cek stok → cek kodepos → cek notes → kirim ke Mengantar.
+            Tarik order Scalev (status in process) → skor COD yang berebut → cek stok → cek kodepos → cek notes → kirim ke Mengantar.
             {data?.lastPulledAt ? ` Terakhir ditarik: ${fmtDate(data.lastPulledAt)}` : ""}
           </p>
         </div>
@@ -214,10 +196,6 @@ export default function InputMengantarPage() {
       {/* Action bar for ready bucket */}
       {tab === "ready" && (
         <div className="flex justify-end gap-2">
-          <Button onClick={handleCheckScore} disabled={checkingScore || rows.length === 0} variant="outline">
-            <ShieldAlert className={`h-4 w-4 ${checkingScore ? "animate-pulse" : ""}`} />
-            {checkingScore ? "Mengecek..." : "Cek Skor Penerima"}
-          </Button>
           <Button onClick={handleSendAll} disabled={sending || rows.length === 0} variant="default">
             <Send className="h-4 w-4" />
             {sending ? "Mengirim..." : `Kirim ${rows.length} ke Mengantar`}

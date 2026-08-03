@@ -1,14 +1,12 @@
 // Orkestrasi prioritas fulfillment Input Mengantar. Menyatukan 3 hal yang butuh EFEK
 // SAMPING (jadi dipisah dari mengantar-stock-check.ts yang murni):
-//  1. classifyWithAutoScore  — klasifikasi stok berprioritas + AUTO-CEK skor penerima untuk
-//     kandidat COD yang bersaing (dua-lintasan: klasifikasi pakai skor cache → kalau ada
-//     COD bersaing tanpa skor, ambil skornya → klasifikasi ulang dengan skor lengkap).
+//  1. classifyWithAutoScore  — khusus proses Tarik Order: klasifikasi awal untuk menemukan
+//     COD yang benar-benar bersaing, ambil skor kandidat itu, lalu klasifikasi ulang.
 //  2. finalizeBucket         — tentukan bucket akhir dari hasil stok → kodepos → notes
 //     (dipakai bareng oleh pull/route.ts dan reprioritizeInputMengantar biar konsisten).
-//  3. reprioritizeInputMengantar — HITUNG ULANG prioritas atas order yang tersimpan (tanpa
-//     narik ulang dari Scalev). Dipicu otomatis tiap stok BERTAMBAH (PO diterima / upload
-//     stok) supaya order backlog otomatis "naik" ke Siap Input begitu barang datang.
-import type { PrismaClient } from "@prisma/client";
+//  3. reprioritizeInputMengantar — hitung ulang SEMUA gerbang memakai skor yang sudah di-cache
+//     saat Tarik Order. Fungsi ini tidak pernah memanggil API skor.
+import type { InputMengantarOrder, PrismaClient } from "@prisma/client";
 import {
   classifyOrdersForSendDetailed,
   comparePriority,
@@ -19,12 +17,7 @@ import { getReceiverScore } from "@/lib/mengantar-create";
 import { validateKodeposBatch, type KodeposResult } from "@/lib/kodepos";
 
 export type ActiveBucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang";
-
-// Batas jumlah no HP yang di-auto-cek skornya per satu kali jalan. API skor Mengantar ~2 dtk
-// per panggilan (185 order pernah makan ~62s) → harus dibatasi biar muat di 60s Vercel.
-// Kandidat yang belum kebagian giliran tetap "belum dicek" dan akan dicek di run berikutnya
-// (mis. saat halaman dibuka lagi) — jadi backlog terkuras bertahap, tidak sekaligus.
-const DEFAULT_MAX_SCORE_FETCH = 80;
+export const ACTIVE_INPUT_BUCKETS: ActiveBucket[] = ["stok_kurang", "bad_kodepos", "needs_review", "ready"];
 
 // Input klasifikasi + data yang diperlukan buat auto-cek skor (no HP + kurir + status cek).
 export type PriorityOrder = OrderForStockCheck & {
@@ -33,11 +26,14 @@ export type PriorityOrder = OrderForStockCheck & {
   // Sudah pernah dicek skornya? Pakai ini (BUKAN receiverScoreRate) buat nentuin kandidat
   // auto-cek — biar order "tanpa histori" (rate null tapi sudah dicek) TIDAK dicek ulang terus.
   receiverScoreCheckedAt: Date | null;
+  receiverScoreTotal: number | null;
+  receiverScoreRts: number | null;
+  receiverScoreUndelivered: number | null;
 };
 
 /**
- * Klasifikasi stok berprioritas DENGAN auto-cek skor penerima untuk kandidat COD yang
- * bersaing. Mengembalikan map bucket per order.
+ * Klasifikasi stok berprioritas dengan cek skor untuk kandidat COD yang benar-benar
+ * bersaing. Fungsi ini HANYA boleh dipanggil dari proses Tarik Order.
  *
  * Kenapa dua lintasan: skor cuma menentukan tiebreak antar COD tanggal sama yang REBUTAN
  * stok. Kita baru tahu siapa yang rebutan SETELAH klasifikasi pertama. Jadi: klasifikasi
@@ -51,7 +47,7 @@ export async function classifyWithAutoScore(
   orders: PriorityOrder[],
   opts: { maxScoreFetch?: number } = {},
 ): Promise<Map<string, StockClassification>> {
-  const maxScoreFetch = opts.maxScoreFetch ?? DEFAULT_MAX_SCORE_FETCH;
+  const maxScoreFetch = opts.maxScoreFetch ?? Number.POSITIVE_INFINITY;
   const first = await classifyOrdersForSendDetailed(prisma, orders);
   if (maxScoreFetch <= 0) return first.classification;
 
@@ -91,19 +87,24 @@ export async function classifyWithAutoScore(
         const list = byPhone.get(phone)!;
         try {
           const score = await getReceiverScore(phone);
+          const checkedAt = new Date();
           await Promise.all(
             list.map((o) => {
               const c = o.courier ? score[o.courier] : undefined;
               o.receiverScoreRate = c?.rate ?? null; // mutasi in-memory → dipakai lintasan ke-2
+              o.receiverScoreTotal = c?.total ?? null;
+              o.receiverScoreRts = c?.rts ?? null;
+              o.receiverScoreUndelivered = c?.undelivered ?? null;
+              o.receiverScoreCheckedAt = checkedAt;
               // Cache ke DB (updateMany = tidak error walau row belum ada, mis. saat Tarik Order).
               return prisma.inputMengantarOrder.updateMany({
                 where: { scalevOrderId: o.scalevOrderId },
                 data: {
                   receiverScoreRate: c?.rate ?? null,
-                  receiverScoreTotal: c?.total ?? null,
-                  receiverScoreRts: c?.rts ?? null,
-                  receiverScoreUndelivered: c?.undelivered ?? null,
-                  receiverScoreCheckedAt: new Date(),
+                  receiverScoreTotal: o.receiverScoreTotal,
+                  receiverScoreRts: o.receiverScoreRts,
+                  receiverScoreUndelivered: o.receiverScoreUndelivered,
+                  receiverScoreCheckedAt: checkedAt,
                 },
               });
             }),
@@ -127,6 +128,16 @@ export type FinalizedBucket = {
   suggestedWarehouse: string | null;
 };
 
+function normalizedNotes(value: unknown): string {
+  return value == null ? "" : String(value).trim();
+}
+
+/** Notes hanya dianggap lolos kalau kosong atau isinya persis sama dengan yang sudah disetujui. */
+export function hasPendingNotes(notes: unknown, reviewedNotes: unknown): boolean {
+  const current = normalizedNotes(notes);
+  return current !== "" && current !== normalizedNotes(reviewedNotes);
+}
+
 /**
  * Tentukan bucket akhir mengikuti urutan gerbang yang SAMA seperti pull/route.ts:
  * stok → kodepos → notes. Dipakai bareng oleh Tarik Order dan Reprioritas biar tidak
@@ -135,14 +146,11 @@ export type FinalizedBucket = {
 export function finalizeBucket(
   stockC: StockClassification | undefined,
   kodepos: KodeposResult | undefined,
-  hasNotes: boolean,
+  pendingNotes: boolean,
 ): FinalizedBucket {
   if (stockC?.status === "stok_kurang") {
-    return { bucket: "stok_kurang", suggestedKodepos: null, validationNote: stockC.note, needsReviewReason: null, suggestedWarehouse: null };
-  }
-  if (stockC?.status === "needs_review") {
     return {
-      bucket: "needs_review",
+      bucket: "stok_kurang",
       suggestedKodepos: null,
       validationNote: stockC.note,
       needsReviewReason: stockC.reason,
@@ -154,7 +162,7 @@ export function finalizeBucket(
     return { bucket: "bad_kodepos", suggestedKodepos: kodepos?.suggestion ?? null, validationNote: kodepos?.note ?? null, needsReviewReason: null, suggestedWarehouse: null };
   }
   // Lolos kodepos → cek notes.
-  return { bucket: hasNotes ? "needs_review" : "ready", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
+  return { bucket: pendingNotes ? "needs_review" : "ready", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
 }
 
 export type ReprioritizeResult = {
@@ -163,22 +171,22 @@ export type ReprioritizeResult = {
   counts: Record<ActiveBucket, number>;
 };
 
+export type GateEvaluationResult = ReprioritizeResult & {
+  finalizedById: Map<string, FinalizedBucket>;
+};
+
 /**
- * Hitung ulang prioritas atas order yang MURNI stock-gated (bucket "ready" & "stok_kurang")
- * memakai stok terkini, TANPA narik ulang dari Scalev. Order pemenang yang lolos stok
- * dijalankan lagi lewat gerbang kodepos → notes sebelum mendarat di bucket final (jadi bisa
- * saja malah ke "bad_kodepos"/"needs_review", bukan langsung "ready"). Dipicu otomatis
- * setelah stok bertambah (PO diterima / upload stok).
- *
- * Sengaja TIDAK menyentuh bucket "needs_review"/"bad_kodepos": order di sana nyangkut karena
- * masalah non-stok (kodepos/pemetaan/gudang) yang butuh keputusan manusia, bukan stok.
+ * Evaluasi state machine atas sekumpulan row. `persist=false` dipakai dry-run agar seluruh
+ * gerbang tetap diperiksa tanpa mengubah database.
  */
-export async function reprioritizeInputMengantar(prisma: PrismaClient): Promise<ReprioritizeResult> {
+export async function evaluateInputMengantarRows(
+  prisma: PrismaClient,
+  rows: InputMengantarOrder[],
+  opts: { persist?: boolean } = {},
+): Promise<GateEvaluationResult> {
   const counts: Record<ActiveBucket, number> = { ready: 0, needs_review: 0, bad_kodepos: 0, stok_kurang: 0 };
-  const rows = await prisma.inputMengantarOrder.findMany({
-    where: { bucket: { in: ["ready", "stok_kurang"] } },
-  });
-  if (rows.length === 0) return { considered: 0, changed: 0, counts };
+  const finalizedById = new Map<string, FinalizedBucket>();
+  if (rows.length === 0) return { considered: 0, changed: 0, counts, finalizedById };
 
   const inputs: PriorityOrder[] = rows.map((r) => ({
     scalevOrderId: r.scalevOrderId,
@@ -194,11 +202,13 @@ export async function reprioritizeInputMengantar(prisma: PrismaClient): Promise<
     receiverPhone: r.receiverPhone,
     courier: r.courier,
     receiverScoreCheckedAt: r.receiverScoreCheckedAt,
+    receiverScoreTotal: r.receiverScoreTotal,
+    receiverScoreRts: r.receiverScoreRts,
+    receiverScoreUndelivered: r.receiverScoreUndelivered,
   }));
 
-  const classification = await classifyWithAutoScore(prisma, inputs);
-
-  // Kodepos hanya untuk order yang lolos stok.
+  // Penting: evaluator ini hanya memakai skor cache. API skor cuma dipanggil saat Tarik Order.
+  const classification = (await classifyOrdersForSendDetailed(prisma, inputs)).classification;
   const proceedRows = rows.filter((r) => classification.get(r.scalevOrderId)?.status === "proceed");
   const kodeposResults = await validateKodeposBatch(
     prisma,
@@ -211,33 +221,10 @@ export async function reprioritizeInputMengantar(prisma: PrismaClient): Promise<
   const updates: Promise<unknown>[] = [];
   for (const r of rows) {
     const stockC = classification.get(r.scalevOrderId);
-    const hasNotes = !!(r.notes && String(r.notes).trim());
-
-    let f: FinalizedBucket;
-    if (r.bucket === "ready") {
-      // Order yang SUDAH di keranjang Siap Input = sudah disetujui (lolos gerbang saat ditarik
-      // ATAU di-override manual lewat tombol "→ Siap"/perbaiki kodepos). Reprioritas HANYA boleh
-      // menurunkannya kalau stok benar-benar habis — JANGAN cek ulang kodepos/notes, biar
-      // keputusan manual tidak ke-reset diam-diam.
-      f =
-        stockC?.status === "stok_kurang"
-          ? { bucket: "stok_kurang", suggestedKodepos: null, validationNote: stockC.note, needsReviewReason: null, suggestedWarehouse: null }
-          : {
-              bucket: "ready",
-              suggestedKodepos: r.suggestedKodepos,
-              validationNote: r.validationNote,
-              needsReviewReason: r.needsReviewReason,
-              suggestedWarehouse: r.suggestedWarehouse,
-            };
-    } else {
-      // r.bucket === "stok_kurang": belum pernah lolos gerbang. Kalau sekarang stoknya cukup,
-      // jalankan gerbang penuh (stok → kodepos → notes) — bisa jadi malah ke bad_kodepos/review,
-      // bukan langsung ready.
-      f = finalizeBucket(stockC, kodeposById.get(r.scalevOrderId), hasNotes);
-    }
+    const f = finalizeBucket(stockC, kodeposById.get(r.scalevOrderId), hasPendingNotes(r.notes, r.reviewedNotes));
+    finalizedById.set(r.scalevOrderId, f);
     counts[f.bucket]++;
 
-    // Hanya tulis kalau ada yang berubah (hemat write).
     const dirty =
       f.bucket !== r.bucket ||
       f.validationNote !== r.validationNote ||
@@ -246,6 +233,7 @@ export async function reprioritizeInputMengantar(prisma: PrismaClient): Promise<
       f.suggestedKodepos !== r.suggestedKodepos;
     if (!dirty) continue;
     changed++;
+    if (opts.persist === false) continue;
     updates.push(
       prisma.inputMengantarOrder.update({
         where: { scalevOrderId: r.scalevOrderId },
@@ -261,5 +249,29 @@ export async function reprioritizeInputMengantar(prisma: PrismaClient): Promise<
   }
   await Promise.all(updates);
 
-  return { considered: rows.length, changed, counts };
+  return { considered: rows.length, changed, counts, finalizedById };
+}
+
+/**
+ * Hitung ulang seluruh state machine untuk SEMUA order aktif dengan stok terkini dan skor cache:
+ * stok/masalah data → kodepos → notes → siap. Ini memastikan order yang sedang memperbaiki
+ * kodepos/notes juga bisa turun lagi ke Masalah Stok kalau persediaannya berubah.
+ */
+export async function reprioritizeInputMengantar(
+  prisma: PrismaClient,
+  opts: { additionalOrderIds?: string[] } = {},
+): Promise<ReprioritizeResult> {
+  const additionalOrderIds = opts.additionalOrderIds ?? [];
+  const rows = await prisma.inputMengantarOrder.findMany({
+    where: {
+      OR: [
+        { bucket: { in: ACTIVE_INPUT_BUCKETS } },
+        ...(additionalOrderIds.length > 0
+          ? [{ scalevOrderId: { in: additionalOrderIds }, bucket: "failed" }]
+          : []),
+      ],
+    },
+  });
+  const evaluated = await evaluateInputMengantarRows(prisma, rows);
+  return { considered: evaluated.considered, changed: evaluated.changed, counts: evaluated.counts };
 }

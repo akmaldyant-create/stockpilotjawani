@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 
 export const maxDuration = 15;
 
-// Kembalikan order dari "excluded" ke "ready" (batal hapus). Kodepos gak perlu
-// divalidasi ulang — order ini sebelumnya sudah valid sebelum di-exclude.
+// Kembalikan order yang dihapus ke awal state machine. Tidak boleh langsung "ready" karena
+// stok, kodepos, atau notes bisa berubah selama order berada di bucket excluded.
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -15,8 +16,10 @@ export async function POST(request: NextRequest) {
     if (!order) return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
     if (order.bucket !== "excluded") return NextResponse.json({ error: "Order bukan di keranjang Dihapus" }, { status: 400 });
 
-    await prisma.inputMengantarOrder.update({ where: { scalevOrderId }, data: { bucket: "ready" } });
-    return NextResponse.json({ ok: true });
+    await prisma.inputMengantarOrder.update({ where: { scalevOrderId }, data: { bucket: "stok_kurang" } });
+    await reprioritizeInputMengantar(prisma);
+    const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
+    return NextResponse.json({ ok: true, bucket: updated.bucket });
   } catch (e) {
     console.error("restore error:", e);
     return NextResponse.json({ error: "Gagal: " + (e instanceof Error ? e.message : "Unknown") }, { status: 500 });

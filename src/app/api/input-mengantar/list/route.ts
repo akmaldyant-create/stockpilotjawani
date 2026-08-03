@@ -20,14 +20,9 @@ export async function GET() {
     const counts = Object.fromEntries(BUCKETS.map((b) => [b, buckets[b].length])) as Record<Bucket, number>;
     const lastPulledAt = rows[0]?.pulledAt ?? null;
 
-    // Order yang perlu isian kodepos manual: "bad_kodepos" (semua) + "needs_review" legacy
-    // (tanpa needsReviewReason) yang kodeposnya masih kosong. Dihitung 1 query batch (lihat
-    // suggestKodeposCandidates) supaya isian kodeposnya langsung ada saran begitu tampil, bukan
-    // nunggu fetch tambahan per baris.
-    const needsSuggestion = [
-      ...buckets.bad_kodepos,
-      ...buckets.needs_review.filter((r) => !r.needsReviewReason && !r.postalCode),
-    ];
+    // Hanya gerbang kodepos yang memperoleh saran. Bucket needs_review sudah pasti lolos kodepos
+    // dan khusus berisi order dengan notes.
+    const needsSuggestion = [...buckets.bad_kodepos];
     const candidatesList = await suggestKodeposCandidates(
       prisma,
       needsSuggestion.map((r) => ({ city: r.city, kecamatan: r.kecamatan })),

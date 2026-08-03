@@ -689,16 +689,21 @@ model InputMengantarOrder {
   suggestedKodepos String?
   validationNote   String?
 
-  // Nama gudang (Warehouse.name) yang disarankan sistem saat bucket=needs_review karena
+  // Nama gudang (Warehouse.name) yang disarankan sistem saat bucket=stok_kurang karena
   // gudang di Scalev (origin) ternyata tidak punya stoknya tapi gudang lain punya.
   suggestedWarehouse String?
-  // Alasan spesifik kenapa order masuk bucket "needs_review", null = kasus lama (notes/kodepos):
-  // "gudang_mismatch" | "unmapped_item" | "origin_unrecognized" | "legacy_unresolvable"
+  // Alasan spesifik hambatan gerbang stok. Nama kolom dipertahankan agar migrasi lama aman;
+  // nilainya dipakai saat bucket="stok_kurang": "gudang_mismatch" | "unmapped_item" |
+  // "origin_unrecognized" | "legacy_unresolvable" | "insufficient_stock".
   needsReviewReason String?
+
+  // Salinan persis notes Scalev yang terakhir disetujui staf. Kalau notes saat ini berbeda,
+  // order wajib kembali melewati bucket "needs_review" sebelum boleh "ready".
+  reviewedNotes String?
 
   // Histori skor penerima dari Mengantar (getReceiverScoreByNumberUser), untuk kurir
   // yang dipakai order ini. Di-cache di sini (bukan fetch live tiap render) karena
-  // API-nya per no. HP — dipanggil manual lewat tombol "Cek Skor Penerima".
+  // API-nya per no. HP — hanya dipanggil saat Tarik Order untuk COD yang berebut stok.
   receiverScoreRate        Float?
   receiverScoreTotal       Int?
   receiverScoreRts         Int?

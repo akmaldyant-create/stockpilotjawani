@@ -136,10 +136,10 @@ function isRiskyReceiver(r: Row): boolean {
   return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
 }
 
-/** Sel skor penerima — dipakai di tab Siap Input & Stok Kurang (skornya sama, dicache di kolom receiverScore*). */
+/** Skor hanya tersedia untuk COD yang benar-benar berebut stok saat proses Tarik Order. */
 function ReceiverScoreCell({ r }: { r: Row }) {
-  if (isJavaBaliProvince(r.province)) return <span className="text-[11px] text-muted-foreground">Jawa/Bali</span>;
-  if (!r.receiverScoreCheckedAt) return <span className="text-[11px] text-muted-foreground">belum dicek</span>;
+  if (r.paymentMethod !== "cod") return <span className="text-[11px] text-muted-foreground">—</span>;
+  if (!r.receiverScoreCheckedAt) return <span className="text-[11px] text-muted-foreground">tidak berebut</span>;
   if (!r.receiverScoreTotal) return <span className="text-muted-foreground">-</span>;
   return (
     <div className="flex flex-col gap-0.5">
@@ -224,9 +224,8 @@ function parseShortages(note: string | null): SkuShortage[] {
 
 type StokKurangGroup = { sku: string; shortages: SkuShortage[]; rows: Row[]; oldestPulledAt: string };
 
-/** Kelompokkan order "stok_kurang" per SKU yang kurang (grup dengan order tertua tampil paling
- * atas), supaya Akmal bisa lihat sekaligus siapa saja yang bersaing atas SKU yang sama dan
- * memutuskan mana yang diproses duluan (lihat catatan di release-stok-kurang/route.ts).
+/** Kelompokkan order masalah stok per SKU. Tidak ada aksi bypass manual; order hanya dapat
+ * maju setelah penyebab gerbang stok selesai dan evaluator menyatakan stoknya lolos.
  *
  * 1 order bisa kurang di LEBIH DARI 1 SKU sekaligus (mis. varian bundle "ALL IN" yang butuh
  * beberapa produk yang semuanya kebetulan lagi kurang) — order itu HARUS muncul di semua
@@ -264,7 +263,7 @@ export const TAB_META: Record<Bucket, { label: string; icon: LucideIcon; tone: s
   ready: { label: "Siap Input", icon: CheckCircle2, tone: "text-success" },
   needs_review: { label: "Perlu Dicek", icon: AlertTriangle, tone: "text-warning" },
   bad_kodepos: { label: "Kodepos Bermasalah", icon: MapPinOff, tone: "text-danger" },
-  stok_kurang: { label: "Stok Kurang", icon: PackageX, tone: "text-danger" },
+  stok_kurang: { label: "Masalah Stok", icon: PackageX, tone: "text-danger" },
   sent: { label: "Terkirim", icon: PackageCheck, tone: "text-info" },
   failed: { label: "Gagal", icon: XCircle, tone: "text-danger" },
   excluded: { label: "Dihapus", icon: Trash2, tone: "text-neutral" },
@@ -273,10 +272,13 @@ export const TAB_META: Record<Bucket, { label: string; icon: LucideIcon; tone: s
 export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: Row[]; onFixed: () => void }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
-  // Grup SKU di tab Stok Kurang tertutup by default (bisa numpuk banyak order per SKU) —
-  // dibuka per SKU pas mau dicek/diproses. Key = nama SKU, jadi status buka/tutup tetap
-  // nyantol ke SKU yang sama walau daftar order-nya berubah (refresh, ada yang di-release).
+  // Grup SKU di tab Masalah Stok tertutup by default (bisa numpuk banyak order per SKU).
+  // Key = nama SKU, jadi status buka/tutup tetap nyantol saat daftar berubah.
   const [expandedSkus, setExpandedSkus] = useState<Set<string>>(new Set());
+
+  function labelForBucket(value: string): string {
+    return value in TAB_META ? TAB_META[value as Bucket].label : value;
+  }
 
   function toggleSkuGroup(sku: string) {
     setExpandedSkus((prev) => {
@@ -317,7 +319,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Order ${orderId} dikembalikan ke Siap Input`);
+      toast.success(`Order ${orderId} dikembalikan ke ${labelForBucket(json.bucket)}`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengembalikan order");
@@ -336,29 +338,10 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Gudang diubah ke ${json.origin} → dipindah ke Siap Input`);
+      toast.success(`Gudang diubah ke ${json.origin} → ${labelForBucket(json.bucket)}`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memindahkan gudang");
-    } finally {
-      setFixingId(null);
-    }
-  }
-
-  async function submitReleaseStokKurang(scalevOrderId: string, orderId: string) {
-    setFixingId(scalevOrderId);
-    try {
-      const res = await fetch("/api/input-mengantar/release-stok-kurang", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scalevOrderId }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Gagal");
-      toast.success(`Order ${orderId} dipindah ke Siap Input`);
-      onFixed();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memindahkan order");
     } finally {
       setFixingId(null);
     }
@@ -374,11 +357,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
-      if (json.bucket === "ready") {
-        toast.success("Dipindah ke Siap Input");
-      } else {
-        toast.warning(`Kodepos bermasalah (${json.note ?? "cek"}) → masuk keranjang Kodepos Bermasalah`);
-      }
+      toast.success(`Notes disetujui → ${labelForBucket(json.bucket)}`);
       onFixed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memindahkan");
@@ -387,7 +366,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     }
   }
 
-  async function submitFix(scalevOrderId: string, postalCode: string, force = false) {
+  async function submitFix(scalevOrderId: string, postalCode: string) {
     if (!/^\d{5}$/.test(postalCode)) {
       toast.error("Kodepos harus 5 digit");
       return;
@@ -397,19 +376,16 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       const res = await fetch("/api/input-mengantar/fix-kodepos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scalevOrderId, postalCode, force }),
+        body: JSON.stringify({ scalevOrderId, postalCode }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Gagal");
       if (json.ok) {
-        toast.success(`Kodepos ${postalCode} valid → dipindah ke Siap Input`);
+        toast.success(`Kodepos ${postalCode} valid → ${labelForBucket(json.bucket)}`);
         onFixed();
       } else {
-        // tidak cocok: tawarkan paksa
         const valid = (json.validCodes ?? []).slice(0, 5).join(", ") || "-";
-        if (confirm(`Kodepos ${postalCode} tidak cocok dengan kecamatan (valid: ${valid}).\nTetap pindahkan ke Siap Input?`)) {
-          await submitFix(scalevOrderId, postalCode, true);
-        }
+        toast.error(`Kodepos tidak cocok. Kode yang valid: ${valid}`);
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memperbaiki kodepos");
@@ -429,6 +405,59 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     () => (bucket === "ready" ? [...rows].sort(comparePriorityRow) : rows),
     [bucket, rows],
   );
+
+  function renderStockIssue(r: Row) {
+    if (r.needsReviewReason === "gudang_mismatch") {
+      return (
+        <div className="flex items-start gap-2">
+          <span className="text-[12px] text-danger line-clamp-2 flex-1">{r.validationNote}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            disabled={fixingId === r.scalevOrderId || !r.suggestedWarehouse}
+            onClick={() => submitFixGudang(r.scalevOrderId)}
+          >
+            {fixingId === r.scalevOrderId ? "..." : `Pindah ke ${r.suggestedWarehouse}`}
+          </Button>
+        </div>
+      );
+    }
+    if (r.needsReviewReason === "origin_unrecognized") {
+      return (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12px] text-danger line-clamp-2">{r.validationNote}</span>
+          <div className="flex gap-1">
+            {["Kediri", "Bogor", "Depok"].map((wh) => (
+              <Button
+                key={wh}
+                size="sm"
+                variant="outline"
+                disabled={fixingId === r.scalevOrderId}
+                onClick={() => submitFixGudang(r.scalevOrderId, wh)}
+              >
+                {wh}
+              </Button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    if (r.needsReviewReason === "unmapped_item") {
+      return (
+        <div className="flex items-start gap-2">
+          <span className="text-[12px] text-danger line-clamp-2 flex-1">{r.validationNote}</span>
+          <Link href="/mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0" })}>
+            Buka Pemetaan
+          </Link>
+        </div>
+      );
+    }
+    if (r.needsReviewReason === "legacy_unresolvable") {
+      return <span className="text-[12px] text-danger line-clamp-2">{r.validationNote}</span>;
+    }
+    return <span className="text-[12px] text-danger line-clamp-2">{r.validationNote ?? "Menunggu stok tersedia sesuai urutan prioritas."}</span>;
+  }
 
   function renderRow(r: Row) {
     const risky = bucket === "ready" && isRiskyReceiver(r);
@@ -468,7 +497,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                       submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.suggestedKodepos ?? r.kodeposCandidates[0]?.kodepos ?? "").trim())
                     }
                   >
-                    {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
+                    {fixingId === r.scalevOrderId ? "..." : "Simpan & Lanjut"}
                   </Button>
                 </div>
                 {r.suggestedKodepos ? (
@@ -478,90 +507,21 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 )}
               </TableCell>
             )}
+            {bucket === "stok_kurang" && <TableCell className="max-w-[360px]">{renderStockIssue(r)}</TableCell>}
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
-                {!r.needsReviewReason && r.postalCode && (
-                  <div className="flex items-start gap-2">
-                    <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="shrink-0"
-                      disabled={fixingId === r.scalevOrderId}
-                      onClick={() => submitMove(r.scalevOrderId)}
-                    >
-                      {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
-                    </Button>
-                  </div>
-                )}
-                {!r.needsReviewReason && !r.postalCode && (
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[11px] text-warning line-clamp-2">{r.notes}</span>
-                    <div className="flex items-center gap-1.5">
-                      <KodeposAutocomplete
-                        value={edits[r.scalevOrderId] ?? r.kodeposCandidates[0]?.kodepos ?? ""}
-                        candidates={r.kodeposCandidates}
-                        onChange={(v) => setEdits((s) => ({ ...s, [r.scalevOrderId]: v }))}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={fixingId === r.scalevOrderId}
-                        onClick={() =>
-                          submitFix(r.scalevOrderId, (edits[r.scalevOrderId] ?? r.kodeposCandidates[0]?.kodepos ?? "").trim())
-                        }
-                      >
-                        {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
-                      </Button>
-                    </div>
-                    <span className="text-[10px] text-muted-foreground">
-                      {r.kodeposCandidates.length > 0 ? "Kodepos kosong — cek saran di atas" : "Kodepos kosong — isi manual dulu"}
-                    </span>
-                  </div>
-                )}
-                {r.needsReviewReason === "gudang_mismatch" && (
-                  <div className="flex items-start gap-2">
-                    <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.validationNote}</span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="shrink-0"
-                      disabled={fixingId === r.scalevOrderId || !r.suggestedWarehouse}
-                      onClick={() => submitFixGudang(r.scalevOrderId)}
-                    >
-                      {fixingId === r.scalevOrderId ? "..." : `Pindah ke ${r.suggestedWarehouse}`}
-                    </Button>
-                  </div>
-                )}
-                {r.needsReviewReason === "origin_unrecognized" && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[12px] text-warning line-clamp-2">{r.validationNote}</span>
-                    <div className="flex gap-1">
-                      {["Kediri", "Bogor", "Depok"].map((wh) => (
-                        <Button
-                          key={wh}
-                          size="sm"
-                          variant="outline"
-                          disabled={fixingId === r.scalevOrderId}
-                          onClick={() => submitFixGudang(r.scalevOrderId, wh)}
-                        >
-                          {wh}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {r.needsReviewReason === "unmapped_item" && (
-                  <div className="flex items-start gap-2">
-                    <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.validationNote}</span>
-                    <Link href="/mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0" })}>
-                      Buka Pemetaan
-                    </Link>
-                  </div>
-                )}
-                {r.needsReviewReason === "legacy_unresolvable" && (
-                  <span className="text-[12px] text-warning line-clamp-2">{r.validationNote}</span>
-                )}
+                <div className="flex items-start gap-2">
+                  <span className="text-[12px] text-warning line-clamp-2 flex-1">{r.notes}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    disabled={fixingId === r.scalevOrderId}
+                    onClick={() => submitMove(r.scalevOrderId)}
+                  >
+                    {fixingId === r.scalevOrderId ? "..." : "Setujui Notes"}
+                  </Button>
+                </div>
               </TableCell>
             )}
             {(bucket === "ready" || bucket === "sent") && (
@@ -618,25 +578,15 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             )}
             {bucket === "stok_kurang" && (
               <TableCell className="text-right">
-                <div className="flex justify-end gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={fixingId === r.scalevOrderId}
-                    onClick={() => submitReleaseStokKurang(r.scalevOrderId, r.orderId)}
-                  >
-                    {fixingId === r.scalevOrderId ? "..." : "→ Siap"}
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="destructive"
-                    title="Hapus order ini"
-                    disabled={fixingId === r.scalevOrderId}
-                    onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                <Button
+                  size="icon-sm"
+                  variant="destructive"
+                  title="Hapus order ini"
+                  disabled={fixingId === r.scalevOrderId}
+                  onClick={() => submitExclude(r.scalevOrderId, r.orderId)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
               </TableCell>
             )}
           </TableRow>
@@ -652,7 +602,8 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
           <TableHead>Tujuan</TableHead>
           <TableHead>Kodepos</TableHead>
           {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
-          {bucket === "needs_review" && <TableHead>Kenapa Perlu Dicek</TableHead>}
+          {bucket === "stok_kurang" && <TableHead>Masalah / Tindakan</TableHead>}
+          {bucket === "needs_review" && <TableHead>Notes yang Perlu Dicek</TableHead>}
           {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
           {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Tgl Konfirmasi</TableHead>}
           {(bucket === "ready" || bucket === "stok_kurang") && <TableHead>Skor Penerima</TableHead>}
@@ -674,7 +625,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                     onClick={() => toggleSkuGroup(g.sku)}
                     aria-expanded={isExpanded}
                   >
-                    <TableCell colSpan={9} className="py-1.5">
+                    <TableCell colSpan={10} className="py-1.5">
                       <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold normal-case tracking-normal text-foreground">
                         {isExpanded ? (
                           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -689,7 +640,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                             ? g.shortages
                                 .map((s) => `gudang ${s.warehouse}: butuh ${s.needed} dari ${s.ordersCount} order, stok ${s.available}`)
                                 .join(" · ")
-                            : "catatan stok tidak terbaca"}
+                            : "masalah pemetaan/gudang/data stok"}
                         </span>
                       </span>
                     </TableCell>

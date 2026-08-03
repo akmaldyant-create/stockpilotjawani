@@ -333,6 +333,8 @@ model StockOpname {
   completedAt DateTime?
   note        String?
   createdAt   DateTime     @default(now())
+  correctionUsedAt DateTime?
+  correctionUsedBy String?
 
   warehouse Warehouse         @relation(fields: [warehouseId], references: [id])
   items     StockOpnameItem[]

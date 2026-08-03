@@ -59,6 +59,9 @@ interface OpnameDetail {
   status: "DRAFT" | "COMPLETED";
   startedAt: string;
   completedAt: string | null;
+  correctionUsedAt: string | null;
+  correctionUsedBy: string | null;
+  canCorrectOnce: boolean;
   note: string | null;
   warehouse: { name: string };
   items: OpnameItem[];
@@ -73,6 +76,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   const [localQtys, setLocalQtys] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -146,24 +150,33 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       <ChevronDown className="h-3 w-3" />
     );
 
+  function buildSubmittedItems() {
+    if (!opname) return [];
+    return opname.items.map((item) => {
+      const qty = localQtys[item.id] ?? "";
+      return {
+        id: item.id,
+        physicalQty: qty !== "" ? parseInt(qty) : null,
+      };
+    });
+  }
+
   // Save batch of items
   async function handleSave() {
     setSaving(true);
     try {
-      const items = Object.entries(localQtys).map(([itemId, qty]) => ({
-        id: itemId,
-        physicalQty: qty !== "" ? parseInt(qty) : null,
-      }));
+      const items = buildSubmittedItems();
       const res = await fetch(`/api/opname/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items }),
       });
-      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Gagal menyimpan");
       toast.success("Data tersimpan");
       fetchData(); // Refresh to get updated differences
-    } catch {
-      toast.error("Gagal menyimpan");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan");
     }
     setSaving(false);
   }
@@ -220,23 +233,22 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   }
 
   async function handleComplete() {
-    if (!confirm("Selesaikan SO? Produk yang DIISI akan menyesuaikan stok sistem; produk yang DIKOSONGKAN dianggap sudah sesuai (stok tidak diubah). Tindakan ini tidak bisa dibatalkan.")) return;
+    if (!opname) return;
+    const missingCount = opname.items.filter((item) => (localQtys[item.id] ?? "") === "").length;
+    if (missingCount > 0) {
+      toast.error(`${missingCount} produk belum diisi. Lengkapi semuanya sebelum menyelesaikan SO.`);
+      return;
+    }
+    if (!confirm("Selesaikan SO? Seluruh stok fisik akan disimpan dan selisihnya menyesuaikan stok sistem. Tindakan ini tidak bisa dibatalkan.")) return;
     if (!confirm("KONFIRMASI ULANG: Yakin selesaikan SO sekarang?")) return;
     setCompleting(true);
     try {
-      // Save first
-      const items = Object.entries(localQtys).map(([itemId, qty]) => ({
-        id: itemId,
-        physicalQty: qty !== "" ? parseInt(qty) : null,
-      }));
-      await fetch(`/api/opname/${id}`, {
-        method: "PUT",
+      // Simpan seluruh qty + finalisasi dalam satu request/transaksi atomik.
+      const res = await fetch(`/api/opname/${id}/complete`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items: buildSubmittedItems() }),
       });
-
-      // Then complete
-      const res = await fetch(`/api/opname/${id}/complete`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       toast.success(data.message);
@@ -247,13 +259,43 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
     setCompleting(false);
   }
 
+  async function handleCorrectOnce() {
+    if (!opname?.canCorrectOnce) return;
+    const missingCount = opname.items.filter((item) => (localQtys[item.id] ?? "") === "").length;
+    if (missingCount > 0) {
+      toast.error(`${missingCount} produk belum diisi. Lengkapi semuanya sebelum mengunci koreksi.`);
+      return;
+    }
+    if (!confirm("Simpan koreksi satu kali ini? Setelah berhasil, SO langsung dikunci permanen dan tidak bisa diedit lagi.")) return;
+    if (!confirm("KONFIRMASI TERAKHIR: Semua stok fisik sudah benar dan SO boleh dikunci permanen?")) return;
+
+    setCorrecting(true);
+    try {
+      const res = await fetch(`/api/opname/${id}/correct-once`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: buildSubmittedItems() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      toast.success(data.message);
+      await fetchData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan koreksi");
+    }
+    setCorrecting(false);
+  }
+
   if (loading) return <div className="text-muted-foreground py-8 text-center">Memuat data...</div>;
   if (!opname) return <div className="text-destructive">SO tidak ditemukan</div>;
 
   const totalItems = opname.items.length;
-  const filledCount = Object.keys(localQtys).length;
+  const filledCount = opname.items.filter((item) => (localQtys[item.id] ?? "") !== "").length;
+  const missingCount = totalItems - filledCount;
   const diffItems = opname.items.filter((i) => i.difference !== null && i.difference !== 0);
   const isDraft = opname.status === "DRAFT";
+  const canCorrectOnce = opname.canCorrectOnce;
+  const isEditable = isDraft || canCorrectOnce;
 
   return (
     <div className="space-y-5">
@@ -281,13 +323,29 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
               <Button variant="outline" onClick={handleSave} disabled={saving} className="flex-1 md:flex-none">
                 {saving ? "Menyimpan..." : "Simpan Draft"}
               </Button>
-              <Button onClick={handleComplete} disabled={completing} className="flex-1 md:flex-none bg-success-solid text-white hover:bg-success-solid/85">
+              <Button onClick={handleComplete} disabled={completing || missingCount > 0} className="flex-1 md:flex-none bg-success-solid text-white hover:bg-success-solid/85">
                 {completing ? "Menyelesaikan..." : "Selesaikan SO"}
               </Button>
             </>
           )}
+          {canCorrectOnce && (
+            <Button onClick={handleCorrectOnce} disabled={correcting || missingCount > 0} className="flex-1 md:flex-none bg-warning-solid text-white hover:bg-warning-solid/85">
+              {correcting ? "Menyimpan & Mengunci..." : "Simpan Koreksi & Kunci Permanen"}
+            </Button>
+          )}
         </div>
       </div>
+
+      {canCorrectOnce && (
+        <Card className="border-warning-border bg-warning-muted/60">
+          <CardContent className="py-4">
+            <p className="text-sm font-semibold text-warning">Koreksi satu kali aktif khusus SO ini</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Lengkapi seluruh stok fisik yang belum tercatat. Setelah tombol koreksi berhasil, SO langsung terkunci permanen dan tombol edit hilang.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Summary cards */}
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
@@ -301,16 +359,18 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
           <CardContent className="pt-5 pb-4">
             <p className="text-xs text-muted-foreground">Sudah Diisi</p>
             <p className="text-[22px] font-semibold tracking-tight mt-1">{filledCount} <span className="text-sm font-normal text-muted-foreground">/ {totalItems}</span></p>
-            {isDraft && (
+            {isEditable && (
               <>
                 <div className="w-full bg-muted rounded-full h-2 mt-2">
                   <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${totalItems > 0 ? (filledCount / totalItems) * 100 : 0}%` }} />
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1.5">Yang dikosongkan dianggap sesuai sistem</p>
+                <p className={`text-[11px] mt-1.5 ${missingCount > 0 ? "text-warning" : "text-success"}`}>
+                  {missingCount > 0 ? `${missingCount} produk masih wajib diisi` : "Semua produk sudah terisi"}
+                </p>
               </>
             )}
-            {!isDraft && filledCount < totalItems && (
-              <p className="text-[11px] text-muted-foreground mt-1">Sisanya dianggap sesuai</p>
+            {!isEditable && filledCount < totalItems && (
+              <p className="text-[11px] text-danger mt-1">{missingCount} produk tidak memiliki catatan stok fisik</p>
             )}
           </CardContent>
         </Card>
@@ -369,7 +429,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                       <TableCell className="text-sm">{item.product.name}</TableCell>
                       <TableCell className="text-right font-medium">{item.systemQty}</TableCell>
                       <TableCell className="text-right">
-                        {isDraft ? (
+                        {isEditable ? (
                           <input
                             type="number"
                             inputMode="numeric"

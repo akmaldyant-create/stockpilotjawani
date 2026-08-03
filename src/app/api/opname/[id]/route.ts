@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse } from "@/lib/access";
+import { ONE_TIME_CORRECTION_OPNAME_ID } from "@/lib/opname-correction";
+import {
+  buildBulkOpnameItemUpdate,
+  OpnameItemsInputError,
+  parseOpnameItems,
+} from "@/lib/opname-items";
 
-export const maxDuration = 15;
+export const maxDuration = 30;
 
 // GET — SO detail with all items
 export async function GET(
@@ -41,7 +47,14 @@ export async function GET(
     return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
   }
 
-  return NextResponse.json(opname);
+  return NextResponse.json({
+    ...opname,
+    canCorrectOnce:
+      access.role === "OWNER" &&
+      opname.id === ONE_TIME_CORRECTION_OPNAME_ID &&
+      opname.status === "COMPLETED" &&
+      opname.correctionUsedAt === null,
+  });
 }
 
 // PUT — Save physical qty for items
@@ -54,34 +67,57 @@ export async function PUT(
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { id } = await params;
-    const opnameRow = await prisma.stockOpname.findUnique({ where: { id }, select: { warehouseId: true } });
+    const opnameRow = await prisma.stockOpname.findUnique({
+      where: { id },
+      select: {
+        warehouseId: true,
+        status: true,
+        items: { select: { id: true } },
+      },
+    });
     if (!opnameRow || !canAccessWarehouse(access, opnameRow.warehouseId)) {
       return NextResponse.json({ error: "SO tidak ditemukan" }, { status: 404 });
     }
+    if (opnameRow.status !== "DRAFT") {
+      return NextResponse.json(
+        { error: "SO yang sudah selesai terkunci dan tidak dapat diubah" },
+        { status: 409 }
+      );
+    }
 
     const body = await request.json();
-    const { items } = body; // [{ id: itemId, physicalQty, note }]
-
-    if (!Array.isArray(items)) {
-      return NextResponse.json({ error: "items wajib array" }, { status: 400 });
+    let items;
+    try {
+      items = parseOpnameItems(body.items);
+    } catch (error) {
+      if (error instanceof OpnameItemsInputError) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
     }
 
-    for (const item of items) {
-      const physicalQty = item.physicalQty !== null && item.physicalQty !== "" ? parseInt(String(item.physicalQty)) : null;
-      const systemItem = await prisma.stockOpnameItem.findUnique({ where: { id: item.id } });
-      const difference = physicalQty !== null && systemItem ? physicalQty - systemItem.systemQty : null;
-
-      await prisma.stockOpnameItem.update({
-        where: { id: item.id },
-        data: {
-          physicalQty,
-          difference,
-          note: item.note ?? undefined,
-        },
-      });
+    if (items.length === 0) {
+      return NextResponse.json({ ok: true, savedCount: 0 });
     }
 
-    return NextResponse.json({ ok: true });
+    const validIds = new Set(opnameRow.items.map((item) => item.id));
+    if (items.some((item) => !validIds.has(item.id))) {
+      return NextResponse.json({ error: "Ada item yang bukan milik SO ini" }, { status: 400 });
+    }
+
+    // Satu statement SQL: semua item berhasil bersama-sama atau tidak ada yang berubah.
+    // Guard status DRAFT mencegah race dengan finalisasi.
+    const savedCount = await prisma.$executeRaw(
+      buildBulkOpnameItemUpdate(id, items, { onlyWhileDraft: true })
+    );
+    if (savedCount !== items.length) {
+      return NextResponse.json(
+        { error: "SO berubah atau sudah dikunci saat proses simpan. Muat ulang halaman." },
+        { status: 409 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, savedCount });
   } catch (error) {
     console.error("Save SO items error:", error);
     return NextResponse.json({ error: "Gagal menyimpan" }, { status: 500 });

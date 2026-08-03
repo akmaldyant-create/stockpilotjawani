@@ -54,6 +54,10 @@ function testPriority(): void {
   const sameDayNonCod = order({ scalevOrderId: "non-cod", paymentMethod: "transfer" });
   const sameDayCod = order({ scalevOrderId: "cod", paymentMethod: "cod" });
   assert.ok(comparePriority(sameDayCod, sameDayNonCod) < 0, "COD harus menang pada tanggal WIB yang sama");
+
+  const nonCodEarlier = order({ scalevOrderId: "non-cod-earlier", paymentMethod: "transfer", receiverScoreRate: 2, confirmedAt: new Date("2026-08-03T00:01:00.000Z") });
+  const nonCodLater = order({ scalevOrderId: "non-cod-later", paymentMethod: "transfer", receiverScoreRate: 10, confirmedAt: new Date("2026-08-03T00:02:00.000Z") });
+  assert.ok(comparePriority(nonCodEarlier, nonCodLater) < 0, "skor penerima non-COD hanya untuk tampilan dan tidak boleh mengubah prioritas stok");
 }
 
 function testGateSequence(): void {

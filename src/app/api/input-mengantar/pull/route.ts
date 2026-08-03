@@ -60,8 +60,9 @@ export async function POST() {
     const storeIdByIdx = toProcess.map((o) => (o.store?.id != null ? (storeIdByScalevId.get(o.store.id) ?? null) : null));
 
     // TAHAP 1: stok/gudang — dicek DULUAN untuk SEMUA order, SEKALIGUS memprioritaskan
-    // (tanggal konfirmasi → COD → skor penerima) saat stok rebutan + auto-cek skor kandidat
-    // COD. Order-nya sendiri belum ada di InputMengantarOrder jadi classify dipanggil langsung.
+    // (tanggal konfirmasi → COD → skor penerima) saat stok rebutan + cek skor semua calon
+    // order yang dapat lolos stok. Order-nya sendiri belum ada di InputMengantarOrder jadi
+    // classify dipanggil langsung.
     const stockInputs: PriorityOrder[] = toProcess.map((o, i) => ({
       scalevOrderId: o.id,
       orderId: o.order_id,
@@ -80,8 +81,9 @@ export async function POST() {
       receiverScoreRts: null,
       receiverScoreUndelivered: null,
     }));
-    // Dua lintasan di dalam fungsi ini memastikan API skor hanya dipanggil untuk COD yang
-    // benar-benar berebut stok, lalu pembagian stok final diulang memakai skor tersebut.
+    // Dua lintasan di dalam fungsi ini memastikan API skor dipanggil saat Tarik Order saja:
+    // semua calon order siap memperoleh skor, lalu pembagian stok final diulang. Skor
+    // non-COD disimpan untuk pengecekan tampilan dan tidak memengaruhi pembagian stok.
     const stockClassification = await classifyWithAutoScore(prisma, stockInputs);
 
     // TAHAP 2: kodepos — cuma untuk order yang lolos tahap stok.

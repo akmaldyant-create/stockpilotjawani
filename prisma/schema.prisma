@@ -703,7 +703,7 @@ model InputMengantarOrder {
 
   // Histori skor penerima dari Mengantar (getReceiverScoreByNumberUser), untuk kurir
   // yang dipakai order ini. Di-cache di sini (bukan fetch live tiap render) karena
-  // API-nya per no. HP — hanya dipanggil saat Tarik Order untuk COD yang berebut stok.
+  // API-nya per no. HP — hanya dipanggil saat Tarik Order untuk semua calon order siap.
   receiverScoreRate        Float?
   receiverScoreTotal       Int?
   receiverScoreRts         Int?

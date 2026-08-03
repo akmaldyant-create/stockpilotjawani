@@ -1,7 +1,7 @@
 // Orkestrasi prioritas fulfillment Input Mengantar. Menyatukan 3 hal yang butuh EFEK
 // SAMPING (jadi dipisah dari mengantar-stock-check.ts yang murni):
 //  1. classifyWithAutoScore  — khusus proses Tarik Order: klasifikasi awal untuk menemukan
-//     COD yang benar-benar bersaing, ambil skor kandidat itu, lalu klasifikasi ulang.
+//     seluruh calon yang bisa lolos stok, ambil skor penerimanya, lalu klasifikasi ulang.
 //  2. finalizeBucket         — tentukan bucket akhir dari hasil stok → kodepos → notes
 //     (dipakai bareng oleh pull/route.ts dan reprioritizeInputMengantar biar konsisten).
 //  3. reprioritizeInputMengantar — hitung ulang SEMUA gerbang memakai skor yang sudah di-cache
@@ -32,15 +32,15 @@ export type PriorityOrder = OrderForStockCheck & {
 };
 
 /**
- * Klasifikasi stok berprioritas dengan cek skor untuk kandidat COD yang benar-benar
- * bersaing. Fungsi ini HANYA boleh dipanggil dari proses Tarik Order.
+ * Klasifikasi stok berprioritas dengan cek skor untuk seluruh calon yang bisa lolos
+ * gerbang stok. Fungsi ini HANYA boleh dipanggil dari proses Tarik Order.
  *
- * Kenapa dua lintasan: skor cuma menentukan tiebreak antar COD tanggal sama yang REBUTAN
- * stok. Kita baru tahu siapa yang rebutan SETELAH klasifikasi pertama. Jadi: klasifikasi
- * dulu pakai skor yang sudah ada → ambil skor HANYA untuk COD bersaing yang belum punya
- * skor (jumlahnya sedikit, aman < 60 dtk) → klasifikasi lagi. Ini juga men-cache skor ke
- * kolom row (kalau row-nya sudah ada; saat "Tarik Order" row belum dibuat jadi write-nya
- * no-op — tidak apa, skor tetap dipakai buat bucketing lewat mutasi in-memory).
+ * Kenapa dua lintasan: klasifikasi pertama memisahkan order yang secara struktur mustahil
+ * lolos (mapping/gudang/stok benar-benar tidak tersedia) dari calon yang perlu dicek.
+ * Skor lalu diambil untuk order yang lolos lintasan pertama DAN semua order yang sedang
+ * berebut stok, agar hasil akhir Siap Input selalu punya skor tanpa membuang request untuk
+ * masalah struktural. Skor non-COD hanya disimpan untuk tampilan dan tidak memengaruhi
+ * alokasi. Hasil akhirnya diklasifikasi ulang agar tiebreak COD memakai skor terbaru.
  */
 export async function classifyWithAutoScore(
   prisma: PrismaClient,
@@ -51,14 +51,17 @@ export async function classifyWithAutoScore(
   const first = await classifyOrdersForSendDetailed(prisma, orders);
   if (maxScoreFetch <= 0) return first.classification;
 
-  // Kandidat auto-cek: COD yang BERSAING, PUNYA no HP + kurir, dan BELUM pernah dicek skornya.
-  // Didahulukan yang prioritasnya tinggi (paling dekat cutoff menang/kalah) supaya kalaupun
-  // kena batas, yang paling menentukan sudah dapat skor duluan.
+  // Kandidat auto-cek: seluruh order yang lolos stok pada lintasan pertama, ditambah semua
+  // order yang bersaing (calon pemenangnya bisa berubah setelah skor COD diketahui).
+  const eligibleIds = new Set(
+    orders
+      .filter((o) => first.classification.get(o.scalevOrderId)?.status === "proceed")
+      .map((o) => o.scalevOrderId),
+  );
   const needScore = orders
     .filter(
       (o) =>
-        first.contendedOrderIds.has(o.scalevOrderId) &&
-        o.paymentMethod === "cod" &&
+        (eligibleIds.has(o.scalevOrderId) || first.contendedOrderIds.has(o.scalevOrderId)) &&
         !o.receiverScoreCheckedAt &&
         o.receiverPhone &&
         o.courier,
@@ -77,7 +80,7 @@ export async function classifyWithAutoScore(
   const allPhones = [...byPhone.keys()];
   const phones = allPhones.slice(0, maxScoreFetch);
   if (allPhones.length > phones.length) {
-    console.log(`[prioritize] auto-cek skor dibatasi: ${phones.length}/${allPhones.length} no HP run ini, sisanya menyusul.`);
+    console.log(`[prioritize] cek skor dibatasi: ${phones.length}/${allPhones.length} no HP run ini, sisanya menyusul.`);
   }
   const CONCURRENCY = 6;
   for (let i = 0; i < phones.length; i += CONCURRENCY) {

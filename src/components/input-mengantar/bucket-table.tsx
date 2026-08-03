@@ -106,7 +106,7 @@ function confirmedDayKey(s: string | null): number {
 }
 
 /** Urutan prioritas fulfillment untuk TAMPILAN — cermin dari comparePriority di server:
- *  tanggal konfirmasi (per hari) → COD dulu → skor lebih tinggi (null paling bawah) → waktu persis → id. */
+ *  tanggal konfirmasi (per hari) → COD dulu → skor COD lebih tinggi → waktu persis → id. */
 export function comparePriorityRow(a: Row, b: Row): number {
   const da = confirmedDayKey(a.confirmedAt);
   const db = confirmedDayKey(b.confirmedAt);
@@ -114,12 +114,14 @@ export function comparePriorityRow(a: Row, b: Row): number {
   const codA = a.paymentMethod === "cod";
   const codB = b.paymentMethod === "cod";
   if (codA !== codB) return codA ? -1 : 1;
-  const sa = a.receiverScoreRate;
-  const sb = b.receiverScoreRate;
-  if (sa !== sb) {
-    if (sa == null) return 1;
-    if (sb == null) return -1;
-    return sb - sa;
+  if (codA && codB) {
+    const sa = a.receiverScoreRate;
+    const sb = b.receiverScoreRate;
+    if (sa !== sb) {
+      if (sa == null) return 1;
+      if (sb == null) return -1;
+      return sb - sa;
+    }
   }
   const ta = a.confirmedAt ? new Date(a.confirmedAt).getTime() : Number.POSITIVE_INFINITY;
   const tb = b.confirmedAt ? new Date(b.confirmedAt).getTime() : Number.POSITIVE_INFINITY;
@@ -139,16 +141,21 @@ function isRiskyReceiver(r: Row): boolean {
   return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
 }
 
-/** Skor hanya tersedia untuk COD yang benar-benar berebut stok saat proses Tarik Order. */
+/** Skor di-cache untuk semua calon order saat proses Tarik Order. */
 function ReceiverScoreCell({ r }: { r: Row }) {
-  if (r.paymentMethod !== "cod" || !r.receiverScoreCheckedAt) {
+  if (!r.receiverScoreCheckedAt) {
     return (
-      <span className="text-[11px] text-muted-foreground" title="Skor tidak dipakai karena order ini tidak berebut stok">
-        —
-      </span>
+      <Badge variant="neutral">Belum dicek</Badge>
     );
   }
-  if (!r.receiverScoreTotal) return <span className="text-muted-foreground">-</span>;
+  if (!r.receiverScoreTotal) {
+    return (
+      <div className="flex flex-col gap-0.5">
+        <Badge variant="neutral">Belum ada histori</Badge>
+        <span className="text-[10px] text-muted-foreground">dicek saat tarik order</span>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-0.5">
       <Badge variant={scoreTier(r.receiverScoreRate)}>{r.receiverScoreRate?.toFixed(1)}/10</Badge>
@@ -497,7 +504,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
   const showWarehouseFilter = (bucket === "ready" || bucket === "stok_kurang") && warehouseOptions.length > 1;
   const showIssueFilter = bucket === "stok_kurang";
   const hasActiveFilters = Boolean(search) || paymentFilter !== "all" || warehouseFilter !== "all" || issueFilter !== "all";
-  const showScoreColumn = bucket === "ready" && filteredRows.some((r) => r.paymentMethod === "cod" && Boolean(r.receiverScoreCheckedAt));
+  const showScoreColumn = bucket === "ready";
 
   function renderStockIssue(r: Row) {
     if (r.needsReviewReason === "gudang_mismatch") {
@@ -792,7 +799,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 {bucket === "needs_review" && <TableHead>Notes yang Perlu Dicek</TableHead>}
                 {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
                 {bucket === "ready" && <TableHead>Tgl Konfirmasi</TableHead>}
-                {showScoreColumn && <TableHead>Skor (Perebutan)</TableHead>}
+                {showScoreColumn && <TableHead>Skor Penerima</TableHead>}
                 {bucket === "sent" && <TableHead>Resi</TableHead>}
                 {bucket === "failed" && <TableHead>Error</TableHead>}
                 {bucket !== "stok_kurang" && <TableHead className="text-right">Qty</TableHead>}

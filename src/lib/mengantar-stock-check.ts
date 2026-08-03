@@ -30,8 +30,8 @@ export type OrderForStockCheck = {
   confirmedAt: Date | null;
   // "cod" → didahulukan di antara order tanggal sama (barang keluar tanpa dibayar dulu).
   paymentMethod: string | null;
-  // Skor penerima Mengantar (0-10) buat tiebreak antar COD tanggal sama; null = belum ada
-  // histori → ditaruh paling bawah (dahulukan yang punya histori). Di-cache di kolom row.
+  // Skor penerima Mengantar (0-10) ditampilkan untuk semua order sebagai bahan pengecekan.
+  // Dalam alokasi stok, skor HANYA menjadi tiebreak antar COD pada tanggal yang sama.
   receiverScoreRate: number | null;
 };
 
@@ -47,7 +47,7 @@ function confirmedDayKey(d: Date | null): number {
 /**
  * Urutan prioritas fulfillment saat stok rebutan. Return < 0 kalau `a` lebih didahulukan.
  * Aturan (dari Akmal): 1) tanggal konfirmasi lebih awal (per hari WIB) → 2) COD dulu →
- * 3) skor penerima lebih tinggi (null/tanpa histori paling bawah) → 4) tiebreak
+ * 3) khusus sesama COD, skor penerima lebih tinggi (null paling bawah) → 4) tiebreak
  * deterministik: waktu konfirmasi persis lalu scalevOrderId (biar hasilnya stabil & bisa direproduksi).
  */
 export function comparePriority(a: OrderForStockCheck, b: OrderForStockCheck): number {
@@ -59,12 +59,14 @@ export function comparePriority(a: OrderForStockCheck, b: OrderForStockCheck): n
   const codB = b.paymentMethod === "cod";
   if (codA !== codB) return codA ? -1 : 1; // 2. COD dulu
 
-  const sa = a.receiverScoreRate;
-  const sb = b.receiverScoreRate;
-  if (sa !== sb) {
-    if (sa == null) return 1; // 3. tanpa histori → paling bawah (dahulukan yang punya histori)
-    if (sb == null) return -1;
-    return sb - sa; // skor lebih tinggi dulu
+  if (codA && codB) {
+    const sa = a.receiverScoreRate;
+    const sb = b.receiverScoreRate;
+    if (sa !== sb) {
+      if (sa == null) return 1; // 3. tanpa histori → paling bawah (dahulukan yang punya histori)
+      if (sb == null) return -1;
+      return sb - sa; // skor lebih tinggi dulu
+    }
   }
 
   const ta = a.confirmedAt?.getTime() ?? Number.POSITIVE_INFINITY;
@@ -114,8 +116,8 @@ function resolveLineItems(o: OrderForStockCheck): LineItem[] | null {
 export type ClassifyDetailed = {
   classification: Map<string, StockClassification>;
   // scalevOrderId order yang bersaing di (produk, gudang) yang stoknya oversubscribe —
-  // dipakai lapisan orchestrator buat auto-cek skor penerima HANYA untuk kandidat COD ini
-  // (biar hemat & di bawah batas 60 detik Vercel), lalu klasifikasi diulang dengan skor lengkap.
+  // dipakai lapisan orchestrator agar seluruh calon pemenang memperoleh skor sebelum
+  // klasifikasi akhir (skor non-COD hanya untuk tampilan).
   contendedOrderIds: Set<string>;
 };
 
@@ -303,7 +305,7 @@ export async function classifyOrdersForSendDetailed(
   const sorted = [...forAggregation].sort((a, b) => comparePriority(a.order, b.order));
   const remaining = new Map(stockMap); // salinan stok yang dipotong tiap order menang
   for (const { order, warehouseId, demand } of sorted) {
-    // Tandai order yang bersaing (buat auto-cek skor COD di orchestrator).
+    // Tandai order yang bersaing agar seluruh calon pemenang ikut dicek skornya.
     for (const productId of demand.keys()) {
       if (contendedKeys.has(`${productId}_${warehouseId}`)) {
         contendedOrderIds.add(order.scalevOrderId);

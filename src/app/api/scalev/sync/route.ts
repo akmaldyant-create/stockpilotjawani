@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
-import { listOrders } from "@/lib/scalev-client";
+import { listOrdersWithMeta } from "@/lib/scalev-client";
 
 export const maxDuration = 300;
 
@@ -50,6 +50,10 @@ type SyncStats = {
   processed: number;
   skippedStatus: number;
   skippedNoVariants: number;
+  fetchStrategy: "cursor" | "verified_unfiltered_cursor_fallback" | "not_started";
+  apiRequests: number;
+  fallbackPages: number;
+  apiRetries: number;
   unmapped: string[];
   matched: Record<string, string>;
   deletedRows: number;
@@ -77,6 +81,10 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     processed: 0,
     skippedStatus: 0,
     skippedNoVariants: 0,
+    fetchStrategy: "not_started",
+    apiRequests: 0,
+    fallbackPages: 0,
+    apiRetries: 0,
     unmapped: [],
     matched: {},
     deletedRows: 0,
@@ -109,10 +117,21 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
   // 1 stream, group by store.id client-side. Skip toko yang ga `requireMapping`.
   const onStoreIds = new Set(onStores.map((s) => s.scalevStoreId));
 
-  const rawAllOrders = await listOrders({
+  const fetchResult = await listOrdersWithMeta({
     confirmed_time_since: startUtc.toISOString(),
     confirmed_time_until: endUtc.toISOString(),
   });
+  const rawAllOrders = fetchResult.orders;
+  stats.fetchStrategy = fetchResult.strategy;
+  stats.apiRequests = fetchResult.apiRequests;
+  stats.fallbackPages = fetchResult.fallbackPages;
+  stats.apiRetries = fetchResult.retries;
+  if (fetchResult.strategy === "verified_unfiltered_cursor_fallback") {
+    console.warn(
+      `[scalev-sync] ${wibDateStr} selesai via fallback: ${rawAllOrders.length} order, ` +
+        `${fetchResult.apiRequests} request, ${fetchResult.fallbackPages} halaman, ${fetchResult.retries} retry`
+    );
+  }
 
   // Filter: window WIB benar (MCP date filter bocor) + cuma toko On.
   const inWindowOnStore = rawAllOrders.filter((o) => {

@@ -181,9 +181,11 @@ export default function SalesPage() {
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload?.error ?? "Sync gagal");
-      const salesCount = typeof payload.salesProcessed === "number" ? payload.salesProcessed : 0;
-      const dateLabel = typeof payload.wibDateStr === "string" ? ` (${payload.wibDateStr})` : "";
-      toast.success(`Sync berhasil${dateLabel} — ${salesCount} record`);
+      const salesCount = typeof payload.processed === "number" ? payload.processed : 0;
+      const dateLabel = typeof payload.wibDate === "string" ? ` (${payload.wibDate})` : "";
+      const fallbackLabel =
+        payload.fetchStrategy === "verified_unfiltered_cursor_fallback" ? " • fallback terverifikasi" : "";
+      toast.success(`Sync berhasil${dateLabel} — ${salesCount} record${fallbackLabel}`);
       fetchSales();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Sync gagal");

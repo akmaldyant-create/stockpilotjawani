@@ -2,7 +2,8 @@
 
 import { useState, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw,
+  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw, History,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -324,15 +325,24 @@ export default function ReturScanPage() {
           </h1>
           <p className="text-[12px] text-muted-foreground">Scan resi retur, tentukan kondisi barang</p>
         </div>
-        <Button
-          size="sm"
-          className="h-8 px-2.5 text-[11px]"
-          onClick={syncRTS}
-          disabled={syncing}
-        >
-          <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-          {syncing ? "Sync..." : "Sync RTS"}
-        </Button>
+        <div className="flex gap-1.5">
+          <Link
+            href="/packing-scan/retur/riwayat"
+            className={buttonVariants({ variant: "outline", size: "sm", className: "h-8 px-2.5 text-[11px]" })}
+          >
+            <History className="mr-1 h-3.5 w-3.5" />
+            Riwayat
+          </Link>
+          <Button
+            size="sm"
+            className="h-8 px-2.5 text-[11px]"
+            onClick={syncRTS}
+            disabled={syncing}
+          >
+            <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Sync..." : "Sync RTS"}
+          </Button>
+        </div>
       </div>
 
       {/* Panduan pakai */}
@@ -403,7 +413,7 @@ export default function ReturScanPage() {
                 <ul className="text-xs list-disc list-inside pl-1 space-y-0.5">
                   <li>Pastikan <b>kondisi</b> benar sebelum simpan — salah pilih "Baik" padahal rusak bikin stok sistem salah</li>
                   <li>Kalau ragu atau barang nggak bisa diidentifikasi, tanya admin dulu</li>
-                  <li>Semua retur yang udah disimpan bisa dilihat di menu <b>Riwayat Retur</b> (sidebar kiri)</li>
+                  <li>Semua retur yang udah disimpan bisa dilihat lewat tombol <b>Riwayat</b> di kanan atas halaman ini</li>
                 </ul>
               </div>
             </div>

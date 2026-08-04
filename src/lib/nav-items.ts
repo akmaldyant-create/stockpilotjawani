@@ -4,7 +4,6 @@ import {
   Warehouse,
   ShoppingCart,
   ShoppingBag,
-  Upload,
   FileUp,
   Link2,
   Activity,
@@ -14,7 +13,6 @@ import {
   ArrowLeftRight,
   Truck,
   Undo2,
-  History,
   Store,
   ShieldAlert,
   ShieldCheck,
@@ -34,12 +32,9 @@ export type NavItem =
 export const navItems: NavItem[] = [
   // Operasional harian
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, feature: "dashboard" },
-  { href: "/packing-scan", label: "Packing Scan", icon: ScanBarcode, feature: "packing-scan" },
+  { href: "/packing-scan", label: "Scan Packing", icon: ScanBarcode, feature: "packing-scan" },
+  { href: "/packing-scan/retur", label: "Scan Retur", icon: Undo2, feature: "packing-scan" },
   { href: "/input-mengantar", label: "Input Mengantar", icon: Truck, feature: "input-mengantar" },
-  { href: "/packing-scan/riwayat", label: "Riwayat Packing", icon: History, feature: "packing-scan" },
-  { href: "/packing-scan/retur", label: "Retur", icon: Undo2, feature: "packing-scan" },
-  { href: "/packing-scan/retur/riwayat", label: "Riwayat Retur", icon: History, feature: "packing-scan" },
-  { href: "/upload", label: "Quick Upload", icon: Upload, feature: "upload" },
 
   { divider: true },
 
@@ -88,7 +83,7 @@ export function navHrefs(items: NavItem[]): string[] {
 /**
  * Active-state nav: prefix match, tapi longest-prefix-wins — kalau ada item
  * lain yang lebih spesifik match pathname, item ini tidak aktif. Tanpa ini,
- * /packing-scan/retur/riwayat bikin "Packing Scan" + "Retur" ikut nyala.
+ * halaman Scan Retur ikut menyalakan menu Scan Packing.
  */
 export function isNavActive(pathname: string, href: string, allHrefs: string[]): boolean {
   const matches = (h: string) => pathname === h || pathname.startsWith(h + "/");

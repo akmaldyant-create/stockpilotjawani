@@ -2,7 +2,8 @@
 
 import { useState, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +15,7 @@ import {
 } from "@/components/ui/select";
 import {
   ScanBarcode, Package, CheckCircle, AlertCircle, Search,
-  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw,
+  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, History,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -510,10 +511,17 @@ export default function PackingScanPage() {
     <div className="space-y-3 max-w-2xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight">Packing Scan</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight">Scan Packing</h1>
           <p className="text-[12px] text-muted-foreground">Scan barcode resi untuk catat barang keluar</p>
         </div>
         <div className="flex gap-1.5">
+          <Link
+            href="/packing-scan/riwayat"
+            className={buttonVariants({ variant: "outline", size: "sm", className: "h-8 px-2.5 text-[11px]" })}
+          >
+            <History className="mr-1 h-3.5 w-3.5" />
+            Riwayat
+          </Link>
           <Button size="sm" className="h-8 px-2.5 text-[11px]" onClick={syncMengantar} disabled={syncing}>
             <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Sync..." : "Sync"}

@@ -4,6 +4,7 @@ import {
   Warehouse,
   ShoppingCart,
   ShoppingBag,
+  Upload,
   FileUp,
   Link2,
   Activity,
@@ -34,6 +35,7 @@ export const navItems: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, feature: "dashboard" },
   { href: "/packing-scan", label: "Scan Packing", icon: ScanBarcode, feature: "packing-scan" },
   { href: "/packing-scan/retur", label: "Scan Retur", icon: Undo2, feature: "packing-scan" },
+  { href: "/upload", label: "Quick Upload", icon: Upload, feature: "upload" },
   { href: "/input-mengantar", label: "Input Mengantar", icon: Truck, feature: "input-mengantar" },
 
   { divider: true },

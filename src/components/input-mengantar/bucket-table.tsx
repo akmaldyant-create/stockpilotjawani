@@ -313,11 +313,11 @@ function buildStokKurangGroups(rows: Row[]): StokKurangGroup[] {
     }
   }
   const list = [...groups.values()];
-  // Urut PER PRIORITAS fulfillment (bukan lagi waktu tarik): dalam tiap grup SKU, order
-  // teratas = paling didahulukan (giliran pertama dapat stok). Grup diurut berdasar order
-  // teratasnya. Ini mencerminkan alokasi otomatis yang dipakai server.
+  // Di dalam grup, order tetap mengikuti prioritas fulfillment agar giliran stoknya jelas.
+  // Antargrup diurutkan dari jumlah order bermasalah terbanyak supaya masalah dengan
+  // dampak operasional terbesar langsung terlihat di bagian paling atas.
   for (const g of list) g.rows.sort(comparePriorityRow);
-  list.sort((a, b) => comparePriorityRow(a.rows[0], b.rows[0]));
+  list.sort((a, b) => b.rows.length - a.rows.length || comparePriorityRow(a.rows[0], b.rows[0]));
   return list;
 }
 

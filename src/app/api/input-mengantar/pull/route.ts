@@ -6,11 +6,13 @@ import { recordUnmappedItems } from "@/lib/mengantar-stock-check";
 import { classifyWithAutoScoreDetailed, finalizeBucket, hasPendingNotes, type PriorityOrder } from "@/lib/mengantar-prioritize";
 import { getAwaitingPackingStock, saveRunAllocation, startInputMengantarRun } from "@/lib/input-mengantar-cycle";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
+import { listMengantarAssignees } from "@/lib/mengantar-create";
+import { resolveMengantarAssignee } from "@/lib/mengantar-assignee";
 
 export const maxDuration = 300;
 
 // Tarik order Scalev status in_process, klasifikasi 3 tahap BERURUTAN: cek stok/gudang
-// dulu, baru kodepos, baru notes — order berhenti di tahap pertama yang gagal (gak lanjut
+// dulu, baru kodepos, notes, dan mapping CS — order berhenti di tahap pertama yang gagal (gak lanjut
 // ke tahap berikutnya), lalu upsert ke staging InputMengantarOrder. TERPISAH dari sync
 // sales (scalev/sync). Dipicu manual dari tombol di halaman Input Mengantar.
 //
@@ -50,6 +52,11 @@ export async function POST() {
     const skipIds = new Set(existingRows.filter((x) => ["sent", "send_uncertain"].includes(x.bucket)).map((x) => x.scalevOrderId));
 
     const toProcess = orders.filter((o) => !skipIds.has(o.id));
+
+    // Scalev dan Mengantar memakai ID user yang berbeda. Ambil user Mengantar satu kali per
+    // tarikan, lalu cocokkan lewat email handler Scalev sebelum run lama ditutup.
+    const mengantarAssignees = toProcess.length > 0 ? await listMengantarAssignees() : [];
+    const assigneeByIdx = toProcess.map((order) => resolveMengantarAssignee(order.handler, mengantarAssignees));
 
     // Resolve store.id Scalev tiap order ke ScalevStore internal (dipakai cek stok buat
     // nentuin barang belum ke-mapping ditandai source "scalev" atau "mengantar").
@@ -130,12 +137,13 @@ export async function POST() {
             stockC.unmappedNames.forEach((n) => unmappedEntries.push({ name: n, storeId: storeIdByIdx[idx] }));
           }
 
-          // Bucket akhir lewat gerbang bersama: stok → kodepos → notes.
+          // Bucket akhir lewat gerbang bersama: stok → kodepos → notes → mapping CS.
           const pendingNotes = hasPendingNotes(o.notes, existingById.get(o.id)?.reviewedNotes);
           const { bucket, suggestedKodepos, validationNote, needsReviewReason, suggestedWarehouse } = finalizeBucket(
             stockC,
             validByIdx.get(idx),
             pendingNotes,
+            assigneeByIdx[idx].issue,
           );
           counts[bucket]++;
 
@@ -163,6 +171,10 @@ export async function POST() {
             // Ke Mengantar, nilai ini dikirim sebagai `COD` atau `goodsValue` sesuai metode.
             codAmount: Math.round(Number(o.gross_revenue) || 0),
             paymentMethod: o.payment_method ?? null,
+            scalevHandlerId: o.handler?.id == null ? null : String(o.handler.id),
+            scalevHandlerName: o.handler?.fullname?.trim() || null,
+            scalevHandlerEmail: o.handler?.email?.trim() || null,
+            mengantarAssigneeId: assigneeByIdx[idx].assigneeId,
             confirmedAt: o.confirmed_time ? new Date(o.confirmed_time) : null,
             lineItems: g.lineItems,
             storeId: storeIdByIdx[idx],

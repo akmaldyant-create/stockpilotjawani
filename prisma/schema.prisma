@@ -677,6 +677,13 @@ model InputMengantarOrder {
   codAmount      Int     @default(0)
   paymentMethod  String?
 
+  // Handler/CS dari Scalev dan hasil resolve emailnya ke `_id` user Mengantar. Order tanpa
+  // mengantarAssigneeId tidak boleh melewati gerbang akhir menuju "ready".
+  scalevHandlerId     String?
+  scalevHandlerName   String?
+  scalevHandlerEmail  String?
+  mengantarAssigneeId String?
+
   // Rincian barang per baris (dari Scalev final_variants): [{ name, qty }]. Diisi saat
   // "Tarik Order"; dipakai oleh cek stok/gudang saat "Kirim" (lihat mengantar-stock-check.ts).
   // goodsDesc/quantity di atas TETAP dipertahankan (gabungan) untuk kompatibilitas tampilan lama.
@@ -733,7 +740,7 @@ model InputMengantarOrder {
   @@index([confirmedAt])
 }
 
-// Satu putaran kerja Input Mengantar: tarik → alokasi → kodepos → notes → kirim.
+// Satu putaran kerja Input Mengantar: tarik → alokasi → kodepos → notes → CS → kirim.
 // Hanya satu run ACTIVE pada satu waktu. Run ditutup setelah kirim sukses atau ketika
 // staf sengaja menarik ulang sehingga kandidat dan alokasi dihitung dari awal.
 model InputMengantarRun {

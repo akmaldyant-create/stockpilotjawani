@@ -119,6 +119,22 @@ function testGateSequence(): void {
   assert.equal(finalizeBucket(stockIssue, { valid: true, suggestion: null, note: null, validCodes: [] }, false).bucket, "stok_kurang");
   assert.equal(finalizeBucket({ status: "proceed" }, { valid: false, suggestion: "64100", note: "salah", validCodes: ["64100"] }, false).bucket, "bad_kodepos");
   assert.equal(finalizeBucket({ status: "proceed" }, { valid: true, suggestion: null, note: null, validCodes: [] }, true).bucket, "needs_review");
+  const pendingCs = finalizeBucket(
+    { status: "proceed" },
+    { valid: true, suggestion: null, note: null, validCodes: [] },
+    false,
+    "CS belum dipetakan",
+  );
+  assert.equal(pendingCs.bucket, "needs_review");
+  assert.equal(pendingCs.needsReviewReason, "assignee_unmapped");
+  const notesBeforeCs = finalizeBucket(
+    { status: "proceed" },
+    { valid: true, suggestion: null, note: null, validCodes: [] },
+    true,
+    "CS belum dipetakan",
+  );
+  assert.equal(notesBeforeCs.bucket, "needs_review");
+  assert.equal(notesBeforeCs.validationNote, null, "notes harus tetap menjadi gerbang lebih dulu daripada mapping CS");
   assert.equal(finalizeBucket({ status: "proceed" }, { valid: true, suggestion: null, note: null, validCodes: [] }, false).bucket, "ready");
 
   assert.equal(hasPendingNotes("Tolong cek alamat", null), true);

@@ -64,6 +64,10 @@ export type Row = {
   receiverScoreUndelivered: number | null;
   receiverScoreCheckedAt: string | null;
   paymentMethod: string | null;
+  scalevHandlerId: string | null;
+  scalevHandlerName: string | null;
+  scalevHandlerEmail: string | null;
+  mengantarAssigneeId: string | null;
   confirmedAt: string | null;
   pulledAt: string;
   kodeposCandidates: { kodepos: string; kelurahan: string; kecamatan: string; city: string }[];
@@ -463,6 +467,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
       if (!res.ok) throw new Error(json.error ?? "Gagal");
       toast.success(`${json.moved?.length ?? 0} order sudah dicek → Siap Input`);
       if ((json.diverted?.length ?? 0) > 0) toast.warning(`${json.diverted.length} order kembali ke Kodepos Bermasalah`);
+      if ((json.blockedAssignee?.length ?? 0) > 0) toast.warning(`${json.blockedAssignee.length} order masih menunggu mapping CS Mengantar`);
       setSelectedIds(new Set());
       onFixed();
     } catch (error) {
@@ -491,6 +496,8 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
           r.goodsDesc,
           r.validationNote,
           r.notes,
+          r.scalevHandlerName,
+          r.scalevHandlerEmail,
         ]
           .filter(Boolean)
           .join(" ")
@@ -517,14 +524,17 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
     [bucket, filteredRows],
   );
   const selectable = bucket === "bad_kodepos" || bucket === "needs_review";
-  const selectedVisibleRows = filteredRows.filter((row) => selectedIds.has(row.scalevOrderId));
-  const allVisibleSelected = selectable && filteredRows.length > 0 && selectedVisibleRows.length === filteredRows.length;
+  const selectableRows = bucket === "needs_review"
+    ? filteredRows.filter((row) => row.needsReviewReason !== "assignee_unmapped" && Boolean(row.notes?.trim()))
+    : filteredRows;
+  const selectedVisibleRows = selectableRows.filter((row) => selectedIds.has(row.scalevOrderId));
+  const allVisibleSelected = selectable && selectableRows.length > 0 && selectedVisibleRows.length === selectableRows.length;
 
   function toggleAllVisible() {
     setSelectedIds((previous) => {
       const next = new Set(previous);
-      if (allVisibleSelected) filteredRows.forEach((row) => next.delete(row.scalevOrderId));
-      else filteredRows.forEach((row) => next.add(row.scalevOrderId));
+      if (allVisibleSelected) selectableRows.forEach((row) => next.delete(row.scalevOrderId));
+      else selectableRows.forEach((row) => next.add(row.scalevOrderId));
       return next;
     });
   }
@@ -604,6 +614,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
 
   function renderRow(r: Row, groupSku?: string) {
     const risky = bucket === "ready" && isRiskyReceiver(r);
+    const rowSelectable = bucket === "bad_kodepos" || (bucket === "needs_review" && r.needsReviewReason !== "assignee_unmapped" && Boolean(r.notes?.trim()));
     return (
           <TableRow key={r.id} className={risky ? "bg-danger-muted/60 hover:bg-danger-muted" : undefined}>
             {selectable && (
@@ -612,6 +623,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                   type="checkbox"
                   checked={selectedIds.has(r.scalevOrderId)}
                   onChange={() => toggleSelected(r.scalevOrderId)}
+                  disabled={!rowSelectable}
                   aria-label={`Pilih order ${r.orderId}`}
                   className="h-4 w-4 rounded border-border accent-primary"
                 />
@@ -657,7 +669,26 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             {bucket === "stok_kurang" && <TableCell className="max-w-[360px]">{renderStockIssue(r, groupSku)}</TableCell>}
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
-                <span className="text-[12px] text-warning line-clamp-2">{r.notes}</span>
+                {r.needsReviewReason === "assignee_unmapped" ? (
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[12px] text-danger line-clamp-2">{r.validationNote ?? "CS belum dipetakan ke Mengantar"}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      Handler Scalev: {r.scalevHandlerName ?? "-"}{r.scalevHandlerEmail ? ` · ${r.scalevHandlerEmail}` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-[12px] text-warning line-clamp-2">{r.notes}</span>
+                )}
+              </TableCell>
+            )}
+            {(bucket === "ready" || bucket === "sent") && (
+              <TableCell className="text-[12px]">
+                <div className="flex flex-col gap-0.5">
+                  <span>{r.scalevHandlerName ?? r.scalevHandlerEmail ?? "-"}</span>
+                  {r.scalevHandlerName && r.scalevHandlerEmail ? (
+                    <span className="text-[10px] text-muted-foreground">{r.scalevHandlerEmail}</span>
+                  ) : null}
+                </div>
               </TableCell>
             )}
             {(bucket === "ready" || bucket === "sent") && (
@@ -824,8 +855,8 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
 
         {selectable && (
           <>
-            <Button variant="outline" size="sm" onClick={toggleAllVisible} disabled={fixingId === "bulk" || filteredRows.length === 0}>
-              {allVisibleSelected ? "Batal pilih semua" : `Pilih semua yang tampil (${filteredRows.length})`}
+            <Button variant="outline" size="sm" onClick={toggleAllVisible} disabled={fixingId === "bulk" || selectableRows.length === 0}>
+              {allVisibleSelected ? "Batal pilih semua" : `Pilih semua yang bisa dicek (${selectableRows.length})`}
             </Button>
             {bucket === "bad_kodepos" && (
               <Button size="sm" onClick={() => submitBulkKodepos(selectedVisibleRows)} disabled={fixingId === "bulk" || selectedVisibleRows.length === 0}>
@@ -871,7 +902,8 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
                 {bucket !== "stok_kurang" && <TableHead>Kodepos</TableHead>}
                 {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
                 {bucket === "stok_kurang" && <TableHead>Masalah / Tindakan</TableHead>}
-                {bucket === "needs_review" && <TableHead>Notes yang Perlu Dicek</TableHead>}
+                {bucket === "needs_review" && <TableHead>Notes / Masalah CS</TableHead>}
+                {(bucket === "ready" || bucket === "sent") && <TableHead>CS</TableHead>}
                 {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
                 {bucket === "ready" && <TableHead>Tgl Konfirmasi</TableHead>}
                 {showScoreColumn && <TableHead>Skor Penerima</TableHead>}

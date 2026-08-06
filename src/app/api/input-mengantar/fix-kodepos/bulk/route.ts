@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export const maxDuration = 60;
 
@@ -42,7 +43,9 @@ export async function POST(request: NextRequest) {
             data: { suggestedKodepos: result.suggestion, validationNote: result.note },
           });
         }
-        const bucket = hasPendingNotes(row.notes, row.reviewedNotes) ? "needs_review" : "ready";
+        const pendingNotes = hasPendingNotes(row.notes, row.reviewedNotes);
+        const assigneeIssue = getStoredAssigneeIssue(row);
+        const bucket = pendingNotes || assigneeIssue ? "needs_review" : "ready";
         moved.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, bucket });
         return prisma.inputMengantarOrder.update({
           where: { scalevOrderId: row.scalevOrderId },
@@ -50,8 +53,8 @@ export async function POST(request: NextRequest) {
             postalCode: codeById.get(row.scalevOrderId),
             bucket,
             suggestedKodepos: null,
-            validationNote: null,
-            needsReviewReason: null,
+            validationNote: !pendingNotes ? assigneeIssue : null,
+            needsReviewReason: !pendingNotes && assigneeIssue ? "assignee_unmapped" : null,
           },
         });
       }),

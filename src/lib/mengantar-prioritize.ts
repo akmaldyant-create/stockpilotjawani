@@ -2,7 +2,7 @@
 // SAMPING (jadi dipisah dari mengantar-stock-check.ts yang murni):
 //  1. classifyWithAutoScore  — khusus proses Tarik Order: klasifikasi awal untuk menemukan
 //     seluruh calon yang bisa lolos stok, ambil skor penerimanya, lalu klasifikasi ulang.
-//  2. finalizeBucket         — tentukan bucket akhir dari hasil stok → kodepos → notes
+//  2. finalizeBucket         — tentukan bucket akhir dari stok → kodepos → notes → CS
 //     (dipakai bareng oleh pull/route.ts dan reprioritizeInputMengantar biar konsisten).
 //  3. reprioritizeInputMengantar — hitung ulang SEMUA gerbang memakai skor yang sudah di-cache
 //     saat Tarik Order. Fungsi ini tidak pernah memanggil API skor.
@@ -18,6 +18,7 @@ import {
 import { getReceiverScore } from "@/lib/mengantar-create";
 import { validateKodeposBatch, type KodeposResult } from "@/lib/kodepos";
 import { refillInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export type ActiveBucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang";
 export const ACTIVE_INPUT_BUCKETS: ActiveBucket[] = ["stok_kurang", "bad_kodepos", "needs_review", "ready"];
@@ -154,13 +155,14 @@ export function hasPendingNotes(notes: unknown, reviewedNotes: unknown): boolean
 
 /**
  * Tentukan bucket akhir mengikuti urutan gerbang yang SAMA seperti pull/route.ts:
- * stok → kodepos → notes. Dipakai bareng oleh Tarik Order dan Reprioritas biar tidak
+ * stok → kodepos → notes → mapping CS. Dipakai bareng oleh Tarik Order dan Reprioritas biar tidak
  * pernah ada order yang "promosi" ke Siap Input tanpa lewat cek kodepos.
  */
 export function finalizeBucket(
   stockC: StockClassification | undefined,
   kodepos: KodeposResult | undefined,
   pendingNotes: boolean,
+  assigneeIssue: string | null = null,
 ): FinalizedBucket {
   if (stockC?.status === "stok_kurang") {
     return {
@@ -176,7 +178,20 @@ export function finalizeBucket(
     return { bucket: "bad_kodepos", suggestedKodepos: kodepos?.suggestion ?? null, validationNote: kodepos?.note ?? null, needsReviewReason: null, suggestedWarehouse: null };
   }
   // Lolos kodepos → cek notes.
-  return { bucket: pendingNotes ? "needs_review" : "ready", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
+  if (pendingNotes) {
+    return { bucket: "needs_review", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
+  }
+  // Lolos notes → handler Scalev wajib sudah terpetakan ke `_id` user Mengantar.
+  if (assigneeIssue) {
+    return {
+      bucket: "needs_review",
+      suggestedKodepos: null,
+      validationNote: assigneeIssue,
+      needsReviewReason: "assignee_unmapped",
+      suggestedWarehouse: null,
+    };
+  }
+  return { bucket: "ready", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
 }
 
 export type ReprioritizeResult = {
@@ -235,7 +250,12 @@ export async function evaluateInputMengantarRows(
   const updates: Promise<unknown>[] = [];
   for (const r of rows) {
     const stockC = classification.get(r.scalevOrderId);
-    const f = finalizeBucket(stockC, kodeposById.get(r.scalevOrderId), hasPendingNotes(r.notes, r.reviewedNotes));
+    const f = finalizeBucket(
+      stockC,
+      kodeposById.get(r.scalevOrderId),
+      hasPendingNotes(r.notes, r.reviewedNotes),
+      getStoredAssigneeIssue(r),
+    );
     finalizedById.set(r.scalevOrderId, f);
     counts[f.bucket]++;
 
@@ -268,7 +288,7 @@ export async function evaluateInputMengantarRows(
 
 /**
  * Isi slot kosong pada siklus aktif tanpa mengacak order yang sudah menang stok. Gerbang
- * downstream tidak pernah kembali ke stok hanya karena kodepos/notes diperbaiki.
+ * downstream tidak pernah kembali ke stok hanya karena kodepos/notes/mapping CS diperbaiki.
  */
 export async function reprioritizeInputMengantar(
   prisma: PrismaClient,

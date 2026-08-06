@@ -30,7 +30,7 @@ export async function GET() {
     const lastPulledAt = activeRows[0]?.pulledAt ?? null;
 
     // Hanya gerbang kodepos yang memperoleh saran. Bucket needs_review sudah pasti lolos kodepos
-    // dan khusus berisi order dengan notes.
+    // dan berisi order dengan notes atau mapping CS yang belum valid.
     const needsSuggestion = [...buckets.bad_kodepos];
     const candidatesList = await suggestKodeposCandidates(
       prisma,

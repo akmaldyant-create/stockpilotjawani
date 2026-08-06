@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export const maxDuration = 30;
 
@@ -22,12 +23,18 @@ export async function POST(request: NextRequest) {
     ]);
 
     if (res.valid) {
+      const assigneeIssue = getStoredAssigneeIssue(order);
       await prisma.inputMengantarOrder.update({
         where: { scalevOrderId },
-        data: { reviewedNotes: order.notes, bucket: "ready" },
+        data: {
+          reviewedNotes: order.notes,
+          bucket: assigneeIssue ? "needs_review" : "ready",
+          validationNote: assigneeIssue,
+          needsReviewReason: assigneeIssue ? "assignee_unmapped" : null,
+        },
       });
       const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
-      return NextResponse.json({ ok: true, bucket: updated.bucket });
+      return NextResponse.json({ ok: true, bucket: updated.bucket, assigneeBlocked: Boolean(assigneeIssue) });
     }
 
     // Kodepos bermasalah → alihkan ke bad_kodepos supaya user perbaiki kodepos dulu.

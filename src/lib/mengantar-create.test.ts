@@ -7,6 +7,7 @@ import {
   normalizeMengantarPhone,
   type MengantarOrderPayload,
 } from "./mengantar-create";
+import { resolveMengantarAssignee } from "./mengantar-assignee";
 
 test("COD memakai total bayar sebagai field COD", () => {
   assert.deepEqual(buildMengantarPayment(true, 114_000), { COD: 114_000 });
@@ -32,6 +33,7 @@ test("body create memakai JSON Public API dan address _id", () => {
       customerPhone: "6281234567890",
       customerAddress: "Alamat Uji",
       customerAddressDataId: "destination-id",
+      assignee: "mengantar-user-id",
       goodsValue: 148_000,
       parcelContent: "Produk Uji",
       weight: 1,
@@ -52,4 +54,39 @@ test("body create memakai JSON Public API dan address _id", () => {
       orders,
     },
   );
+});
+
+test("handler Scalev dipetakan ke assignee Mengantar lewat email eksak", () => {
+  assert.deepEqual(
+    resolveMengantarAssignee(
+      { id: 10, fullname: "CS Shevy", email: " Shevy@Jawani.ID " },
+      [{ _id: "mengantar-shevy", name: "Shevy", email: "shevy@jawani.id" }],
+    ),
+    { assigneeId: "mengantar-shevy", issue: null },
+  );
+});
+
+test("handler tanpa mapping Mengantar ditahan", () => {
+  const missingHandler = resolveMengantarAssignee(null, []);
+  assert.equal(missingHandler.assigneeId, null);
+  assert.match(missingHandler.issue ?? "", /belum memiliki handler/i);
+
+  const missingUser = resolveMengantarAssignee(
+    { fullname: "CS Baru", email: "baru@jawani.id" },
+    [{ _id: "user-lain", email: "lain@jawani.id" }],
+  );
+  assert.equal(missingUser.assigneeId, null);
+  assert.match(missingUser.issue ?? "", /belum ditemukan/i);
+});
+
+test("email assignee Mengantar yang ganda tidak dipilih secara diam-diam", () => {
+  const result = resolveMengantarAssignee(
+    { fullname: "CS Shevy", email: "shevy@jawani.id" },
+    [
+      { _id: "user-1", email: "shevy@jawani.id" },
+      { _id: "user-2", email: "SHEVY@JAWANI.ID" },
+    ],
+  );
+  assert.equal(result.assigneeId, null);
+  assert.match(result.issue ?? "", /terduplikasi/i);
 });

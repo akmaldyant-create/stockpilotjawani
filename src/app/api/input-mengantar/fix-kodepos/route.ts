@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export const maxDuration = 30;
 
@@ -30,14 +31,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, valid: false, validCodes: res.validCodes, note: res.note });
     }
 
+    const pendingNotes = hasPendingNotes(order.notes, order.reviewedNotes);
+    const assigneeIssue = getStoredAssigneeIssue(order);
     await prisma.inputMengantarOrder.update({
       where: { scalevOrderId },
       data: {
         postalCode,
-        bucket: hasPendingNotes(order.notes, order.reviewedNotes) ? "needs_review" : "ready",
+        bucket: pendingNotes || assigneeIssue ? "needs_review" : "ready",
         suggestedKodepos: null,
-        validationNote: null,
-        needsReviewReason: null,
+        validationNote: !pendingNotes ? assigneeIssue : null,
+        needsReviewReason: !pendingNotes && assigneeIssue ? "assignee_unmapped" : null,
       },
     });
     const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export const maxDuration = 60;
 
@@ -18,15 +19,17 @@ export async function POST(request: NextRequest) {
     const rows = await prisma.inputMengantarOrder.findMany({
       where: { runId: run.id, bucket: "needs_review", scalevOrderId: { in: ids } },
     });
+    const noteRows = rows.filter((row) => Boolean(row.notes?.trim()));
     const validation = await validateKodeposBatch(
       prisma,
-      rows.map((row) => ({ province: row.province, city: row.city, kecamatan: row.kecamatan, postalCode: row.postalCode })),
+      noteRows.map((row) => ({ province: row.province, city: row.city, kecamatan: row.kecamatan, postalCode: row.postalCode })),
     );
 
     const moved: { scalevOrderId: string; orderId: string }[] = [];
     const diverted: { scalevOrderId: string; orderId: string }[] = [];
+    const blockedAssignee: { scalevOrderId: string; orderId: string }[] = [];
     await prisma.$transaction(
-      rows.map((row, index) => {
+      noteRows.map((row, index) => {
         const result = validation[index];
         if (!result.valid) {
           diverted.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
@@ -35,15 +38,30 @@ export async function POST(request: NextRequest) {
             data: { bucket: "bad_kodepos", suggestedKodepos: result.suggestion, validationNote: result.note },
           });
         }
-        moved.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
+        const assigneeIssue = getStoredAssigneeIssue(row);
+        if (assigneeIssue) blockedAssignee.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
+        else moved.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
         return prisma.inputMengantarOrder.update({
           where: { scalevOrderId: row.scalevOrderId },
-          data: { reviewedNotes: row.notes, bucket: "ready" },
+          data: {
+            reviewedNotes: row.notes,
+            bucket: assigneeIssue ? "needs_review" : "ready",
+            validationNote: assigneeIssue,
+            needsReviewReason: assigneeIssue ? "assignee_unmapped" : null,
+          },
         });
       }),
     );
 
-    return NextResponse.json({ ok: true, moved, diverted, requested: ids.length, found: rows.length });
+    return NextResponse.json({
+      ok: true,
+      moved,
+      diverted,
+      blockedAssignee,
+      skippedWithoutNotes: rows.length - noteRows.length,
+      requested: ids.length,
+      found: rows.length,
+    });
   } catch (error) {
     console.error("bulk move error:", error);
     return NextResponse.json({ error: "Gagal: " + (error instanceof Error ? error.message : "Unknown") }, { status: 500 });

@@ -354,6 +354,13 @@ export type ScalevCourierService = {
   courier?: { id?: number; name?: string; code?: string; code_mengantar?: string } | null;
 };
 
+export type ScalevHandler = {
+  id?: string | number | null;
+  fullname?: string | null;
+  email?: string | null;
+  phone?: string | null;
+};
+
 export type ScalevInputOrderRaw = {
   id: string; // UUID Scalev
   order_id: string;
@@ -371,6 +378,9 @@ export type ScalevInputOrderRaw = {
   warehouse?: { id?: number; name?: string; contact_name?: string; contact_phone?: string } | null;
   payment_method?: string | null;
   gross_revenue?: number | null;
+  // Customer service/handler yang ditugaskan di Scalev. Email dipakai untuk resolve ke
+  // user Mengantar, lalu `_id` user Mengantar dikirim sebagai field `assignee`.
+  handler?: ScalevHandler | null;
   // Dipakai buat resolve ke ScalevStore lokal (cocokkan store.id ↔ ScalevStore.scalevStoreId)
   // supaya barang belum ke-mapping bisa ditandai source="scalev" (bukan "mengantar") kalau
   // tokonya requireMapping — biar nongol di tab Scalev di halaman Pemetaan Produk.
@@ -379,7 +389,7 @@ export type ScalevInputOrderRaw = {
 
 // Kolom yang diminta dari REST (list default cuma ringkasan — harus eksplisit).
 const INPUT_ORDER_COLUMNS =
-  "order_id,status,confirmed_time,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue,store";
+  "order_id,status,confirmed_time,notes,destination_address,final_variants,total_weight,courier_service,warehouse,payment_method,gross_revenue,store,handler";
 
 /** Tarik SEMUA order status in_process (paginate cursor sampai habis). */
 export async function listInProcessForInput(): Promise<ScalevInputOrderRaw[]> {

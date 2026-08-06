@@ -19,6 +19,7 @@ import {
   markAllocationAwaitingPacking,
   markAllocationUncertain,
 } from "@/lib/input-mengantar-cycle";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export const maxDuration = 300;
 
@@ -29,7 +30,7 @@ export const maxDuration = 300;
 // Mode dryRun (default kalau INPUT_MENGANTAR_SEND_ENABLED belum "1") = resolve +
 // susun payload TANPA benar-benar POST create — aman untuk verifikasi.
 //
-// SEBELUM dikelompokkan, kodepos dan notes diverifikasi lagi. Gerbang stok TIDAK dihitung
+// SEBELUM dikelompokkan, kodepos, notes, dan mapping CS diverifikasi lagi. Gerbang stok TIDAK dihitung
 // ulang: pemenangnya sudah dikunci sebagai alokasi pada run aktif. Inventory fisik baru
 // berubah saat resi discan di Packing.
 
@@ -97,14 +98,19 @@ export async function POST(request: NextRequest) {
       requestedCandidates.map((row) => ({ province: row.province, city: row.city, kecamatan: row.kecamatan, postalCode: row.postalCode })),
     );
     const gateBucketById = new Map<string, "ready" | "stok_kurang" | "bad_kodepos" | "needs_review">();
+    const assigneeIssueById = new Map<string, string | null>();
     requestedCandidates.forEach((row, index) => {
+      const assigneeIssue = getStoredAssigneeIssue(row);
+      assigneeIssueById.set(row.scalevOrderId, assigneeIssue);
       const bucket = !allocatedIds.has(row.scalevOrderId)
         ? "stok_kurang"
         : !postcodeResults[index]?.valid
           ? "bad_kodepos"
           : hasPendingNotes(row.notes, row.reviewedNotes)
             ? "needs_review"
-            : "ready";
+            : assigneeIssue
+              ? "needs_review"
+              : "ready";
       gateBucketById.set(row.scalevOrderId, bucket);
     });
     if (!dryRun) {
@@ -114,12 +120,21 @@ export async function POST(request: NextRequest) {
             const bucket = gateBucketById.get(row.scalevOrderId)!;
             const originalIndex = requestedCandidates.indexOf(row);
             const code = postcodeResults[originalIndex];
+            const pendingNotes = hasPendingNotes(row.notes, row.reviewedNotes);
+            const assigneeIssue = assigneeIssueById.get(row.scalevOrderId) ?? null;
             return prisma.inputMengantarOrder.update({
               where: { scalevOrderId: row.scalevOrderId },
               data: {
                 bucket,
                 suggestedKodepos: bucket === "bad_kodepos" ? code?.suggestion ?? null : null,
-                validationNote: bucket === "bad_kodepos" ? code?.note ?? null : row.validationNote,
+                validationNote:
+                  bucket === "bad_kodepos"
+                    ? code?.note ?? null
+                    : bucket === "needs_review" && !pendingNotes
+                      ? assigneeIssue
+                      : null,
+                needsReviewReason:
+                  bucket === "needs_review" && !pendingNotes && assigneeIssue ? "assignee_unmapped" : null,
               },
             });
           });
@@ -130,6 +145,9 @@ export async function POST(request: NextRequest) {
       stokKurang: requestedCandidates.filter((row) => gateBucketById.get(row.scalevOrderId) === "stok_kurang").length,
       badKodepos: requestedCandidates.filter((row) => gateBucketById.get(row.scalevOrderId) === "bad_kodepos").length,
       needsReview: requestedCandidates.filter((row) => gateBucketById.get(row.scalevOrderId) === "needs_review").length,
+      assigneeUnmapped: requestedCandidates.filter(
+        (row) => gateBucketById.get(row.scalevOrderId) === "needs_review" && Boolean(assigneeIssueById.get(row.scalevOrderId)),
+      ).length,
     };
 
     if (proceedRows.length === 0) {
@@ -202,6 +220,7 @@ export async function POST(request: NextRequest) {
               customerPhone: normalizeMengantarPhone(r.receiverPhone ?? ""),
               customerAddress: r.address ?? "-",
               customerAddressDataId: receiver.autofillId,
+              assignee: r.mengantarAssigneeId!,
               ...payment,
               parcelContent: r.goodsDesc ?? "-",
               destinationMark: r.orderId,

@@ -10,6 +10,7 @@
 //   3. Slot jemput: /time → pakai slot pertama yang tersedia.
 
 import { normalizeName } from "@/lib/kodepos";
+import type { MengantarAssignee } from "@/lib/mengantar-assignee";
 
 const API_KEY = process.env.MENGANTAR_API_KEY?.replace(/\\n$/, "").trim() ?? "";
 const BASE_URL = process.env.MENGANTAR_BASE_URL?.replace(/\\n$/, "").trim() ?? "";
@@ -104,6 +105,12 @@ export async function listPickupAddresses(): Promise<MengantarAddress[]> {
   return resp.data ?? [];
 }
 
+/** User internal akun Mengantar yang dapat dipakai sebagai assignee order. */
+export async function listMengantarAssignees(): Promise<MengantarAssignee[]> {
+  const resp = await mgGet<{ data?: MengantarAssignee[] }>("my-users");
+  return (resp.data ?? []).filter((assignee) => Boolean(assignee?._id));
+}
+
 /** Cocokkan nama gudang Scalev (mis "HAVANA STORE (KEDIRI)") ke pickup Mengantar. */
 export function pickPickupByName(pickups: MengantarAddress[], warehouseName: string | null | undefined) {
   if (!warehouseName) return null;
@@ -155,6 +162,7 @@ type MengantarOrderPayloadBase = {
   customerPhone: string;
   customerAddress: string;
   customerAddressDataId: string; // _id dari address/search (penerima)
+  assignee: string; // _id user dari GET /my-users
   parcelContent: string;
   destinationMark?: string;
   deliveryInstruction?: string;

@@ -5,6 +5,7 @@ import {
   type OrderForStockCheck,
   type StockAllocation,
 } from "@/lib/mengantar-stock-check";
+import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -144,7 +145,7 @@ export async function saveRunAllocation(
 /**
  * Mengisi kapasitas yang masih tersisa tanpa mengacak pemenang yang sudah dialokasikan.
  * Kandidat hanya order Masalah Stok pada run aktif; pemenang baru tetap melewati kodepos
- * dan notes sebelum boleh masuk Siap Input.
+ * dan notes serta mapping CS sebelum boleh masuk Siap Input.
  */
 export async function refillInputMengantarRun(db: DbClient, requestedRunId?: string): Promise<{
   runId: string | null;
@@ -191,14 +192,15 @@ export async function refillInputMengantarRun(db: DbClient, requestedRunId?: str
     await saveRunAllocation(db, run.id, row, allocation);
 
     const code = kodeposById.get(row.scalevOrderId);
-    const bucket = !code?.valid ? "bad_kodepos" : pendingNotes(row) ? "needs_review" : "ready";
+    const assigneeIssue = getStoredAssigneeIssue(row);
+    const bucket = !code?.valid ? "bad_kodepos" : pendingNotes(row) || assigneeIssue ? "needs_review" : "ready";
     await db.inputMengantarOrder.update({
       where: { scalevOrderId: row.scalevOrderId },
       data: {
         bucket,
         suggestedKodepos: !code?.valid ? code?.suggestion ?? null : null,
-        validationNote: !code?.valid ? code?.note ?? null : null,
-        needsReviewReason: null,
+        validationNote: !code?.valid ? code?.note ?? null : !pendingNotes(row) ? assigneeIssue : null,
+        needsReviewReason: !code?.valid || pendingNotes(row) ? null : assigneeIssue ? "assignee_unmapped" : null,
         suggestedWarehouse: null,
       },
     });

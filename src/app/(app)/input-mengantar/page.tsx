@@ -14,6 +14,7 @@ import {
   PackageCheck,
   Warehouse,
   Banknote,
+  UserRound,
 } from "lucide-react";
 import {
   Sheet,
@@ -28,7 +29,7 @@ import Link from "next/link";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
 
 // Urutan tahap kerja yang sebenarnya (lihat pull/route.ts): stok/gudang dicek dulu, baru
-// kodepos, baru notes — order berhenti di tahap pertama yang gagal. Ditampilkan sebagai
+// kodepos, notes, lalu mapping CS — order berhenti di tahap pertama yang gagal. Ditampilkan sebagai
 // funnel biar kelihatan jelas order harus lolos tahap sebelah kiri dulu baru lanjut.
 const ACTIVE_STAGES: Bucket[] = ["stok_kurang", "bad_kodepos", "needs_review", "ready"];
 
@@ -153,12 +154,16 @@ export default function InputMengantarPage() {
   const counts = data?.counts;
   const rows = data?.buckets[tab] ?? [];
   const unmappedCount = (data?.buckets.stok_kurang ?? []).filter((r) => r.needsReviewReason === "unmapped_item").length;
+  const unmappedAssigneeCount = (data?.buckets.needs_review ?? []).filter((r) => r.needsReviewReason === "assignee_unmapped").length;
   const readySummary = useMemo(() => {
     const ready = data?.buckets.ready ?? [];
     const warehouses = new Map<string, number>();
+    const handlers = new Map<string, number>();
     for (const row of ready) {
       const name = row.origin?.trim() || "Gudang belum diketahui";
       warehouses.set(name, (warehouses.get(name) ?? 0) + 1);
+      const handler = row.scalevHandlerName?.trim() || row.scalevHandlerEmail?.trim() || "CS belum diketahui";
+      handlers.set(handler, (handlers.get(handler) ?? 0) + 1);
     }
     return {
       orders: ready.length,
@@ -166,6 +171,7 @@ export default function InputMengantarPage() {
       cod: ready.filter((row) => row.paymentMethod === "cod").length,
       nonCod: ready.filter((row) => row.paymentMethod !== "cod").length,
       warehouses: [...warehouses.entries()].sort((a, b) => b[1] - a[1]),
+      handlers: [...handlers.entries()].sort((a, b) => b[1] - a[1]),
     };
   }, [data]);
 
@@ -178,7 +184,7 @@ export default function InputMengantarPage() {
             <Truck className="h-5 w-5 text-primary" /> Input Mengantar
           </h1>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Order diperiksa berurutan: stok → kodepos → notes → siap dikirim.
+            Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim.
             {data?.lastPulledAt ? ` Terakhir tarik: ${fmtDate(data.lastPulledAt)}.` : ""}
           </p>
         </div>
@@ -207,6 +213,15 @@ export default function InputMengantarPage() {
           <Link href="/mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0 bg-background" })}>
             Buka Pemetaan
           </Link>
+        </div>
+      )}
+
+      {unmappedAssigneeCount > 0 && (
+        <div className="flex items-center gap-3 rounded-xl border border-danger-border bg-danger-muted px-4 py-3">
+          <UserRound className="h-4 w-4 shrink-0 text-danger" />
+          <p className="flex-1 text-[13px] text-danger">
+            <span className="font-semibold">{unmappedAssigneeCount} order</span> belum memiliki mapping handler Scalev ke user Mengantar. Order ditahan agar resi tidak dibuat tanpa penugasan CS.
+          </p>
         </div>
       )}
 
@@ -274,7 +289,7 @@ export default function InputMengantarPage() {
           <SheetHeader className="border-b border-border">
             <SheetTitle>Tinjau pengiriman ke Mengantar</SheetTitle>
             <SheetDescription>
-              Sistem akan memeriksa ulang stok, kodepos, dan notes sebelum membuat order. Order yang tidak lagi lolos akan dikembalikan ke tahap masalahnya.
+              Sistem akan memeriksa ulang stok, kodepos, notes, dan mapping CS sebelum membuat order. Order yang tidak lagi lolos akan dikembalikan ke tahap masalahnya.
             </SheetDescription>
           </SheetHeader>
 
@@ -311,6 +326,21 @@ export default function InputMengantarPage() {
                 {readySummary.warehouses.map(([warehouse, total]) => (
                   <div key={warehouse} className="flex items-center justify-between px-3 py-2 text-[12px]">
                     <span>{warehouse}</span>
+                    <span className="font-semibold tabular-nums">{total} order</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border">
+              <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
+                <UserRound className="h-4 w-4 text-muted-foreground" />
+                <p className="text-[12px] font-semibold">Pembagian CS</p>
+              </div>
+              <div className="divide-y divide-border">
+                {readySummary.handlers.map(([handler, total]) => (
+                  <div key={handler} className="flex items-center justify-between px-3 py-2 text-[12px]">
+                    <span>{handler}</span>
                     <span className="font-semibold tabular-nums">{total} order</span>
                   </div>
                 ))}

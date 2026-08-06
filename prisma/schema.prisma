@@ -564,6 +564,23 @@ model ScalevMapping {
   @@index([productId])
 }
 
+// Mapping permanen handler Scalev ke user internal Mengantar. Nama/email hanya snapshot
+// untuk tampilan; identitas dan resolusi order selalu memakai ID kedua sistem.
+model InputMengantarHandlerMapping {
+  id                     String   @id @default(cuid())
+  scalevHandlerId        String   @unique
+  scalevHandlerName      String
+  scalevHandlerEmail     String?
+  mengantarAssigneeId    String   @unique
+  mengantarAssigneeName  String
+  mengantarAssigneeEmail String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([scalevHandlerName])
+  @@index([mengantarAssigneeName])
+}
+
 model ScalevStore {
   id             String  @id @default(cuid())
   scalevStoreId  Int     @unique
@@ -677,7 +694,7 @@ model InputMengantarOrder {
   codAmount      Int     @default(0)
   paymentMethod  String?
 
-  // Handler/CS dari Scalev dan hasil resolve emailnya ke `_id` user Mengantar. Order tanpa
+  // Handler/CS dari Scalev dan `_id` user Mengantar hasil mapping ID permanen. Order tanpa
   // mengantarAssigneeId tidak boleh melewati gerbang akhir menuju "ready".
   scalevHandlerId     String?
   scalevHandlerName   String?

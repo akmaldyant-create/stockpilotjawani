@@ -670,11 +670,16 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
             {bucket === "needs_review" && (
               <TableCell className="max-w-[320px]">
                 {r.needsReviewReason === "assignee_unmapped" ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[12px] text-danger line-clamp-2">{r.validationNote ?? "CS belum dipetakan ke Mengantar"}</span>
-                    <span className="text-[10px] text-muted-foreground">
-                      Handler Scalev: {r.scalevHandlerName ?? "-"}{r.scalevHandlerEmail ? ` · ${r.scalevHandlerEmail}` : ""}
-                    </span>
+                  <div className="flex items-start gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-[12px] text-danger line-clamp-2">{r.validationNote ?? "CS belum dipetakan ke Mengantar"}</span>
+                      <span className="text-[10px] text-muted-foreground">
+                        Handler Scalev: {r.scalevHandlerName ?? "-"}{r.scalevHandlerEmail ? ` · ${r.scalevHandlerEmail}` : ""}
+                      </span>
+                    </div>
+                    <Link href="/input-mengantar/handler-mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0" })}>
+                      Mapping
+                    </Link>
                   </div>
                 ) : (
                   <span className="text-[12px] text-warning line-clamp-2">{r.notes}</span>

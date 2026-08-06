@@ -15,6 +15,7 @@ import {
   Warehouse,
   Banknote,
   UserRound,
+  Link2,
 } from "lucide-react";
 import {
   Sheet,
@@ -189,6 +190,9 @@ export default function InputMengantarPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link href="/input-mengantar/handler-mapping" className={buttonVariants({ variant: "outline" })}>
+            <Link2 className="h-4 w-4" /> Mapping Handler
+          </Link>
           <Link href="/input-mengantar/riwayat" className={buttonVariants({ variant: "outline" })}>
             <History className="h-4 w-4" /> Riwayat
           </Link>
@@ -222,6 +226,9 @@ export default function InputMengantarPage() {
           <p className="flex-1 text-[13px] text-danger">
             <span className="font-semibold">{unmappedAssigneeCount} order</span> belum memiliki mapping handler Scalev ke user Mengantar. Order ditahan agar resi tidak dibuat tanpa penugasan CS.
           </p>
+          <Link href="/input-mengantar/handler-mapping" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0 bg-background" })}>
+            Buka Mapping Handler
+          </Link>
         </div>
       )}
 

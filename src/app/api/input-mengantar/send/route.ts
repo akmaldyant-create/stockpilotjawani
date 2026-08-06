@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import {
   listPickupAddresses,
   listPickupTimeSlots,
+  listMengantarAssignees,
   pickPickupByName,
   resolveReceiver,
   createBatchOrder,
@@ -89,18 +90,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, dryRun, sent: 0, failed: 0, results: [], batches: [], note: "Tidak ada order Siap Input" });
     }
 
-    const allocations = await prisma.inputMengantarAllocation.findMany({
-      where: { runId: activeRun.id, scalevOrderId: { in: requestedCandidates.map((row) => row.scalevOrderId) }, status: "ALLOCATED" },
-    });
+    const handlerIds = [...new Set(requestedCandidates.map((row) => row.scalevHandlerId?.trim()).filter((id): id is string => Boolean(id)))];
+    const [allocations, postcodeResults, handlerMappings, liveAssignees] = await Promise.all([
+      prisma.inputMengantarAllocation.findMany({
+        where: { runId: activeRun.id, scalevOrderId: { in: requestedCandidates.map((row) => row.scalevOrderId) }, status: "ALLOCATED" },
+      }),
+      validateKodeposBatch(
+        prisma,
+        requestedCandidates.map((row) => ({ province: row.province, city: row.city, kecamatan: row.kecamatan, postalCode: row.postalCode })),
+      ),
+      prisma.inputMengantarHandlerMapping.findMany({
+        where: { scalevHandlerId: { in: handlerIds } },
+        select: { scalevHandlerId: true, mengantarAssigneeId: true },
+      }),
+      listMengantarAssignees(),
+    ]);
     const allocatedIds = new Set(allocations.map((allocation) => allocation.scalevOrderId));
-    const postcodeResults = await validateKodeposBatch(
-      prisma,
-      requestedCandidates.map((row) => ({ province: row.province, city: row.city, kecamatan: row.kecamatan, postalCode: row.postalCode })),
+    const mappingByScalevHandlerId = new Map(
+      handlerMappings.map((mapping) => [mapping.scalevHandlerId, mapping.mengantarAssigneeId]),
     );
+    const activeAssigneeIds = new Set(liveAssignees.map((assignee) => assignee._id.trim()).filter(Boolean));
     const gateBucketById = new Map<string, "ready" | "stok_kurang" | "bad_kodepos" | "needs_review">();
     const assigneeIssueById = new Map<string, string | null>();
     requestedCandidates.forEach((row, index) => {
-      const assigneeIssue = getStoredAssigneeIssue(row);
+      const assigneeIssue = getStoredAssigneeIssue(row, { mappingByScalevHandlerId, activeAssigneeIds });
       assigneeIssueById.set(row.scalevOrderId, assigneeIssue);
       const bucket = !allocatedIds.has(row.scalevOrderId)
         ? "stok_kurang"

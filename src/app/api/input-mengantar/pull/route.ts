@@ -53,10 +53,26 @@ export async function POST() {
 
     const toProcess = orders.filter((o) => !skipIds.has(o.id));
 
-    // Scalev dan Mengantar memakai ID user yang berbeda. Ambil user Mengantar satu kali per
-    // tarikan, lalu cocokkan lewat email handler Scalev sebelum run lama ditutup.
-    const mengantarAssignees = toProcess.length > 0 ? await listMengantarAssignees() : [];
-    const assigneeByIdx = toProcess.map((order) => resolveMengantarAssignee(order.handler, mengantarAssignees));
+    // Scalev dan Mengantar memakai ID user yang berbeda. Resolusi order hanya lewat mapping
+    // ID permanen; daftar user Mengantar tetap dibaca sekali untuk memastikan target mapping
+    // belum dihapus/nonaktif sebelum run lama ditutup.
+    const scalevHandlerIds = [...new Set(
+      toProcess
+        .map((order) => String(order.handler?.id ?? "").trim())
+        .filter(Boolean),
+    )];
+    const [handlerMappings, mengantarAssignees] = toProcess.length > 0
+      ? await Promise.all([
+          prisma.inputMengantarHandlerMapping.findMany({
+            where: { scalevHandlerId: { in: scalevHandlerIds } },
+            select: { scalevHandlerId: true, mengantarAssigneeId: true },
+          }),
+          listMengantarAssignees(),
+        ])
+      : [[], []];
+    const assigneeByIdx = toProcess.map((order) =>
+      resolveMengantarAssignee(order.handler, handlerMappings, mengantarAssignees),
+    );
 
     // Resolve store.id Scalev tiap order ke ScalevStore internal (dipakai cek stok buat
     // nentuin barang belum ke-mapping ditandai source "scalev" atau "mengantar").

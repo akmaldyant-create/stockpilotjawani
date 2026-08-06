@@ -3,8 +3,11 @@ import test from "node:test";
 import {
   buildCreateBatchBody,
   buildMengantarPayment,
+  buildPickupTimeBody,
+  findMatchingPickupTimeSlot,
   MengantarError,
   normalizeMengantarPhone,
+  planMengantarPickup,
   type MengantarOrderPayload,
 } from "./mengantar-create";
 import { getStoredAssigneeIssue, resolveMengantarAssignee, suggestMengantarAssigneeId } from "./mengantar-assignee";
@@ -54,6 +57,60 @@ test("body create memakai JSON Public API dan address _id", () => {
       orders,
     },
   );
+});
+
+test("pickup sebelum 14.30 WIB dijadwalkan hari ini pukul 16.00", () => {
+  assert.deepEqual(planMengantarPickup(new Date("2026-08-06T07:29:00.000Z")), {
+    apiDate: "08-06-2026",
+    dateKey: "2026-08-06",
+    time: "16:00",
+    label: "06 Agu 2026, 16.00 WIB",
+    nextDay: false,
+  });
+});
+
+test("pickup sebelum cutoff tetap hari ini dan digeser agar berjarak minimal 90 menit", () => {
+  assert.equal(planMengantarPickup(new Date("2026-08-06T08:00:00.000Z")).time, "17:00"); // 15.00 WIB
+  assert.equal(planMengantarPickup(new Date("2026-08-06T08:59:00.000Z")).time, "18:00"); // 15.59 WIB
+});
+
+test("pickup mulai 16.00 WIB dijadwalkan besok pukul 16.00", () => {
+  assert.deepEqual(planMengantarPickup(new Date("2026-08-06T09:00:00.000Z")), {
+    apiDate: "08-07-2026",
+    dateKey: "2026-08-07",
+    time: "16:00",
+    label: "07 Agu 2026, 16.00 WIB",
+    nextDay: true,
+  });
+});
+
+test("jadwal pickup melewati pergantian bulan dengan benar", () => {
+  assert.deepEqual(planMengantarPickup(new Date("2026-08-31T09:00:00.000Z")), {
+    apiDate: "09-01-2026",
+    dateKey: "2026-09-01",
+    time: "16:00",
+    label: "01 Sep 2026, 16.00 WIB",
+    nextDay: true,
+  });
+});
+
+test("body POST time memakai alamat, tanggal mm-dd-yyyy, dan jam pilihan", () => {
+  const schedule = planMengantarPickup(new Date("2026-08-06T09:00:00.000Z"));
+  assert.deepEqual(buildPickupTimeBody("pickup-bogor", schedule), {
+    address_id: "pickup-bogor",
+    date: "08-07-2026",
+    time: "16:00",
+  });
+});
+
+test("slot pickup hanya dipakai ulang jika alamat, tanggal, dan jam cocok", () => {
+  const schedule = planMengantarPickup(new Date("2026-08-06T09:00:00.000Z"));
+  const slots = [
+    { _id: "slot-bogor", date: "2026-08-07T00:00:00.000Z", time: "16:00", address: { _id: "pickup-bogor" } },
+    { _id: "slot-kediri", date: "2026-08-07T00:00:00.000Z", time: "16:00", address: { _id: "pickup-kediri" } },
+  ];
+  assert.equal(findMatchingPickupTimeSlot(slots, schedule, "pickup-bogor")?._id, "slot-bogor");
+  assert.equal(findMatchingPickupTimeSlot(slots, schedule, "pickup-depok"), null);
 });
 
 test("handler Scalev dipetakan ke assignee Mengantar lewat mapping ID permanen", () => {

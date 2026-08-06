@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import {
   listPickupAddresses,
   listPickupTimeSlots,
+  ensurePickupTimeSlot,
+  planMengantarPickup,
   listMengantarAssignees,
   pickPickupByName,
   resolveReceiver,
@@ -10,6 +12,7 @@ import {
   buildMengantarPayment,
   normalizeMengantarPhone,
   type MengantarOrderPayload,
+  type PickupTimeSlot,
 } from "@/lib/mengantar-create";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
@@ -183,9 +186,19 @@ export async function POST(request: NextRequest) {
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(r);
     }
 
+    const pickupSchedule = planMengantarPickup();
     const pickups = await listPickupAddresses();
-    const timeSlots = dryRun ? [] : await listPickupTimeSlots();
-    const timeId = timeSlots[0]?._id;
+    let timeSlots: PickupTimeSlot[] = [];
+    if (!dryRun) {
+      try {
+        timeSlots = await listPickupTimeSlots();
+      } catch (error) {
+        // GET /time pernah kosong/flaky. Slot eksplisit masih dapat dibuat via POST /time,
+        // jadi kegagalan list tidak boleh menggagalkan semua order di awal.
+        console.warn("Input Mengantar list pickup time warning:", error);
+      }
+    }
+    const timeSlotByPickupId = new Map<string, Promise<PickupTimeSlot>>();
 
     const results: PerOrderResult[] = [];
     const batches: BatchSummary[] = [];
@@ -269,15 +282,24 @@ export async function POST(request: NextRequest) {
 
       if (dryRun) {
         for (const { row } of payloadRows) {
-          results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: true, error: "DRYRUN: payload valid" });
+          results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: true, error: `DRYRUN: payload valid; pickup ${pickupSchedule.label}` });
         }
         batches.push({ origin, courier, count: payloadRows.length, ok: true });
         continue;
       }
 
-      if (!timeId) {
-        for (const { row } of payloadRows) results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: false, error: "Tidak ada slot jemput tersedia" });
-        batches.push({ origin, courier, count: payloadRows.length, ok: false, error: "tidak ada slot jemput" });
+      let timeId: string;
+      try {
+        let slotPromise = timeSlotByPickupId.get(pickup._id);
+        if (!slotPromise) {
+          slotPromise = ensurePickupTimeSlot(timeSlots, pickup._id, pickupSchedule);
+          timeSlotByPickupId.set(pickup._id, slotPromise);
+        }
+        timeId = (await slotPromise)._id;
+      } catch (error) {
+        const msg = `Jadwal pickup ${pickupSchedule.label} untuk ${origin} gagal dibuat: ${error instanceof Error ? error.message : "Unknown error"}`;
+        for (const { row } of payloadRows) results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: false, error: msg });
+        batches.push({ origin, courier, count: payloadRows.length, ok: false, error: msg });
         continue;
       }
 
@@ -373,9 +395,10 @@ export async function POST(request: NextRequest) {
       valid: sent,
       failed,
       batches: batches.map((batch) => ({ origin: batch.origin, courier: batch.courier, count: batch.count, ok: batch.ok })),
+      pickupSchedule,
       diverted,
     });
-    return NextResponse.json({ success: true, dryRun, sent, failed, results, batches, diverted, note, cycleClosed });
+    return NextResponse.json({ success: true, dryRun, sent, failed, results, batches, pickupSchedule, diverted, note, cycleClosed });
   } catch (error) {
     console.error("Input Mengantar send error:", error);
     return NextResponse.json(

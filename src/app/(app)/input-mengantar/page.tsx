@@ -14,6 +14,7 @@ import {
   PackageCheck,
   Warehouse,
   Banknote,
+  Clock3,
   UserRound,
   Link2,
 } from "lucide-react";
@@ -125,14 +126,25 @@ export default function InputMengantarPage() {
       if (!res.ok) throw new Error(json.error ?? "Gagal mengirim");
       const nBatch = json.batches?.length ?? 0;
       const okBatch = (json.batches ?? []).filter((b: { ok: boolean }) => b.ok).length;
+      const pickupSuffix = json.pickupSchedule?.label ? ` — pickup ${json.pickupSchedule.label}` : "";
+      const batchErrors = [
+        ...new Set(
+          (json.batches ?? [])
+            .filter((batch: { ok: boolean; error?: string }) => !batch.ok && batch.error)
+            .map((batch: { error: string }) => batch.error),
+        ),
+      ];
+      const batchErrorSuffix = batchErrors.length > 0 ? ` — ${batchErrors.slice(0, 2).join("; ")}` : "";
       const divertedSuffix =
         (json.diverted?.needsReview ?? 0) > 0 || (json.diverted?.badKodepos ?? 0) > 0 || (json.diverted?.stokKurang ?? 0) > 0
           ? ` — tertahan: Masalah Stok ${json.diverted?.stokKurang ?? 0}, Kodepos ${json.diverted?.badKodepos ?? 0}, Perlu Dicek ${json.diverted?.needsReview ?? 0}`
           : "";
       if (json.dryRun) {
-        toast.warning(`${json.note ?? "Mode uji: order tidak dibuat."} (${nBatch} batch gudang+kurir tersusun)${divertedSuffix}`);
+        toast.warning(`${json.note ?? "Mode uji: order tidak dibuat."} (${nBatch} batch gudang+kurir tersusun)${pickupSuffix}${divertedSuffix}`);
+      } else if ((json.failed ?? 0) > 0) {
+        toast.error(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${pickupSuffix}${divertedSuffix}${batchErrorSuffix}`);
       } else {
-        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${divertedSuffix}`);
+        toast.success(`Terkirim ${json.sent ?? 0}, gagal ${json.failed ?? 0} — ${okBatch}/${nBatch} batch berhasil${pickupSuffix}${divertedSuffix}`);
       }
       setSendReviewOpen(false);
       if (json.dryRun) {
@@ -322,6 +334,19 @@ export default function InputMengantarPage() {
                 <p className="text-[11px] text-muted-foreground">Non-COD</p>
                 <p className="text-xl font-semibold tabular-nums">{readySummary.nonCod}</p>
               </div>
+            </div>
+
+            <div className="rounded-xl border border-info/30 bg-info/5 p-3">
+              <div className="flex items-center gap-2">
+                <Clock3 className="h-4 w-4 text-info" />
+                <p className="text-[12px] font-semibold">Jadwal pickup otomatis</p>
+              </div>
+              <p className="mt-1.5 text-[12px] text-muted-foreground">
+                Input sebelum 16.00 WIB dijadwalkan pickup hari ini. Mulai 16.00 WIB dijadwalkan besok pukul 16.00 WIB.
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Jika pukul 16.00 kurang dari 90 menit lagi, pickup hari ini otomatis digeser ke 17.00 atau 18.00 agar diterima Mengantar.
+              </p>
             </div>
 
             <div className="rounded-xl border border-border">

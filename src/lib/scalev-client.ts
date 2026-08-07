@@ -109,6 +109,79 @@ async function apiGet<T>(
   }
 }
 
+async function apiPostJson<T>(
+  path: string,
+  body: unknown,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new ScalevError(
+      isTimeout
+        ? `Scalev API ${path} timeout setelah ${timeoutMs}ms`
+        : `Scalev API ${path} gagal terhubung: ${error instanceof Error ? error.message : "Unknown"}`,
+      isTimeout ? 408 : 503
+    );
+  }
+
+  const text = await res.text().catch(() => "");
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new ScalevError(
+        `Scalev API auth gagal HTTP ${res.status} — cek scope order:change_status. ${text.slice(0, 200)}`,
+        res.status
+      );
+    }
+    throw new ScalevError(`Scalev API ${path} HTTP ${res.status}: ${text.slice(0, 200)}`, res.status);
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ScalevError(`Scalev API ${path} mengembalikan JSON tidak valid`, 502);
+  }
+}
+
+type ScalevOrderStatusChange = {
+  id: string;
+  order_id?: string;
+  status?: string;
+};
+
+type ChangeOrderStatusResponse = {
+  data?: ScalevOrderStatusChange[];
+  is_paginated?: false;
+};
+
+/**
+ * Ubah status order Scalev menjadi shipped dan kembalikan hanya ID yang dikonfirmasi
+ * shipped oleh response API. Endpoint menerima UUIDv7 canonical maupun ID angka legacy.
+ */
+export async function changeScalevOrdersToShipped(orderIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(orderIds.map((id) => String(id).trim()).filter(Boolean))];
+  if (ids.length === 0) return new Set();
+
+  const response = await apiPostJson<ChangeOrderStatusResponse>("/orders/change-status", {
+    ids,
+    status: "shipped",
+    by: "StockPilot Input Mengantar",
+  });
+  const requested = new Set(ids);
+  return new Set(
+    (Array.isArray(response.data) ? response.data : [])
+      .filter((row) => row?.status === "shipped" && requested.has(String(row.id)))
+      .map((row) => String(row.id)),
+  );
+}
+
 export async function listStores(
   opts: { search?: string; page_size?: number } = {}
 ): Promise<ScalevStoreRaw[]> {

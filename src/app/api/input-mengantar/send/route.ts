@@ -24,6 +24,8 @@ import {
   markAllocationUncertain,
 } from "@/lib/input-mengantar-cycle";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
+import { scalevOrderIdsEligibleForShipped } from "@/lib/input-mengantar-shipping";
+import { changeScalevOrdersToShipped } from "@/lib/scalev-client";
 
 export const maxDuration = 300;
 
@@ -338,12 +340,50 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
+      // Acceptance invariant: Scalev hanya boleh menerima status shipped untuk item yang
+      // benar-benar memperoleh cnote_no/resi dari response Mengantar. Item tanpa resi tidak
+      // pernah masuk request change-status.
+      const scalevShippedCandidates = scalevOrderIdsEligibleForShipped(
+        payloadRows.map(({ row }, index) => ({
+          scalevOrderId: row.scalevOrderId,
+          resi: batchRes.data[index]?.cnote_no ?? null,
+        })),
+      );
+      let scalevShippedIds = new Set<string>();
+      let scalevStatusError: string | null = null;
+      if (scalevShippedCandidates.length > 0) {
+        try {
+          scalevShippedIds = await changeScalevOrdersToShipped(scalevShippedCandidates);
+        } catch (error) {
+          scalevStatusError = error instanceof Error ? error.message : "Unknown error";
+        }
+      }
+
       // Response data[] index-matched dengan orders[] yang dikirim.
       for (let i = 0; i < payloadRows.length; i++) {
         const { row } = payloadRows[i];
         const created = batchRes.data[i];
-        const resi = created?.cnote_no ?? null;
+        const resi = created?.cnote_no?.trim() || null;
         if (created && resi) {
+          if (!scalevShippedIds.has(row.scalevOrderId)) {
+            const msg = scalevStatusError
+              ? `Mengantar sudah memberi resi ${resi}, tetapi status shipped di Scalev gagal: ${scalevStatusError}`
+              : `Mengantar sudah memberi resi ${resi}, tetapi Scalev belum mengonfirmasi status shipped untuk order ${row.orderId}`;
+            await Promise.allSettled([
+              prisma.inputMengantarOrder.update({
+                where: { scalevOrderId: row.scalevOrderId },
+                data: {
+                  bucket: "send_uncertain",
+                  resi,
+                  destinationCode: created.DESTINATION_CODE ?? null,
+                  sendError: msg,
+                },
+              }),
+              markAllocationUncertain(prisma, row.scalevOrderId, resi),
+            ]);
+            results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: false, resi, error: msg });
+            continue;
+          }
           try {
             await prisma.$transaction(async (tx) => {
               await tx.inputMengantarOrder.update({
@@ -354,7 +394,7 @@ export async function POST(request: NextRequest) {
             });
             results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: true, resi });
           } catch (error) {
-            const msg = `Mengantar sudah memberi resi ${resi}, tetapi pencatatan StockPilot gagal: ${error instanceof Error ? error.message : "Unknown error"}`;
+            const msg = `Mengantar sudah memberi resi ${resi} dan Scalev sudah shipped, tetapi pencatatan StockPilot gagal: ${error instanceof Error ? error.message : "Unknown error"}`;
             await Promise.allSettled([
               prisma.inputMengantarOrder.update({
                 where: { scalevOrderId: row.scalevOrderId },
@@ -374,7 +414,16 @@ export async function POST(request: NextRequest) {
           results.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, ok: false, error: msg });
         }
       }
-      batches.push({ origin, courier, count: payloadRows.length, ok: true, batchId: batchRes.batch_id });
+      const payloadIds = new Set(payloadRows.map(({ row }) => row.scalevOrderId));
+      const groupFailed = results.some((result) => payloadIds.has(result.scalevOrderId) && !result.ok);
+      batches.push({
+        origin,
+        courier,
+        count: payloadRows.length,
+        ok: !groupFailed,
+        batchId: batchRes.batch_id,
+        error: groupFailed ? "Sebagian order belum berhasil ditandai shipped di Scalev atau dicatat di StockPilot" : undefined,
+      });
     }
 
     const sent = results.filter((x) => x.ok).length;

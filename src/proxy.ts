@@ -3,15 +3,15 @@ import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, canAccessPath, homePathForFeatures } from "@/lib/features";
+import { isCronBearerRequest, isStockpilotReadOnlyRequest } from "@/lib/server-api-auth";
 
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
 export async function proxy(req: NextRequest) {
-  // Bypass proxy untuk Vercel cron (Bearer CRON_SECRET). Auth dicek di route level.
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get("authorization");
-    if (auth === `Bearer ${cronSecret}`) return NextResponse.next();
+  // Bypass server-to-server dibatasi per method + path. Route tujuan tetap
+  // melakukan pemeriksaan token sendiri sebelum membaca data atau menjalankan cron.
+  if (isStockpilotReadOnlyRequest(req) || isCronBearerRequest(req)) {
+    return NextResponse.next();
   }
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });

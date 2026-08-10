@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 import { Prisma } from "@prisma/client";
+import { isStockpilotReadOnlyRequest } from "@/lib/server-api-auth";
 
 export const maxDuration = 10;
 
@@ -19,11 +20,64 @@ const SORT_COLUMN: Record<SortKey, string> = {
   totalStock: '"totalStock"',
 };
 
+function positiveInteger(value: string | null, fallback: number, maximum: number): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.min(maximum, parsed);
+}
+
+async function getSkuCatalog(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const page = positiveInteger(searchParams.get("page"), 1, 10_000);
+  const limit = positiveInteger(searchParams.get("limit"), 500, 500);
+  const search = (searchParams.get("search") ?? "").trim().slice(0, 100);
+  const where: Prisma.ProductWhereInput = search
+    ? { sku: { contains: search, mode: "insensitive" } }
+    : {};
+
+  const [products, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      select: { sku: true },
+      orderBy: { sku: "asc" },
+      take: limit,
+      skip: (page - 1) * limit,
+    }),
+    prisma.product.count({ where }),
+  ]);
+
+  return NextResponse.json(
+    {
+      products,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
-    const limit = Math.min(500, Math.max(1, parseInt(searchParams.get("limit") ?? "50")));
+    const readOnlyRequest = isStockpilotReadOnlyRequest(request);
+    const wantsSkuCatalog = searchParams.get("view") === "sku-catalog";
+
+    if (readOnlyRequest) {
+      if (!wantsSkuCatalog) {
+        return NextResponse.json(
+          { error: "Token read-only hanya dapat mengakses katalog SKU" },
+          { status: 400 },
+        );
+      }
+      return await getSkuCatalog(request);
+    }
+    if (wantsSkuCatalog) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const page = positiveInteger(searchParams.get("page"), 1, 10_000);
+    const limit = positiveInteger(searchParams.get("limit"), 50, 500);
     const search = searchParams.get("search") ?? "";
     const category = searchParams.get("category");
     const rawSortKey = searchParams.get("sortKey") ?? "name";

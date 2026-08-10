@@ -1,0 +1,45 @@
+type ServerApiRequest = {
+  method: string;
+  headers: { get(name: string): string | null };
+  nextUrl?: { pathname: string };
+  url: string;
+};
+
+const CRON_GET_PATHS = new Set([
+  "/api/mengantar/returns/sync",
+  "/api/mengantar/sync",
+  "/api/scalev/sync",
+]);
+
+function requestPath(request: ServerApiRequest): string {
+  return request.nextUrl?.pathname ?? new URL(request.url).pathname;
+}
+
+function matchesConfiguredBearer(request: ServerApiRequest, secret: string | undefined): boolean {
+  if (!secret) return false;
+  return request.headers.get("authorization") === `Bearer ${secret}`;
+}
+
+/**
+ * Token katalog hanya boleh membuka GET /api/products. Route handler tetap
+ * memverifikasi token ini lagi sebelum mengembalikan daftar SKU minimal.
+ */
+export function isStockpilotReadOnlyRequest(request: ServerApiRequest): boolean {
+  return (
+    request.method === "GET" &&
+    requestPath(request) === "/api/products" &&
+    matchesConfiguredBearer(request, process.env.STOCKPILOT_READONLY_TOKEN)
+  );
+}
+
+/**
+ * CRON_SECRET tidak lagi menjadi bypass global. Ia hanya melewati proxy untuk
+ * endpoint GET cron yang juga melakukan pemeriksaan token di route handler.
+ */
+export function isCronBearerRequest(request: ServerApiRequest): boolean {
+  return (
+    request.method === "GET" &&
+    CRON_GET_PATHS.has(requestPath(request)) &&
+    matchesConfiguredBearer(request, process.env.CRON_SECRET)
+  );
+}

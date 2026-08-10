@@ -34,3 +34,25 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Katalog SKU read-only untuk JDM ADS
+
+StockPilot menyediakan tampilan katalog minimal melalui
+`GET /api/products?view=sku-catalog`. Respons hanya berisi SKU dan metadata
+paginasi; produk aktif maupun nonaktif ikut diperiksa agar SKU lama tidak
+digunakan ulang.
+
+Simpan `STOCKPILOT_READONLY_TOKEN` sebagai secret hosting StockPilot. JDM ADS
+harus menyimpan nilai yang sama pada secret `STOCKPILOT_API_TOKEN`. Token ini
+tidak boleh diberi prefix `NEXT_PUBLIC_`, ditaruh di Git, atau digunakan untuk
+endpoint selain `GET /api/products`.
+
+Contoh pemeriksaan server-to-server:
+
+```text
+GET /api/products?view=sku-catalog&search=VMW&limit=500&page=1
+Authorization: Bearer <secret>
+```
+
+`CRON_SECRET` hanya berlaku untuk endpoint GET cron yang dikenal dan tidak lagi
+menjadi bypass global untuk API StockPilot.

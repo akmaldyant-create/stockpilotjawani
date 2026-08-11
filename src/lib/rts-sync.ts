@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { fetchAllMengantarPages } from "@/lib/mengantar-fetch";
+import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
 
 // Window: scan SELURUH antrian RTS yang masih aktif — bukan cuma createdAt baru.
 // API Mengantar cuma bisa filter dateRange by createdAt (BUKAN tanggal jadi RTS) DAN
@@ -91,12 +92,14 @@ interface MengantarOrder {
   pod_code?: string;
   status?: string;
   lastStatusChange?: string;
+  claimStatus?: unknown;
 }
 
 interface PendingReturnDraft {
   resi: string;
   warehouseId: string;
   rawItemName: string;
+  claimStatus: string | null;
   arrivedAt: Date | null;
   items: { productId: string; quantity: number }[];
 }
@@ -166,6 +169,7 @@ export async function doSync(opts: SyncOpts = {}) {
     freshHours,
     created: 0,
     fullUpdated: 0,
+    claimUpdated: 0,
     touched: 0,
     deleted: 0,
     deleteSkipped: null as null | { reason: string; candidates: number },
@@ -208,6 +212,7 @@ export async function doSync(opts: SyncOpts = {}) {
       resi,
       warehouseId,
       rawItemName: goodsDesc,
+      claimStatus: normalizeMengantarClaimStatus(order.claimStatus),
       arrivedAt,
       items: [],
     };
@@ -262,6 +267,7 @@ export async function doSync(opts: SyncOpts = {}) {
             resi: true,
             receivedAt: true,
             arrivedAt: true,
+            claimStatus: true,
             _count: { select: { items: true } },
           },
         })
@@ -281,16 +287,26 @@ export async function doSync(opts: SyncOpts = {}) {
   //  - toCreate: resi baru (belum ada di DB) — kalau ada ReturnLog, langsung mark received
   //  - toFullUpdate: existing + (arrivedAt fresh ATAU items existing kosong tapi draft punya items
   //    [self-heal: mapping baru ditambah, rebuild items lama] ATAU markReceivedFrom)
-  //  - toTouch: existing dengan items sudah lengkap dan arrivedAt lama (cuma update syncedAt)
-  //  - skip: existing dengan receivedAt set (jejak — jangan ganggu)
+  //  - toClaimUpdate: existing yang cuma berubah claimStatus; termasuk row yang sudah diterima
+  //  - toTouch: existing pending dengan items lengkap, arrivedAt lama, claimStatus tetap
   type CreateEntry = { draft: PendingReturnDraft; markReceivedFrom?: { id: string; createdAt: Date } };
   type UpdateEntry = { id: string; draft: PendingReturnDraft; markReceivedFrom?: { id: string; createdAt: Date } };
+  type ClaimUpdateEntry = { id: string; claimStatus: string | null };
   const toCreate: CreateEntry[] = [];
   const toFullUpdate: UpdateEntry[] = [];
+  const toClaimUpdate: ClaimUpdateEntry[] = [];
   const toTouchIds: string[] = [];
   for (const draft of draftMap.values()) {
     const existing = existingByResiMap.get(draft.resi);
-    if (existing?.receivedAt) continue; // jejak — jangan ganggu
+    const claimStatusChanged = existing != null && existing.claimStatus !== draft.claimStatus;
+    // Row received tetap jejak final untuk data penerimaan. Hanya claimStatus yang boleh
+    // ikut bergerak mengikuti Mengantar setelah paket selesai di-scan.
+    if (existing?.receivedAt) {
+      if (claimStatusChanged) {
+        toClaimUpdate.push({ id: existing.id, claimStatus: draft.claimStatus });
+      }
+      continue;
+    }
     const log = returnLogByResi.get(draft.resi);
     const markReceivedFrom = log ? { id: log.id, createdAt: log.createdAt } : undefined;
     if (!existing) {
@@ -309,6 +325,9 @@ export async function doSync(opts: SyncOpts = {}) {
       const arrivedAtChanged = draft.arrivedAt != null && existing.arrivedAt?.getTime() !== draft.arrivedAt.getTime();
       if (isFresh || markReceivedFrom || itemsIncomplete || arrivedAtChanged) {
         toFullUpdate.push({ id: existing.id, draft, markReceivedFrom });
+        if (claimStatusChanged) stats.claimUpdated++;
+      } else if (claimStatusChanged) {
+        toClaimUpdate.push({ id: existing.id, claimStatus: draft.claimStatus });
       } else {
         toTouchIds.push(existing.id);
       }
@@ -321,12 +340,13 @@ export async function doSync(opts: SyncOpts = {}) {
   const toDelete = existingInRange.filter((p) => !apiResiSet.has(p.resi));
 
   if (opts.dryRun) {
-    console.log(`[rts-sync] DRY RUN (no writes) — complete=${fetchComplete} create=${toCreate.length} fullUpdate=${toFullUpdate.length} touch=${toTouchIds.length} delete=${toDelete.length}`);
+    console.log(`[rts-sync] DRY RUN (no writes) — complete=${fetchComplete} create=${toCreate.length} fullUpdate=${toFullUpdate.length} claimUpdate=${stats.claimUpdated + toClaimUpdate.length} touch=${toTouchIds.length} delete=${toDelete.length}`);
     return {
       ...stats,
       dryRun: true,
       wouldCreate: toCreate.length,
       wouldFullUpdate: toFullUpdate.length,
+      wouldClaimUpdate: stats.claimUpdated + toClaimUpdate.length,
       wouldTouch: toTouchIds.length,
       wouldDelete: toDelete.length,
       wouldDeleteResis: toDelete.map((p) => p.resi).slice(0, 100),
@@ -348,6 +368,7 @@ export async function doSync(opts: SyncOpts = {}) {
               channel: "mengantar",
               warehouseId: draft.warehouseId,
               rawItemName: draft.rawItemName || null,
+              claimStatus: draft.claimStatus,
               arrivedAt: draft.arrivedAt,
               ...(markReceivedFrom
                 ? { receivedAt: markReceivedFrom.createdAt, receivedReturnLogId: markReceivedFrom.id }
@@ -378,6 +399,7 @@ export async function doSync(opts: SyncOpts = {}) {
               channel: "mengantar",
               warehouseId: draft.warehouseId,
               rawItemName: draft.rawItemName || null,
+              claimStatus: draft.claimStatus,
               syncedAt: new Date(),
               arrivedAt: draft.arrivedAt,
               ...(markReceivedFrom
@@ -390,6 +412,24 @@ export async function doSync(opts: SyncOpts = {}) {
       );
     }
     stats.fullUpdated = toFullUpdate.length;
+  }
+
+  // Update ringan khusus status klaim. Ini sengaja terpisah dari full update supaya
+  // row yang sudah diterima tidak kehilangan item/kondisi/data penerimaannya.
+  if (toClaimUpdate.length > 0) {
+    const CHUNK = 25;
+    for (let i = 0; i < toClaimUpdate.length; i += CHUNK) {
+      const chunk = toClaimUpdate.slice(i, i + CHUNK);
+      await Promise.all(
+        chunk.map(({ id, claimStatus }) =>
+          prisma.pendingReturn.update({
+            where: { id },
+            data: { claimStatus, syncedAt: new Date() },
+          })
+        )
+      );
+    }
+    stats.claimUpdated += toClaimUpdate.length;
   }
 
   // Light touch: cuma update syncedAt buat resi lama yang masih di pipeline RTS API tapi
@@ -424,6 +464,6 @@ export async function doSync(opts: SyncOpts = {}) {
     update: { value: JSON.stringify(stats) },
   }).catch((e) => console.error("[rts-sync] gagal tulis marker:", e));
 
-  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} complete=${stats.fetchComplete} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} touched=${stats.touched} deleted=${stats.deleted} deleteSkipped=${JSON.stringify(stats.deleteSkipped)}`);
+  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} complete=${stats.fetchComplete} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} claimUpdated=${stats.claimUpdated} touched=${stats.touched} deleted=${stats.deleted} deleteSkipped=${JSON.stringify(stats.deleteSkipped)}`);
   return stats;
 }

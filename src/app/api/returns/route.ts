@@ -166,6 +166,7 @@ interface MergedRow {
   condition: "GOOD" | "DAMAGED" | "DIFFERENT" | null;
   packedByName: string | null;
   notes: string | null;
+  claimStatus: string | null;
   items: { sku: string; name: string; quantity: number }[];
 }
 
@@ -235,6 +236,14 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { createdAt: "desc" },
       });
+      const mengantarResis = rows.filter((r) => r.channel === "mengantar").map((r) => r.resi);
+      const receivedClaimRows = mengantarResis.length > 0
+        ? await prisma.pendingReturn.findMany({
+            where: { resi: { in: mengantarResis } },
+            select: { resi: true, claimStatus: true },
+          })
+        : [];
+      const claimStatusByResi = new Map(receivedClaimRows.map((r) => [r.resi, r.claimStatus]));
       receivedRows = rows.map((r) => ({
         kind: "received",
         id: r.id,
@@ -245,6 +254,7 @@ export async function GET(request: NextRequest) {
         condition: r.condition,
         packedByName: r.packedByName,
         notes: r.notes,
+        claimStatus: claimStatusByResi.get(r.resi) ?? null,
         items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
       }));
 
@@ -301,6 +311,7 @@ export async function GET(request: NextRequest) {
         condition: null,
         packedByName: null,
         notes: null,
+        claimStatus: r.claimStatus,
         items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
       }));
     }

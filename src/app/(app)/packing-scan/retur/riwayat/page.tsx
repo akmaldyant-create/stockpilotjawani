@@ -15,6 +15,7 @@ import {
 import { ChevronLeft, ChevronRight, Search, ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
+import { getMengantarClaimStatusLabel } from "@/lib/mengantar-claim-status";
 
 const SLA_DAYS = 7;
 
@@ -38,6 +39,31 @@ function renderSLA(createdAt: string) {
   if (days > 0) return <span className="text-warning font-medium">{days} hari lagi</span>;
   if (days === 0) return <span className="text-orange font-medium">Hari terakhir</span>;
   return <span className="text-danger font-medium">Lewat {Math.abs(days)} hari</span>;
+}
+
+const CLAIM_STATUS_CLASSES: Record<string, string> = {
+  statusPending: "bg-warning-muted text-warning border-warning-border",
+  statusChecking: "bg-info-muted text-info border-info-border",
+  statusApproved: "bg-success-muted text-success border-success-border",
+  statusDisapproved: "bg-danger-muted text-danger border-danger-border",
+  statusAppeal: "bg-violet-muted text-violet border-violet-border",
+};
+
+function renderClaimStatus(channel: string, claimStatus: string | null) {
+  if (channel !== "mengantar") {
+    return <span className="text-[11px] text-muted-foreground">—</span>;
+  }
+  const classes = claimStatus
+    ? CLAIM_STATUS_CLASSES[claimStatus] ?? "bg-muted text-muted-foreground border-border"
+    : "bg-muted text-muted-foreground border-border";
+  return (
+    <Badge
+      className={`${classes} max-w-[130px] text-[10px] px-1.5 py-0 h-4 truncate`}
+      title={claimStatus ?? "Belum diajukan"}
+    >
+      {getMengantarClaimStatusLabel(claimStatus)}
+    </Badge>
+  );
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -71,6 +97,7 @@ interface ReturnRow {
   condition: "GOOD" | "DAMAGED" | "DIFFERENT" | null;
   packedByName: string | null;
   notes: string | null;
+  claimStatus: string | null;
   items: { sku: string; name: string; quantity: number }[];
 }
 
@@ -136,6 +163,8 @@ export default function RiwayatReturPage() {
     setLoading(false);
   }, [page, search, status, condition, channel, warehouseId, sortDir, dateFrom, dateTo]);
 
+  // The effect intentionally starts a remote data fetch whenever its query inputs change.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchRows(); }, [fetchRows]);
 
   const channelColor = (ch: string) => {
@@ -273,6 +302,7 @@ export default function RiwayatReturPage() {
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
+                <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Status Klaim</TableHead>
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Kondisi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
                 <TableHead
@@ -288,9 +318,9 @@ export default function RiwayatReturPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={10} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={11} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={10} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada retur</TableCell></TableRow>
+                <TableRow><TableCell colSpan={11} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada retur</TableCell></TableRow>
               ) : rows.map((r) => (
                 <TableRow key={`${r.kind}-${r.id}`}>
                   <TableCell className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
@@ -307,6 +337,7 @@ export default function RiwayatReturPage() {
                       <Badge className="bg-warning-muted text-warning border-warning-border text-[10px] px-1.5 py-0 h-4">Belum</Badge>
                     )}
                   </TableCell>
+                  <TableCell>{renderClaimStatus(r.channel, r.claimStatus)}</TableCell>
                   <TableCell>
                     {r.condition === "GOOD" ? (
                       <Badge className="bg-success-muted text-success border-success-border text-[10px] px-1.5 py-0 h-4">Baik</Badge>

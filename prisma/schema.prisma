@@ -461,6 +461,7 @@ model PendingReturn {
   channel             String // "mengantar" untuk sekarang
   warehouseId         String
   rawItemName         String? // GOODS_DESC asli
+  claimStatus         String? // claimStatus dari Mengantar; null = belum diajukan
   syncedAt            DateTime  @default(now())
   arrivedAt           DateTime? // tanggal paket sampai gudang shipper (dari lastStatusChange API, pod_code=Return POD Scan)
   receivedAt          DateTime?

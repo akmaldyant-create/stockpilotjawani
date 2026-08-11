@@ -23,6 +23,7 @@ import {
   ArrowRight,
   Pause,
   Play,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
@@ -33,6 +34,7 @@ interface RopItem {
   name: string;
   category: string | null;
   smartAvg: number;
+  avg3d: number;
   rop: number;
   orderQty: number;
   poActiveQty: number;
@@ -92,6 +94,7 @@ export default function DashboardPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [unmappedCount, setUnmappedCount] = useState(0);
+  const [updatingReorderIds, setUpdatingReorderIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     async function fetchData(retries = 3) {
@@ -123,39 +126,87 @@ export default function DashboardPage() {
     }).catch(() => {});
   }, []);
 
-  // Toggle pause/resume reorder for a product. Optimistic update — kalau gagal di-revert
-  // dan kasih toast error.
-  const toggleReorder = useCallback(async (productId: string, nextEnabled: boolean) => {
-    setRopData((prev) =>
-      prev.map((r) =>
-        r.productId === productId
-          ? { ...r, reorderEnabled: nextEnabled, status: nextEnabled ? r.status : ("PAUSED" as RopItem["status"]), orderQty: nextEnabled ? r.orderQty : 0 }
-          : r
-      )
-    );
+  // Pause dipertahankan secara lokal setelah PATCH sukses. Jangan langsung mengganti
+  // seluruh tabel dengan snapshot /api/rop karena respons itu bisa masih berasal dari
+  // cache lama dan membuat produk terlihat aktif lagi walau database sudah ter-update.
+  const toggleReorder = useCallback(async (item: RopItem, nextEnabled: boolean) => {
+    const productId = item.productId;
+    setUpdatingReorderIds((prev) => new Set(prev).add(productId));
+
+    if (!nextEnabled) {
+      setRopData((prev) =>
+        prev.map((r) =>
+          r.productId === productId
+            ? {
+                ...r,
+                reorderEnabled: false,
+                status: "PAUSED",
+                orderQty: 0,
+                adOffHint: false,
+                resumeHint: r.avg3d > 0,
+                velocitySpikeHint: false,
+              }
+            : r
+        )
+      );
+    }
+
+    let updateSaved = false;
     try {
       const res = await fetch(`/api/products/${productId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reorderEnabled: nextEnabled }),
       });
-      if (!res.ok) throw new Error();
-      toast.success(nextEnabled ? "Reorder diaktifkan" : "Reorder di-pause");
-      // Refresh ROP supaya status/orderQty di-recompute server-side
-      fetch("/api/rop").then((r) => r.json()).then((d) => {
-        if (d && Array.isArray(d.items)) {
-          setRopData(d.items);
-          setHppMap(d.hppMap ?? {});
-        }
-      });
+      const updatedProduct = await res.json().catch(() => null);
+      if (!res.ok || updatedProduct?.reorderEnabled !== nextEnabled) throw new Error();
+      updateSaved = true;
+
+      if (!nextEnabled) {
+        toast.success("Produk sudah dipause — tidak akan disarankan beli lagi");
+        return;
+      }
+
+      // Resume perlu hitung ulang status/orderQty. Cache sudah di-invalidasi oleh PATCH;
+      // cache-buster + no-store memastikan hasil ini tidak memakai snapshot browser lama.
+      const ropRes = await fetch(`/api/rop?refresh=${Date.now()}`, { cache: "no-store" });
+      if (!ropRes.ok) throw new Error();
+      const rop = await ropRes.json();
+      const refreshedItem = Array.isArray(rop?.items)
+        ? rop.items.find((candidate: RopItem) => candidate.productId === productId)
+        : undefined;
+      if (!refreshedItem || refreshedItem.reorderEnabled !== true) throw new Error();
+
+      // Merge satu produk saja agar respons refresh yang tumpang tindih tidak menimpa
+      // perubahan Pause/Resume pada produk lain.
+      setRopData((prev) =>
+        prev.map((r) => (r.productId === productId ? refreshedItem : r))
+      );
+      toast.success("Reorder diaktifkan");
     } catch {
-      toast.error("Gagal update — coba lagi");
-      // Revert via refresh
-      fetch("/api/rop").then((r) => r.json()).then((d) => {
-        if (d && Array.isArray(d.items)) {
-          setRopData(d.items);
-          setHppMap(d.hppMap ?? {});
-        }
+      if (!updateSaved) {
+        // PATCH gagal: kembalikan hanya produk ini ke kondisi sebelum klik.
+        setRopData((prev) =>
+          prev.map((r) => (r.productId === productId ? item : r))
+        );
+        toast.error("Gagal update — coba lagi");
+      } else {
+        // Resume sudah tersimpan, tetapi kalkulasi ROP gagal dimuat. Jangan tampilkan
+        // sebagai Paused lagi karena itu bertentangan dengan keadaan database.
+        setRopData((prev) =>
+          prev.map((r) =>
+            r.productId === productId
+              ? { ...r, reorderEnabled: true, status: "OK", orderQty: 0, resumeHint: false }
+              : r
+          )
+        );
+        toast.warning("Reorder sudah aktif — muat ulang untuk memperbarui rekomendasi");
+      }
+    } finally {
+      setUpdatingReorderIds((prev) => {
+        const next = new Set(prev);
+        next.delete(productId);
+        return next;
       });
     }
   }, []);
@@ -471,6 +522,7 @@ export default function DashboardPage() {
                       const badge = statusBadge[item.status];
                       const doi = item.smartAvg > 0 ? Math.round(item.totalStock / item.smartAvg) : item.totalStock > 0 ? 999 : 0;
                       const isSlowMoving = item.status === "SLOW_MOVING" || item.status === "OVERSTOCK";
+                      const isUpdatingReorder = updatingReorderIds.has(item.productId);
                       return (
                         <TableRow key={item.productId} className={`border-border/40 hover:bg-muted/30 ${isSlowMoving ? "bg-warning-muted/50" : ""}`}>
                           <TableCell className="font-mono text-[11px]">
@@ -550,20 +602,32 @@ export default function DashboardPage() {
                                 size="sm"
                                 variant="outline"
                                 className="h-[26px] border-violet-border bg-violet-muted px-2.5 text-[10.5px] font-semibold text-violet hover:bg-violet-muted"
-                                onClick={() => toggleReorder(item.productId, true)}
+                                onClick={() => toggleReorder(item, true)}
+                                disabled={isUpdatingReorder}
                                 title="Aktifkan reorder lagi"
                               >
-                                <Play className="h-2.5 w-2.5 mr-0.5" /> Resume
+                                {isUpdatingReorder ? (
+                                  <Loader2 className="h-2.5 w-2.5 mr-0.5 animate-spin" />
+                                ) : (
+                                  <Play className="h-2.5 w-2.5 mr-0.5" />
+                                )}
+                                {isUpdatingReorder ? "Menyimpan..." : "Resume"}
                               </Button>
                             ) : (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 className="h-[26px] px-2.5 text-[10.5px] font-semibold text-muted-foreground hover:text-foreground"
-                                onClick={() => toggleReorder(item.productId, false)}
+                                onClick={() => toggleReorder(item, false)}
+                                disabled={isUpdatingReorder}
                                 title="Pause reorder (kalau iklan udah mati)"
                               >
-                                <Pause className="h-2.5 w-2.5 mr-0.5" /> Pause
+                                {isUpdatingReorder ? (
+                                  <Loader2 className="h-2.5 w-2.5 mr-0.5 animate-spin" />
+                                ) : (
+                                  <Pause className="h-2.5 w-2.5 mr-0.5" />
+                                )}
+                                {isUpdatingReorder ? "Menyimpan..." : "Pause"}
                               </Button>
                             )}
                           </TableCell>

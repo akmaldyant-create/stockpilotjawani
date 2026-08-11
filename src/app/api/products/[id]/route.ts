@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 
@@ -87,6 +88,10 @@ export async function PATCH(
   }
 
   const product = await prisma.product.update({ where: { id }, data });
+  // /api/rop di-cache 60 detik. Setelah toggle reorder, tandai snapshot lama
+  // sebagai stale supaya pembacaan berikutnya tidak menghidupkan kembali status
+  // yang baru saja berhasil di-pause/resume.
+  revalidatePath("/api/rop");
   return NextResponse.json(product);
 }
 

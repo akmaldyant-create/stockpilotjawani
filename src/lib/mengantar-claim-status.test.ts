@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   getMengantarClaimStatusLabel,
+  getMengantarClaimStatusSortRank,
   normalizeMengantarClaimStatus,
 } from "./mengantar-claim-status";
 
@@ -26,4 +27,17 @@ test("getMengantarClaimStatusLabel maps every documented API status", () => {
   assert.equal(getMengantarClaimStatusLabel("statusDisapproved"), "Ditolak");
   assert.equal(getMengantarClaimStatusLabel("statusAppeal"), "Banding");
   assert.equal(getMengantarClaimStatusLabel("statusFuture"), "statusFuture");
+});
+
+test("getMengantarClaimStatusSortRank follows the claim workflow", () => {
+  const statuses = [
+    null,
+    "statusPending",
+    "statusChecking",
+    "statusApproved",
+    "statusDisapproved",
+    "statusAppeal",
+    "statusFuture",
+  ];
+  assert.deepEqual(statuses.map(getMengantarClaimStatusSortRank), [0, 1, 2, 3, 4, 5, 6]);
 });

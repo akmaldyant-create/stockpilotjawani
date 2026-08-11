@@ -101,6 +101,8 @@ interface ReturnRow {
   items: { sku: string; name: string; quantity: number }[];
 }
 
+type SortKey = "date" | "claimStatus";
+
 export default function RiwayatReturPage() {
   const [rows, setRows] = useState<ReturnRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -123,6 +125,7 @@ export default function RiwayatReturPage() {
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   useEffect(() => {
@@ -136,7 +139,7 @@ export default function RiwayatReturPage() {
 
   const fetchRows = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({ page: page.toString(), sortDir });
+    const params = new URLSearchParams({ page: page.toString(), sortBy: sortKey, sortDir });
     if (search) params.set("search", search);
     if (status && status !== "all") params.set("status", status);
     if (condition && condition !== "all") params.set("condition", condition);
@@ -161,11 +164,22 @@ export default function RiwayatReturPage() {
       toast.error("Gagal memuat data");
     }
     setLoading(false);
-  }, [page, search, status, condition, channel, warehouseId, sortDir, dateFrom, dateTo]);
+  }, [page, search, status, condition, channel, warehouseId, sortKey, sortDir, dateFrom, dateTo]);
 
   // The effect intentionally starts a remote data fetch whenever its query inputs change.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchRows(); }, [fetchRows]);
+
+  const changeSort = (nextKey: SortKey) => {
+    if (sortKey === nextKey) {
+      setSortDir((current) => current === "asc" ? "desc" : "asc");
+    } else {
+      setSortKey(nextKey);
+      // Status klaim dimulai dari "Belum diajukan"; tanggal dimulai dari terbaru.
+      setSortDir(nextKey === "claimStatus" ? "asc" : "desc");
+    }
+    setPage(1);
+  };
 
   const channelColor = (ch: string) => {
     if (ch === "scalev") return "bg-primary/10 text-primary";
@@ -295,21 +309,26 @@ export default function RiwayatReturPage() {
               <TableRow className="hover:bg-transparent">
                 <TableHead
                   className="text-[10px] font-bold uppercase tracking-wider cursor-pointer select-none"
-                  onClick={() => { setSortDir((d) => d === "asc" ? "desc" : "asc"); setPage(1); }}
+                  onClick={() => changeSort("date")}
                 >
-                  Tanggal<SortIcon active dir={sortDir} />
+                  Tanggal<SortIcon active={sortKey === "date"} dir={sortDir} />
                 </TableHead>
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Status Klaim</TableHead>
+                <TableHead
+                  className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer select-none"
+                  onClick={() => changeSort("claimStatus")}
+                >
+                  Status Klaim<SortIcon active={sortKey === "claimStatus"} dir={sortDir} />
+                </TableHead>
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Kondisi</TableHead>
                 <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
                 <TableHead
                   className="text-[10px] font-bold uppercase tracking-wider cursor-pointer select-none whitespace-nowrap"
-                  onClick={() => { setSortDir((d) => d === "asc" ? "desc" : "asc"); setPage(1); }}
+                  onClick={() => changeSort("date")}
                 >
-                  SLA<SortIcon active dir={sortDir} />
+                  SLA<SortIcon active={sortKey === "date"} dir={sortDir} />
                 </TableHead>
                 <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
                 <TableHead className="hidden lg:table-cell text-[10px] font-bold uppercase tracking-wider">Packer</TableHead>

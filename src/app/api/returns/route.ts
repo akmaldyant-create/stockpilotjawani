@@ -3,6 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 import { getHppAsOfResolver } from "@/lib/hpp";
+import {
+  getMengantarClaimStatusLabel,
+  getMengantarClaimStatusSortRank,
+} from "@/lib/mengantar-claim-status";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -194,6 +198,7 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
     const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50")));
     const sortDir = searchParams.get("sortDir") === "asc" ? "asc" : "desc";
+    const sortBy = searchParams.get("sortBy") === "claimStatus" ? "claimStatus" : "date";
 
     const wantReceived = statusFilter === "all" || statusFilter === "received";
     const wantPending = statusFilter === "all" || statusFilter === "pending";
@@ -317,9 +322,25 @@ export async function GET(request: NextRequest) {
     }
 
     const dirMul = sortDir === "asc" ? 1 : -1;
-    const merged = [...receivedRows, ...pendingRows].sort(
-      (a, b) => dirMul * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-    );
+    const merged = [...receivedRows, ...pendingRows].sort((a, b) => {
+      if (sortBy === "claimStatus") {
+        // Channel selain Mengantar tidak punya status klaim dan selalu diletakkan terakhir.
+        const aIsMengantar = a.channel === "mengantar";
+        const bIsMengantar = b.channel === "mengantar";
+        if (aIsMengantar !== bIsMengantar) return aIsMengantar ? -1 : 1;
+        if (aIsMengantar && bIsMengantar) {
+          const rankDiff = getMengantarClaimStatusSortRank(a.claimStatus)
+            - getMengantarClaimStatusSortRank(b.claimStatus);
+          if (rankDiff !== 0) return dirMul * rankDiff;
+          const labelDiff = getMengantarClaimStatusLabel(a.claimStatus)
+            .localeCompare(getMengantarClaimStatusLabel(b.claimStatus), "id");
+          if (labelDiff !== 0) return dirMul * labelDiff;
+        }
+        // Dalam status yang sama, tampilkan data terbaru lebih dulu.
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      return dirMul * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    });
     const total = merged.length;
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const paginated = merged.slice((page - 1) * limit, page * limit);

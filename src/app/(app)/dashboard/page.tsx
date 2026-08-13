@@ -120,8 +120,10 @@ export default function DashboardPage() {
       }
     }
     fetchData();
-    // Fetch unmapped items count
-    fetch("/api/unmapped-items").then(r => r.json()).then(data => {
+    // Samakan angka banner dengan tab Mapping Scalev: hanya item Scalev dari
+    // toko yang requireMapping=true. Item Mengantar, Gudang, dan data legacy
+    // tanpa storeId tidak boleh ikut dilabeli sebagai produk Scalev.
+    fetch("/api/unmapped-items?source=scalev&storeOn=true").then(r => r.json()).then(data => {
       if (Array.isArray(data)) setUnmappedCount(data.length);
     }).catch(() => {});
   }, []);

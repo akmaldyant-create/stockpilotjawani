@@ -69,7 +69,7 @@ function whBreakdown(stockByWarehouse: { warehouseName: string; quantity: number
 
 type SortKey = "sku" | "name" | "totalStock" | "smartAvg" | "rop" | "orderQty" | "status";
 type SortDir = "asc" | "desc";
-type FilterTab = "deadstock" | "alert" | "ok" | "slow" | "paused";
+type FilterTab = "deadstock" | "alert" | "ok" | "slow" | "paused" | "spike" | "resume";
 const PAGE_SIZE = 50;
 
 const STATUS_ORDER: Record<string, number> = {
@@ -280,6 +280,10 @@ export default function DashboardPage() {
       );
     } else if (filterTab === "paused") {
       data = data.filter((r) => r.status === "PAUSED");
+    } else if (filterTab === "spike") {
+      data = data.filter((r) => r.velocitySpikeHint);
+    } else if (filterTab === "resume") {
+      data = data.filter((r) => r.resumeHint);
     }
 
     // Filter by search
@@ -428,7 +432,7 @@ export default function DashboardPage() {
                 size="sm"
                 variant="outline"
                 className="ml-auto h-7 shrink-0 border-orange-border bg-transparent px-2.5 text-[11.5px] font-semibold text-orange hover:bg-orange-muted"
-                onClick={() => { setSearch(""); setFilterTab("alert"); setPage(1); }}
+                onClick={() => { setSearch(""); setFilterTab("spike"); setPage(1); }}
               >
                 Cek
                 <ArrowRight className="ml-0.5 h-3 w-3" />
@@ -445,7 +449,7 @@ export default function DashboardPage() {
                 size="sm"
                 variant="outline"
                 className="ml-auto h-7 shrink-0 border-violet-border bg-transparent px-2.5 text-[11.5px] font-semibold text-violet hover:bg-violet-muted"
-                onClick={() => { setFilterTab("paused"); setPage(1); }}
+                onClick={() => { setSearch(""); setFilterTab("resume"); setPage(1); }}
               >
                 Cek
                 <ArrowRight className="ml-0.5 h-3 w-3" />
@@ -476,6 +480,26 @@ export default function DashboardPage() {
                 </button>
               ))}
             </div>
+            {filterTab === "spike" && (
+              <button
+                type="button"
+                onClick={() => { setFilterTab("alert"); setPage(1); }}
+                className="rounded-lg border border-orange-border bg-orange-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-orange"
+                aria-label="Hapus filter velocity spike"
+              >
+                🚀 Spike ({velocitySpikeCount}) <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {filterTab === "resume" && (
+              <button
+                type="button"
+                onClick={() => { setFilterTab("alert"); setPage(1); }}
+                className="rounded-lg border border-violet-border bg-violet-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-violet"
+                aria-label="Hapus filter paused yang kembali memiliki sales"
+              >
+                🔔 Paused + Sales ({resumeHintCount}) <span aria-hidden="true">×</span>
+              </button>
+            )}
             <div className="relative flex-1 min-w-[140px] max-w-xs">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
               <Input

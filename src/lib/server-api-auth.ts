@@ -22,7 +22,8 @@ function matchesConfiguredBearer(request: ServerApiRequest, secret: string | und
 
 /**
  * Token katalog hanya boleh membuka GET /api/products. Route handler tetap
- * memverifikasi token ini lagi sebelum mengembalikan daftar SKU minimal.
+ * memverifikasi token ini lagi sebelum mengembalikan katalog SKU atau biaya
+ * reporting iklan. Token tidak pernah membuka POST maupun route lain.
  */
 export function isStockpilotReadOnlyRequest(request: ServerApiRequest): boolean {
   return (

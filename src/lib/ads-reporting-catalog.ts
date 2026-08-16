@@ -1,0 +1,68 @@
+export const STOCKPILOT_READ_ONLY_PRODUCT_VIEWS = new Set([
+  "sku-catalog",
+  "ads-reporting-costs",
+]);
+
+export type AdsReportingProductRow = {
+  sku: string;
+  name: string;
+  hpp: number | null;
+};
+
+export type AdsReportingMappingRow = {
+  itemName: string;
+  sku: string;
+  qtyPerOrder: number;
+};
+
+function normalizeSku(value: unknown) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+export function parentSkuFromStockpilotSku(value: unknown) {
+  const parts = normalizeSku(value).split("-").filter(Boolean);
+  return parts.length >= 2 ? parts.slice(0, 2).join("-") : null;
+}
+
+function currentHpp(value: unknown) {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+export function buildAdsReportingCatalogResponse(input: {
+  productRows: AdsReportingProductRow[];
+  mappingRows: AdsReportingMappingRow[];
+  page: number;
+  limit: number;
+  total: number;
+}) {
+  const products = input.productRows.flatMap((row) => {
+    const sku = normalizeSku(row.sku);
+    const parentSku = parentSkuFromStockpilotSku(sku);
+    if (!sku || !parentSku) return [];
+    return [{
+      sku,
+      parentSku,
+      name: String(row.name ?? "").trim(),
+      hpp: currentHpp(row.hpp),
+    }];
+  });
+  const mappings = input.page === 1
+    ? input.mappingRows.flatMap((row) => {
+        const itemName = String(row.itemName ?? "").trim();
+        const sku = normalizeSku(row.sku);
+        const qtyPerOrder = Number(row.qtyPerOrder);
+        if (!itemName || !sku || !Number.isInteger(qtyPerOrder) || qtyPerOrder < 1) return [];
+        return [{ itemName, sku, qtyPerOrder }];
+      })
+    : [];
+
+  return {
+    products,
+    mappings,
+    total: input.total,
+    page: input.page,
+    totalPages: Math.ceil(input.total / input.limit),
+  };
+}

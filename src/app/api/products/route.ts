@@ -3,6 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 import { Prisma } from "@prisma/client";
 import { isStockpilotReadOnlyRequest } from "@/lib/server-api-auth";
+import {
+  buildAdsReportingCatalogResponse,
+  STOCKPILOT_READ_ONLY_PRODUCT_VIEWS,
+} from "@/lib/ads-reporting-catalog";
 
 export const maxDuration = 10;
 
@@ -57,22 +61,86 @@ async function getSkuCatalog(request: NextRequest) {
   );
 }
 
+async function getAdsReportingCosts(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const page = positiveInteger(searchParams.get("page"), 1, 10_000);
+  const limit = positiveInteger(searchParams.get("limit"), 500, 500);
+  const offset = (page - 1) * limit;
+
+  const [productRows, total, mappingRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ sku: string; name: string; hpp: number | null }>>`
+      SELECT p.sku, p.name,
+             COALESCE(p."manualHpp", h.avg_hpp)::float AS hpp
+      FROM "Product" p
+      LEFT JOIN (
+        SELECT poi."productId",
+               COALESCE(
+                 SUM(CASE WHEN po.status = 'RECEIVED'
+                          THEN COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity)
+                          END)
+                 / NULLIF(SUM(CASE WHEN po.status = 'RECEIVED'
+                                   THEN COALESCE(poi."receivedQty", poi.quantity)
+                                   END), 0),
+                 SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
+                 / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0)
+               ) AS avg_hpp
+        FROM "PurchaseOrderItem" poi
+        JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
+        WHERE po.status != 'CANCELLED'
+        GROUP BY poi."productId"
+      ) h ON h."productId" = p.id
+      ORDER BY p.sku ASC
+      LIMIT ${limit} OFFSET ${offset}
+    `,
+    prisma.product.count(),
+    page === 1
+      ? prisma.scalevMapping.findMany({
+          select: {
+            itemName: true,
+            qtyPerOrder: true,
+            product: { select: { sku: true } },
+          },
+          orderBy: [{ itemName: "asc" }, { productId: "asc" }],
+        })
+      : Promise.resolve([]),
+  ]);
+
+  return NextResponse.json(
+    buildAdsReportingCatalogResponse({
+      productRows,
+      mappingRows: mappingRows.map((mapping) => ({
+        itemName: mapping.itemName,
+        sku: mapping.product.sku,
+        qtyPerOrder: mapping.qtyPerOrder,
+      })),
+      page,
+      limit,
+      total,
+    }),
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const readOnlyRequest = isStockpilotReadOnlyRequest(request);
-    const wantsSkuCatalog = searchParams.get("view") === "sku-catalog";
+    const requestedView = searchParams.get("view");
+    const wantsReadOnlyView = requestedView != null
+      && STOCKPILOT_READ_ONLY_PRODUCT_VIEWS.has(requestedView);
 
     if (readOnlyRequest) {
-      if (!wantsSkuCatalog) {
+      if (!wantsReadOnlyView) {
         return NextResponse.json(
-          { error: "Token read-only hanya dapat mengakses katalog SKU" },
+          { error: "Token read-only hanya dapat mengakses katalog SKU atau biaya reporting iklan" },
           { status: 400 },
         );
       }
-      return await getSkuCatalog(request);
+      return requestedView === "ads-reporting-costs"
+        ? await getAdsReportingCosts(request)
+        : await getSkuCatalog(request);
     }
-    if (wantsSkuCatalog) {
+    if (wantsReadOnlyView) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

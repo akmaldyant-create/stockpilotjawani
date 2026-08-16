@@ -11,7 +11,7 @@ function request(pathname: string, method: string, token?: string) {
   };
 }
 
-test("token StockPilot read-only hanya membuka GET /api/products", () => {
+test("token StockPilot read-only hanya membuka GET /api/products untuk view yang diperiksa route", () => {
   process.env.STOCKPILOT_READONLY_TOKEN = "readonly-test";
 
   assert.equal(isStockpilotReadOnlyRequest(request("/api/products", "GET", "readonly-test")), true);

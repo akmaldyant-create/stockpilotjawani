@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  buildAdsReportingCatalogResponse,
+  parentSkuFromStockpilotSku,
+  STOCKPILOT_READ_ONLY_PRODUCT_VIEWS,
+} from "./ads-reporting-catalog";
+
+test("membentuk SKU induk dari dua segmen pertama", () => {
+  assert.equal(parentSkuFromStockpilotSku("kcm-bxo-cm-3040"), "KCM-BXO");
+  assert.equal(parentSkuFromStockpilotSku("KSH-CNA"), "KSH-CNA");
+  assert.equal(parentSkuFromStockpilotSku("INVALID"), null);
+});
+
+test("hanya mengizinkan dua view produk untuk token read-only", () => {
+  assert.deepEqual(
+    [...STOCKPILOT_READ_ONLY_PRODUCT_VIEWS].sort(),
+    ["ads-reporting-costs", "sku-catalog"],
+  );
+});
+
+test("menghasilkan kontrak HPP dan mapping bundle yang aman", () => {
+  const response = buildAdsReportingCatalogResponse({
+    productRows: [
+      { sku: "kcm-bxo-cm-3040", name: " Bexo cokelat ", hpp: 24_000 },
+      { sku: "kcm-bxo-hm-4150", name: "Bexo hitam", hpp: null },
+      { sku: "INVALID", name: "Tidak valid", hpp: 1 },
+    ],
+    mappingRows: [
+      { itemName: " BEXO LENS ", sku: "kcm-bxo-cm-3040", qtyPerOrder: 1 },
+      { itemName: "BEXO LENS", sku: "kcm-bxo-hm-4150", qtyPerOrder: 2 },
+      { itemName: "Mapping rusak", sku: "KCM-BXO-CM-3040", qtyPerOrder: 0 },
+    ],
+    page: 1,
+    limit: 500,
+    total: 2,
+  });
+
+  assert.deepEqual(response, {
+    products: [
+      { sku: "KCM-BXO-CM-3040", parentSku: "KCM-BXO", name: "Bexo cokelat", hpp: 24_000 },
+      { sku: "KCM-BXO-HM-4150", parentSku: "KCM-BXO", name: "Bexo hitam", hpp: null },
+    ],
+    mappings: [
+      { itemName: "BEXO LENS", sku: "KCM-BXO-CM-3040", qtyPerOrder: 1 },
+      { itemName: "BEXO LENS", sku: "KCM-BXO-HM-4150", qtyPerOrder: 2 },
+    ],
+    total: 2,
+    page: 1,
+    totalPages: 1,
+  });
+});
+
+test("mapping hanya dikirim pada halaman pertama agar tidak berulang", () => {
+  const response = buildAdsReportingCatalogResponse({
+    productRows: [{ sku: "KCM-BXO-CM-3040", name: "Bexo", hpp: 24_000 }],
+    mappingRows: [{ itemName: "BEXO LENS", sku: "KCM-BXO-CM-3040", qtyPerOrder: 1 }],
+    page: 2,
+    limit: 1,
+    total: 2,
+  });
+  assert.deepEqual(response.mappings, []);
+  assert.equal(response.totalPages, 2);
+});

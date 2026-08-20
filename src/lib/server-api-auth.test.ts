@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isCronBearerRequest, isStockpilotReadOnlyRequest } from "./server-api-auth";
+import {
+  isCronBearerRequest,
+  isJdmProductProvisioningRequest,
+  isStockpilotReadOnlyRequest,
+} from "./server-api-auth";
 
 function request(pathname: string, method: string, token?: string) {
   return {
@@ -29,10 +33,25 @@ test("CRON_SECRET hanya membuka endpoint GET cron yang dikenal", () => {
   assert.equal(isCronBearerRequest(request("/api/users", "DELETE", "cron-test")), false);
 });
 
+test("token write JDM hanya membuka POST endpoint provisioning khusus", () => {
+  process.env.STOCKPILOT_JDM_WRITE_TOKEN = "jdm-write-test";
+  const path = "/api/integrations/jdm/product-provisioning";
+
+  assert.equal(isJdmProductProvisioningRequest(request(path, "POST", "jdm-write-test")), true);
+  assert.equal(isJdmProductProvisioningRequest(request(path, "GET", "jdm-write-test")), false);
+  assert.equal(isJdmProductProvisioningRequest(request("/api/products", "POST", "jdm-write-test")), false);
+  assert.equal(isJdmProductProvisioningRequest(request(path, "POST", "wrong")), false);
+});
+
 test("token yang belum dikonfigurasi selalu gagal tertutup", () => {
   delete process.env.STOCKPILOT_READONLY_TOKEN;
   delete process.env.CRON_SECRET;
+  delete process.env.STOCKPILOT_JDM_WRITE_TOKEN;
 
   assert.equal(isStockpilotReadOnlyRequest(request("/api/products", "GET")), false);
   assert.equal(isCronBearerRequest(request("/api/scalev/sync", "GET")), false);
+  assert.equal(
+    isJdmProductProvisioningRequest(request("/api/integrations/jdm/product-provisioning", "POST")),
+    false,
+  );
 });

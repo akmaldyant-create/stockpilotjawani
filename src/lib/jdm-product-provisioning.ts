@@ -1,0 +1,124 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+const skuSchema = z.string().trim().min(2).max(80)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9()+._-]*$/, "Format SKU tidak valid");
+
+const physicalProductSchema = z.object({
+  sku: skuSchema,
+  parentSku: skuSchema,
+  name: z.string().trim().min(2).max(200),
+  category: z.string().trim().max(100).optional().default(""),
+  description: z.string().trim().max(2_000).optional().default(""),
+  unit: z.string().trim().min(1).max(30).optional().default("pcs"),
+  imageUrl: z.string().url().optional().or(z.literal("")).default(""),
+  initialHpp: z.coerce.number().finite().min(0),
+  leadTimeDays: z.coerce.number().int().min(0).max(365).optional().default(5),
+  safetyStock: z.coerce.number().int().min(0).optional().default(0),
+});
+
+const offerSchema = z.object({
+  itemName: z.string().trim().min(2).max(300),
+  offerSku: skuSchema,
+  reportingParentSku: skuSchema,
+  components: z.array(z.object({
+    sku: skuSchema,
+    qtyPerOrder: z.coerce.number().int().min(1).max(1_000),
+    isPrimary: z.boolean().optional().default(false),
+  })).min(1).max(30),
+});
+
+const requestSchema = z.object({
+  validateOnly: z.boolean().optional().default(false),
+  idempotencyKey: z.string().trim().min(8).max(200),
+  sourceProductId: z.string().trim().min(1).max(200),
+  sourceTestId: z.string().trim().min(1).max(200),
+  physicalProducts: z.array(physicalProductSchema).min(1).max(100),
+  offers: z.array(offerSchema).min(1).max(100),
+});
+
+export type JdmProvisioningRequest = z.infer<typeof requestSchema>;
+
+function upper(value: string) {
+  return value.trim().toUpperCase();
+}
+
+function unique(values: string[]) {
+  return new Set(values).size === values.length;
+}
+
+export function normalizeJdmProvisioningBody(value: unknown): JdmProvisioningRequest {
+  const parsed = requestSchema.parse(value);
+  const physicalProducts = parsed.physicalProducts.map((product) => ({
+    ...product,
+    sku: upper(product.sku),
+    parentSku: upper(product.parentSku),
+  })).sort((left, right) => left.sku.localeCompare(right.sku));
+  const offers = parsed.offers.map((offer) => ({
+    ...offer,
+    offerSku: upper(offer.offerSku),
+    reportingParentSku: upper(offer.reportingParentSku),
+    components: offer.components.map((component) => ({
+      ...component,
+      sku: upper(component.sku),
+    })).sort((left, right) => left.sku.localeCompare(right.sku)),
+  })).sort((left, right) => left.offerSku.localeCompare(right.offerSku));
+
+  const physicalSkus = physicalProducts.map((product) => product.sku);
+  if (!unique(physicalSkus)) throw new Error("SKU produk fisik tidak boleh duplikat");
+  const parentSkus = [...new Set(physicalProducts.map((product) => product.parentSku))];
+  if (parentSkus.length !== 1) {
+    throw new Error("Satu provisioning hanya boleh memuat satu parent SKU reporting");
+  }
+  for (const product of physicalProducts) {
+    if (product.sku !== product.parentSku && !product.sku.startsWith(`${product.parentSku}-`)) {
+      throw new Error(`SKU fisik ${product.sku} harus diawali parent SKU ${product.parentSku}`);
+    }
+  }
+
+  const offerSkus = offers.map((offer) => offer.offerSku);
+  if (!unique(offerSkus)) throw new Error("SKU offer Scalev tidak boleh duplikat");
+  if (!unique(offers.map((offer) => offer.itemName.toLowerCase()))) {
+    throw new Error("Nama item Scalev tidak boleh duplikat dalam satu provisioning");
+  }
+  if (offerSkus.some((sku) => physicalSkus.includes(sku))) {
+    throw new Error("SKU offer Scalev harus berbeda dari SKU produk fisik StockPilot");
+  }
+  for (const offer of offers) {
+    if (offer.reportingParentSku !== parentSkus[0]) {
+      throw new Error(`Parent reporting offer ${offer.offerSku} tidak cocok dengan produk utama`);
+    }
+    const componentSkus = offer.components.map((component) => component.sku);
+    if (!unique(componentSkus)) {
+      throw new Error(`Komponen offer ${offer.offerSku} tidak boleh memuat SKU yang sama dua kali`);
+    }
+    const primary = offer.components.filter((component) => component.isPrimary);
+    if (primary.length !== 1) {
+      throw new Error(`Offer ${offer.offerSku} wajib memiliki tepat satu komponen utama`);
+    }
+    if (!physicalSkus.includes(primary[0].sku)) {
+      throw new Error(`Komponen utama offer ${offer.offerSku} harus berasal dari produk yang diprovision`);
+    }
+  }
+  for (const sku of physicalSkus) {
+    if (!offers.some((offer) => offer.components.some((component) =>
+      component.isPrimary && component.sku === sku,
+    ))) {
+      throw new Error(`SKU fisik ${sku} belum menjadi komponen utama pada offer mana pun`);
+    }
+  }
+
+  return {
+    ...parsed,
+    physicalProducts,
+    offers,
+  };
+}
+
+export function jdmProvisioningPayloadHash(input: JdmProvisioningRequest) {
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+export function stockpilotJdmWriteMode() {
+  return process.env.STOCKPILOT_JDM_WRITE_MODE === "live" ? "live" : "dry-run";
+}

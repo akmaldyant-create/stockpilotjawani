@@ -3,14 +3,22 @@ import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, canAccessPath, homePathForFeatures } from "@/lib/features";
-import { isCronBearerRequest, isStockpilotReadOnlyRequest } from "@/lib/server-api-auth";
+import {
+  isCronBearerRequest,
+  isJdmProductProvisioningRequest,
+  isStockpilotReadOnlyRequest,
+} from "@/lib/server-api-auth";
 
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
 export async function proxy(req: NextRequest) {
   // Bypass server-to-server dibatasi per method + path. Route tujuan tetap
   // melakukan pemeriksaan token sendiri sebelum membaca data atau menjalankan cron.
-  if (isStockpilotReadOnlyRequest(req) || isCronBearerRequest(req)) {
+  if (
+    isStockpilotReadOnlyRequest(req)
+    || isJdmProductProvisioningRequest(req)
+    || isCronBearerRequest(req)
+  ) {
     return NextResponse.next();
   }
 

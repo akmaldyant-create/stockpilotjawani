@@ -4,13 +4,14 @@ import { prisma } from "@/lib/prisma";
 //   1) Product.manualHpp (manual)
 //   2) Weighted avg PurchaseOrderItem status RECEIVED
 //   3) Weighted avg PurchaseOrderItem status non-CANCELLED
-//   4) 0
+//   4) Product.initialHpp dari JDM ADS
+//   5) 0
 // SQL fragment dijaga konsisten dengan /api/products (route.ts) — kalau formula
 // di sana berubah, sync ke sini juga.
 export async function getHppMap(): Promise<Record<string, number>> {
   const rows = await prisma.$queryRaw<Array<{ id: string; hpp: number }>>`
     SELECT p.id,
-           COALESCE(p."manualHpp", h.avg_hpp, 0)::float AS hpp
+           COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp", 0)::float AS hpp
     FROM "Product" p
     LEFT JOIN (
       SELECT poi."productId",
@@ -44,8 +45,8 @@ const MS_PER_DAY = 86_400_000;
 // receivedDate-nya <= tanggal transaksi (granularitas hari). Fallback "non-cancelled"
 // sengaja tidak dipakai di sini karena PO belum-received tidak punya tanggal realisasi cost.
 //
-// Mengembalikan `null` kalau HPP benar-benar tidak diketahui (tidak ada manualHpp DAN belum
-// ada PO RECEIVED s/d tanggal itu) — supaya caller bisa membedakan "HPP hilang" dari "HPP = 0
+// Mengembalikan `null` kalau HPP benar-benar tidak diketahui (tidak ada manualHpp,
+// PO, maupun initialHpp) — supaya caller bisa membedakan "HPP hilang" dari "HPP = 0
 // yang disengaja", lalu kasih peringatan biar total tidak diam-diam understated.
 //
 // Bangun timeline kumulatif per produk sekali, lalu lookup via binary search (efisien walau
@@ -55,13 +56,14 @@ const MS_PER_DAY = 86_400_000;
 //   received  = weighted-avg PO RECEIVED s/d tanggal transaksi (paling akurat)
 //   committed = fallback ke PO committed (PAID/ORDERED/APPROVED) — barang sudah dibeli,
 //               harga pasti, tapi belum diakui diterima. ESTIMASI; caller kasih badge.
+//   initial   = HPP awal JDM ADS saat produk belum memiliki riwayat PO. ESTIMASI.
 //   null      = benar-benar tidak ada info cost (perlu terima PO / set manualHpp)
-export type HppSource = "manual" | "received" | "committed" | null;
+export type HppSource = "manual" | "received" | "committed" | "initial" | null;
 export type HppResult = { value: number | null; source: HppSource };
 
 export async function getHppAsOfResolver(): Promise<(productId: string, date: Date) => HppResult> {
   const [products, poRows, committedRows] = await Promise.all([
-    prisma.product.findMany({ select: { id: true, manualHpp: true } }),
+    prisma.product.findMany({ select: { id: true, manualHpp: true, initialHpp: true } }),
     prisma.$queryRaw<Array<{ productId: string; receivedDate: Date; price: number; qty: number }>>`
       SELECT poi."productId"                                   AS "productId",
              po."receivedDate"                                 AS "receivedDate",
@@ -87,6 +89,8 @@ export async function getHppAsOfResolver(): Promise<(productId: string, date: Da
 
   const manualHpp = new Map<string, number | null>();
   for (const p of products) manualHpp.set(p.id, p.manualHpp);
+  const initialHpp = new Map<string, number | null>();
+  for (const p of products) initialHpp.set(p.id, p.initialHpp);
 
   const committedMap = new Map<string, number>();
   for (const r of committedRows) if (r.hpp != null) committedMap.set(r.productId, r.hpp);
@@ -135,6 +139,8 @@ export async function getHppAsOfResolver(): Promise<(productId: string, date: Da
     // Fallback estimasi: cost dari PO committed (PAID/ORDERED/APPROVED, belum diterima).
     const committed = committedMap.get(productId);
     if (committed != null) return { value: committed, source: "committed" };
+    const initial = initialHpp.get(productId);
+    if (initial != null) return { value: initial, source: "initial" };
     return { value: null, source: null };
   };
 }

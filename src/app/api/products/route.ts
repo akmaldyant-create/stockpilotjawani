@@ -68,9 +68,9 @@ async function getAdsReportingCosts(request: NextRequest) {
   const offset = (page - 1) * limit;
 
   const [productRows, total, mappingRows] = await Promise.all([
-    prisma.$queryRaw<Array<{ sku: string; name: string; hpp: number | null }>>`
-      SELECT p.sku, p.name,
-             COALESCE(p."manualHpp", h.avg_hpp)::float AS hpp
+    prisma.$queryRaw<Array<{ sku: string; name: string; hpp: number | null; parentSku: string | null }>>`
+      SELECT p.sku, p.name, p."parentSku",
+             COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp")::float AS hpp
       FROM "Product" p
       LEFT JOIN (
         SELECT poi."productId",
@@ -98,6 +98,9 @@ async function getAdsReportingCosts(request: NextRequest) {
           select: {
             itemName: true,
             qtyPerOrder: true,
+            offerSku: true,
+            reportingParentSku: true,
+            isPrimary: true,
             product: { select: { sku: true } },
           },
           orderBy: [{ itemName: "asc" }, { productId: "asc" }],
@@ -112,6 +115,9 @@ async function getAdsReportingCosts(request: NextRequest) {
         itemName: mapping.itemName,
         sku: mapping.product.sku,
         qtyPerOrder: mapping.qtyPerOrder,
+        offerSku: mapping.offerSku,
+        reportingParentSku: mapping.reportingParentSku,
+        isPrimary: mapping.isPrimary,
       })),
       page,
       limit,
@@ -185,7 +191,7 @@ export async function GET(request: NextRequest) {
     >`
       SELECT p.id, p.sku, p.name, p.category, p.unit,
              COALESCE(s.total_stock, 0)::int AS "totalStock",
-             COALESCE(p."manualHpp", h.avg_hpp, 0)::float AS hpp
+             COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp", 0)::float AS hpp
       FROM "Product" p
       LEFT JOIN (
         SELECT "productId", SUM(quantity)::int AS total_stock

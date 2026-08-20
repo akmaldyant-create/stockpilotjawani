@@ -7,12 +7,16 @@ export type AdsReportingProductRow = {
   sku: string;
   name: string;
   hpp: number | null;
+  parentSku?: string | null;
 };
 
 export type AdsReportingMappingRow = {
   itemName: string;
   sku: string;
   qtyPerOrder: number;
+  offerSku?: string | null;
+  reportingParentSku?: string | null;
+  isPrimary?: boolean;
 };
 
 function normalizeSku(value: unknown) {
@@ -39,7 +43,7 @@ export function buildAdsReportingCatalogResponse(input: {
 }) {
   const products = input.productRows.flatMap((row) => {
     const sku = normalizeSku(row.sku);
-    const parentSku = parentSkuFromStockpilotSku(sku);
+    const parentSku = normalizeSku(row.parentSku) || parentSkuFromStockpilotSku(sku);
     if (!sku || !parentSku) return [];
     return [{
       sku,
@@ -54,7 +58,18 @@ export function buildAdsReportingCatalogResponse(input: {
         const sku = normalizeSku(row.sku);
         const qtyPerOrder = Number(row.qtyPerOrder);
         if (!itemName || !sku || !Number.isInteger(qtyPerOrder) || qtyPerOrder < 1) return [];
-        return [{ itemName, sku, qtyPerOrder }];
+        const offerSku = normalizeSku(row.offerSku);
+        const reportingParentSku = normalizeSku(row.reportingParentSku);
+        return [{
+          itemName,
+          sku,
+          qtyPerOrder,
+          ...(offerSku ? {
+            offerSku,
+            reportingParentSku: reportingParentSku || null,
+            isPrimary: row.isPrimary === true,
+          } : {}),
+        }];
       })
     : [];
 

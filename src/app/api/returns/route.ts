@@ -271,7 +271,7 @@ export async function GET(request: NextRequest) {
         return sum + r.items.reduce((s, i) => {
           const { value, source } = hppAsOf(i.productId, r.createdAt);
           if (source === null) missing.add(i.product.sku);
-          else if (source === "committed") estimated.add(i.product.sku);
+          else if (source === "committed" || source === "initial") estimated.add(i.product.sku);
           return s + i.quantity * (value ?? 0);
         }, 0);
       }, 0);

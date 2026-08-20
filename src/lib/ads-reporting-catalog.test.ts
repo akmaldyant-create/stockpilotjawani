@@ -62,3 +62,53 @@ test("mapping hanya dikirim pada halaman pertama agar tidak berulang", () => {
   assert.deepEqual(response.mappings, []);
   assert.equal(response.totalPages, 2);
 });
+
+test("memprioritaskan parent eksplisit dan mengirim komposisi offer bundle", () => {
+  const response = buildAdsReportingCatalogResponse({
+    productRows: [
+      { sku: "kcm-ovl-30-40(+1)", parentSku: "kcm-ovl", name: "Oval Lens", hpp: 50_000 },
+      { sku: "kcm-spc", parentSku: "kcm-spc", name: "Spray", hpp: 3_000 },
+    ],
+    mappingRows: [
+      {
+        itemName: "Oval Lens - All in - 30-40",
+        sku: "kcm-ovl-30-40(+1)",
+        qtyPerOrder: 1,
+        offerSku: "of-kcm-ovl-all-3040",
+        reportingParentSku: "kcm-ovl",
+        isPrimary: true,
+      },
+      {
+        itemName: "Oval Lens - All in - 30-40",
+        sku: "kcm-spc",
+        qtyPerOrder: 1,
+        offerSku: "of-kcm-ovl-all-3040",
+        reportingParentSku: "kcm-ovl",
+        isPrimary: false,
+      },
+    ],
+    page: 1,
+    limit: 500,
+    total: 2,
+  });
+
+  assert.deepEqual(response.products.map((row) => row.parentSku), ["KCM-OVL", "KCM-SPC"]);
+  assert.deepEqual(response.mappings, [
+    {
+      itemName: "Oval Lens - All in - 30-40",
+      sku: "KCM-OVL-30-40(+1)",
+      qtyPerOrder: 1,
+      offerSku: "OF-KCM-OVL-ALL-3040",
+      reportingParentSku: "KCM-OVL",
+      isPrimary: true,
+    },
+    {
+      itemName: "Oval Lens - All in - 30-40",
+      sku: "KCM-SPC",
+      qtyPerOrder: 1,
+      offerSku: "OF-KCM-OVL-ALL-3040",
+      reportingParentSku: "KCM-OVL",
+      isPrimary: false,
+    },
+  ]);
+});

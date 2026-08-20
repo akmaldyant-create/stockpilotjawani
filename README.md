@@ -56,3 +56,16 @@ Authorization: Bearer <secret>
 
 `CRON_SECRET` hanya berlaku untuk endpoint GET cron yang dikenal dan tidak lagi
 menjadi bypass global untuk API StockPilot.
+
+## Provisioning produk dari JDM ADS
+
+JDM ADS membuat SKU fisik dan komposisi offer Scalev melalui endpoint khusus
+`POST /api/integrations/jdm/product-provisioning`. Endpoint ini memakai secret
+server-side `STOCKPILOT_JDM_WRITE_TOKEN`, idempotency key, validasi konflik SKU,
+dan satu transaksi database. SKU offer Scalev bersifat virtual dan tidak dibuat
+sebagai `Product` fisik.
+
+Mode default adalah `STOCKPILOT_JDM_WRITE_MODE=dry-run`. Aktifkan nilai `live`
+hanya setelah migration dan secret kedua aplikasi sudah diverifikasi. Prioritas
+HPP untuk reporting adalah `manualHpp` Finance, lalu HPP tertimbang PO, lalu
+`initialHpp` dari JDM ADS.

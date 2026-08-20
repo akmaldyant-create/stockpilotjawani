@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
   const totalHppOut = outRows.reduce((s, m) => {
     const { value, source } = hppAsOf(m.productId, m.date);
     if (source === null) missingProductIds.add(m.productId);
-    else if (source === "committed") estimatedProductIds.add(m.productId);
+    else if (source === "committed" || source === "initial") estimatedProductIds.add(m.productId);
     return s + m.outQty * (value ?? 0);
   }, 0);
 

@@ -34,6 +34,18 @@ export function isStockpilotReadOnlyRequest(request: ServerApiRequest): boolean 
 }
 
 /**
+ * Token write JDM hanya melewati satu endpoint POST khusus provisioning.
+ * Route handler tujuan wajib memeriksa token yang sama sekali lagi.
+ */
+export function isJdmProductProvisioningRequest(request: ServerApiRequest): boolean {
+  return (
+    request.method === "POST" &&
+    requestPath(request) === "/api/integrations/jdm/product-provisioning" &&
+    matchesConfiguredBearer(request, process.env.STOCKPILOT_JDM_WRITE_TOKEN)
+  );
+}
+
+/**
  * CRON_SECRET tidak lagi menjadi bypass global. Ia hanya melewati proxy untuk
  * endpoint GET cron yang juga melakukan pemeriksaan token di route handler.
  */

@@ -40,20 +40,26 @@ enum UserRole {
 }
 
 model Product {
-  id             String   @id @default(cuid())
-  sku            String   @unique
-  name           String
-  category       String?
-  description    String?
-  unit           String   @default("pcs")
-  imageUrl       String?
-  isActive       Boolean  @default(true)
-  reorderEnabled Boolean  @default(true)
-  leadTimeDays   Int      @default(5)
-  safetyStock    Int      @default(0)
-  manualHpp      Float?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String   @id @default(cuid())
+  sku              String   @unique
+  name             String
+  category         String?
+  description      String?
+  unit             String   @default("pcs")
+  imageUrl         String?
+  isActive         Boolean  @default(true)
+  reorderEnabled   Boolean  @default(true)
+  leadTimeDays     Int      @default(5)
+  safetyStock      Int      @default(0)
+  manualHpp        Float?
+  // HPP awal dari JDM ADS. Finance override dan HPP PO tetap lebih tinggi prioritasnya.
+  initialHpp       Float?
+  // Parent reporting eksplisit. Null hanya untuk produk legacy.
+  parentSku        String?
+  sourceSystem     String?
+  sourceExternalId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   inventory                  Inventory[]
   stockMovements             StockMovement[]
@@ -73,10 +79,12 @@ model Product {
   mengantarOrderItems        MengantarOrderItem[]
   stockTransferItems         StockTransferItem[]
 
+  @@unique([sourceSystem, sourceExternalId])
   @@index([sku])
   @@index([name])
   @@index([category])
   @@index([isActive])
+  @@index([parentSku])
 }
 
 model Warehouse {
@@ -551,18 +559,42 @@ model ProductBuyLink {
 }
 
 model ScalevMapping {
-  id          String   @id @default(cuid())
-  itemName    String
-  productId   String
-  qtyPerOrder Int      @default(1)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  itemName           String
+  productId          String
+  qtyPerOrder        Int      @default(1)
+  // SKU offer/variant virtual di Scalev. Tidak dibuat sebagai Product fisik.
+  offerSku           String?
+  reportingParentSku String?
+  isPrimary          Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([itemName, productId])
+  @@unique([offerSku, productId])
   @@index([itemName])
+  @@index([offerSku])
+  @@index([reportingParentSku])
   @@index([productId])
+}
+
+model JdmProvisioningAttempt {
+  id              String   @id @default(cuid())
+  idempotencyKey  String   @unique
+  sourceSystem    String
+  sourceProductId String
+  sourceTestId    String
+  payloadHash     String
+  status          String
+  response        Json?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([sourceSystem, sourceProductId])
+  @@index([status])
 }
 
 // Mapping permanen handler Scalev ke user internal Mengantar. Nama/email hanya snapshot

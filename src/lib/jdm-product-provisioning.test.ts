@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  jdmProvisioningPayloadHash,
+  normalizeJdmProvisioningBody,
+  stockpilotJdmWriteMode,
+} from "./jdm-product-provisioning";
+
+function validBody() {
+  return {
+    idempotencyKey: "product-test:attempt-1",
+    sourceProductId: "product-1",
+    sourceTestId: "test-1",
+    physicalProducts: [{
+      sku: "kcm-ovl-30-40(+1)",
+      parentSku: "kcm-ovl",
+      name: "Oval Lens 30-40",
+      initialHpp: 50_000,
+    }],
+    offers: [{
+      itemName: "Oval Lens - All in - 30-40",
+      offerSku: "of-kcm-ovl-all-3040",
+      reportingParentSku: "kcm-ovl",
+      components: [
+        { sku: "kcm-spc", qtyPerOrder: 1 },
+        { sku: "kcm-ovl-30-40(+1)", qtyPerOrder: 1, isPrimary: true },
+      ],
+    }],
+  };
+}
+
+test("menormalisasi parent, SKU fisik, dan komposisi bundle", () => {
+  const parsed = normalizeJdmProvisioningBody(validBody());
+  assert.equal(parsed.physicalProducts[0].sku, "KCM-OVL-30-40(+1)");
+  assert.equal(parsed.physicalProducts[0].parentSku, "KCM-OVL");
+  assert.equal(parsed.offers[0].offerSku, "OF-KCM-OVL-ALL-3040");
+  assert.deepEqual(parsed.offers[0].components.map((row) => row.sku), [
+    "KCM-OVL-30-40(+1)",
+    "KCM-SPC",
+  ]);
+});
+
+test("hash idempotensi stabil walau urutan komponen berbeda", () => {
+  const first = normalizeJdmProvisioningBody(validBody());
+  const reversed = validBody();
+  reversed.offers[0].components.reverse();
+  const second = normalizeJdmProvisioningBody(reversed);
+  assert.equal(jdmProvisioningPayloadHash(first), jdmProvisioningPayloadHash(second));
+});
+
+test("preflight read-only dinyatakan eksplisit pada payload", () => {
+  const body = { ...validBody(), validateOnly: true };
+  assert.equal(normalizeJdmProvisioningBody(body).validateOnly, true);
+  assert.equal(normalizeJdmProvisioningBody(validBody()).validateOnly, false);
+});
+
+test("menolak offer virtual yang memakai SKU produk fisik", () => {
+  const body = validBody();
+  body.offers[0].offerSku = body.physicalProducts[0].sku;
+  assert.throws(() => normalizeJdmProvisioningBody(body), /harus berbeda/);
+});
+
+test("menolak bundle tanpa tepat satu komponen utama", () => {
+  const body = validBody();
+  body.offers[0].components[1].isPrimary = false;
+  assert.throws(() => normalizeJdmProvisioningBody(body), /tepat satu/);
+});
+
+test("mode write default selalu dry-run", () => {
+  const old = process.env.STOCKPILOT_JDM_WRITE_MODE;
+  delete process.env.STOCKPILOT_JDM_WRITE_MODE;
+  assert.equal(stockpilotJdmWriteMode(), "dry-run");
+  process.env.STOCKPILOT_JDM_WRITE_MODE = "anything-else";
+  assert.equal(stockpilotJdmWriteMode(), "dry-run");
+  process.env.STOCKPILOT_JDM_WRITE_MODE = "live";
+  assert.equal(stockpilotJdmWriteMode(), "live");
+  if (old === undefined) delete process.env.STOCKPILOT_JDM_WRITE_MODE;
+  else process.env.STOCKPILOT_JDM_WRITE_MODE = old;
+});

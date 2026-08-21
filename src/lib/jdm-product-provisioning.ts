@@ -29,12 +29,13 @@ const offerSchema = z.object({
 });
 
 const requestSchema = z.object({
+  phase: z.enum(["physical", "mapping", "full"]).optional().default("full"),
   validateOnly: z.boolean().optional().default(false),
   idempotencyKey: z.string().trim().min(8).max(200),
   sourceProductId: z.string().trim().min(1).max(200),
   sourceTestId: z.string().trim().min(1).max(200),
   physicalProducts: z.array(physicalProductSchema).min(1).max(100),
-  offers: z.array(offerSchema).min(1).max(100),
+  offers: z.array(offerSchema).max(100).optional().default([]),
 });
 
 export type JdmProvisioningRequest = z.infer<typeof requestSchema>;
@@ -76,6 +77,13 @@ export function normalizeJdmProvisioningBody(value: unknown): JdmProvisioningReq
     }
   }
 
+  if (parsed.phase === "physical" && offers.length > 0) {
+    throw new Error("Fase physical tidak menerima mapping offer");
+  }
+  if (["mapping", "full"].includes(parsed.phase) && offers.length < 1) {
+    throw new Error(`Fase ${parsed.phase} wajib memuat minimal satu offer`);
+  }
+
   const offerSkus = offers.map((offer) => offer.offerSku);
   if (!unique(offerSkus)) throw new Error("SKU offer Scalev tidak boleh duplikat");
   if (!unique(offers.map((offer) => offer.itemName.toLowerCase()))) {
@@ -100,11 +108,13 @@ export function normalizeJdmProvisioningBody(value: unknown): JdmProvisioningReq
       throw new Error(`Komponen utama offer ${offer.offerSku} harus berasal dari produk yang diprovision`);
     }
   }
-  for (const sku of physicalSkus) {
-    if (!offers.some((offer) => offer.components.some((component) =>
-      component.isPrimary && component.sku === sku,
-    ))) {
-      throw new Error(`SKU fisik ${sku} belum menjadi komponen utama pada offer mana pun`);
+  if (parsed.phase !== "physical") {
+    for (const sku of physicalSkus) {
+      if (!offers.some((offer) => offer.components.some((component) =>
+        component.isPrimary && component.sku === sku,
+      ))) {
+        throw new Error(`SKU fisik ${sku} belum menjadi komponen utama pada offer mana pun`);
+      }
     }
   }
 

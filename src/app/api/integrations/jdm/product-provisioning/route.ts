@@ -182,6 +182,7 @@ export async function POST(request: NextRequest) {
     if (input.validateOnly || stockpilotJdmWriteMode() !== "live") {
       return NextResponse.json({
         mode: "dry-run",
+        phase: input.phase,
         validationOnly: input.validateOnly,
         provisioned: false,
         wouldCreateSkus: input.physicalProducts
@@ -224,6 +225,11 @@ export async function POST(request: NextRequest) {
 
       for (const requested of input.physicalProducts) {
         const existing = await tx.product.findUnique({ where: { sku: requested.sku } });
+        if (input.phase === "mapping" && !existing) {
+          throw new ProvisioningConflictError(
+            `SKU fisik ${requested.sku} belum dibuat pada fase physical`,
+          );
+        }
         const product = existing ?? await tx.product.create({
           data: {
             sku: requested.sku,
@@ -263,33 +269,36 @@ export async function POST(request: NextRequest) {
       });
       for (const product of existingComponents) productIds.set(product.sku, product.id);
 
-      for (const offer of input.offers) {
-        for (const component of offer.components) {
-          const productId = productIds.get(component.sku);
-          if (!productId) throw new Error(`Komponen ${component.sku} hilang saat transaksi`);
-          const existingMapping = await tx.scalevMapping.findFirst({
-            where: {
-              productId,
-              OR: [{ offerSku: offer.offerSku }, { itemName: offer.itemName }],
-            },
-          });
-          const data = {
-            itemName: offer.itemName,
-            offerSku: offer.offerSku,
-            reportingParentSku: offer.reportingParentSku,
-            qtyPerOrder: component.qtyPerOrder,
-            isPrimary: component.isPrimary,
-          };
-          if (existingMapping) {
-            await tx.scalevMapping.update({ where: { id: existingMapping.id }, data });
-          } else {
-            await tx.scalevMapping.create({ data: { ...data, productId } });
+      if (input.phase !== "physical") {
+        for (const offer of input.offers) {
+          for (const component of offer.components) {
+            const productId = productIds.get(component.sku);
+            if (!productId) throw new Error(`Komponen ${component.sku} hilang saat transaksi`);
+            const existingMapping = await tx.scalevMapping.findFirst({
+              where: {
+                productId,
+                OR: [{ offerSku: offer.offerSku }, { itemName: offer.itemName }],
+              },
+            });
+            const data = {
+              itemName: offer.itemName,
+              offerSku: offer.offerSku,
+              reportingParentSku: offer.reportingParentSku,
+              qtyPerOrder: component.qtyPerOrder,
+              isPrimary: component.isPrimary,
+            };
+            if (existingMapping) {
+              await tx.scalevMapping.update({ where: { id: existingMapping.id }, data });
+            } else {
+              await tx.scalevMapping.create({ data: { ...data, productId } });
+            }
           }
         }
       }
 
       const result = {
         mode: "live",
+        phase: input.phase,
         provisioned: true,
         physicalProducts: input.physicalProducts.map((product) => ({
           sku: product.sku,

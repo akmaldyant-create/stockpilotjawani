@@ -8,6 +8,7 @@ import {
 
 function validBody() {
   return {
+    phase: "full",
     idempotencyKey: "product-test:attempt-1",
     sourceProductId: "product-1",
     sourceTestId: "test-1",
@@ -52,6 +53,29 @@ test("preflight read-only dinyatakan eksplisit pada payload", () => {
   const body = { ...validBody(), validateOnly: true };
   assert.equal(normalizeJdmProvisioningBody(body).validateOnly, true);
   assert.equal(normalizeJdmProvisioningBody(validBody()).validateOnly, false);
+});
+
+test("fase physical menerima SKU fisik tanpa offer", () => {
+  const body = validBody();
+  body.phase = "physical";
+  body.offers = [];
+  const parsed = normalizeJdmProvisioningBody(body);
+  assert.equal(parsed.phase, "physical");
+  assert.equal(parsed.offers.length, 0);
+});
+
+test("fase mapping tetap mewajibkan offer dan referensi produk fisik", () => {
+  const body = validBody();
+  body.phase = "mapping";
+  assert.equal(normalizeJdmProvisioningBody(body).phase, "mapping");
+  body.offers = [];
+  assert.throws(() => normalizeJdmProvisioningBody(body), /minimal satu offer/);
+});
+
+test("fase physical menolak offer agar tahap tidak tercampur", () => {
+  const body = validBody();
+  body.phase = "physical";
+  assert.throws(() => normalizeJdmProvisioningBody(body), /tidak menerima mapping/);
 });
 
 test("menolak offer virtual yang memakai SKU produk fisik", () => {

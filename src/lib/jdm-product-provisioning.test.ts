@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   jdmProvisioningPayloadHash,
   normalizeJdmProvisioningBody,
   stockpilotJdmWriteMode,
 } from "./jdm-product-provisioning";
+
+const routeSource = readFile(
+  new URL("../app/api/integrations/jdm/product-provisioning/route.ts", import.meta.url),
+  "utf8",
+);
 
 function validBody() {
   return {
@@ -100,4 +106,12 @@ test("mode write default selalu dry-run", () => {
   assert.equal(stockpilotJdmWriteMode(), "live");
   if (old === undefined) delete process.env.STOCKPILOT_JDM_WRITE_MODE;
   else process.env.STOCKPILOT_JDM_WRITE_MODE = old;
+});
+
+test("lookup provisioning menerima casing SKU legacy yang berbeda", async () => {
+  const source = await routeSource;
+  assert.match(source, /allRequestedSkus\.map\(\(sku\)[\s\S]*mode: "insensitive"/);
+  assert.match(source, /findFirst\([\s\S]*equals: requested\.sku, mode: "insensitive"/);
+  assert.match(source, /existingComponents[\s\S]*mode: "insensitive"/);
+  assert.match(source, /product\.sku\.toUpperCase\(\)/);
 });

@@ -36,7 +36,9 @@ async function inspectProvisioning(input: JdmProvisioningRequest) {
     prisma.product.findMany({
       where: {
         OR: [
-          { sku: { in: allRequestedSkus } },
+          ...allRequestedSkus.map((sku) => ({
+            sku: { equals: sku, mode: "insensitive" as const },
+          })),
           { sourceSystem: "jdm-ads", sourceExternalId: { in: externalIds } },
         ],
       },
@@ -224,7 +226,9 @@ export async function POST(request: NextRequest) {
       const productIds = new Map<string, string>();
 
       for (const requested of input.physicalProducts) {
-        const existing = await tx.product.findUnique({ where: { sku: requested.sku } });
+        const existing = await tx.product.findFirst({
+          where: { sku: { equals: requested.sku, mode: "insensitive" } },
+        });
         if (input.phase === "mapping" && !existing) {
           throw new ProvisioningConflictError(
             `SKU fisik ${requested.sku} belum dibuat pada fase physical`,
@@ -259,15 +263,17 @@ export async function POST(request: NextRequest) {
 
       const existingComponents = await tx.product.findMany({
         where: {
-          sku: {
-            in: [...new Set(input.offers.flatMap((offer) =>
-              offer.components.map((component) => component.sku),
-            ))],
-          },
+          OR: [...new Set(input.offers.flatMap((offer) =>
+            offer.components.map((component) => component.sku),
+          ))].map((sku) => ({
+            sku: { equals: sku, mode: "insensitive" as const },
+          })),
         },
         select: { id: true, sku: true },
       });
-      for (const product of existingComponents) productIds.set(product.sku, product.id);
+      for (const product of existingComponents) {
+        productIds.set(product.sku.toUpperCase(), product.id);
+      }
 
       if (input.phase !== "physical") {
         for (const offer of input.offers) {

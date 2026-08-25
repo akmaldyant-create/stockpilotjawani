@@ -1,3 +1,5 @@
+import type { AdsReportingCost } from "./ads-reporting-costs";
+
 export const STOCKPILOT_READ_ONLY_PRODUCT_VIEWS = new Set([
   "sku-catalog",
   "ads-reporting-costs",
@@ -8,6 +10,7 @@ export type AdsReportingProductRow = {
   name: string;
   hpp: number | null;
   parentSku?: string | null;
+  cost?: AdsReportingCost;
 };
 
 export type AdsReportingMappingRow = {
@@ -46,11 +49,15 @@ export function buildAdsReportingCatalogResponse(input: {
     const sku = normalizeSku(row.sku);
     const parentSku = normalizeSku(row.parentSku) || parentSkuFromStockpilotSku(sku);
     if (!sku || !parentSku) return [];
-    return [{
+    const product = {
       sku,
       parentSku,
       name: String(row.name ?? "").trim(),
       hpp: currentHpp(row.hpp),
+    };
+    return [{
+      ...product,
+      ...(row.cost ? { cost: row.cost } : {}),
     }];
   });
   const mappings = input.page === 1

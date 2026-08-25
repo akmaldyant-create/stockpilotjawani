@@ -1,7 +1,11 @@
 import { z } from "zod";
 
+export function normalizeProductSku(value: string) {
+  return value.trim().toUpperCase();
+}
+
 export const productSchema = z.object({
-  sku: z.string().min(1, "SKU wajib diisi"),
+  sku: z.string().trim().min(1, "SKU wajib diisi").transform(normalizeProductSku),
   name: z.string().min(1, "Nama produk wajib diisi"),
   category: z.string().optional(),
   description: z.string().optional(),

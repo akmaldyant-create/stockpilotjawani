@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { normalizeProductSku } from "@/lib/validators";
 import { z } from "zod";
 
 export const maxDuration = 30;
@@ -95,13 +96,13 @@ export async function POST(request: NextRequest) {
 
     // Check existing SKUs
     const allSkus = normalizedRows
-      .map((r) => (r.sku ?? "").trim())
+      .map((r) => normalizeProductSku(r.sku ?? ""))
       .filter(Boolean);
     const existingProducts = await prisma.product.findMany({
-      where: { sku: { in: allSkus } },
+      where: { sku: { in: allSkus, mode: "insensitive" } },
       select: { sku: true },
     });
-    const existingSkus = new Set(existingProducts.map((p) => p.sku));
+    const existingSkus = new Set(existingProducts.map((p) => normalizeProductSku(p.sku)));
 
     const chunkSize = 50;
     for (let i = 0; i < normalizedRows.length; i += chunkSize) {
@@ -121,7 +122,7 @@ export async function POST(request: NextRequest) {
             continue;
           }
 
-          const sku = parsed.data.sku.trim();
+          const sku = normalizeProductSku(parsed.data.sku);
           if (!sku) {
             results.skipped++;
             continue;

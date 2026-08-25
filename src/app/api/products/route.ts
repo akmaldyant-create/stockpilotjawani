@@ -68,51 +68,74 @@ async function getAdsReportingCosts(request: NextRequest) {
   const limit = positiveInteger(searchParams.get("limit"), 500, 500);
   const offset = (page - 1) * limit;
 
-  const [productRows, total, mappingRows] = await Promise.all([
-    prisma.$queryRaw<Array<{ sku: string; name: string; hpp: number | null; parentSku: string | null }>>`
-      SELECT p.sku, p.name, p."parentSku",
-             COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp")::float AS hpp
-      FROM "Product" p
-      LEFT JOIN (
-        SELECT poi."productId",
-               COALESCE(
-                 SUM(CASE WHEN po.status = 'RECEIVED'
-                          THEN COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity)
-                          END)
-                 / NULLIF(SUM(CASE WHEN po.status = 'RECEIVED'
-                                   THEN COALESCE(poi."receivedQty", poi.quantity)
-                                   END), 0),
-                 SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
-                 / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0)
-               ) AS avg_hpp
-        FROM "PurchaseOrderItem" poi
-        JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
-        WHERE po.status != 'CANCELLED'
-        GROUP BY poi."productId"
-      ) h ON h."productId" = p.id
-      ORDER BY p.sku ASC
-      LIMIT ${limit} OFFSET ${offset}
-    `,
-    prisma.product.count(),
-    page === 1
-      ? prisma.scalevMapping.findMany({
-          select: {
-            itemName: true,
-            qtyPerOrder: true,
-            offerSku: true,
-            reportingParentSku: true,
-            isPrimary: true,
-            product: { select: { sku: true } },
-          },
-          orderBy: [{ itemName: "asc" }, { productId: "asc" }],
-        })
-      : Promise.resolve([]),
-  ]);
+  const snapshot = await prisma.$transaction(async (tx) => {
+    const [productRows, total, mappingRows, versionRows] = await Promise.all([
+      tx.$queryRaw<Array<{ sku: string; name: string; hpp: number | null; parentSku: string | null }>>`
+        SELECT p.sku, p.name, p."parentSku",
+               COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp")::float AS hpp
+        FROM "Product" p
+        LEFT JOIN (
+          SELECT poi."productId",
+                 COALESCE(
+                   SUM(CASE WHEN po.status = 'RECEIVED'
+                            THEN COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity)
+                            END)
+                   / NULLIF(SUM(CASE WHEN po.status = 'RECEIVED'
+                                     THEN COALESCE(poi."receivedQty", poi.quantity)
+                                     END), 0),
+                   SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
+                   / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0)
+                 ) AS avg_hpp
+          FROM "PurchaseOrderItem" poi
+          JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
+          WHERE po.status != 'CANCELLED'
+          GROUP BY poi."productId"
+        ) h ON h."productId" = p.id
+        ORDER BY upper(btrim(p.sku)) ASC, p.id ASC
+        LIMIT ${limit} OFFSET ${offset}
+      `,
+      tx.product.count(),
+      page === 1
+        ? tx.scalevMapping.findMany({
+            select: {
+              itemName: true,
+              qtyPerOrder: true,
+              offerSku: true,
+              reportingParentSku: true,
+              isPrimary: true,
+              product: { select: { sku: true } },
+            },
+            orderBy: [{ itemName: "asc" }, { productId: "asc" }],
+          })
+        : Promise.resolve([]),
+      tx.$queryRaw<Array<{ catalogVersion: string }>>`
+        SELECT md5(concat_ws('|',
+          (SELECT count(*)::text FROM "Product"),
+          (SELECT COALESCE(max("updatedAt")::text, '') FROM "Product"),
+          (SELECT count(*)::text FROM "ScalevMapping"),
+          (SELECT COALESCE(max("updatedAt")::text, '') FROM "ScalevMapping"),
+          (SELECT count(*)::text FROM "PurchaseOrderItem"),
+          (SELECT count(*)::text FROM "PurchaseOrder"),
+          (SELECT COALESCE(max("updatedAt")::text, '') FROM "PurchaseOrder")
+        )) AS "catalogVersion"
+      `,
+    ]);
+    return {
+      productRows,
+      total,
+      mappingRows,
+      catalogVersion: String(versionRows[0]?.catalogVersion ?? "").trim(),
+    };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+
+  if (!snapshot.catalogVersion) {
+    throw new Error("Versi snapshot katalog reporting gagal dibentuk");
+  }
 
   return NextResponse.json(
     buildAdsReportingCatalogResponse({
-      productRows,
-      mappingRows: mappingRows.map((mapping) => ({
+      productRows: snapshot.productRows,
+      mappingRows: snapshot.mappingRows.map((mapping) => ({
         itemName: mapping.itemName,
         sku: mapping.product.sku,
         qtyPerOrder: mapping.qtyPerOrder,
@@ -120,9 +143,10 @@ async function getAdsReportingCosts(request: NextRequest) {
         reportingParentSku: mapping.reportingParentSku,
         isPrimary: mapping.isPrimary,
       })),
+      catalogVersion: snapshot.catalogVersion,
       page,
       limit,
-      total,
+      total: snapshot.total,
     }),
     { headers: { "Cache-Control": "private, no-store" } },
   );

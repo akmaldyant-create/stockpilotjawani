@@ -37,6 +37,7 @@ function currentHpp(value: unknown) {
 export function buildAdsReportingCatalogResponse(input: {
   productRows: AdsReportingProductRow[];
   mappingRows: AdsReportingMappingRow[];
+  catalogVersion: string;
   page: number;
   limit: number;
   total: number;
@@ -76,6 +77,7 @@ export function buildAdsReportingCatalogResponse(input: {
   return {
     products,
     mappings,
+    catalogVersion: input.catalogVersion,
     total: input.total,
     page: input.page,
     totalPages: Math.ceil(input.total / input.limit),

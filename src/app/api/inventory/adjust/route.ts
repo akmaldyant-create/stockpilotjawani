@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { stockAdjustmentSchema } from "@/lib/validators";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { canAdjustWarehouse, getAccess } from "@/lib/access";
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session) {
+  const access = await getAccess();
+  if (!access) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -21,6 +20,10 @@ export async function POST(request: NextRequest) {
   }
 
   const { productId, warehouseId, type, quantity, note } = parsed.data;
+
+  if (!canAdjustWarehouse(access, warehouseId)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -50,7 +53,7 @@ export async function POST(request: NextRequest) {
         data: {
           productId,
           warehouseId,
-          userId: session.user.id,
+          userId: access.userId,
           type,
           quantity,
           note: note || null,

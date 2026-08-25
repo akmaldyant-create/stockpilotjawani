@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -13,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Search, ArrowUpDown, ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
 
@@ -52,11 +54,18 @@ function getStatusOrder(qty: number) {
 export default function InventoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { data: session } = useSession();
+  const isStockViewer = session?.user?.role === "STOCK_VIEWER";
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
-  const [warehouseId, setWarehouseId] = useState(searchParams.get("wh") ?? "");
+  const [warehouseId, setWarehouseId] = useState(searchParams.get("wh") ?? "all");
   const [search, setSearch] = useState(searchParams.get("q") ?? "");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const hasLoadedRef = useRef(false);
+  const requestIdRef = useRef(0);
   const [sortKey, setSortKey] = useState<SortKey>((searchParams.get("sk") as SortKey) ?? "quantity");
   const [sortDir, setSortDir] = useState<SortDir>((searchParams.get("sd") as SortDir) ?? "desc");
   const debouncedSearch = useDebounce(search);
@@ -66,13 +75,14 @@ export default function InventoryPage() {
   const [gatePending, setGatePending] = useState(false);
 
   useEffect(() => {
+    if (!session?.user || isStockViewer) return;
     fetch("/api/inventory/stock-gate")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d) { setGateOn(d.on); setGateEnvKill(d.envKill); }
       })
       .catch(() => {});
-  }, []);
+  }, [isStockViewer, session?.user]);
 
   const toggleGate = async () => {
     if (gateOn === null || gatePending || gateEnvKill) return;
@@ -102,7 +112,7 @@ export default function InventoryPage() {
   // Sync filters to URL params
   useEffect(() => {
     const params = new URLSearchParams();
-    if (warehouseId) params.set("wh", warehouseId);
+    if (warehouseId !== "all") params.set("wh", warehouseId);
     if (search) params.set("q", search);
     if (sortKey !== "quantity") params.set("sk", sortKey);
     if (sortDir !== "desc") params.set("sd", sortDir);
@@ -110,19 +120,48 @@ export default function InventoryPage() {
     router.replace(url, { scroll: false });
   }, [warehouseId, search, sortKey, sortDir, router]);
 
-  const fetchInventory = useCallback(async () => {
-    setLoading(true);
+  const fetchInventory = useCallback(async (manual = false) => {
+    const requestId = ++requestIdRef.current;
+    if (manual) setRefreshing(true);
+    else if (!hasLoadedRef.current) setLoading(true);
     const params = new URLSearchParams();
     if (warehouseId) params.set("warehouseId", warehouseId);
     if (debouncedSearch) params.set("search", debouncedSearch);
 
-    const res = await fetch(`/api/inventory?${params}`);
-    const data = await res.json();
-    setItems(Array.isArray(data) ? data : []);
-    setLoading(false);
+    try {
+      const res = await fetch(`/api/inventory?${params}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`Inventory ${res.status}`);
+      const data = await res.json();
+      if (!Array.isArray(data)) throw new Error("Format inventory tidak valid");
+      if (requestId !== requestIdRef.current) return;
+      setItems(data);
+      setLastUpdated(new Date());
+      setRefreshError(false);
+      if (manual) toast.success("Stok diperbarui");
+    } catch {
+      if (requestId !== requestIdRef.current) return;
+      setRefreshError(true);
+      if (manual) toast.error("Gagal memperbarui stok");
+    } finally {
+      if (requestId !== requestIdRef.current) return;
+      hasLoadedRef.current = true;
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, [warehouseId, debouncedSearch]);
 
   useEffect(() => { fetchInventory(); }, [fetchInventory]);
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void fetchInventory();
+    };
+    const interval = window.setInterval(refreshWhenVisible, 30_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [fetchInventory]);
   useEffect(() => {
     fetch("/api/warehouses").then((r) => r.json()).then(setWarehouses).catch(() => {});
   }, []);
@@ -171,7 +210,7 @@ export default function InventoryPage() {
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
         </div>
-        <div
+        {session?.user && !isStockViewer && <div
           className="flex items-center gap-2"
           title={gateEnvKill ? "Dimatikan paksa via env STOCK_GATE" : "Blokir packing kalau stok tidak cukup"}
         >
@@ -192,7 +231,7 @@ export default function InventoryPage() {
               }`}
             />
           </button>
-        </div>
+        </div>}
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
@@ -209,8 +248,30 @@ export default function InventoryPage() {
           <option value="all">Semua gudang</option>
           {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
         </select>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 text-[11px]"
+          disabled={refreshing}
+          onClick={() => void fetchInventory(true)}
+        >
+          <RefreshCw className={`mr-1 h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
         <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
+        {lastUpdated && (
+          <span className="text-[11px] text-muted-foreground tabular-nums">
+            Diperbarui {lastUpdated.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+          </span>
+        )}
       </div>
+
+      {refreshError && (
+        <div className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[11px] text-warning">
+          Pembaruan terakhir gagal. Data sebelumnya tetap ditampilkan; tekan Refresh untuk mencoba lagi.
+        </div>
+      )}
 
       {negativeCount > 0 && (
         <div className="bg-danger-muted border border-danger-border rounded-2xl px-3 py-2.5 flex flex-col gap-0.5">
@@ -255,8 +316,8 @@ export default function InventoryPage() {
                 sorted.map((item) => (
                   <TableRow
                     key={item.id}
-                    className={`cursor-pointer hover:bg-muted/30 ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
-                    onClick={() => router.push(`/products/${item.product.id}`)}
+                    className={`${isStockViewer ? "" : "cursor-pointer hover:bg-muted/30"} ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
+                    onClick={isStockViewer ? undefined : () => router.push(`/products/${item.product.id}`)}
                   >
                     <TableCell className="font-mono text-[11px] text-primary">
                       {item.product.sku}

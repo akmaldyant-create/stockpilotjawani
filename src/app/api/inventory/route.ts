@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess } from "@/lib/access";
 
 export const maxDuration = 10;
 
 export async function GET(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
     const warehouseId = searchParams.get("warehouseId");
     const search = searchParams.get("search") ?? "";
@@ -13,7 +17,6 @@ export async function GET(request: NextRequest) {
     const paginated = pageParam !== null || limitParam !== null;
 
     const where = {
-      quantity: { not: 0 },
       ...(warehouseId && warehouseId !== "all" && { warehouseId }),
       product: {
         isActive: true,
@@ -52,7 +55,10 @@ export async function GET(request: NextRequest) {
         prisma.inventory.count({ where }),
       ]);
 
-      return NextResponse.json({ data: inventory, total, page, limit });
+      return NextResponse.json(
+        { data: inventory, total, page, limit },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
     }
 
     const inventory = await prisma.inventory.findMany({
@@ -61,7 +67,9 @@ export async function GET(request: NextRequest) {
       orderBy: { product: { name: "asc" } },
     });
 
-    return NextResponse.json(inventory);
+    return NextResponse.json(inventory, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     console.error("Inventory API error:", error);
     return NextResponse.json([], { status: 503 });

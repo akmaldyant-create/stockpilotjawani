@@ -7,6 +7,7 @@ import {
   buildAdsReportingCatalogResponse,
   STOCKPILOT_READ_ONLY_PRODUCT_VIEWS,
 } from "@/lib/ads-reporting-catalog";
+import { getAccess } from "@/lib/access";
 
 export const maxDuration = 10;
 
@@ -150,6 +151,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (access.role === "STOCK_VIEWER") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const page = positiveInteger(searchParams.get("page"), 1, 10_000);
     const limit = positiveInteger(searchParams.get("limit"), 50, 500);
     const search = searchParams.get("search") ?? "";
@@ -249,6 +256,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (access.role === "STOCK_VIEWER") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const body = await request.json();
   const parsed = productSchema.safeParse(body);
 

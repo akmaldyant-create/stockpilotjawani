@@ -1,13 +1,20 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess } from "@/lib/access";
 
 export const maxDuration = 10;
-export const revalidate = 60; // cache 60 detik
+export const dynamic = "force-dynamic"; // endpoint ber-session tidak boleh diprerender/cache lintas user
 
 // Endpoint ringan: cuma return id, sku, name, isActive untuk dropdown / mapping picker.
 // Egress jauh lebih kecil dibanding /api/products yang nge-pull HPP + totalStock per row.
 export async function GET() {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (access.role === "STOCK_VIEWER") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const products = await prisma.product.findMany({
       where: { isActive: true },
       select: {

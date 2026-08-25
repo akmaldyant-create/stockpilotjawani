@@ -8,6 +8,9 @@ import { isStockGateOn, setStockGate } from "@/lib/stock-gate";
 export async function GET() {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (access.role === "STOCK_VIEWER") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   return NextResponse.json({
     on: await isStockGateOn(),
     envKill: process.env.STOCK_GATE === "off",

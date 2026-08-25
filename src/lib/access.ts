@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 
 export type AccessSession = {
   userId: string;
-  role: "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE";
+  role: "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE" | "STOCK_VIEWER";
   warehouseId: string | null;
   allowedFeatures: string[];
   isActive: boolean;
@@ -47,4 +47,13 @@ export function canAccessWarehouse(
 ): boolean {
   if (access.role === "OWNER") return true;
   return access.warehouseId === warehouseId;
+}
+
+/** Viewer stok tidak pernah boleh melakukan mutasi, walau request dibuat langsung. */
+export function canAdjustWarehouse(
+  access: AccessSession,
+  warehouseId: string
+): boolean {
+  if (access.role === "OWNER") return true;
+  return access.role === "WAREHOUSE_STAFF" && access.warehouseId === warehouseId;
 }

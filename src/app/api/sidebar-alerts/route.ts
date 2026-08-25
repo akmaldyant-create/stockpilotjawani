@@ -1,12 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateRop } from "@/lib/rop";
+import { getAccess } from "@/lib/access";
 
-// Sidebar muncul di tiap page nav. Cache 5 menit di server biar ga hit DB tiap nav.
-export const revalidate = 300;
+// Response bergantung session/role, sehingga tidak boleh dicache lintas pengguna.
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (access.role === "STOCK_VIEWER") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const [
       ropResults,
       negativeProducts,

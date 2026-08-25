@@ -17,7 +17,7 @@ import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Lock, Copy } from "luc
 import { toast } from "sonner";
 import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
 
-type Role = "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE";
+type Role = "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE" | "STOCK_VIEWER";
 
 interface UserRow {
   id: string;
@@ -36,12 +36,14 @@ const ROLE_LABEL: Record<Role, string> = {
   WAREHOUSE_STAFF: "Staff Gudang",
   HEAD_ADVERTISER: "Head Advertiser",
   FINANCE: "Finance",
+  STOCK_VIEWER: "Viewer Stok",
 };
 const ROLE_BADGE: Record<Role, string> = {
   OWNER: "bg-foreground text-background",
   WAREHOUSE_STAFF: "bg-info-muted text-info border-info-border",
   HEAD_ADVERTISER: "bg-violet-muted text-violet border-violet-border",
   FINANCE: "bg-primary/10 text-primary border-primary/20",
+  STOCK_VIEWER: "bg-sky-100 text-sky-700 border-sky-200",
 };
 
 export default function UsersPage() {
@@ -107,6 +109,7 @@ export default function UsersPage() {
   }
   function changeRole(r: Role) {
     setRole(r);
+    if (r !== "WAREHOUSE_STAFF") setWarehouseId("");
     setFeatures(new Set(ROLE_DEFAULT_FEATURES[r])); // prefill default role saat ganti role
   }
   function toggleFeature(k: string) {
@@ -146,7 +149,7 @@ export default function UsersPage() {
         email: email.trim(),
         role,
         warehouseId: warehouseId || null,
-        allowedFeatures: role === "OWNER" ? [] : Array.from(features), // OWNER = akses penuh (default role)
+        allowedFeatures: role === "OWNER" || role === "STOCK_VIEWER" ? [] : Array.from(features),
         isActive,
       };
       if (password) payload.password = password;
@@ -294,6 +297,7 @@ export default function UsersPage() {
                 <option value="WAREHOUSE_STAFF">Staff Gudang</option>
                 <option value="HEAD_ADVERTISER">Head Advertiser</option>
                 <option value="FINANCE">Finance</option>
+                <option value="STOCK_VIEWER">Viewer Stok</option>
               </select>
             </div>
             {role === "WAREHOUSE_STAFF" && (
@@ -309,6 +313,8 @@ export default function UsersPage() {
 
             {role === "OWNER" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Owner punya akses penuh ke semua fitur.</p>
+            ) : role === "STOCK_VIEWER" ? (
+              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>
             ) : (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">

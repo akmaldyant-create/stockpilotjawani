@@ -23,7 +23,7 @@ export const userCreateSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi"),
   email: z.string().email("Email tidak valid"),
   password: z.string().min(8, "Password minimal 8 karakter"),
-  role: z.enum(["OWNER", "WAREHOUSE_STAFF", "HEAD_ADVERTISER", "FINANCE"]),
+  role: z.enum(["OWNER", "WAREHOUSE_STAFF", "HEAD_ADVERTISER", "FINANCE", "STOCK_VIEWER"]),
   warehouseId: z.string().nullable().optional(),
   allowedFeatures: z.array(z.string()).default([]),
 });
@@ -32,7 +32,7 @@ export const userUpdateSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi").optional(),
   email: z.string().email("Email tidak valid").optional(),
   password: z.string().min(8, "Password minimal 8 karakter").optional().or(z.literal("")),
-  role: z.enum(["OWNER", "WAREHOUSE_STAFF", "HEAD_ADVERTISER", "FINANCE"]).optional(),
+  role: z.enum(["OWNER", "WAREHOUSE_STAFF", "HEAD_ADVERTISER", "FINANCE", "STOCK_VIEWER"]).optional(),
   warehouseId: z.string().nullable().optional(),
   allowedFeatures: z.array(z.string()).optional(),
   isActive: z.boolean().optional(),

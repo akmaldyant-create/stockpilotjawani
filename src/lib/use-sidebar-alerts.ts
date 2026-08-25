@@ -12,10 +12,11 @@ interface SidebarAlerts {
 
 const REFRESH_INTERVAL = 60_000; // 1 menit
 
-export function useSidebarAlerts() {
+export function useSidebarAlerts(enabled = true) {
   const [alerts, setAlerts] = useState<SidebarAlerts>({ pembelian: 0, stokMinus: 0, mapping: 0, pendingApprovals: 0, siapDiorder: 0 });
 
   useEffect(() => {
+    if (!enabled) return;
     let mounted = true;
 
     async function fetchAlerts() {
@@ -32,7 +33,7 @@ export function useSidebarAlerts() {
     fetchAlerts();
     const interval = setInterval(fetchAlerts, REFRESH_INTERVAL);
     return () => { mounted = false; clearInterval(interval); };
-  }, []);
+  }, [enabled]);
 
   return alerts;
 }

@@ -24,8 +24,8 @@ function roleLabel(role?: string) {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const alerts = useSidebarAlerts();
   const { data: session } = useSession();
+  const alerts = useSidebarAlerts(Boolean(session?.user) && session?.user?.role !== "STOCK_VIEWER");
   const items = filterNavForRole(navItems, session?.user?.role, session?.user?.allowedFeatures);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
 

@@ -73,10 +73,13 @@ export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   WAREHOUSE_STAFF: ["packing-scan", "stock-opname", "stock-transfer"],
   HEAD_ADVERTISER: ["approval"],
   FINANCE: ["pembelian"], // akses halaman pembelian; aksi spesifik (bayar) di-authz di route
+  STOCK_VIEWER: ["inventory"],
 };
 
 /** Fitur efektif: override per-user kalau di-set, kalau kosong pakai default role. */
 export function effectiveFeatures(role: UserRole | undefined, allowedFeatures: string[] | undefined): FeatureKey[] {
+  // Role ini adalah kontrak read-only tetap, bukan preset yang boleh diperluas.
+  if (role === "STOCK_VIEWER") return ROLE_DEFAULT_FEATURES.STOCK_VIEWER;
   if (allowedFeatures && allowedFeatures.length > 0) {
     return allowedFeatures.filter((f): f is FeatureKey => FEATURE_BY_KEY.has(f));
   }

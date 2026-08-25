@@ -37,6 +37,7 @@ enum UserRole {
   WAREHOUSE_STAFF
   HEAD_ADVERTISER
   FINANCE
+  STOCK_VIEWER
 }
 
 model Product {

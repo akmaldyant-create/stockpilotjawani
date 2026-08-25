@@ -31,7 +31,15 @@ export default function LoginPage() {
     } else {
       const session = await getSession();
       const role = session?.user?.role;
-      router.push(role === "HEAD_ADVERTISER" ? "/approval" : role === "FINANCE" ? "/pembelian" : "/dashboard");
+      router.push(
+        role === "HEAD_ADVERTISER"
+          ? "/approval"
+          : role === "FINANCE"
+            ? "/pembelian"
+            : role === "STOCK_VIEWER"
+              ? "/inventory"
+              : "/dashboard"
+      );
       router.refresh();
     }
   }

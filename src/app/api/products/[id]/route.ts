@@ -2,11 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
+import { getAccess } from "@/lib/access";
+
+async function denyProductAccess() {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (access.role === "STOCK_VIEWER") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  return null;
+}
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyProductAccess();
+  if (denied) return denied;
   const { id } = await params;
   const product = await prisma.product.findUnique({
     where: { id },
@@ -30,6 +42,8 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyProductAccess();
+  if (denied) return denied;
   const { id } = await params;
   const body = await request.json();
   const parsed = productSchema.safeParse(body);
@@ -75,6 +89,8 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyProductAccess();
+  if (denied) return denied;
   const { id } = await params;
   const body = await request.json();
 
@@ -99,6 +115,8 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyProductAccess();
+  if (denied) return denied;
   const { id } = await params;
   await prisma.product.update({
     where: { id },

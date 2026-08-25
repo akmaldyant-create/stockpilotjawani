@@ -69,3 +69,48 @@ Mode default adalah `STOCKPILOT_JDM_WRITE_MODE=dry-run`. Aktifkan nilai `live`
 hanya setelah migration dan secret kedua aplikasi sudah diverifikasi. Prioritas
 HPP untuk reporting adalah `manualHpp` Finance, lalu HPP tertimbang PO, lalu
 `initialHpp` dari JDM ADS.
+
+## HPP historical read-only untuk Advertising Profit
+
+Caller reporting dapat meminta HPP pada tanggal bisnis tertentu:
+
+```text
+GET /api/products?view=ads-reporting-costs&asOf=2026-08-10&page=1&limit=500
+Authorization: Bearer <secret>
+```
+
+`asOf` wajib berupa tanggal kalender `YYYY-MM-DD` dan mencakup penerimaan PO
+sampai akhir hari tersebut di zona Asia/Jakarta. Respons produk tetap membawa
+`hpp` untuk kompatibilitas, tetapi pada request historical nilainya selalu sama
+dengan `cost.value` dan disertai bukti kualitas:
+
+```json
+{
+  "sku": "KCM-BXO-CM-3040",
+  "parentSku": "KCM-BXO",
+  "name": "BEXO LENS - COKELAT MUDA - 30-40 (+1)",
+  "hpp": 24000,
+  "cost": {
+    "value": 24000,
+    "asOf": "2026-08-10",
+    "source": "received",
+    "quality": "reconstructed",
+    "sourceRef": "stockpilot-cost-v1:received:<sha256>"
+  }
+}
+```
+
+Urutan historical adalah weighted PO `RECEIVED` sampai `asOf`, lalu
+`manual_current`, PO `committed`, dan `initial`. Hanya `received` berkualitas
+`reconstructed`; fallback bernilai memakai `estimated`. Jika tidak ada biaya,
+`value` tetap `null` dengan source/quality `missing`, bukan nol. `sourceRef`
+adalah hash deterministik dari tanggal dan bukti biaya yang benar-benar dipakai.
+Baris penerimaan berkuantitas nol tidak ikut pembobotan. PO yang baru diterima
+setelah cutoff atau tidak memiliki `receivedDate` tetap dapat menjadi
+`committed/estimated` berdasarkan tanggal approval/order dan kuantitas yang
+disetujui, tanpa membocorkan kuantitas penerimaan aktual setelah `asOf`.
+
+Caller tanpa parameter `asOf` tetap menerima kontrak lama persis tanpa properti
+`cost`, termasuk prioritas HPP current yang sudah berlaku. Kedua mode endpoint
+ini hanya menjalankan query baca dan tidak mengubah produk, stok, mapping, PO,
+atau order.

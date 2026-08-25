@@ -162,3 +162,36 @@ test("mengirim bukti primary untuk mapping itemName legacy tanpa membuat offer S
     },
   ]);
 });
+
+test("request historical menambahkan cost tanpa mengubah arti hpp", () => {
+  const cost = {
+    value: 24_000,
+    asOf: "2026-08-10",
+    source: "received" as const,
+    quality: "reconstructed" as const,
+    sourceRef: `stockpilot-cost-v1:received:${"a".repeat(64)}`,
+  };
+  const response = buildAdsReportingCatalogResponse({
+    productRows: [{
+      sku: "KCM-BXO-CM-3040",
+      parentSku: "KCM-BXO",
+      name: "Bexo",
+      hpp: cost.value,
+      cost,
+    }],
+    mappingRows: [],
+    catalogVersion: "historical-v1",
+    page: 1,
+    limit: 500,
+    total: 1,
+  });
+
+  assert.deepEqual(response.products, [{
+    sku: "KCM-BXO-CM-3040",
+    parentSku: "KCM-BXO",
+    name: "Bexo",
+    hpp: 24_000,
+    cost,
+  }]);
+  assert.equal(response.products[0].hpp, response.products[0].cost?.value);
+});

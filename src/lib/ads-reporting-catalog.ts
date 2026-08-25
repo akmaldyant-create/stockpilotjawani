@@ -61,12 +61,13 @@ export function buildAdsReportingCatalogResponse(input: {
         if (!itemName || !sku || !Number.isInteger(qtyPerOrder) || qtyPerOrder < 1) return [];
         const offerSku = normalizeSku(row.offerSku);
         const reportingParentSku = normalizeSku(row.reportingParentSku);
+        const hasPrimaryEvidence = Boolean(reportingParentSku) || row.isPrimary === true;
         return [{
           itemName,
           sku,
           qtyPerOrder,
-          ...(offerSku ? {
-            offerSku,
+          ...(offerSku ? { offerSku } : {}),
+          ...(offerSku || hasPrimaryEvidence ? {
             reportingParentSku: reportingParentSku || null,
             isPrimary: row.isPrimary === true,
           } : {}),

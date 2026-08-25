@@ -116,3 +116,49 @@ test("memprioritaskan parent eksplisit dan mengirim komposisi offer bundle", () 
     },
   ]);
 });
+
+test("mengirim bukti primary untuk mapping itemName legacy tanpa membuat offer SKU palsu", () => {
+  const response = buildAdsReportingCatalogResponse({
+    productRows: [
+      { sku: "kcm-bxo-hm-60", name: "Bexo Lens", hpp: 20_000 },
+      { sku: "kcm-kkt-hitam", name: "Kotak Kacamata", hpp: 2_000 },
+    ],
+    mappingRows: [
+      {
+        itemName: "BEXO LENS - HITAM - 60 - REGULER",
+        sku: "kcm-bxo-hm-60",
+        qtyPerOrder: 1,
+        reportingParentSku: "kcm-bxo",
+        isPrimary: true,
+      },
+      {
+        itemName: "BEXO LENS - HITAM - 60 - REGULER",
+        sku: "kcm-kkt-hitam",
+        qtyPerOrder: 1,
+        reportingParentSku: "kcm-bxo",
+        isPrimary: false,
+      },
+    ],
+    catalogVersion: "snapshot-legacy-primary",
+    page: 1,
+    limit: 500,
+    total: 2,
+  });
+
+  assert.deepEqual(response.mappings, [
+    {
+      itemName: "BEXO LENS - HITAM - 60 - REGULER",
+      sku: "KCM-BXO-HM-60",
+      qtyPerOrder: 1,
+      reportingParentSku: "KCM-BXO",
+      isPrimary: true,
+    },
+    {
+      itemName: "BEXO LENS - HITAM - 60 - REGULER",
+      sku: "KCM-KKT-HITAM",
+      qtyPerOrder: 1,
+      reportingParentSku: "KCM-BXO",
+      isPrimary: false,
+    },
+  ]);
+});

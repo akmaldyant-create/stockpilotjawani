@@ -31,6 +31,7 @@ import {
   Plus,
   Pencil,
   FileSpreadsheet,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { parseFile } from "@/lib/import-parser";
@@ -120,6 +121,7 @@ export default function MappingPage() {
   const [bulkProductSearch, setBulkProductSearch] = useState("");
   const [bulkDropdownOpen, setBulkDropdownOpen] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [pullingToday, setPullingToday] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -226,6 +228,36 @@ export default function MappingPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  async function handlePullToday() {
+    if (pullingToday) return;
+    setPullingToday(true);
+    try {
+      const res = await fetch("/api/scalev/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: "today" }),
+      });
+      const payload = await res.json().catch(() => ({})) as {
+        error?: string;
+        wibDate?: string;
+        fetched?: number;
+        unmapped?: string[];
+      };
+      if (!res.ok) throw new Error(payload.error ?? "Gagal menarik closing hari ini");
+      const unmappedCount = Array.isArray(payload.unmapped) ? payload.unmapped.length : 0;
+      const fetched = typeof payload.fetched === "number" ? payload.fetched : 0;
+      const dateLabel = payload.wibDate ? ` ${payload.wibDate}` : "";
+      toast.success(
+        `Closing hari ini${dateLabel} ditarik — ${fetched} order, ${unmappedCount} item belum mapping`,
+      );
+      await fetchData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menarik closing hari ini");
+    } finally {
+      setPullingToday(false);
+    }
+  }
 
   // Extract unique unmatched from Scalev file
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -751,7 +783,18 @@ export default function MappingPage() {
             {channel === "scalev" ? "Hubungkan item_name dari Scalev ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
           </p>
         </div>
-        <div>
+        <div className="flex gap-2">
+          {channel === "scalev" ? (
+            <Button
+              variant="outline"
+              disabled={pullingToday}
+              onClick={() => void handlePullToday()}
+              title="Ambil order Scalev tanggal hari ini (WIB) supaya item baru muncul di Belum Mapping. Tidak mengganti cron jam 03:00 untuk kemarin."
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${pullingToday ? "animate-spin" : ""}`} />
+              {pullingToday ? "Menarik…" : "Tarik closing hari ini"}
+            </Button>
+          ) : null}
           <Button onClick={() => document.getElementById("scalev-file")?.click()}>
             <Upload className="mr-2 h-4 w-4" />
             Upload Scalev CSV

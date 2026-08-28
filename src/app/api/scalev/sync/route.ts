@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { listOrdersWithMeta } from "@/lib/scalev-client";
+import { resolveScalevSyncDate, ScalevSyncDateError } from "@/lib/scalev-sync-date";
 
 export const maxDuration = 300;
 
@@ -14,32 +15,6 @@ const VALID_SALES_STATUSES = new Set([
   "shipped_rts",
   "completed",
 ]);
-
-/**
- * Hitung tanggal target (WIB) dari query param atau default ke "kemarin WIB".
- */
-function resolveTargetDate(dateParam: string | null): {
-  wibDateStr: string;
-  startUtc: Date;
-  endUtc: Date;
-  targetDate: Date;
-} {
-  const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-  let wibDateStr: string;
-  if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-    wibDateStr = dateParam;
-  } else {
-    const now = new Date();
-    const wibNow = new Date(now.getTime() + WIB_OFFSET_MS);
-    const wibYesterday = new Date(wibNow.getTime() - 24 * 60 * 60 * 1000);
-    wibDateStr = wibYesterday.toISOString().slice(0, 10);
-  }
-  const [y, m, d] = wibDateStr.split("-").map(Number);
-  const startUtc = new Date(Date.UTC(y, m - 1, d, 0, 0, 0) - WIB_OFFSET_MS);
-  const endUtc = new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999) - WIB_OFFSET_MS);
-  const targetDate = new Date(Date.UTC(y, m - 1, d));
-  return { wibDateStr, startUtc, endUtc, targetDate };
-}
 
 type SyncStats = {
   wibDate: string;
@@ -62,7 +37,7 @@ type SyncStats = {
 };
 
 async function doSync(dateParam: string | null): Promise<SyncStats> {
-  const { wibDateStr, startUtc, endUtc, targetDate } = resolveTargetDate(dateParam);
+  const { wibDateStr, startUtc, endUtc, targetDate } = resolveScalevSyncDate(dateParam);
 
   // 1. Get On stores. Skip toko Off entirely — gak fetch order, gak track unmapped.
   const onStores = await prisma.scalevStore.findMany({
@@ -337,6 +312,9 @@ export async function GET(request: NextRequest) {
     const stats = await doSync(dateParam);
     return NextResponse.json({ success: true, ...stats });
   } catch (error) {
+    if (error instanceof ScalevSyncDateError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Scalev sync error:", error);
     return NextResponse.json(
       { error: "Sync gagal: " + (error instanceof Error ? error.message : "Unknown") },
@@ -347,15 +325,18 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/scalev/sync — Manual trigger dari UI
- * Body: { date?: "YYYY-MM-DD" }
+ * Body: { date?: "YYYY-MM-DD" | "today" }
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
-    const dateParam = typeof body.date === "string" ? body.date : null;
+    const dateParam = typeof body.date === "string" ? body.date.trim() : null;
     const stats = await doSync(dateParam);
     return NextResponse.json({ success: true, ...stats });
   } catch (error) {
+    if (error instanceof ScalevSyncDateError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Scalev sync error:", error);
     return NextResponse.json(
       { error: "Sync gagal: " + (error instanceof Error ? error.message : "Unknown") },

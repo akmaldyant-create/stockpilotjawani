@@ -4,8 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { isJdmProductProvisioningRequest } from "@/lib/server-api-auth";
 import {
   jdmProvisioningPayloadHash,
+  jdmProductDeletionPayloadHash,
+  normalizeJdmProductDeletionBody,
   normalizeJdmProvisioningBody,
   stockpilotJdmWriteMode,
+  type JdmProductDeletionRequest,
   type JdmProvisioningRequest,
 } from "@/lib/jdm-product-provisioning";
 
@@ -13,12 +16,154 @@ export const maxDuration = 20;
 
 class ProvisioningConflictError extends Error {}
 
+const PRODUCT_USAGE_RELATIONS = [
+  "stockMovements",
+  "dailySales",
+  "stockSnapshots",
+  "stockMutations",
+  "shopeeMappings",
+  "purchaseOrderItems",
+  "buyLinks",
+  "stockOpnameItems",
+  "gudangMappings",
+  "outboundOrderItems",
+  "outboundOrderItemOriginals",
+  "returnLogItems",
+  "pendingReturnItems",
+  "mengantarOrderItems",
+  "stockTransferItems",
+] as const;
+
+type DeletionClient = Pick<
+  Prisma.TransactionClient,
+  "jdmProvisioningAttempt" | "product" | "scalevMapping"
+>;
+
 function productExternalId(sourceProductId: string, sku: string) {
   return `${sourceProductId}:${sku}`;
 }
 
 function numbersMatch(left: number | null, right: number) {
   return left != null && Math.abs(left - right) < 0.01;
+}
+
+function provisionedOfferSkus(response: Prisma.JsonValue | null): string[] {
+  if (!response || typeof response !== "object" || Array.isArray(response)) return [];
+  const offers = (response as Record<string, Prisma.JsonValue>).offers;
+  if (!Array.isArray(offers)) return [];
+  return offers.flatMap((offer) => {
+    if (!offer || typeof offer !== "object" || Array.isArray(offer)) return [];
+    const offerSku = (offer as Record<string, Prisma.JsonValue>).offerSku;
+    return typeof offerSku === "string" ? [offerSku.toUpperCase()] : [];
+  });
+}
+
+async function inspectDeletion(client: DeletionClient, input: JdmProductDeletionRequest) {
+  const externalIds = input.physicalSkus.map((sku) =>
+    productExternalId(input.sourceProductId, sku),
+  );
+  const [products, mappings, successfulAttempts] = await Promise.all([
+    client.product.findMany({
+      where: {
+        OR: [
+          ...input.physicalSkus.map((sku) => ({
+            sku: { equals: sku, mode: "insensitive" as const },
+          })),
+          { sourceSystem: "jdm-ads", sourceExternalId: { in: externalIds } },
+        ],
+      },
+      select: {
+        id: true,
+        sku: true,
+        sourceSystem: true,
+        sourceExternalId: true,
+        inventory: { select: { quantity: true } },
+        scalevMappings: { select: { offerSku: true } },
+        _count: {
+          select: {
+            stockMovements: true,
+            dailySales: true,
+            stockSnapshots: true,
+            stockMutations: true,
+            shopeeMappings: true,
+            purchaseOrderItems: true,
+            buyLinks: true,
+            stockOpnameItems: true,
+            gudangMappings: true,
+            outboundOrderItems: true,
+            outboundOrderItemOriginals: true,
+            returnLogItems: true,
+            pendingReturnItems: true,
+            mengantarOrderItems: true,
+            stockTransferItems: true,
+          },
+        },
+      },
+    }),
+    client.scalevMapping.findMany({
+      where: { offerSku: { in: input.offerSkus } },
+      select: { id: true, offerSku: true, product: { select: { sku: true } } },
+    }),
+    client.jdmProvisioningAttempt.findMany({
+      where: { sourceSystem: "jdm-ads", status: "SUCCEEDED" },
+      select: { sourceProductId: true, response: true },
+    }),
+  ]);
+
+  if (products.length !== input.physicalSkus.length) {
+    throw new ProvisioningConflictError(
+      "Sebagian SKU tidak ditemukan atau referensi SKU JDM tidak konsisten",
+    );
+  }
+  const bySku = new Map(products.map((product) => [product.sku.toUpperCase(), product]));
+  for (const sku of input.physicalSkus) {
+    const product = bySku.get(sku);
+    if (!product) throw new ProvisioningConflictError(`SKU ${sku} tidak ditemukan`);
+    if (
+      product.sourceSystem !== "jdm-ads"
+      || product.sourceExternalId !== productExternalId(input.sourceProductId, sku)
+    ) {
+      throw new ProvisioningConflictError(
+        `SKU ${sku} tidak dibuat oleh produk JDM ADS ini dan tidak boleh dihapus`,
+      );
+    }
+    if (product.inventory.some((row) => row.quantity !== 0)) {
+      throw new ProvisioningConflictError(`SKU ${sku} masih memiliki stok dan tidak boleh dihapus`);
+    }
+    const usage = PRODUCT_USAGE_RELATIONS.filter((relation) => product._count[relation] > 0);
+    if (usage.length > 0) {
+      throw new ProvisioningConflictError(
+        `SKU ${sku} sudah memiliki riwayat transaksi atau referensi operasional`,
+      );
+    }
+    const unrelatedMapping = product.scalevMappings.find((mapping) =>
+      !mapping.offerSku || !input.offerSkus.includes(mapping.offerSku.toUpperCase()),
+    );
+    if (unrelatedMapping) {
+      throw new ProvisioningConflictError(
+        `SKU ${sku} masih digunakan oleh mapping lain di StockPilot`,
+      );
+    }
+  }
+
+  const attemptsByOffer = new Map<string, Set<string>>();
+  for (const attempt of successfulAttempts) {
+    for (const offerSku of provisionedOfferSkus(attempt.response)) {
+      const owners = attemptsByOffer.get(offerSku) ?? new Set<string>();
+      owners.add(attempt.sourceProductId);
+      attemptsByOffer.set(offerSku, owners);
+    }
+  }
+  for (const offerSku of input.offerSkus) {
+    const owners = attemptsByOffer.get(offerSku);
+    if (!owners?.has(input.sourceProductId) || owners.size !== 1) {
+      throw new ProvisioningConflictError(
+        `Mapping offer ${offerSku} tidak terbukti eksklusif dibuat oleh produk JDM ADS ini`,
+      );
+    }
+  }
+
+  return { products, mappings };
 }
 
 async function inspectProvisioning(input: JdmProvisioningRequest) {
@@ -331,6 +476,134 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Provisioning StockPilot gagal";
+    if (!(error instanceof ProvisioningConflictError)) {
+      await prisma.jdmProvisioningAttempt.updateMany({
+        where: { idempotencyKey: input.idempotencyKey, payloadHash },
+        data: { status: "FAILED", errorMessage: message },
+      }).catch(() => undefined);
+    }
+    return NextResponse.json(
+      { error: message },
+      { status: error instanceof ProvisioningConflictError ? 409 : 500 },
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!isJdmProductProvisioningRequest(request)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let input: JdmProductDeletionRequest;
+  try {
+    input = normalizeJdmProductDeletionBody(await request.json());
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Payload penghapusan tidak valid" },
+      { status: 400 },
+    );
+  }
+  const payloadHash = jdmProductDeletionPayloadHash(input);
+
+  try {
+    const previous = await prisma.jdmProvisioningAttempt.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+    });
+    if (previous) {
+      if (previous.payloadHash !== payloadHash) {
+        throw new ProvisioningConflictError(
+          "Idempotency key sudah pernah digunakan untuk payload yang berbeda",
+        );
+      }
+      if (previous.status === "SUCCEEDED" && previous.response) {
+        return NextResponse.json(previous.response, {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      }
+      if (previous.status === "PROCESSING") {
+        return NextResponse.json(
+          { error: "Penghapusan dengan idempotency key ini masih diproses" },
+          { status: 409 },
+        );
+      }
+    }
+
+    const inspection = await inspectDeletion(prisma, input);
+    if (stockpilotJdmWriteMode() !== "live") {
+      return NextResponse.json({
+        mode: "dry-run",
+        deleted: false,
+        deletablePhysicalSkus: inspection.products.map((product) => product.sku.toUpperCase()),
+        deletableOfferSkus: input.offerSkus,
+      }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+
+    if (previous?.status === "FAILED") {
+      await prisma.jdmProvisioningAttempt.update({
+        where: { idempotencyKey: input.idempotencyKey },
+        data: { status: "PROCESSING", errorMessage: null },
+      });
+    } else if (!previous) {
+      await prisma.jdmProvisioningAttempt.create({
+        data: {
+          idempotencyKey: input.idempotencyKey,
+          sourceSystem: "jdm-ads",
+          sourceProductId: input.sourceProductId,
+          sourceTestId: input.sourceTestId,
+          payloadHash,
+          status: "PROCESSING",
+        },
+      });
+    }
+
+    const response = await prisma.$transaction(async (tx) => {
+      const locked = await inspectDeletion(tx, input);
+      await tx.scalevMapping.deleteMany({ where: { offerSku: { in: input.offerSkus } } });
+      const deletion = await tx.product.deleteMany({
+        where: { id: { in: locked.products.map((product) => product.id) } },
+      });
+      if (deletion.count !== input.physicalSkus.length) {
+        throw new Error("Jumlah SKU yang terhapus tidak sesuai hasil pemeriksaan");
+      }
+
+      const [readbackProducts, readbackMappings] = await Promise.all([
+        tx.product.findMany({
+          where: {
+            sourceSystem: "jdm-ads",
+            sourceExternalId: { in: input.physicalSkus.map((sku) =>
+              productExternalId(input.sourceProductId, sku),
+            ) },
+          },
+          select: { sku: true },
+        }),
+        tx.scalevMapping.findMany({
+          where: { offerSku: { in: input.offerSkus } },
+          select: { offerSku: true },
+        }),
+      ]);
+      if (readbackProducts.length > 0 || readbackMappings.length > 0) {
+        throw new Error("Readback StockPilot masih menemukan SKU atau mapping yang dihapus");
+      }
+
+      const result = {
+        mode: "live",
+        deleted: true,
+        readbackVerified: true,
+        physicalSkus: input.physicalSkus,
+        offerSkus: input.offerSkus,
+      };
+      await tx.jdmProvisioningAttempt.update({
+        where: { idempotencyKey: input.idempotencyKey },
+        data: { status: "SUCCEEDED", response: result as Prisma.InputJsonValue },
+      });
+      return result;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    return NextResponse.json(response, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Penghapusan StockPilot gagal";
     if (!(error instanceof ProvisioningConflictError)) {
       await prisma.jdmProvisioningAttempt.updateMany({
         where: { idempotencyKey: input.idempotencyKey, payloadHash },

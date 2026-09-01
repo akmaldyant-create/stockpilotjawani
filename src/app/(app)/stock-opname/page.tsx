@@ -11,6 +11,7 @@ import {
 import { ClipboardCheck, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate, formatRp } from "@/lib/format";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 interface OpnameSummary {
   id: string;
@@ -31,6 +32,10 @@ export default function StockOpnamePage() {
   const [opnames, setOpnames] = useState<OpnameSummary[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 50, total: 0, totalPages: 1 });
+  const [summary, setSummary] = useState({ total: 0, draft: 0, completed: 0 });
   const [showCreate, setShowCreate] = useState(false);
   const [selectedWarehouse, setSelectedWarehouse] = useState("");
   const [creating, setCreating] = useState(false);
@@ -38,16 +43,28 @@ export default function StockOpnamePage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const [opRes, whRes] = await Promise.all([
-      fetch("/api/opname"),
-      fetch("/api/warehouses"),
-    ]);
-    const opData = await opRes.json();
-    const whData = await whRes.json();
-    if (Array.isArray(opData)) setOpnames(opData);
-    if (Array.isArray(whData)) setWarehouses(whData);
-    setLoading(false);
-  }, []);
+    setLoadError(null);
+    try {
+      const [opRes, whRes] = await Promise.all([
+        fetch(`/api/opname?page=${page}&limit=50`, { cache: "no-store" }),
+        fetch("/api/warehouses"),
+      ]);
+      const opData = await opRes.json().catch(() => ({}));
+      const whData = await whRes.json().catch(() => []);
+      if (!opRes.ok || !Array.isArray(opData.data)) {
+        throw new Error(opData.error ?? "Gagal memuat riwayat Stock Opname");
+      }
+      setOpnames(opData.data);
+      setPagination({ page: opData.page, limit: opData.limit, total: opData.total, totalPages: opData.totalPages });
+      setSummary(opData.summary);
+      if (opData.page !== page) setPage(opData.page);
+      if (Array.isArray(whData)) setWarehouses(whData);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Gagal memuat riwayat Stock Opname");
+    } finally {
+      setLoading(false);
+    }
+  }, [page]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -88,7 +105,7 @@ export default function StockOpnamePage() {
     setDeletingId(null);
   }
 
-  const draftCount = opnames.filter(o => o.status === "DRAFT").length;
+  const draftCount = summary.draft;
 
   return (
     <div className="space-y-3">
@@ -108,7 +125,7 @@ export default function StockOpnamePage() {
         <Card className="border-border/60">
           <CardContent className="py-3 px-3.5">
             <p className="text-xs text-muted-foreground">Total SO</p>
-            <p className="text-[22px] font-semibold tracking-tight mt-1">{opnames.length}</p>
+            <p className="text-[22px] font-semibold tracking-tight mt-1">{summary.total}</p>
           </CardContent>
         </Card>
         <Card className={`${draftCount > 0 ? "border-warning-border bg-warning-muted/50" : "border-border/60"}`}>
@@ -120,13 +137,20 @@ export default function StockOpnamePage() {
         <Card className="border-border/60">
           <CardContent className="py-3 px-3.5">
             <p className="text-xs text-muted-foreground">Selesai</p>
-            <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{opnames.filter(o => o.status === "COMPLETED").length}</p>
+            <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{summary.completed}</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Table */}
-      {loading ? (
+      {loadError ? (
+        <Card className="border-danger/40">
+          <CardContent className="py-10 text-center">
+            <p className="text-danger">{loadError}</p>
+            <Button variant="outline" className="mt-3" onClick={() => void fetchData()}>Coba lagi</Button>
+          </CardContent>
+        </Card>
+      ) : loading ? (
         <div className="text-muted-foreground py-8 text-center">Memuat data...</div>
       ) : opnames.length === 0 ? (
         <Card className="border-border/60">
@@ -198,6 +222,14 @@ export default function StockOpnamePage() {
               </TableBody>
             </Table>
             </div>
+            <PaginationControls
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              limit={pagination.limit}
+              itemLabel="sesi"
+              onPageChange={setPage}
+            />
           </CardContent>
         </Card>
       )}

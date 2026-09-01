@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { parseFile } from "@/lib/import-parser";
+import { useDebounce } from "@/hooks/use-debounce";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 const CATEGORIES = [
   { label: "FASHION", code: "FSN" },
@@ -64,14 +66,31 @@ interface Product {
   name: string;
 }
 
+type MappingSummary = {
+  products: number;
+  channels: Record<"scalev" | "shopee" | "mengantar" | "gudang", {
+    mappedRows: number;
+    mappedGroups: number;
+    unmappedGroups: number;
+  }>;
+};
+
+type PageMeta = { page: number; limit: number; total: number; totalPages: number };
+
 export default function MappingPage() {
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [unmatchedItems, setUnmatchedItems] = useState<string[]>([]);
+  const [uploadedUnmatched, setUploadedUnmatched] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 350);
   const [tab, setTab] = useState<"unmapped" | "mapped">("unmapped");
   const [channel, setChannel] = useState<"scalev" | "shopee" | "mengantar" | "gudang">("scalev");
+  const [page, setPage] = useState(1);
+  const [pageMeta, setPageMeta] = useState<PageMeta>({ page: 1, limit: 50, total: 0, totalPages: 1 });
+  const [summary, setSummary] = useState<MappingSummary | null>(null);
 
   // Mengantar unmapped items (separate from scalev)
   const [unmatchedMengantarItems, setUnmatchedMengantarItems] = useState<string[]>([]);
@@ -122,112 +141,124 @@ export default function MappingPage() {
   const [bulkDropdownOpen, setBulkDropdownOpen] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [pullingToday, setPullingToday] = useState(false);
+  const activeProductQuery = useDebounce(activeDropdown ? (productSearch[activeDropdown] ?? "") : "", 250);
+  const debouncedBulkProductSearch = useDebounce(bulkProductSearch, 250);
+
+  const fetchSummary = useCallback(async () => {
+    const response = await fetch("/api/mapping?view=summary", { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error ?? "Gagal mengambil ringkasan mapping");
+    setSummary(payload as MappingSummary);
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [mappingsRes, productsRes, unmappedRes, shopeeMappingsRes, unmappedShopeeRes, unmappedMengantarRes, gudangMappingsRes, unmappedGudangRes, warehousesRes, pendingRes, pendingShopeeRes] = await Promise.all([
-        fetch("/api/scalev-mapping"),
-        fetch("/api/products/lite"),
-        fetch("/api/unmapped-items?source=scalev&storeOn=true"),
-        fetch("/api/shopee-mapping"),
-        fetch("/api/unmapped-shopee-items"),
-        fetch("/api/unmapped-items?source=mengantar"),
-        fetch("/api/gudang-mapping"),
-        fetch("/api/unmapped-items?source=gudang"),
-        fetch("/api/warehouses"),
-        fetch("/api/pending-scalev-sales"),
-        fetch("/api/pending-shopee-orders"),
-      ]);
-      const mappingsData = await mappingsRes.json();
-      const productsData = await productsRes.json();
-      const unmappedData = await unmappedRes.json();
-      const shopeeMappingsData = await shopeeMappingsRes.json();
-      const unmappedShopeeData = await unmappedShopeeRes.json();
-      const unmappedMengantarData = await unmappedMengantarRes.json();
-      const gudangMappingsData = await gudangMappingsRes.json();
-      const unmappedGudangData = await unmappedGudangRes.json();
-      const warehousesData = await warehousesRes.json();
-      const pendingData = await pendingRes.json().catch(() => ({}));
-      const pendingShopeeData = await pendingShopeeRes.json().catch(() => ({}));
-      if (Array.isArray(warehousesData)) setWarehousesList(warehousesData);
-      if (pendingData && typeof pendingData === "object") {
-        const counts: Record<string, { rows: number; totalQty: number }> = {};
-        for (const [key, val] of Object.entries(pendingData as Record<string, { rows: number; totalQty: number }>)) {
-          counts[key] = { rows: val.rows, totalQty: val.totalQty };
-        }
-        setPendingCounts(counts);
+      if (channel === "scalev" && tab === "unmapped" && uploadedUnmatched) {
+        const query = debouncedSearch.toLocaleLowerCase("id-ID");
+        const filtered = query
+          ? uploadedUnmatched.filter((item) => item.toLocaleLowerCase("id-ID").includes(query))
+          : uploadedUnmatched;
+        const totalPages = Math.max(1, Math.ceil(filtered.length / 50));
+        const safePage = Math.min(page, totalPages);
+        setUnmatchedItems(filtered.slice((safePage - 1) * 50, safePage * 50));
+        setPageMeta({ page: safePage, limit: 50, total: filtered.length, totalPages });
+        if (safePage !== page) setPage(safePage);
+        setPendingCounts({});
+        setLoading(false);
+        return;
       }
-      if (pendingShopeeData && typeof pendingShopeeData === "object") {
-        const counts: Record<string, { rows: number; totalQty: number }> = {};
-        for (const [key, val] of Object.entries(pendingShopeeData as Record<string, { rows: number; totalQty: number }>)) {
-          counts[key] = { rows: val.rows, totalQty: val.totalQty };
-        }
-        setPendingShopeeCounts(counts);
-      }
-      if (Array.isArray(gudangMappingsData)) setGudangMappings(gudangMappingsData);
+      const query = new URLSearchParams({ channel, tab, page: String(page), limit: "50" });
+      if (debouncedSearch) query.set("search", debouncedSearch);
+      const response = await fetch(`/api/mapping?${query}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? "Gagal mengambil data mapping");
 
-      // Load unmapped Gudang items
-      if (Array.isArray(unmappedGudangData) && unmappedGudangData.length > 0) {
-        const mappedSkus = new Set(
-          (Array.isArray(gudangMappingsData) ? gudangMappingsData : []).map((m: { gudangSku: string }) => m.gudangSku.toLowerCase())
-        );
-        const stillUnmapped = unmappedGudangData
-          .map((u: { itemName: string }) => u.itemName)
-          .filter((name: string) => !mappedSkus.has(name.toLowerCase()));
-        setUnmatchedGudangItems(stillUnmapped);
-      }
+      const nextMeta = payload.pagination as PageMeta;
+      setPageMeta(nextMeta);
+      if (nextMeta.page !== page) setPage(nextMeta.page);
+      setPendingCounts(channel === "scalev" || channel === "mengantar" ? (payload.pending ?? {}) : {});
+      setPendingShopeeCounts(channel === "shopee" ? (payload.pending ?? {}) : {});
+      if (Array.isArray(payload.referenceData?.warehouses)) setWarehousesList(payload.referenceData.warehouses);
 
-      setMappings(Array.isArray(mappingsData) ? mappingsData : []);
-      setProducts(Array.isArray(productsData) ? productsData : []);
-      setShopeeMappings(Array.isArray(shopeeMappingsData) ? shopeeMappingsData : []);
-
-      // Load unmapped Scalev items from DB (source=scalev, sudah di-filter di server
-      // ke item yang punya penjualan dari toko require-mapping=true via ?storeOn=true)
-      if (Array.isArray(unmappedData) && unmappedData.length > 0) {
-        const mappedNames = new Set(
-          (Array.isArray(mappingsData) ? mappingsData : []).map((m: Mapping) => m.itemName.toLowerCase())
-        );
-        const stillUnmapped = unmappedData
-          .map((u: { itemName: string }) => u.itemName)
-          .filter((name: string) => !mappedNames.has(name.toLowerCase()));
-        setUnmatchedItems(stillUnmapped);
-        if (stillUnmapped.length > 0) setTab("unmapped");
+      if (tab === "mapped") {
+        const flattened = Array.isArray(payload.data)
+          ? payload.data.flatMap((group: { mappings?: unknown[] }) => group.mappings ?? [])
+          : [];
+        if (channel === "shopee") setShopeeMappings(flattened);
+        else if (channel === "gudang") setGudangMappings(flattened);
+        else setMappings(flattened);
+      } else if (channel === "shopee") {
+        setUnmatchedShopeeItems(Array.isArray(payload.data) ? payload.data : []);
+      } else {
+        const itemNames = Array.isArray(payload.data)
+          ? payload.data.map((item: { itemName: string }) => item.itemName)
+          : [];
+        if (channel === "scalev") setUnmatchedItems(itemNames);
+        else if (channel === "mengantar") setUnmatchedMengantarItems(itemNames);
+        else setUnmatchedGudangItems(itemNames);
       }
-
-      // Load unmapped Shopee items from DB
-      if (Array.isArray(unmappedShopeeData) && unmappedShopeeData.length > 0) {
-        const mappedKeys = new Set(
-          (Array.isArray(shopeeMappingsData) ? shopeeMappingsData : []).map(
-            (m: { skuInduk: string; namaVariasi: string }) => `${m.skuInduk.toLowerCase()}|${m.namaVariasi.toLowerCase()}`
-          )
-        );
-        const stillUnmapped = unmappedShopeeData.filter(
-          (u: { skuInduk: string; namaVariasi: string }) =>
-            !mappedKeys.has(`${u.skuInduk.toLowerCase()}|${u.namaVariasi.toLowerCase()}`)
-        );
-        setUnmatchedShopeeItems(stillUnmapped);
-      }
-
-      // Load unmapped Mengantar items
-      if (Array.isArray(unmappedMengantarData) && unmappedMengantarData.length > 0) {
-        const mappedNames = new Set(
-          (Array.isArray(mappingsData) ? mappingsData : []).map((m: Mapping) => m.itemName.toLowerCase())
-        );
-        const stillUnmapped = unmappedMengantarData
-          .map((u: { itemName: string }) => u.itemName)
-          .filter((name: string) => !mappedNames.has(name.toLowerCase()));
-        setUnmatchedMengantarItems(stillUnmapped);
-      }
-    } catch {
-      toast.error("Gagal memuat data");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Gagal memuat data";
+      setLoadError(message);
+      toast.error(message);
     }
     setLoading(false);
-  }, []);
+  }, [channel, tab, page, debouncedSearch, uploadedUnmatched]);
+
+  const refreshData = useCallback(async () => {
+    await Promise.all([
+      fetchData(),
+      fetchSummary().catch(() => setLoadError("Data berubah, tetapi ringkasan mapping gagal dimuat ulang")),
+    ]);
+  }, [fetchData, fetchSummary]);
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    void fetchSummary().catch(() => setLoadError("Gagal mengambil ringkasan mapping"));
+  }, [fetchSummary]);
+
+  useEffect(() => {
+    setSelectedItemNames(new Set());
+  }, [channel, tab, debouncedSearch]);
+
+  useEffect(() => {
+    if (!activeDropdown) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ limit: "20" });
+    if (activeProductQuery.trim()) query.set("search", activeProductQuery.trim());
+    fetch(`/api/products/lite?${query}`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Gagal mencari produk");
+        setProducts(Array.isArray(payload.data) ? payload.data : []);
+      })
+      .catch((error) => {
+        if (error instanceof Error && error.name !== "AbortError") toast.error(error.message);
+      });
+    return () => controller.abort();
+  }, [activeDropdown, activeProductQuery]);
+
+  useEffect(() => {
+    if (!bulkDropdownOpen) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ limit: "20" });
+    if (debouncedBulkProductSearch.trim()) query.set("search", debouncedBulkProductSearch.trim());
+    fetch(`/api/products/lite?${query}`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Gagal mencari produk");
+        setProducts(Array.isArray(payload.data) ? payload.data : []);
+      })
+      .catch((error) => {
+        if (error instanceof Error && error.name !== "AbortError") toast.error(error.message);
+      });
+    return () => controller.abort();
+  }, [bulkDropdownOpen, debouncedBulkProductSearch]);
 
   async function handlePullToday() {
     if (pullingToday) return;
@@ -251,7 +282,12 @@ export default function MappingPage() {
       toast.success(
         `Closing hari ini${dateLabel} ditarik — ${fetched} order, ${unmappedCount} item belum mapping`,
       );
-      await fetchData();
+      if (uploadedUnmatched) {
+        setUploadedUnmatched(null);
+        await fetchSummary();
+      } else {
+        await refreshData();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal menarik closing hari ini");
     } finally {
@@ -273,13 +309,22 @@ export default function MappingPage() {
         .filter(Boolean);
 
       const uniqueNames = [...new Set(itemNames)];
-      const mappedNames = new Set(mappings.map((m) => m.itemName.toLowerCase()));
+      // Fetch penuh hanya saat user eksplisit memilih file, bukan ketika halaman dibuka.
+      // Ini menjaga deteksi file legacy tetap benar terhadap seluruh mapping tersimpan.
+      const mappingResponse = await fetch("/api/scalev-mapping", { cache: "no-store" });
+      const mappingData = await mappingResponse.json();
+      if (!mappingResponse.ok || !Array.isArray(mappingData)) throw new Error("Gagal memeriksa mapping tersimpan");
+      const mappedNames = new Set(mappingData.map((m: Mapping) => m.itemName.toLowerCase()));
 
       const unmatched = uniqueNames.filter(
         (name) => !mappedNames.has(name.toLowerCase())
       );
 
-      setUnmatchedItems(unmatched);
+      setUploadedUnmatched(unmatched);
+      setUnmatchedItems(unmatched.slice(0, 50));
+      setPageMeta({ page: 1, limit: 50, total: unmatched.length, totalPages: Math.max(1, Math.ceil(unmatched.length / 50)) });
+      setChannel("scalev");
+      setPage(1);
       setTab("unmapped");
       toast.success(`${unmatched.length} item belum di-mapping dari ${uniqueNames.length} unique items`);
     } catch (err) {
@@ -326,13 +371,9 @@ export default function MappingPage() {
       const saveResult = await res.json().catch(() => ({}));
       const flushed: number = typeof saveResult.flushed === "number" ? saveResult.flushed : 0;
 
-      // Refresh mappings from server
-      const mappingsRes = await fetch("/api/scalev-mapping");
-      const mappingsData = await mappingsRes.json();
-      setMappings(Array.isArray(mappingsData) ? mappingsData : []);
-
       // Remove from unmapped
       setUnmatchedItems((prev) => prev.filter((n) => n !== itemName));
+      setUploadedUnmatched((prev) => prev?.filter((n) => n !== itemName) ?? null);
       setUnmatchedMengantarItems((prev) => prev.filter((n) => n !== itemName));
       // Refresh pending counts (item ini akan ke-zero karena udah di-flush)
       setPendingCounts((prev) => { const next = { ...prev }; delete next[itemName.toLowerCase().trim()]; return next; });
@@ -347,6 +388,7 @@ export default function MappingPage() {
       } else {
         toast.success(`${items.length} produk di-mapping untuk "${itemName}"`);
       }
+      await refreshData();
     } catch {
       toast.error("Gagal menyimpan");
     }
@@ -366,6 +408,7 @@ export default function MappingPage() {
         return updated;
       });
       toast.success("Mapping dihapus");
+      await refreshData();
     } catch {
       toast.error("Gagal menghapus");
     }
@@ -395,6 +438,7 @@ export default function MappingPage() {
     setSearch(itemName);
     setTab("unmapped");
     toast.success(`"${itemName}" siap di-edit — ubah lalu klik Simpan`);
+    await fetchSummary();
   }
 
   // Bulk-add SKU ke beberapa item Scalev terpilih
@@ -468,11 +512,6 @@ export default function MappingPage() {
       if (!res.ok) throw new Error();
       const result = await res.json().catch(() => ({}));
 
-      // Refresh mappings from server
-      const mappingsRes = await fetch("/api/scalev-mapping");
-      const mappingsData = await mappingsRes.json();
-      setMappings(Array.isArray(mappingsData) ? mappingsData : []);
-
       const total = typeof result.created === "number" ? result.created : payload.mappings.length;
       const flushed = typeof result.flushed === "number" ? result.flushed : 0;
       if (flushed > 0) {
@@ -483,37 +522,11 @@ export default function MappingPage() {
 
       clearSelection();
       closeBulkDialog();
+      await refreshData();
     } catch {
       toast.error("Gagal menyimpan bulk mapping");
     }
     setBulkSaving(false);
-  }
-
-  // Shopee mapping functions
-  async function saveShopeeMapping(skuInduk: string, namaVariasi: string, productId: string) {
-    const key = `${skuInduk}|${namaVariasi}`;
-    const qtyPerOrder = qtyInputs[key] ?? 1;
-    const warehouseId = shopeeWarehouseInputs[key] || null;
-    if (!warehouseId) {
-      toast.error("Pilih gudang dulu");
-      return;
-    }
-    setSaving((s) => ({ ...s, [key]: true }));
-    try {
-      const res = await fetch("/api/shopee-mapping", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ skuInduk, namaVariasi, productId, warehouseId, qtyPerOrder }),
-      });
-      if (!res.ok) throw new Error();
-      const mapping = await res.json();
-      setShopeeMappings((prev) => [...prev.filter((m) => !(m.skuInduk === skuInduk && m.namaVariasi === namaVariasi)), mapping]);
-      setUnmatchedShopeeItems((prev) => prev.filter((u) => !(u.skuInduk === skuInduk && u.namaVariasi === namaVariasi)));
-      setActiveDropdown(null);
-      fetch(`/api/unmapped-shopee-items?skuInduk=${encodeURIComponent(skuInduk)}&namaVariasi=${encodeURIComponent(namaVariasi)}`, { method: "DELETE" }).catch(() => {});
-      toast.success("Mapping disimpan");
-    } catch { toast.error("Gagal menyimpan"); }
-    setSaving((s) => ({ ...s, [key]: false }));
   }
 
   // Gudang mapping functions
@@ -532,6 +545,7 @@ export default function MappingPage() {
       setActiveDropdown(null);
       fetch(`/api/unmapped-items?itemName=${encodeURIComponent(gudangSku)}&source=gudang`, { method: "DELETE" }).catch(() => {});
       toast.success("Mapping disimpan");
+      await refreshData();
     } catch { toast.error("Gagal menyimpan"); }
     setSaving((s) => ({ ...s, [gudangSku]: false }));
   }
@@ -542,6 +556,7 @@ export default function MappingPage() {
       setGudangMappings((prev) => prev.filter((m) => m.id !== id));
       setUnmatchedGudangItems((prev) => [...prev, gudangSku]);
       toast.success("Mapping dihapus — dikembalikan ke Belum Mapping");
+      await refreshData();
     } catch { toast.error("Gagal menghapus"); }
   }
 
@@ -553,6 +568,7 @@ export default function MappingPage() {
       setSearch(gudangSku);
       setTab("unmapped");
       toast.success(`"${gudangSku}" siap di-edit — ubah lalu klik Simpan`);
+      await fetchSummary();
     } catch { toast.error("Gagal mengedit"); }
   }
 
@@ -562,6 +578,7 @@ export default function MappingPage() {
       setShopeeMappings((prev) => prev.filter((m) => m.id !== id));
       setUnmatchedShopeeItems((prev) => [...prev, { skuInduk, namaVariasi }]);
       toast.success("Mapping dihapus — dikembalikan ke Belum Mapping");
+      await refreshData();
     } catch { toast.error("Gagal menghapus"); }
   }
 
@@ -611,11 +628,6 @@ export default function MappingPage() {
         const saveResult = await res.json().catch(() => ({}));
         if (typeof saveResult.flushed === "number") totalFlushed += saveResult.flushed;
       }
-      // Refresh mappings
-      const res = await fetch("/api/shopee-mapping");
-      const data = await res.json();
-      setShopeeMappings(Array.isArray(data) ? data : []);
-
       setUnmatchedShopeeItems((prev) => prev.filter((u) => !(u.skuInduk === skuInduk && u.namaVariasi === namaVariasi)));
       setShopeeStaged((prev) => { const next = { ...prev }; delete next[key]; return next; });
       // Clear pending count for this item
@@ -627,6 +639,7 @@ export default function MappingPage() {
       } else {
         toast.success(`${items.length} produk di-mapping untuk "${skuInduk}"`);
       }
+      await refreshData();
     } catch { toast.error("Gagal menyimpan"); }
     setSaving((s) => ({ ...s, [key]: false }));
   }
@@ -664,6 +677,7 @@ export default function MappingPage() {
     setSearch(skuInduk);
     setTab("unmapped");
     toast.success(`"${skuInduk} — ${namaVariasi || '-'}" siap di-edit — ubah lalu klik Simpan`);
+    await fetchSummary();
   }
 
   function openAddDialog(itemName: string) {
@@ -714,66 +728,36 @@ export default function MappingPage() {
 
   // Filter products for dropdown
   function getFilteredProducts(itemName: string) {
-    const q = (productSearch[itemName] ?? "").toLowerCase();
-    if (!q) return products.slice(0, 20);
-    return products
-      .filter(
-        (p) =>
-          p.sku.toLowerCase().includes(q) ||
-          p.name.toLowerCase().includes(q)
-      )
-      .slice(0, 20);
+    void itemName;
+    return products;
   }
 
-  const filteredMappings = useMemo(() => {
-    if (!search) return mappings;
-    const q = search.toLowerCase();
-    return mappings.filter(
-      (m) =>
-        m.itemName.toLowerCase().includes(q) ||
-        m.product.sku.toLowerCase().includes(q) ||
-        m.product.name.toLowerCase().includes(q)
-    );
-  }, [mappings, search]);
+  const filteredMappings = mappings;
 
   // Use appropriate unmapped items based on channel
   const activeUnmatchedItems = channel === "mengantar" ? unmatchedMengantarItems : channel === "gudang" ? unmatchedGudangItems : unmatchedItems;
 
-  const filteredUnmatched = useMemo(() => {
-    if (!search) return activeUnmatchedItems;
-    const q = search.toLowerCase();
-    return activeUnmatchedItems.filter((name) => name.toLowerCase().includes(q));
-  }, [activeUnmatchedItems, search]);
+  const filteredUnmatched = activeUnmatchedItems;
 
   // Shopee filtered lists
-  const filteredShopeeMappings = useMemo(() => {
-    if (!search) return shopeeMappings;
-    const q = search.toLowerCase();
-    return shopeeMappings.filter(
-      (m) =>
-        m.skuInduk.toLowerCase().includes(q) ||
-        m.namaVariasi.toLowerCase().includes(q) ||
-        m.product.sku.toLowerCase().includes(q) ||
-        m.product.name.toLowerCase().includes(q)
-    );
-  }, [shopeeMappings, search]);
-
-  const filteredShopeeUnmatched = useMemo(() => {
-    if (!search) return unmatchedShopeeItems;
-    const q = search.toLowerCase();
-    return unmatchedShopeeItems.filter(
-      (u) => u.skuInduk.toLowerCase().includes(q) || u.namaVariasi.toLowerCase().includes(q)
-    );
-  }, [unmatchedShopeeItems, search]);
+  const filteredShopeeMappings = shopeeMappings;
+  const filteredShopeeUnmatched = unmatchedShopeeItems;
+  const channelSummary = summary?.channels[channel];
+  const mappedTotal = channelSummary?.mappedRows ?? 0;
+  const unmappedTotal = channelSummary?.unmappedGroups ?? 0;
 
   return (
     <div className="space-y-3">
       {/* Channel toggle */}
       <div className="flex gap-2 bg-muted rounded-lg p-1 w-fit">
-        <button onClick={() => setChannel("scalev")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "scalev" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Scalev{unmatchedItems.length > 0 ? ` (${unmatchedItems.length})` : ""}</button>
-        <button onClick={() => setChannel("mengantar")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "mengantar" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Mengantar{unmatchedMengantarItems.length > 0 ? ` (${unmatchedMengantarItems.length})` : ""}</button>
-        <button onClick={() => setChannel("gudang")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "gudang" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Gudang{unmatchedGudangItems.length > 0 ? ` (${unmatchedGudangItems.length})` : ""}</button>
-        <button onClick={() => setChannel("shopee")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === "shopee" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>Shopee{unmatchedShopeeItems.length > 0 ? ` (${unmatchedShopeeItems.length})` : ""}</button>
+        {(["scalev", "mengantar", "gudang", "shopee"] as const).map((item) => {
+          const count = summary?.channels[item].unmappedGroups ?? 0;
+          return (
+            <button key={item} onClick={() => { setChannel(item); setPage(1); clearSelection(); }} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${channel === item ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+              {item === "scalev" ? "Scalev" : item === "mengantar" ? "Mengantar" : item === "gudang" ? "Gudang" : "Shopee"}{count > 0 ? ` (${count.toLocaleString("id-ID")})` : ""}
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex items-center justify-between">
@@ -795,17 +779,21 @@ export default function MappingPage() {
               {pullingToday ? "Menarik…" : "Tarik closing hari ini"}
             </Button>
           ) : null}
-          <Button onClick={() => document.getElementById("scalev-file")?.click()}>
-            <Upload className="mr-2 h-4 w-4" />
-            Upload Scalev CSV
-          </Button>
-          <input
-            id="scalev-file"
-            type="file"
-            accept=".csv,.xlsx,.xls"
-            className="hidden"
-            onChange={handleFileUpload}
-          />
+          {channel === "scalev" && (
+            <>
+              <Button onClick={() => document.getElementById("scalev-file")?.click()}>
+                <Upload className="mr-2 h-4 w-4" />
+                Upload Scalev CSV
+              </Button>
+              <input
+                id="scalev-file"
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                className="hidden"
+                onChange={handleFileUpload}
+              />
+            </>
+          )}
         </div>
       </div>
 
@@ -816,7 +804,7 @@ export default function MappingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Sudah Mapping</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1">{channel === "shopee" ? shopeeMappings.length : channel === "gudang" ? gudangMappings.length : mappings.length}</p>
+                <p className="text-[22px] font-semibold tabular-nums mt-1">{mappedTotal.toLocaleString("id-ID")}</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
                 <Link2 className="h-5 w-5 text-primary" />
@@ -829,7 +817,7 @@ export default function MappingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Belum Mapping</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1 text-danger">{channel === "scalev" ? unmatchedItems.length : channel === "mengantar" ? unmatchedMengantarItems.length : channel === "gudang" ? unmatchedGudangItems.length : unmatchedShopeeItems.length}</p>
+                <p className="text-[22px] font-semibold tabular-nums mt-1 text-danger">{unmappedTotal.toLocaleString("id-ID")}</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted">
                 <X className="h-5 w-5 text-danger" />
@@ -842,7 +830,7 @@ export default function MappingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total Produk</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1">{products.length}</p>
+                <p className="text-[22px] font-semibold tabular-nums mt-1">{(summary?.products ?? 0).toLocaleString("id-ID")}</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
                 <FileSpreadsheet className="h-5 w-5 text-primary" />
@@ -859,31 +847,38 @@ export default function MappingPage() {
           <Input
             placeholder="Cari item name atau SKU..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); clearSelection(); }}
             className="pl-9 h-10"
           />
         </div>
         <div className="flex gap-1 bg-muted rounded-lg p-1">
           <button
-            onClick={() => setTab("unmapped")}
+            onClick={() => { setTab("unmapped"); setPage(1); clearSelection(); }}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               tab === "unmapped" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
             }`}
           >
-            Belum Mapping {(() => { const c = channel === "scalev" ? unmatchedItems.length : channel === "mengantar" ? unmatchedMengantarItems.length : channel === "gudang" ? unmatchedGudangItems.length : unmatchedShopeeItems.length; return c > 0 ? `(${c})` : ""; })()}
+            Belum Mapping {unmappedTotal > 0 ? `(${unmappedTotal.toLocaleString("id-ID")})` : ""}
           </button>
           <button
-            onClick={() => setTab("mapped")}
+            onClick={() => { setTab("mapped"); setPage(1); clearSelection(); }}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               tab === "mapped" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
             }`}
           >
-            Sudah Mapping ({channel === "shopee" ? shopeeMappings.length : channel === "gudang" ? gudangMappings.length : mappings.length})
+            Sudah Mapping ({mappedTotal.toLocaleString("id-ID")})
           </button>
         </div>
       </div>
 
-      {loading ? (
+      {loadError ? (
+        <Card className="border-danger/40">
+          <CardContent className="py-10 text-center">
+            <p className="font-medium text-danger">{loadError}</p>
+            <Button variant="outline" className="mt-3" onClick={() => void refreshData()}>Coba lagi</Button>
+          </CardContent>
+        </Card>
+      ) : loading ? (
         <div className="text-muted-foreground py-8 text-center">Memuat data...</div>
       ) : channel === "shopee" ? (
         /* SHOPEE CONTENT */
@@ -898,7 +893,7 @@ export default function MappingPage() {
             </Card>
           ) : (
             <Card className="border-border/60">
-              <CardHeader><CardTitle className="text-base">Item Shopee Belum Mapping ({filteredShopeeUnmatched.length})</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">Item Shopee Belum Mapping ({pageMeta.total.toLocaleString("id-ID")})</CardTitle></CardHeader>
               <CardContent>
                 <div className="max-h-[600px] min-h-[360px] overflow-auto rounded-md border border-border/40">
                   <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
@@ -1012,7 +1007,7 @@ export default function MappingPage() {
         ) : (
           /* SHOPEE MAPPED TAB */
           <Card className="border-border/60">
-            <CardHeader><CardTitle className="text-base">Shopee Mapping Tersimpan ({filteredShopeeMappings.length})</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Shopee Mapping Tersimpan ({pageMeta.total.toLocaleString("id-ID")} grup)</CardTitle></CardHeader>
             <CardContent>
               {filteredShopeeMappings.length === 0 ? (
                 <div className="py-8 text-center text-muted-foreground">Belum ada mapping Shopee</div>
@@ -1095,7 +1090,7 @@ export default function MappingPage() {
           <Card className="border-border/60">
             <CardHeader>
               <CardTitle className="text-base">
-                Item Belum Mapping ({filteredUnmatched.length})
+                Item Belum Mapping ({pageMeta.total.toLocaleString("id-ID")})
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -1227,7 +1222,10 @@ export default function MappingPage() {
                                 onClick={() => {
                                   if (channel === "gudang") setUnmatchedGudangItems((prev) => prev.filter((n) => n !== itemName));
                                   else if (channel === "mengantar") setUnmatchedMengantarItems((prev) => prev.filter((n) => n !== itemName));
-                                  else setUnmatchedItems((prev) => prev.filter((n) => n !== itemName));
+                                  else {
+                                    setUnmatchedItems((prev) => prev.filter((n) => n !== itemName));
+                                    setUploadedUnmatched((prev) => prev?.filter((n) => n !== itemName) ?? null);
+                                  }
                                   setStaged((prev) => { const next = { ...prev }; delete next[itemName]; return next; });
                                 }}
                                 className="text-muted-foreground"
@@ -1250,7 +1248,7 @@ export default function MappingPage() {
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle className="text-base">
-              Mapping Tersimpan ({channel === "gudang" ? gudangMappings.length : filteredMappings.length})
+              Mapping Tersimpan ({pageMeta.total.toLocaleString("id-ID")} grup)
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -1410,6 +1408,17 @@ export default function MappingPage() {
         </Card>
       )}
 
+      {!loading && !loadError && (
+        <PaginationControls
+          page={pageMeta.page}
+          totalPages={pageMeta.totalPages}
+          total={pageMeta.total}
+          limit={pageMeta.limit}
+          itemLabel="grup item"
+          onPageChange={setPage}
+        />
+      )}
+
       {/* Quick Add Product Dialog */}
       {addDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setAddDialog(null)}>
@@ -1482,10 +1491,7 @@ export default function MappingPage() {
       {/* Bulk-Add SKU Dialog (Scalev mapped tab) */}
       {bulkDialogOpen && (() => {
         const itemNames = Array.from(selectedItemNames);
-        const q = bulkProductSearch.toLowerCase().trim();
-        const filteredProducts = q
-          ? products.filter((p) => p.sku.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)).slice(0, 30)
-          : products.slice(0, 30);
+        const filteredProducts = products;
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={closeBulkDialog}>
             <div className="bg-card rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>

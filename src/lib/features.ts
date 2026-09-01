@@ -56,7 +56,7 @@ export const FEATURES: Feature[] = [
   { key: "sales", label: "Sales", pagePrefixes: ["/sales"], apiWritePrefixes: ["/api/sales"] },
   { key: "pembelian", label: "Pembelian", pagePrefixes: ["/pembelian"], apiWritePrefixes: ["/api/purchase-orders", "/api/suppliers"], apiGetPrefixes: ["/api/rop"] },
   { key: "approval", label: "Approval", pagePrefixes: ["/approval"], apiGetPrefixes: ["/api/purchase-orders"], apiPostMatchers: [/^\/api\/purchase-orders\/[^/]+\/approve$/] },
-  { key: "mapping", label: "Mapping", pagePrefixes: ["/mapping"], apiWritePrefixes: ["/api/scalev-mapping", "/api/shopee-mapping", "/api/gudang-mapping", "/api/scalev/sync"], apiGetPrefixes: ["/api/unmapped-items", "/api/unmapped-shopee-items", "/api/pending-shopee-orders", "/api/pending-scalev-sales"] },
+  { key: "mapping", label: "Mapping", pagePrefixes: ["/mapping"], apiWritePrefixes: ["/api/scalev-mapping", "/api/shopee-mapping", "/api/gudang-mapping", "/api/scalev/sync"], apiGetPrefixes: ["/api/mapping", "/api/unmapped-items", "/api/unmapped-shopee-items", "/api/pending-shopee-orders", "/api/pending-scalev-sales"] },
   { key: "scalev-stores", label: "Toko Scalev", pagePrefixes: ["/settings/scalev-stores"], apiWritePrefixes: ["/api/scalev-stores", "/api/scalev"] },
   { key: "import", label: "Import Data", pagePrefixes: ["/import"], apiWritePrefixes: ["/api/import", "/api/mengantar", "/api/reset"] },
   { key: "panduan", label: "Panduan", pagePrefixes: ["/panduan"] },

@@ -12,6 +12,7 @@ import {
   setInventoryQuantities,
   upsertStockSnapshots,
 } from "@/lib/opname-stock";
+import { prepareSavedOpnameItems, SavedOpnameIncompleteError } from "@/lib/opname-pagination";
 
 export const maxDuration = 60;
 
@@ -48,34 +49,29 @@ export async function POST(
     }
 
     const body = await request.json();
-    let submittedItems;
-    try {
-      submittedItems = parseOpnameItems(body.items, { requirePhysicalQty: true });
-    } catch (error) {
-      if (error instanceof OpnameItemsInputError) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+    const useSaved = body.useSaved === true;
+    let submittedItems: ReturnType<typeof parseOpnameItems> = [];
+    if (!useSaved) {
+      try {
+        submittedItems = parseOpnameItems(body.items, { requirePhysicalQty: true });
+      } catch (error) {
+        if (error instanceof OpnameItemsInputError) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        throw error;
       }
-      throw error;
+
+      if (!hasExactItemSet(submittedItems, opname.items.map((item) => item.id))) {
+        return NextResponse.json(
+          { error: `Semua ${opname.items.length} produk wajib diisi sebelum SO diselesaikan` },
+          { status: 400 }
+        );
+      }
     }
 
-    if (!hasExactItemSet(submittedItems, opname.items.map((item) => item.id))) {
-      return NextResponse.json(
-        { error: `Semua ${opname.items.length} produk wajib diisi sebelum SO diselesaikan` },
-        { status: 400 }
-      );
-    }
-
-    const submittedById = new Map(submittedItems.map((item) => [item.id, item.physicalQty!]));
-    const finalItems = opname.items.map((item) => {
-      const physicalQty = submittedById.get(item.id)!;
-      return {
-        ...item,
-        physicalQty,
-        difference: physicalQty - item.systemQty,
-      };
-    });
-    const adjustedItems = finalItems.filter((item) => item.difference !== 0);
     const completedAt = new Date();
+    let adjustedCount = 0;
+    let finalItemCount = 0;
 
     await prisma.$transaction(async (tx) => {
       // Klaim status lebih dulu. Jika ada request finalisasi kedua, hanya satu yang menang.
@@ -85,7 +81,20 @@ export async function POST(
       });
       if (claimed.count !== 1) throw new OpnameAlreadyCompletedError();
 
-      await tx.$executeRaw(buildBulkOpnameItemUpdate(id, submittedItems));
+      if (!useSaved) {
+        await tx.$executeRaw(buildBulkOpnameItemUpdate(id, submittedItems));
+      }
+
+      // Selalu baca seluruh nilai tersimpan setelah status berhasil diklaim. Untuk mode
+      // useSaved, ini memastikan halaman lain tidak dianggap kosong/terlewat dan klaim
+      // status ikut rollback bila masih ada nilai null.
+      const storedItems = await tx.stockOpnameItem.findMany({
+        where: { opnameId: id },
+        select: { id: true, productId: true, systemQty: true, physicalQty: true },
+      });
+      const { finalItems, adjustedItems } = prepareSavedOpnameItems(storedItems);
+      adjustedCount = adjustedItems.length;
+      finalItemCount = finalItems.length;
 
       await setInventoryQuantities(
         tx,
@@ -122,10 +131,16 @@ export async function POST(
 
     return NextResponse.json({
       ok: true,
-      adjustedCount: adjustedItems.length,
-      message: `SO selesai. ${adjustedItems.length} produk disesuaikan dan seluruh ${finalItems.length} stok fisik tersimpan.`,
+      adjustedCount,
+      message: `SO selesai. ${adjustedCount} produk disesuaikan dan seluruh ${finalItemCount} stok fisik tersimpan.`,
     });
   } catch (error) {
+    if (error instanceof SavedOpnameIncompleteError) {
+      return NextResponse.json(
+        { error: `${error.missingCount} produk belum diisi. Lengkapi semuanya sebelum SO diselesaikan.` },
+        { status: 400 }
+      );
+    }
     if (error instanceof OpnameAlreadyCompletedError) {
       return NextResponse.json(
         { error: "SO sudah diselesaikan oleh proses lain. Muat ulang halaman." },

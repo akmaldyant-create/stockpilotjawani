@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use, useCallback, useMemo } from "react";
+import { useState, useEffect, use, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,9 @@ import {
 } from "@/components/ui/table";
 import { ArrowLeft, Search, Printer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { toast } from "sonner";
+import { useDebounce } from "@/hooks/use-debounce";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+import { adjustOpnameSummaryForDirty } from "@/lib/opname-pagination";
 
 // CSS lembar opname cetak (A4 multi-halaman). Lihat catatan: header tabel berulang
 // tiap halaman, baris tidak terpotong, kotak tulis tinggi untuk diisi tangan.
@@ -65,6 +68,8 @@ interface OpnameDetail {
   note: string | null;
   warehouse: { name: string };
   items: OpnameItem[];
+  pagination?: { page: number; limit: number; total: number; totalPages: number };
+  summary?: { totalItems: number; filledCount: number; missingCount: number; diffCount: number };
 }
 
 export default function StockOpnameDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -72,44 +77,64 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   const router = useRouter();
   const [opname, setOpname] = useState<OpnameDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [localQtys, setLocalQtys] = useState<Record<string, string>>({});
+  const debouncedSearch = useDebounce(search, 350);
+  const [dirtyQtys, setDirtyQtys] = useState<Record<string, string>>({});
+  const [originalQtys, setOriginalQtys] = useState<Record<string, string>>({});
+  const [itemMeta, setItemMeta] = useState<Record<string, { systemQty: number; difference: number | null }>>({});
+  const [page, setPage] = useState(1);
   const [saving, setSaving] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [correcting, setCorrecting] = useState(false);
 
+  type SortKey = "sku" | "system" | "physical" | "difference";
+  const [sortKey, setSortKey] = useState<SortKey>("sku");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`/api/opname/${id}`);
-    const data = await res.json();
-    setOpname(data);
-    // Init local qtys from server data
-    const qtys: Record<string, string> = {};
-    for (const item of data.items ?? []) {
-      if (item.physicalQty !== null) {
-        qtys[item.id] = String(item.physicalQty);
+    setLoadError(null);
+    try {
+      const query = new URLSearchParams({
+        page: String(page),
+        limit: "50",
+        sortKey,
+        sortDir,
+      });
+      if (debouncedSearch) query.set("search", debouncedSearch);
+      const res = await fetch(`/api/opname/${id}?${query}`, { cache: "no-store" });
+      let data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Gagal memuat Stock Opname");
+
+      // Kontrak koreksi satu kali sengaja tetap full-set untuk endpoint khusus tersebut.
+      if (data.canCorrectOnce) {
+        const legacyRes = await fetch(`/api/opname/${id}`, { cache: "no-store" });
+        data = await legacyRes.json();
+        if (!legacyRes.ok) throw new Error(data.error ?? "Gagal memuat data koreksi");
       }
+      setOpname(data);
+      if (data.pagination?.page && data.pagination.page !== page) setPage(data.pagination.page);
+
+      const originals: Record<string, string> = {};
+      const metadata: Record<string, { systemQty: number; difference: number | null }> = {};
+      for (const item of data.items ?? []) {
+        originals[item.id] = item.physicalQty === null ? "" : String(item.physicalQty);
+        metadata[item.id] = { systemQty: item.systemQty, difference: item.difference };
+      }
+      setOriginalQtys((previous) => ({ ...previous, ...originals }));
+      setItemMeta((previous) => ({ ...previous, ...metadata }));
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Gagal memuat Stock Opname");
+    } finally {
+      setLoading(false);
     }
-    setLocalQtys(qtys);
-    setLoading(false);
-  }, [id]);
+  }, [id, page, debouncedSearch, sortKey, sortDir]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const filteredItems = useMemo(() => {
-    if (!opname) return [];
-    if (!search) return opname.items;
-    const q = search.toLowerCase();
-    return opname.items.filter(
-      (i) => i.product.sku.toLowerCase().includes(q) || i.product.name.toLowerCase().includes(q)
-    );
-  }, [opname, search]);
-
-  type SortKey = "system" | "physical" | "selisih";
-  const [sortKey, setSortKey] = useState<SortKey | null>(null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-
   function toggleSort(key: SortKey) {
+    setPage(1);
     if (sortKey === key) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -118,28 +143,14 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
     }
   }
 
-  const sortedItems = useMemo(() => {
-    if (!sortKey) return filteredItems;
-    const valOf = (item: OpnameItem): number | null => {
-      const lv = localQtys[item.id] ?? "";
-      const n = lv !== "" ? parseInt(lv) : NaN;
-      const phys = Number.isNaN(n) ? null : n;
-      if (sortKey === "system") return item.systemQty;
-      if (sortKey === "physical") return phys;
-      return phys !== null ? phys - item.systemQty : null; // selisih
-    };
-    return [...filteredItems].sort((a, b) => {
-      const va = valOf(a);
-      const vb = valOf(b);
-      if (va === null && vb === null) return 0;
-      if (va === null) return 1; // baris kosong selalu di bawah
-      if (vb === null) return -1;
-      return sortDir === "asc" ? va - vb : vb - va;
-    });
-    // localQtys sengaja TIDAK masuk deps: urutan di-snapshot saat klik header / ubah search,
-    // biar baris gak loncat pas lagi ngetik stok fisik (nilai per baris tetap live di render).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredItems, sortKey, sortDir]);
+  const sortedItems = opname?.items ?? [];
+  const baseSummary = opname?.summary ?? {
+    totalItems: opname?.items.length ?? 0,
+    filledCount: opname?.items.filter((item) => item.physicalQty !== null).length ?? 0,
+    missingCount: opname?.items.filter((item) => item.physicalQty === null).length ?? 0,
+    diffCount: opname?.items.filter((item) => item.difference !== null && item.difference !== 0).length ?? 0,
+  };
+  const adjustedSummary = adjustOpnameSummaryForDirty(baseSummary, dirtyQtys, originalQtys, itemMeta);
 
   const sortIcon = (key: SortKey) =>
     sortKey !== key ? (
@@ -153,7 +164,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   function buildSubmittedItems() {
     if (!opname) return [];
     return opname.items.map((item) => {
-      const qty = localQtys[item.id] ?? "";
+      const qty = dirtyQtys[item.id] ?? originalQtys[item.id] ?? "";
       return {
         id: item.id,
         physicalQty: qty !== "" ? parseInt(qty) : null,
@@ -161,11 +172,22 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
     });
   }
 
-  // Save batch of items
-  async function handleSave() {
+  async function saveDirty(showToast = true) {
+    const entries = Object.entries(dirtyQtys);
+    if (entries.length === 0) {
+      if (showToast) toast.success("Tidak ada perubahan baru");
+      return true;
+    }
+    if (entries.some(([, value]) => value !== "" && !/^\d+$/.test(value))) {
+      toast.error("Stok fisik harus berupa bilangan bulat minimal 0");
+      return false;
+    }
     setSaving(true);
     try {
-      const items = buildSubmittedItems();
+      const items = entries.map(([itemId, qty]) => ({
+        id: itemId,
+        physicalQty: qty === "" ? null : Number.parseInt(qty, 10),
+      }));
       const res = await fetch(`/api/opname/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -173,27 +195,44 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Gagal menyimpan");
-      toast.success("Data tersimpan");
-      fetchData(); // Refresh to get updated differences
+      setDirtyQtys((current) => {
+        const next = { ...current };
+        for (const [itemId, submittedValue] of entries) {
+          if (next[itemId] === submittedValue) delete next[itemId];
+        }
+        return next;
+      });
+      if (showToast) toast.success(`${data.savedCount} perubahan tersimpan`);
+      await fetchData();
+      return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal menyimpan");
+      return false;
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
+  }
+
+  async function handleSave() {
+    await saveDirty(true);
   }
 
   // Cetak lembar opname (semua SKU) untuk diisi tangan keliling gudang.
   // Stok Sistem tercetak sebagai pembanding; kolom Stok Fisik dikosongkan untuk diisi tangan.
   // Selisih sengaja tidak dicetak — dihitung otomatis oleh app saat staff input stok fisik.
-  function printOpnameSheet() {
+  async function printOpnameSheet() {
     if (!opname) return;
-    const rows = [...opname.items].sort((a, b) => a.product.sku.localeCompare(b.product.sku));
-    if (rows.length === 0) { toast.error("Tidak ada produk untuk dicetak"); return; }
-
     const printWindow = window.open("", "_blank");
     if (!printWindow) { toast.error("Popup diblokir — izinkan popup untuk mencetak"); return; }
+    printWindow.document.write("<p style=\"font-family:sans-serif;padding:24px\">Menyiapkan lembar Stock Opname…</p>");
+    const response = await fetch(`/api/opname/${id}?view=print`, { cache: "no-store" });
+    const printData = await response.json().catch(() => ({}));
+    if (!response.ok) { printWindow.close(); toast.error(printData.error ?? "Gagal mengambil data cetak"); return; }
+    const rows = printData.items as OpnameItem[];
+    if (rows.length === 0) { printWindow.close(); toast.error("Tidak ada produk untuk dicetak"); return; }
 
-    const wh = escHtml(opname.warehouse.name);
-    const tgl = new Date(opname.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+    const wh = escHtml(printData.warehouse.name);
+    const tgl = new Date(printData.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
     const cetak = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
     const bodyRows = rows.map((it, i) => `<tr>
@@ -204,6 +243,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       <td class="writebox c-fis"></td>
     </tr>`).join("");
 
+    printWindow.document.open();
     printWindow.document.write(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Lembar Stock Opname - ${wh}</title>
 <style>${OPNAME_PRINT_CSS}</style></head><body>
@@ -234,7 +274,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
 
   async function handleComplete() {
     if (!opname) return;
-    const missingCount = opname.items.filter((item) => (localQtys[item.id] ?? "") === "").length;
+    const missingCount = adjustedSummary.missingCount;
     if (missingCount > 0) {
       toast.error(`${missingCount} produk belum diisi. Lengkapi semuanya sebelum menyelesaikan SO.`);
       return;
@@ -243,11 +283,14 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
     if (!confirm("KONFIRMASI ULANG: Yakin selesaikan SO sekarang?")) return;
     setCompleting(true);
     try {
-      // Simpan seluruh qty + finalisasi dalam satu request/transaksi atomik.
+      if (!(await saveDirty(false))) {
+        setCompleting(false);
+        return;
+      }
       const res = await fetch(`/api/opname/${id}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: buildSubmittedItems() }),
+        body: JSON.stringify({ useSaved: true }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -261,7 +304,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
 
   async function handleCorrectOnce() {
     if (!opname?.canCorrectOnce) return;
-    const missingCount = opname.items.filter((item) => (localQtys[item.id] ?? "") === "").length;
+    const missingCount = opname.items.filter((item) => (dirtyQtys[item.id] ?? originalQtys[item.id] ?? "") === "").length;
     if (missingCount > 0) {
       toast.error(`${missingCount} produk belum diisi. Lengkapi semuanya sebelum mengunci koreksi.`);
       return;
@@ -286,19 +329,28 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
     setCorrecting(false);
   }
 
-  if (loading) return <div className="text-muted-foreground py-8 text-center">Memuat data...</div>;
+  if (loading && !opname) return <div className="text-muted-foreground py-8 text-center">Memuat data...</div>;
+  if (loadError && !opname) return <div className="py-8 text-center"><p className="text-danger">{loadError}</p><Button variant="outline" className="mt-3" onClick={() => void fetchData()}>Coba lagi</Button></div>;
   if (!opname) return <div className="text-destructive">SO tidak ditemukan</div>;
 
-  const totalItems = opname.items.length;
-  const filledCount = opname.items.filter((item) => (localQtys[item.id] ?? "") !== "").length;
-  const missingCount = totalItems - filledCount;
-  const diffItems = opname.items.filter((i) => i.difference !== null && i.difference !== 0);
+  const totalItems = adjustedSummary.totalItems;
+  const filledCount = adjustedSummary.filledCount;
+  const missingCount = adjustedSummary.missingCount;
+  const diffCount = adjustedSummary.diffCount;
   const isDraft = opname.status === "DRAFT";
   const canCorrectOnce = opname.canCorrectOnce;
   const isEditable = isDraft || canCorrectOnce;
 
   return (
     <div className="space-y-5">
+      {loadError && (
+        <Card className="border-danger/40 bg-danger-muted/40">
+          <CardContent className="flex items-center justify-between gap-3 py-3">
+            <p className="text-sm text-danger">{loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void fetchData()}>Coba lagi</Button>
+          </CardContent>
+        </Card>
+      )}
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
@@ -374,10 +426,10 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             )}
           </CardContent>
         </Card>
-        <Card className={`${diffItems.length > 0 ? "border-danger-border bg-danger-muted/50" : "border-border/60"}`}>
+        <Card className={`${diffCount > 0 ? "border-danger-border bg-danger-muted/50" : "border-border/60"}`}>
           <CardContent className="pt-5 pb-4">
-            <p className={`text-xs ${diffItems.length > 0 ? "text-danger" : "text-muted-foreground"}`}>Produk Berselisih</p>
-            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${diffItems.length > 0 ? "text-danger" : ""}`}>{diffItems.length}</p>
+            <p className={`text-xs ${diffCount > 0 ? "text-danger" : "text-muted-foreground"}`}>Produk Berselisih</p>
+            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${diffCount > 0 ? "text-danger" : ""}`}>{diffCount}</p>
           </CardContent>
         </Card>
       </div>
@@ -385,7 +437,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       {/* Search */}
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-        <Input placeholder="Cari SKU / nama..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+        <Input placeholder="Cari SKU / nama..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="pl-8 h-9 text-sm" />
       </div>
 
       {/* Table */}
@@ -409,22 +461,22 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                     </button>
                   </TableHead>
                   <TableHead className="hidden md:table-cell sticky top-0 z-10 bg-muted border-b text-right">
-                    <button type="button" onClick={() => toggleSort("selisih")} className="inline-flex items-center gap-1 hover:text-foreground">
-                      Selisih {sortIcon("selisih")}
+                    <button type="button" onClick={() => toggleSort("difference")} className="inline-flex items-center gap-1 hover:text-foreground">
+                      Selisih {sortIcon("difference")}
                     </button>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sortedItems.map((item, idx) => {
-                  const localVal = localQtys[item.id] ?? "";
+                  const localVal = dirtyQtys[item.id] ?? originalQtys[item.id] ?? (item.physicalQty === null ? "" : String(item.physicalQty));
                   const physQty = localVal !== "" ? parseInt(localVal) : null;
                   const diff = physQty !== null ? physQty - item.systemQty : null;
                   const hasDiff = diff !== null && diff !== 0;
 
                   return (
                     <TableRow key={item.id} className={hasDiff ? "bg-warning-muted/50" : ""}>
-                      <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{((opname.pagination?.page ?? 1) - 1) * (opname.pagination?.limit ?? 50) + idx + 1}</TableCell>
                       <TableCell className="font-mono text-xs text-primary whitespace-nowrap">{item.product.sku}</TableCell>
                       <TableCell className="text-sm">{item.product.name}</TableCell>
                       <TableCell className="text-right font-medium">{item.systemQty}</TableCell>
@@ -435,7 +487,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                             inputMode="numeric"
                             min={0}
                             value={localVal}
-                            onChange={(e) => setLocalQtys((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                            onChange={(e) => setDirtyQtys((prev) => ({ ...prev, [item.id]: e.target.value }))}
                             placeholder="-"
                             className={`w-20 h-8 text-right text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-warning bg-warning-muted font-semibold" : localVal !== "" ? "border-success bg-success-muted" : "border-input"}`}
                           />
@@ -464,6 +516,17 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
               </TableBody>
             </Table>
           </div>
+          {opname.pagination && (
+            <PaginationControls
+              page={opname.pagination.page}
+              totalPages={opname.pagination.totalPages}
+              total={opname.pagination.total}
+              limit={opname.pagination.limit}
+              itemLabel="produk"
+              disabled={loading}
+              onPageChange={setPage}
+            />
+          )}
         </CardContent>
       </Card>
     </div>

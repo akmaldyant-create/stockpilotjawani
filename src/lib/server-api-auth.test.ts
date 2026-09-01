@@ -33,11 +33,12 @@ test("CRON_SECRET hanya membuka endpoint GET cron yang dikenal", () => {
   assert.equal(isCronBearerRequest(request("/api/users", "DELETE", "cron-test")), false);
 });
 
-test("token write JDM hanya membuka POST endpoint provisioning khusus", () => {
+test("token write JDM hanya membuka POST dan DELETE endpoint provisioning khusus", () => {
   process.env.STOCKPILOT_JDM_WRITE_TOKEN = "jdm-write-test";
   const path = "/api/integrations/jdm/product-provisioning";
 
   assert.equal(isJdmProductProvisioningRequest(request(path, "POST", "jdm-write-test")), true);
+  assert.equal(isJdmProductProvisioningRequest(request(path, "DELETE", "jdm-write-test")), true);
   assert.equal(isJdmProductProvisioningRequest(request(path, "GET", "jdm-write-test")), false);
   assert.equal(isJdmProductProvisioningRequest(request("/api/products", "POST", "jdm-write-test")), false);
   assert.equal(isJdmProductProvisioningRequest(request(path, "POST", "wrong")), false);

@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   jdmProvisioningPayloadHash,
+  jdmProductDeletionPayloadHash,
+  normalizeJdmProductDeletionBody,
   normalizeJdmProvisioningBody,
   stockpilotJdmWriteMode,
 } from "./jdm-product-provisioning";
@@ -114,4 +116,51 @@ test("lookup provisioning menerima casing SKU legacy yang berbeda", async () => 
   assert.match(source, /findFirst\([\s\S]*equals: requested\.sku, mode: "insensitive"/);
   assert.match(source, /existingComponents[\s\S]*mode: "insensitive"/);
   assert.match(source, /product\.sku\.toUpperCase\(\)/);
+});
+
+test("payload penghapusan dinormalisasi dan hash stabil", () => {
+  const first = normalizeJdmProductDeletionBody({
+    idempotencyKey: "product-test:delete-1",
+    sourceProductId: "product-1",
+    sourceTestId: "test-1",
+    physicalSkus: ["kcm-ovl-b", "KCM-OVL-a"],
+    offerSkus: ["of-kcm-b", "OF-KCM-A"],
+  });
+  const second = normalizeJdmProductDeletionBody({
+    idempotencyKey: "product-test:delete-1",
+    sourceProductId: "product-1",
+    sourceTestId: "test-1",
+    physicalSkus: ["KCM-OVL-A", "KCM-OVL-B"],
+    offerSkus: ["OF-KCM-A", "OF-KCM-B"],
+  });
+  assert.deepEqual(first.physicalSkus, ["KCM-OVL-A", "KCM-OVL-B"]);
+  assert.equal(jdmProductDeletionPayloadHash(first), jdmProductDeletionPayloadHash(second));
+});
+
+test("payload penghapusan menolak SKU duplikat dan SKU fisik sebagai offer", () => {
+  const base = {
+    idempotencyKey: "product-test:delete-1",
+    sourceProductId: "product-1",
+    sourceTestId: "test-1",
+    physicalSkus: ["KCM-OVL"],
+    offerSkus: ["OF-KCM-OVL"],
+  };
+  assert.throws(
+    () => normalizeJdmProductDeletionBody({ ...base, physicalSkus: ["KCM-OVL", "kcm-ovl"] }),
+    /tidak boleh duplikat/,
+  );
+  assert.throws(
+    () => normalizeJdmProductDeletionBody({ ...base, offerSkus: ["kcm-ovl"] }),
+    /harus berbeda/,
+  );
+});
+
+test("route penghapusan memeriksa kepemilikan, stok, sejarah, dan readback", async () => {
+  const source = await routeSource;
+  assert.match(source, /sourceSystem !== "jdm-ads"/);
+  assert.match(source, /sourceExternalId !== productExternalId/);
+  assert.match(source, /inventory\.some\(\(row\) => row\.quantity !== 0\)/);
+  assert.match(source, /PRODUCT_USAGE_RELATIONS/);
+  assert.match(source, /readbackProducts/);
+  assert.match(source, /readbackMappings/);
 });

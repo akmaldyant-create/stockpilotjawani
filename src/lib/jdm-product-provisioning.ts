@@ -38,7 +38,16 @@ const requestSchema = z.object({
   offers: z.array(offerSchema).max(100).optional().default([]),
 });
 
+const deletionRequestSchema = z.object({
+  idempotencyKey: z.string().trim().min(8).max(200),
+  sourceProductId: z.string().trim().min(1).max(200),
+  sourceTestId: z.string().trim().min(1).max(200),
+  physicalSkus: z.array(skuSchema).min(1).max(100),
+  offerSkus: z.array(skuSchema).max(100).optional().default([]),
+});
+
 export type JdmProvisioningRequest = z.infer<typeof requestSchema>;
+export type JdmProductDeletionRequest = z.infer<typeof deletionRequestSchema>;
 
 function upper(value: string) {
   return value.trim().toUpperCase();
@@ -127,6 +136,22 @@ export function normalizeJdmProvisioningBody(value: unknown): JdmProvisioningReq
 
 export function jdmProvisioningPayloadHash(input: JdmProvisioningRequest) {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+export function normalizeJdmProductDeletionBody(value: unknown): JdmProductDeletionRequest {
+  const parsed = deletionRequestSchema.parse(value);
+  const physicalSkus = parsed.physicalSkus.map(upper).sort();
+  const offerSkus = parsed.offerSkus.map(upper).sort();
+  if (!unique(physicalSkus)) throw new Error("SKU produk fisik tidak boleh duplikat");
+  if (!unique(offerSkus)) throw new Error("SKU offer Scalev tidak boleh duplikat");
+  if (physicalSkus.some((sku) => offerSkus.includes(sku))) {
+    throw new Error("SKU offer Scalev harus berbeda dari SKU produk fisik StockPilot");
+  }
+  return { ...parsed, physicalSkus, offerSkus };
+}
+
+export function jdmProductDeletionPayloadHash(input: JdmProductDeletionRequest) {
+  return createHash("sha256").update(JSON.stringify({ operation: "delete", ...input })).digest("hex");
 }
 
 export function stockpilotJdmWriteMode() {

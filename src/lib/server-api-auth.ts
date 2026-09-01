@@ -34,12 +34,13 @@ export function isStockpilotReadOnlyRequest(request: ServerApiRequest): boolean 
 }
 
 /**
- * Token write JDM hanya melewati satu endpoint POST khusus provisioning.
+ * Token write JDM hanya melewati satu endpoint khusus provisioning dan
+ * penghapusan artefak yang sebelumnya dibuat oleh provisioning tersebut.
  * Route handler tujuan wajib memeriksa token yang sama sekali lagi.
  */
 export function isJdmProductProvisioningRequest(request: ServerApiRequest): boolean {
   return (
-    request.method === "POST" &&
+    (request.method === "POST" || request.method === "DELETE") &&
     requestPath(request) === "/api/integrations/jdm/product-provisioning" &&
     matchesConfiguredBearer(request, process.env.STOCKPILOT_JDM_WRITE_TOKEN)
   );

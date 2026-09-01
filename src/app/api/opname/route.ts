@@ -2,99 +2,128 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 import { getHppMap } from "@/lib/hpp";
+import { paginationMeta, parsePositiveInt } from "@/lib/pagination";
+import type { Prisma } from "@prisma/client";
 
 export const maxDuration = 30;
 
-// GET — List SO sessions (with optional pagination)
+// GET — List SO sessions. Pemanggil tanpa page/limit tetap menerima array legacy.
 export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const paginated = searchParams.has("page") || searchParams.has("limit");
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
-    const pageParam = searchParams.get("page");
-    const limitParam = searchParams.get("limit");
-    const paginated = pageParam !== null || limitParam !== null;
 
-    const where: Record<string, unknown> = {};
-    if (status) where.status = status;
+    const where: Prisma.StockOpnameWhereInput = {};
+    if (status === "DRAFT" || status === "COMPLETED") where.status = status;
     if (warehouseId) where.warehouseId = warehouseId;
-
-    const hppMap = await getHppMap(); // avg HPP per produk buat nilai selisih dalam Rupiah
-
-    const include = {
-      warehouse: { select: { name: true } },
-      _count: { select: { items: true } },
-      items: { select: { physicalQty: true, difference: true, productId: true } },
-    };
-
-    function mapOpname(o: {
-      id: string;
-      warehouseId: string;
-      warehouse: { name: string };
-      date: Date;
-      status: string;
-      startedAt: Date | null;
-      completedAt: Date | null;
-      note: string | null;
-      _count: { items: number };
-      items: { physicalQty: number | null; difference: number | null; productId: string }[];
-    }) {
-      const filledCount = o.items.filter((i) => i.physicalQty !== null).length;
-      const totalDiff = o.items.reduce((s, i) => s + (i.difference ?? 0), 0);
-      const totalDiffRp = o.items.reduce((s, i) => s + (i.difference ?? 0) * (hppMap[i.productId] ?? 0), 0);
-      const diffCount = o.items.filter((i) => i.difference !== null && i.difference !== 0).length;
-      // Produk yang punya selisih tapi HPP-nya 0 → nilai Rp-nya gak ke-hitung (total jadi understated).
-      const noHppCount = o.items.filter((i) => (i.difference ?? 0) !== 0 && (hppMap[i.productId] ?? 0) === 0).length;
-      return {
-        id: o.id,
-        warehouseId: o.warehouseId,
-        warehouseName: o.warehouse.name,
-        date: o.date,
-        status: o.status,
-        startedAt: o.startedAt,
-        completedAt: o.completedAt,
-        note: o.note,
-        totalItems: o._count.items,
-        filledCount,
-        totalDifference: totalDiff,
-        totalDifferenceRp: totalDiffRp,
-        noHppCount,
-        diffCount,
-      };
-    }
-
-    if (paginated) {
-      const page = Math.max(1, parseInt(pageParam ?? "1") || 1);
-      const limit = Math.max(1, Math.min(200, parseInt(limitParam ?? "50") || 50));
-      const skip = (page - 1) * limit;
-
-      const [opnames, total] = await Promise.all([
-        prisma.stockOpname.findMany({
-          where,
-          include,
-          orderBy: { createdAt: "desc" },
-          skip,
-          take: limit,
-        }),
-        prisma.stockOpname.count({ where }),
-      ]);
-
-      return NextResponse.json({ data: opnames.map(mapOpname), total, page, limit });
-    }
+    const [total, statusGroups] = await Promise.all([
+      prisma.stockOpname.count({ where }),
+      prisma.stockOpname.groupBy({ by: ["status"], where, _count: { _all: true } }),
+    ]);
+    const requestedPage = parsePositiveInt(searchParams.get("page"), 1);
+    const limit = paginated ? Math.min(100, parsePositiveInt(searchParams.get("limit"), 50)) : Math.max(1, total);
+    const pagination = paginationMeta(requestedPage, limit, total);
 
     const opnames = await prisma.stockOpname.findMany({
       where,
-      include,
+      select: {
+        id: true,
+        warehouseId: true,
+        warehouse: { select: { name: true } },
+        date: true,
+        status: true,
+        startedAt: true,
+        completedAt: true,
+        note: true,
+        _count: { select: { items: true } },
+      },
       orderBy: { createdAt: "desc" },
+      skip: pagination.skip,
+      take: pagination.limit,
     });
 
-    return NextResponse.json(opnames.map(mapOpname));
+    const ids = opnames.map((item) => item.id);
+    const [filledGroups, differenceGroups, differenceItems] = ids.length
+      ? await Promise.all([
+          prisma.stockOpnameItem.groupBy({
+            by: ["opnameId"],
+            where: { opnameId: { in: ids }, physicalQty: { not: null } },
+            _count: { _all: true },
+          }),
+          prisma.stockOpnameItem.groupBy({
+            by: ["opnameId"],
+            where: { opnameId: { in: ids }, difference: { not: 0 } },
+            _count: { _all: true },
+            _sum: { difference: true },
+          }),
+          prisma.stockOpnameItem.findMany({
+            where: { opnameId: { in: ids }, difference: { not: 0 } },
+            select: { opnameId: true, productId: true, difference: true },
+          }),
+        ])
+      : [[], [], []];
+
+    const hppMap = differenceItems.length > 0 ? await getHppMap() : {};
+    const filledById = new Map(filledGroups.map((item) => [item.opnameId, item._count._all]));
+    const differenceById = new Map(differenceGroups.map((item) => [item.opnameId, item]));
+    const differenceRpById = new Map<string, number>();
+    const noHppById = new Map<string, number>();
+    for (const item of differenceItems) {
+      const difference = item.difference ?? 0;
+      const hpp = hppMap[item.productId] ?? 0;
+      differenceRpById.set(item.opnameId, (differenceRpById.get(item.opnameId) ?? 0) + difference * hpp);
+      if (hpp === 0) noHppById.set(item.opnameId, (noHppById.get(item.opnameId) ?? 0) + 1);
+    }
+
+    const data = opnames.map((opname) => {
+      const difference = differenceById.get(opname.id);
+      return {
+        id: opname.id,
+        warehouseId: opname.warehouseId,
+        warehouseName: opname.warehouse.name,
+        date: opname.date,
+        status: opname.status,
+        startedAt: opname.startedAt,
+        completedAt: opname.completedAt,
+        note: opname.note,
+        totalItems: opname._count.items,
+        filledCount: filledById.get(opname.id) ?? 0,
+        totalDifference: difference?._sum.difference ?? 0,
+        totalDifferenceRp: differenceRpById.get(opname.id) ?? 0,
+        noHppCount: noHppById.get(opname.id) ?? 0,
+        diffCount: difference?._count._all ?? 0,
+      };
+    });
+
+    if (!paginated) return NextResponse.json(data);
+
+    const statusCounts = Object.fromEntries(statusGroups.map((item) => [item.status, item._count._all]));
+    const metadata = {
+      page: pagination.page,
+      limit: pagination.limit,
+      total: pagination.total,
+      totalPages: pagination.totalPages,
+    };
+    return NextResponse.json({
+      data,
+      ...metadata,
+      summary: {
+        total,
+        draft: statusCounts.DRAFT ?? 0,
+        completed: statusCounts.COMPLETED ?? 0,
+      },
+    });
   } catch (error) {
     console.error("Opname GET error:", error);
-    return NextResponse.json([], { status: 503 });
+    return NextResponse.json(
+      paginated ? { error: "Gagal mengambil riwayat Stock Opname" } : [],
+      { status: 503 },
+    );
   }
 }
 

@@ -5,7 +5,7 @@ import {
   ScalevSyncDateError,
   wibDateString,
   wibYesterdayString,
-} from "./scalev-sync-date.ts";
+} from "./scalev-sync-date";
 
 const NOW = new Date("2026-08-29T10:00:00.000Z"); // 17:00 WIB
 

@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canAccessPath } from "./features.ts";
+import { canAccessPath } from "./features";
 
 test("fitur mapping boleh POST tarik closing Scalev", () => {
   assert.equal(canAccessPath(["mapping"], "/api/scalev/sync", "POST"), true);
+});
+
+test("fitur mapping boleh GET endpoint baca terpaginasinya", () => {
+  assert.equal(canAccessPath(["mapping"], "/api/mapping", "GET"), true);
+  assert.equal(canAccessPath(["mapping"], "/api/mapping", "POST"), false);
 });
 
 test("fitur mapping tidak membuka pengaturan toko Scalev", () => {

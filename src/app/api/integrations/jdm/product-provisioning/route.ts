@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isJdmProductProvisioningRequest } from "@/lib/server-api-auth";
 import {
+  cachedProvisioningStillPresent,
   jdmProvisioningPayloadHash,
   jdmProductDeletionPayloadHash,
   normalizeJdmProductDeletionBody,
@@ -312,11 +313,6 @@ export async function POST(request: NextRequest) {
           "Idempotency key sudah pernah digunakan untuk payload yang berbeda",
         );
       }
-      if (previous.status === "SUCCEEDED" && previous.response) {
-        return NextResponse.json(previous.response, {
-          headers: { "Cache-Control": "private, no-store" },
-        });
-      }
       if (previous.status === "PROCESSING") {
         return NextResponse.json(
           { error: "Provisioning dengan idempotency key ini masih diproses" },
@@ -326,6 +322,23 @@ export async function POST(request: NextRequest) {
     }
 
     const inspection = await inspectProvisioning(input);
+    if (
+      previous?.status === "SUCCEEDED"
+      && previous.response
+      && cachedProvisioningStillPresent({
+        phase: input.phase,
+        requestedPhysicalSkus: input.physicalProducts.map((product) => product.sku),
+        existingPhysicalSkus: inspection.products.map((product) => product.sku),
+        requestedOfferSkus: input.offers.map((offer) => offer.offerSku),
+        existingOfferSkus: inspection.mappings.flatMap((mapping) =>
+          mapping.offerSku ? [mapping.offerSku] : [],
+        ),
+      })
+    ) {
+      return NextResponse.json(previous.response, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     if (input.validateOnly || stockpilotJdmWriteMode() !== "live") {
       return NextResponse.json({
         mode: "dry-run",
@@ -345,12 +358,7 @@ export async function POST(request: NextRequest) {
       }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
-    if (previous?.status === "FAILED") {
-      await prisma.jdmProvisioningAttempt.update({
-        where: { idempotencyKey: input.idempotencyKey },
-        data: { status: "PROCESSING", errorMessage: null },
-      });
-    } else if (!previous) {
+    if (!previous) {
       await prisma.jdmProvisioningAttempt.create({
         data: {
           idempotencyKey: input.idempotencyKey,
@@ -360,6 +368,11 @@ export async function POST(request: NextRequest) {
           payloadHash,
           status: "PROCESSING",
         },
+      });
+    } else if (previous.status === "FAILED" || previous.status === "SUCCEEDED") {
+      await prisma.jdmProvisioningAttempt.update({
+        where: { idempotencyKey: input.idempotencyKey },
+        data: { status: "PROCESSING", errorMessage: null },
       });
     }
 

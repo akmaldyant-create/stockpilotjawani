@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
+  cachedProvisioningStillPresent,
   jdmProvisioningPayloadHash,
   jdmProductDeletionPayloadHash,
   normalizeJdmProductDeletionBody,
@@ -163,4 +164,50 @@ test("route penghapusan memeriksa kepemilikan, stok, sejarah, dan readback", asy
   assert.match(source, /PRODUCT_USAGE_RELATIONS/);
   assert.match(source, /readbackProducts/);
   assert.match(source, /readbackMappings/);
+});
+
+test("nota SUCCEEDED hanya diulang jika SKU fisik masih ada", () => {
+  assert.equal(cachedProvisioningStillPresent({
+    phase: "physical",
+    requestedPhysicalSkus: ["KCN-BIG"],
+    existingPhysicalSkus: ["kcn-big"],
+    requestedOfferSkus: [],
+    existingOfferSkus: [],
+  }), true);
+  assert.equal(cachedProvisioningStillPresent({
+    phase: "physical",
+    requestedPhysicalSkus: ["KCN-BIG"],
+    existingPhysicalSkus: [],
+    requestedOfferSkus: [],
+    existingOfferSkus: [],
+  }), false);
+});
+
+test("nota mapping SUCCEEDED tidak diulang jika offer sudah hilang", () => {
+  assert.equal(cachedProvisioningStillPresent({
+    phase: "mapping",
+    requestedPhysicalSkus: ["KCN-BIG"],
+    existingPhysicalSkus: ["KCN-BIG"],
+    requestedOfferSkus: ["OFR-KCN-BIG"],
+    existingOfferSkus: ["OFR-KCN-BIG"],
+  }), true);
+  assert.equal(cachedProvisioningStillPresent({
+    phase: "mapping",
+    requestedPhysicalSkus: ["KCN-BIG"],
+    existingPhysicalSkus: ["KCN-BIG"],
+    requestedOfferSkus: ["OFR-KCN-BIG"],
+    existingOfferSkus: [],
+  }), false);
+});
+
+test("POST memeriksa rak sebelum mengembalikan nota SUCCEEDED", async () => {
+  const source = await routeSource;
+  assert.match(
+    source,
+    /const inspection = await inspectProvisioning\(input\)[\s\S]*previous\?\.status === "SUCCEEDED"[\s\S]*cachedProvisioningStillPresent/,
+  );
+  assert.match(
+    source,
+    /previous\.status === "FAILED" \|\| previous\.status === "SUCCEEDED"[\s\S]*status: "PROCESSING"/,
+  );
 });

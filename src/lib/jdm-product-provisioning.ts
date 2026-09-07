@@ -157,3 +157,28 @@ export function jdmProductDeletionPayloadHash(input: JdmProductDeletionRequest) 
 export function stockpilotJdmWriteMode() {
   return process.env.STOCKPILOT_JDM_WRITE_MODE === "live" ? "live" : "dry-run";
 }
+
+function upperSku(value: string) {
+  return value.trim().toUpperCase();
+}
+
+export function cachedProvisioningStillPresent(input: {
+  phase: JdmProvisioningRequest["phase"];
+  requestedPhysicalSkus: readonly string[];
+  existingPhysicalSkus: readonly string[];
+  requestedOfferSkus?: readonly string[];
+  existingOfferSkus?: readonly string[];
+}): boolean {
+  const existingPhysical = new Set(input.existingPhysicalSkus.map(upperSku).filter(Boolean));
+  if (
+    input.requestedPhysicalSkus.length === 0
+    || !input.requestedPhysicalSkus.every((sku) => existingPhysical.has(upperSku(sku)))
+  ) {
+    return false;
+  }
+  if (input.phase === "physical") return true;
+  const existingOffers = new Set((input.existingOfferSkus ?? []).map(upperSku).filter(Boolean));
+  const requestedOffers = input.requestedOfferSkus ?? [];
+  return requestedOffers.length > 0
+    && requestedOffers.every((sku) => existingOffers.has(upperSku(sku)));
+}

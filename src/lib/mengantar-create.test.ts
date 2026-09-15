@@ -5,6 +5,7 @@ import {
   buildMengantarPayment,
   buildPickupTimeBody,
   findMatchingPickupTimeSlot,
+  formatMengantarParcelContent,
   MengantarError,
   normalizeMengantarPhone,
   planMengantarPickup,
@@ -27,6 +28,44 @@ test("total bayar nol ditolak sebelum request dibuat", () => {
 test("nomor +62 dinormalisasi menjadi digit Public API", () => {
   assert.equal(normalizeMengantarPhone("+62 812-3456-7890"), "6281234567890");
   assert.throws(() => normalizeMengantarPhone("123"), MengantarError);
+});
+
+test("Isi Paket memakai qty per barang dari lineItems", () => {
+  assert.equal(
+    formatMengantarParcelContent([
+      { name: "TOPI AGUSTUSAN Bordir - Topi Baseball Hitam", qty: 1 },
+      { name: "TOPI AGUSTUSAN Bordir - Topi Baseball Merah", qty: 2 },
+    ]),
+    "TOPI AGUSTUSAN Bordir - Topi Baseball Hitam (1 Pcs), TOPI AGUSTUSAN Bordir - Topi Baseball Merah (2 Pcs)",
+  );
+});
+
+test("satu barang qty 1 tetap menuliskan (1 Pcs)", () => {
+  assert.equal(formatMengantarParcelContent([{ name: "Produk A", qty: 1 }]), "Produk A (1 Pcs)");
+});
+
+test("lineItems kosong memakai fallback goodsDesc", () => {
+  assert.equal(formatMengantarParcelContent([], "Produk Lama"), "Produk Lama");
+  assert.equal(formatMengantarParcelContent(null, "  "), "-");
+  assert.equal(formatMengantarParcelContent(undefined, null), "-");
+});
+
+test("akhiran (N Pcs) lama diganti qty lineItems, tidak didobel", () => {
+  assert.equal(
+    formatMengantarParcelContent([{ name: "Produk A (1 Pcs)", qty: 2 }]),
+    "Produk A (2 Pcs)",
+  );
+});
+
+test("baris qty 0 atau nama kosong dilewati", () => {
+  assert.equal(
+    formatMengantarParcelContent([
+      { name: "Produk A", qty: 0 },
+      { name: "  ", qty: 2 },
+      { name: "Produk B", qty: 3 },
+    ]),
+    "Produk B (3 Pcs)",
+  );
 });
 
 test("body create memakai JSON Public API dan address _id", () => {

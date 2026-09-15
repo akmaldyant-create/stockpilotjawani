@@ -354,6 +354,36 @@ export function buildMengantarPayment(isCod: boolean, totalPayment: number): { C
   return isCod ? { COD: normalized } : { goodsValue: normalized };
 }
 
+const PCS_SUFFIX = /\s*\(\d+\s*Pcs\)\s*$/i;
+
+function parcelLineItems(lineItems: unknown): { name: string; qty: number }[] {
+  if (!Array.isArray(lineItems)) return [];
+  const items: { name: string; qty: number }[] = [];
+  for (const raw of lineItems) {
+    if (!raw || typeof raw !== "object" || !("name" in raw) || !("qty" in raw)) continue;
+    const name = String((raw as { name: unknown }).name ?? "").trim();
+    const qty = Math.round(Number((raw as { qty: unknown }).qty));
+    if (!name || !Number.isFinite(qty) || qty <= 0) continue;
+    items.push({ name, qty });
+  }
+  return items;
+}
+
+/**
+ * Teks Isi Paket Mengantar: "Nama (N Pcs), Nama (N Pcs)".
+ * Qty diambil dari lineItems Scalev. goodsDesc hanya fallback jika rincian kosong.
+ */
+export function formatMengantarParcelContent(lineItems: unknown, fallback?: string | null): string {
+  const items = parcelLineItems(lineItems);
+  if (items.length === 0) return (fallback ?? "").trim() || "-";
+  return items
+    .map((item) => {
+      const base = item.name.replace(PCS_SUFFIX, "").trim() || item.name;
+      return `${base} (${item.qty} Pcs)`;
+    })
+    .join(", ");
+}
+
 export type CreateBatchResult = {
   success: boolean;
   data: Array<{ cnote_no?: string; DESTINATION_CODE?: string; _id?: string; [k: string]: unknown }>;

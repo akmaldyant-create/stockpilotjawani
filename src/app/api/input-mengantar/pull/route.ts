@@ -28,8 +28,8 @@ function serviceCode(o: ScalevInputOrderRaw): string | null {
 }
 function goods(o: ScalevInputOrderRaw): { desc: string | null; qty: number; lineItems: { name: string; qty: number }[] } {
   const fv = o.final_variants ?? {};
-  // Simpan rincian per barang (dipakai cek stok/gudang saat "Kirim") SEKALIGUS teks
-  // gabungan + total qty (dipakai tampilan/parcelContent Mengantar seperti sebelumnya).
+  // Simpan rincian per barang (cek stok saat "Kirim") plus teks nama gabungan + total qty
+  // (tampilan staging). Teks Isi Paket Mengantar disusun ulang dari lineItems saat kirim.
   const entries = Object.entries(fv).map(([name, v]) => ({ name, qty: Number(v) || 0 }));
   const names = entries.map((e) => e.name);
   const qty = entries.reduce((a, e) => a + e.qty, 0);

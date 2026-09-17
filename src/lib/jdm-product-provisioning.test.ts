@@ -3,11 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   cachedProvisioningStillPresent,
+  collidingItemNameCanBeReplaced,
   jdmProvisioningPayloadHash,
   jdmProductDeletionPayloadHash,
   normalizeJdmProductDeletionBody,
   normalizeJdmProvisioningBody,
+  preferMappingForComponent,
   stockpilotJdmWriteMode,
+  storedMappingCompatibility,
 } from "./jdm-product-provisioning";
 
 const routeSource = readFile(
@@ -198,6 +201,83 @@ test("nota mapping SUCCEEDED tidak diulang jika offer sudah hilang", () => {
     requestedOfferSkus: ["OFR-KCN-BIG"],
     existingOfferSkus: [],
   }), false);
+});
+
+const jadeOffer = {
+  itemName: "JADE LENS Kacamata Baca Anti Radiasi - HITAM - +2.00 - REGULER",
+  offerSku: "OFR-KCM-JADL-HITAM-2-00-REGULER-1IDV0N6",
+  reportingParentSku: "KCM-JADL",
+  components: [
+    { sku: "KCM-JADL-HITAM+2.00", qtyPerOrder: 1, isPrimary: true },
+    { sku: "KCM-KKT-HITAM", qtyPerOrder: 1, isPrimary: false },
+  ],
+};
+
+test("mapping V2 boleh ganti nama item jika offerSku dan komposisi sama", () => {
+  assert.equal(storedMappingCompatibility({
+    offerSku: jadeOffer.offerSku,
+    itemName: "JADE LENS Kacamata Baca Anti Radiasi - HITAM / +2.00 / REGULER",
+    reportingParentSku: "KCM-JADL",
+    qtyPerOrder: 1,
+    isPrimary: true,
+    sku: "KCM-JADL-HITAM+2.00",
+  }, jadeOffer), "rename-same-offer");
+  assert.equal(storedMappingCompatibility({
+    offerSku: jadeOffer.offerSku,
+    itemName: jadeOffer.itemName,
+    reportingParentSku: "KCM-JADL",
+    qtyPerOrder: 1,
+    isPrimary: true,
+    sku: "KCM-JADL-HITAM+2.00",
+  }, jadeOffer), "exact");
+});
+
+test("mapping legacy hyphen DORIA tetap bisa di-upgrade, konflik qty tetap ditolak", () => {
+  assert.equal(storedMappingCompatibility({
+    offerSku: null,
+    itemName: jadeOffer.itemName,
+    reportingParentSku: null,
+    qtyPerOrder: 1,
+    isPrimary: false,
+    sku: "KCM-JADL-HITAM+2.00",
+  }, jadeOffer), "upgrade-legacy");
+  assert.equal(storedMappingCompatibility({
+    offerSku: jadeOffer.offerSku,
+    itemName: "JADE LENS Kacamata Baca Anti Radiasi - HITAM / +2.00 / REGULER",
+    reportingParentSku: "KCM-JADL",
+    qtyPerOrder: 2,
+    isPrimary: true,
+    sku: "KCM-JADL-HITAM+2.00",
+  }, jadeOffer), "conflict");
+});
+
+test("rename memilih baris offerSku, lalu boleh hapus legacy hyphen yang tabrakan", () => {
+  const offerSkuRow = {
+    id: "v2",
+    offerSku: jadeOffer.offerSku,
+    itemName: "JADE LENS Kacamata Baca Anti Radiasi - HITAM / +2.00 / REGULER",
+  };
+  const legacyHyphen = {
+    id: "legacy",
+    offerSku: null,
+    itemName: jadeOffer.itemName,
+  };
+  assert.equal(
+    preferMappingForComponent([legacyHyphen, offerSkuRow], jadeOffer)?.id,
+    "v2",
+  );
+  assert.equal(collidingItemNameCanBeReplaced(legacyHyphen, "v2"), true);
+  assert.equal(collidingItemNameCanBeReplaced({
+    id: "other-v2",
+    offerSku: "OFR-OTHER",
+  }, "v2"), false);
+});
+
+test("route inspect memakai compatibility rename-same-offer", async () => {
+  const source = await routeSource;
+  assert.match(source, /storedMappingCompatibility/);
+  assert.match(source, /preferMappingForComponent/);
+  assert.match(source, /collidingItemNameCanBeReplaced/);
 });
 
 test("POST memeriksa rak sebelum mengembalikan nota SUCCEEDED", async () => {

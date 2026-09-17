@@ -4,11 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { isJdmProductProvisioningRequest } from "@/lib/server-api-auth";
 import {
   cachedProvisioningStillPresent,
+  collidingItemNameCanBeReplaced,
   jdmProvisioningPayloadHash,
   jdmProductDeletionPayloadHash,
   normalizeJdmProductDeletionBody,
   normalizeJdmProvisioningBody,
+  preferMappingForComponent,
   stockpilotJdmWriteMode,
+  storedMappingCompatibility,
   type JdmProductDeletionRequest,
   type JdmProvisioningRequest,
 } from "@/lib/jdm-product-provisioning";
@@ -255,22 +258,19 @@ async function inspectProvisioning(input: JdmProvisioningRequest) {
   }
 
   for (const offer of input.offers) {
-    const expected = new Map(offer.components.map((component) => [component.sku, component]));
     const existingForOffer = mappings.filter((mapping) =>
       mapping.offerSku === offer.offerSku || mapping.itemName === offer.itemName,
     );
     for (const mapping of existingForOffer) {
-      const component = expected.get(mapping.product.sku.toUpperCase());
-      const upgradeableLegacy = mapping.offerSku == null
-        && mapping.itemName === offer.itemName
-        && component != null;
-      const exact = component != null
-        && mapping.offerSku === offer.offerSku
-        && mapping.itemName === offer.itemName
-        && mapping.reportingParentSku === offer.reportingParentSku
-        && mapping.qtyPerOrder === component.qtyPerOrder
-        && mapping.isPrimary === component.isPrimary;
-      if (!exact && !upgradeableLegacy) {
+      const compatibility = storedMappingCompatibility({
+        offerSku: mapping.offerSku,
+        itemName: mapping.itemName,
+        reportingParentSku: mapping.reportingParentSku,
+        qtyPerOrder: mapping.qtyPerOrder,
+        isPrimary: mapping.isPrimary,
+        sku: mapping.product.sku,
+      }, offer);
+      if (compatibility === "conflict") {
         throw new ProvisioningConflictError(
           `Mapping Scalev ${offer.offerSku} bertentangan dengan data yang sudah ada`,
         );
@@ -438,12 +438,13 @@ export async function POST(request: NextRequest) {
           for (const component of offer.components) {
             const productId = productIds.get(component.sku);
             if (!productId) throw new Error(`Komponen ${component.sku} hilang saat transaksi`);
-            const existingMapping = await tx.scalevMapping.findFirst({
+            const candidates = await tx.scalevMapping.findMany({
               where: {
                 productId,
                 OR: [{ offerSku: offer.offerSku }, { itemName: offer.itemName }],
               },
             });
+            const existingMapping = preferMappingForComponent(candidates, offer);
             const data = {
               itemName: offer.itemName,
               offerSku: offer.offerSku,
@@ -452,6 +453,17 @@ export async function POST(request: NextRequest) {
               isPrimary: component.isPrimary,
             };
             if (existingMapping) {
+              const colliding = candidates.find((row) =>
+                row.id !== existingMapping.id && row.itemName === offer.itemName,
+              );
+              if (colliding && !collidingItemNameCanBeReplaced(colliding, existingMapping.id)) {
+                throw new ProvisioningConflictError(
+                  `Mapping Scalev ${offer.offerSku} bertentangan dengan data yang sudah ada`,
+                );
+              }
+              if (colliding && collidingItemNameCanBeReplaced(colliding, existingMapping.id)) {
+                await tx.scalevMapping.delete({ where: { id: colliding.id } });
+              }
               await tx.scalevMapping.update({ where: { id: existingMapping.id }, data });
             } else {
               await tx.scalevMapping.create({ data: { ...data, productId } });

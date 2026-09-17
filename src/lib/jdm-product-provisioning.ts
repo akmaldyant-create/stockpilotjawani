@@ -162,6 +162,60 @@ function upperSku(value: string) {
   return value.trim().toUpperCase();
 }
 
+export type StoredScalevMapping = {
+  offerSku: string | null;
+  itemName: string;
+  reportingParentSku: string | null;
+  qtyPerOrder: number;
+  isPrimary: boolean;
+  sku: string;
+};
+
+export type StoredMappingCompatibility =
+  | "exact"
+  | "rename-same-offer"
+  | "upgrade-legacy"
+  | "conflict";
+
+export function storedMappingCompatibility(
+  mapping: StoredScalevMapping,
+  offer: JdmProvisioningRequest["offers"][number],
+): StoredMappingCompatibility {
+  const sku = mapping.sku.trim().toUpperCase();
+  const component = offer.components.find((row) => row.sku === sku);
+  if (!component) return "conflict";
+
+  const sameOfferSku = mapping.offerSku != null
+    && mapping.offerSku.toUpperCase() === offer.offerSku;
+  const sameShape = (mapping.reportingParentSku ?? "").toUpperCase() === offer.reportingParentSku
+    && mapping.qtyPerOrder === component.qtyPerOrder
+    && mapping.isPrimary === component.isPrimary;
+
+  if (sameOfferSku && sameShape) {
+    return mapping.itemName === offer.itemName ? "exact" : "rename-same-offer";
+  }
+  if (mapping.offerSku == null && mapping.itemName === offer.itemName) {
+    return "upgrade-legacy";
+  }
+  return "conflict";
+}
+
+export function preferMappingForComponent<T extends { offerSku: string | null; itemName: string }>(
+  mappings: readonly T[],
+  offer: { offerSku: string; itemName: string },
+): T | undefined {
+  return mappings.find((row) => row.offerSku === offer.offerSku)
+    ?? mappings.find((row) => row.itemName === offer.itemName);
+}
+
+export function collidingItemNameCanBeReplaced(colliding: {
+  id: string;
+  offerSku: string | null;
+}, updatingId: string) {
+  if (colliding.id === updatingId) return false;
+  return colliding.offerSku == null;
+}
+
 export function cachedProvisioningStillPresent(input: {
   phase: JdmProvisioningRequest["phase"];
   requestedPhysicalSkus: readonly string[];

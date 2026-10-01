@@ -152,7 +152,7 @@ export function SupplierPanel({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto pb-2">
+    <div className="flex flex-col gap-3 pb-2">
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-[12px] text-foreground">
           <input
@@ -174,7 +174,7 @@ export function SupplierPanel({
             <p className="text-[12px] font-bold text-foreground">Median lead time, paling lambat di atas</p>
             <p className="text-[11px] text-muted-foreground">{chartRows.length} supplier dengan ≥{MIN_RELIABLE_RECEIVED} PO</p>
           </div>
-          <div className="max-h-[280px] space-y-1 overflow-auto pr-1">
+          <div className="space-y-1 pr-1">
             {chartRows.map((row) => {
               const width = chartMax > 0 ? ((row.medianLeadDays ?? 0) / chartMax) * 100 : 0;
               const slow = (row.medianLeadDays ?? 0) >= 7;

@@ -945,7 +945,7 @@ export default function PembelianPage() {
   }
 
   return (
-    <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
+    <div className={`flex flex-col gap-3 ${tab === "supplier" ? "" : "md:h-full md:overflow-hidden"}`}>
       <div className="flex items-center gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Pembelian</h1>

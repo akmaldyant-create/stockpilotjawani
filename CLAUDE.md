@@ -10,8 +10,9 @@
 - papaparse, xlsx
 
 ## Database
-- Selalu pakai `npx prisma db push` (bukan `migrate dev`, migration history drift)
-- Setelah schema change: `npx prisma db push` lalu `npx prisma generate`
+- Perubahan schema lewat file baru di `prisma/migrations/`. Jangan mengedit migration yang sudah jalan.
+- Deploy production dari Git menjalankan `prisma migrate deploy` sebelum aplikasi dibangun.
+- Jangan memakai `prisma db push` ke production.
 
 ## Deploy
 - Hosting: Vercel (project: inventory-app)

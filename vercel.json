@@ -1,4 +1,5 @@
 {
+  "buildCommand": "npm run build",
   "regions": ["sin1"],
   "crons": [
     {

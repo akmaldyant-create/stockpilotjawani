@@ -71,6 +71,31 @@ export async function PUT(
       return NextResponse.json({ error: "PO yang sudah diterima tidak bisa dibatalkan" }, { status: 400 });
     }
 
+    if (status === "RECEIVED" && Array.isArray(receivedItems)) {
+      const existingItems = await prisma.purchaseOrderItem.findMany({
+        where: { purchaseOrderId: id },
+        select: { id: true, quantity: true },
+      });
+      const orderedById = new Map(existingItems.map((item) => [item.id, item.quantity]));
+      for (const ri of receivedItems) {
+        if (!ri || typeof ri.id !== "string" || !orderedById.has(ri.id)) {
+          return NextResponse.json({ error: "Item PO tidak ditemukan" }, { status: 400 });
+        }
+        const ordered = orderedById.get(ri.id)!;
+        const receivedQty = parseInt(String(ri.receivedQty));
+        const damagedQty = parseInt(String(ri.damagedQty ?? 0));
+        if (!Number.isFinite(receivedQty) || receivedQty < 0 || !Number.isFinite(damagedQty) || damagedQty < 0) {
+          return NextResponse.json({ error: "Qty bagus dan rusak harus angka ≥ 0" }, { status: 400 });
+        }
+        if (receivedQty + damagedQty > ordered) {
+          return NextResponse.json(
+            { error: "Qty bagus + rusak tidak boleh melebihi qty pesan" },
+            { status: 400 },
+          );
+        }
+      }
+    }
+
     const data: Record<string, unknown> = {};
 
     // Save warehouseId if provided
@@ -112,6 +137,7 @@ export async function PUT(
       }
     } else if (status === "PAID") {
       data.status = "PAID";
+      data.paidAt = new Date();
     } else if (status === "CANCELLED") {
       data.status = "CANCELLED";
     }
@@ -128,7 +154,10 @@ export async function PUT(
         for (const ri of receivedItems) {
           await tx.purchaseOrderItem.update({
             where: { id: ri.id },
-            data: { receivedQty: parseInt(String(ri.receivedQty)) },
+            data: {
+              receivedQty: parseInt(String(ri.receivedQty)),
+              damagedQty: parseInt(String(ri.damagedQty ?? 0)) || 0,
+            },
           });
         }
       }

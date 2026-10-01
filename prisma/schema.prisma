@@ -248,6 +248,7 @@ model PurchaseOrder {
   paymentProofUrl String?
   approvedById    String?
   approvedAt      DateTime?
+  paidAt          DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -272,6 +273,7 @@ model PurchaseOrderItem {
   buyPrice        Float              @default(0)
   adjustedPrice   Float?
   receivedQty     Int?
+  damagedQty      Int                @default(0)
   approvalStatus  ItemApprovalStatus @default(PENDING)
   approvedQty     Int?
   rejectNote      String?

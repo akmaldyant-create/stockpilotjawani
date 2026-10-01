@@ -1,3 +1,18 @@
 {
-  "buildCommand": "npm run build"
+  "buildCommand": "npm run build",
+  "regions": ["sin1"],
+  "crons": [
+    {
+      "path": "/api/scalev/sync",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/mengantar/sync",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/mengantar/returns/sync",
+      "schedule": "0 0 * * *"
+    }
+  ]
 }

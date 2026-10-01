@@ -152,7 +152,7 @@ export function SupplierPanel({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto pb-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto pb-2">
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-[12px] text-foreground">
           <input
@@ -201,7 +201,7 @@ export function SupplierPanel({
         </div>
       )}
 
-      <div className="min-h-0 overflow-auto rounded-xl bg-card ring-1 ring-border shadow-xs">
+      <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-border shadow-xs">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b bg-muted text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -213,13 +213,13 @@ export function SupplierPanel({
                 ["poGap", "PO tidak utuh"],
                 ["qtyGap", "Selisih qty"],
               ] as [SortKey, string][]).map(([key, label]) => (
-                <th key={key} className="sticky top-0 z-10 bg-muted px-3 py-2">
+                <th key={key} className="bg-muted px-3 py-2">
                   <button type="button" className="font-bold" onClick={() => toggleSort(key)}>
                     {label}{sortMark(key)}
                   </button>
                 </th>
               ))}
-              <th className="sticky top-0 z-10 bg-muted px-3 py-2" />
+              <th className="bg-muted px-3 py-2" />
             </tr>
           </thead>
           <tbody>

@@ -17,7 +17,7 @@ import {
 import {
   ShoppingCart, Check, X, Search,
   CheckSquare, Square, ChevronRight, ChevronLeft, Plus,
-  Wallet, ImageIcon, ExternalLink,
+  Wallet, ImageIcon, ExternalLink, MoreHorizontal, Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SupplierPanel } from "./supplier-panel";
@@ -82,6 +82,7 @@ interface PurchaseOrder {
   totalInvoice: number | null;
   invoiceImageUrl: string | null;
   paymentProofUrl: string | null;
+  trackingNo: string | null;
   items: POItem[];
 }
 
@@ -96,9 +97,9 @@ interface SupplierDetail {
   _count: { purchaseOrders: number };
 }
 
-const sourceBadge: Record<string, { label: string; className: string }> = {
-  shopee: { label: "Shopee", className: "bg-orange-muted text-orange hover:bg-orange-muted border-orange-border" },
-  wa: { label: "WA Langganan", className: "bg-success-muted text-success hover:bg-success-muted border-success-border" },
+const sourceBadge: Record<string, { label: string }> = {
+  shopee: { label: "Shopee" },
+  wa: { label: "WA Langganan" },
 };
 
 import { formatDate, formatRp } from "@/lib/format";
@@ -122,14 +123,10 @@ function poTotalQty(po: PurchaseOrder) {
 
 // ---- Component ----
 
-// Default date range for PO list filter: last 90 days up to today
-function defaultDateFrom(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 90);
-  return d.toISOString().split("T")[0];
-}
 function todayStr(): string {
-  return new Date().toISOString().split("T")[0];
+  const d = new Date();
+  const offset = d.getTime() + 7 * 60 * 60 * 1000;
+  return new Date(offset).toISOString().split("T")[0];
 }
 
 const PO_PAGE_SIZE = 50;
@@ -151,10 +148,14 @@ export default function PembelianPage() {
   const [poStatsFiltered, setPoStatsFiltered] = useState<{ pendingApproval: number; approved: number; ordered: number; paid: number; received: number; active: number }>({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
   const [activeStatusFilter, setActiveStatusFilter] = useState<"all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID">("all");
   const [warehouseFilter, setWarehouseFilter] = useState("");
-  const [dateFrom, setDateFrom] = useState<string>(defaultDateFrom);
+  const [dateFrom, setDateFrom] = useState<string>(todayStr);
   const [dateTo, setDateTo] = useState<string>(todayStr);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<PurchaseOrder | null>(null);
+  const [resiTarget, setResiTarget] = useState<PurchaseOrder | null>(null);
+  const [resiDraft, setResiDraft] = useState("");
+  const [actionMenu, setActionMenu] = useState<string | null>(null);
   const debouncedSearch = useDebounce(search, 400);
 
   // FINANCE: default ke tab Belum Bayar (sekali, pas role kebaca)
@@ -772,13 +773,13 @@ export default function PembelianPage() {
   }
 
   // Expandable PO row component
-  const poStatusBadge: Record<string, { label: string; className: string; dotClass: string }> = {
-    PENDING_APPROVAL: { label: "Menunggu Approval", className: "bg-violet-muted text-violet border-violet-border", dotClass: "bg-violet-solid" },
-    APPROVED: { label: "Siap Diorder", className: "bg-indigo-muted text-indigo border-indigo-border", dotClass: "bg-indigo-solid" },
-    ORDERED: { label: "Belum Bayar", className: "bg-info-muted text-info border-info-border", dotClass: "bg-info-solid" },
-    PAID: { label: "Sudah Bayar", className: "bg-warning-muted text-warning border-warning-border", dotClass: "bg-warning-solid" },
-    RECEIVED: { label: "Diterima", className: "bg-success-muted text-success border-success-border", dotClass: "bg-success-solid" },
-    CANCELLED: { label: "Batal", className: "bg-neutral-muted text-muted-foreground border-neutral-border", dotClass: "bg-neutral-solid" },
+  const poStatusBadge: Record<string, { label: string; className: string }> = {
+    PENDING_APPROVAL: { label: "Menunggu Approval", className: "bg-muted text-foreground border-border" },
+    APPROVED: { label: "Siap Diorder", className: "bg-muted text-foreground border-border" },
+    ORDERED: { label: "Belum Bayar", className: "bg-muted text-foreground border-border" },
+    PAID: { label: "Sudah Bayar", className: "bg-muted text-foreground border-border" },
+    RECEIVED: { label: "Diterima", className: "bg-muted text-foreground border-border" },
+    CANCELLED: { label: "Batal", className: "bg-muted text-muted-foreground border-border" },
   };
 
   // (handleMarkPaid dihapus — pembayaran sekarang lewat payDialog + handlePay)
@@ -787,7 +788,7 @@ export default function PembelianPage() {
     const isExpanded = expandedPO === po.id;
     const totalBuy = poTotalBuy(po);
     const selisih = po.totalInvoice != null ? po.totalInvoice - totalBuy : null;
-    const stBadge = poStatusBadge[po.status] ?? { label: po.status, className: "", dotClass: "bg-neutral-solid" };
+    const stBadge = poStatusBadge[po.status] ?? { label: po.status, className: "bg-muted text-foreground border-border" };
     const srcBadge = sourceBadge[po.source];
 
     return (
@@ -801,14 +802,11 @@ export default function PembelianPage() {
           </TableCell>
           <TableCell className="font-mono text-[11.5px] text-primary font-semibold">{po.poNumber}</TableCell>
           <TableCell>
-            <Badge className={`${stBadge.className} gap-1.5`}>
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${stBadge.dotClass}`} />
-              {stBadge.label}
-            </Badge>
+            <Badge className={stBadge.className}>{stBadge.label}</Badge>
           </TableCell>
           <TableCell>
             <div className="font-semibold text-foreground">{po.supplier?.name ?? "—"}</div>
-            {srcBadge && <Badge className={`${srcBadge.className} mt-0.5 text-[10px]`}>{srcBadge.label}</Badge>}
+            {srcBadge && <div className="text-[10.5px] text-muted-foreground">{srcBadge.label}{po.trackingNo ? ` · Resi ${po.trackingNo}` : ""}</div>}
           </TableCell>
           <TableCell>{po.warehouse?.name ?? "-"}</TableCell>
           <TableCell className="text-right font-mono">{poTotalQty(po).toLocaleString()}</TableCell>
@@ -845,17 +843,36 @@ export default function PembelianPage() {
                   </Button>
                 )}
                 {po.status === "ORDERED" && (isOwner || isFinance) && (
-                  <Button size="sm" className="border-transparent bg-warning-solid text-white font-semibold shadow-none hover:bg-warning-solid/90" onClick={() => { setPayDialog(po); setPayProofFile(null); setPayProofPreview(null); }} title="Bayar pesanan">
+                  <Button size="sm" className="font-semibold" onClick={() => { setPayDialog(po); setPayProofFile(null); setPayProofPreview(null); }} title="Bayar pesanan">
                     Bayar
                   </Button>
                 )}
                 {po.status === "PAID" && isOwner && (
-                  <Button size="sm" className="border-transparent bg-success-solid text-white font-semibold shadow-none hover:bg-success-solid/90" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveDamaged(Object.fromEntries(po.items.map(i => [i.id, "0"]))); }} title="Terima barang">
+                  <Button size="sm" className="font-semibold" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveDamaged(Object.fromEntries(po.items.map(i => [i.id, "0"]))); }} title="Terima barang">
                     Terima
                   </Button>
                 )}
-                {isOwner && po.status !== "RECEIVED" && po.status !== "CANCELLED" && (
-                  <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => handleCancel(po)} title="Batalkan">
+                {isOwner && (po.status === "ORDERED" || po.status === "PAID") && (
+                  <span className="relative">
+                    <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Aksi lain" onClick={() => setActionMenu(actionMenu === po.id ? null : po.id)}>
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                    {actionMenu === po.id && (
+                      <span className="absolute right-0 top-9 z-20 w-40 rounded-lg border border-border bg-card p-1 text-left shadow-xs">
+                        {po.status === "PAID" && po.source === "wa" && (
+                          <button type="button" className="block w-full rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-muted" onClick={() => { setResiTarget(po); setResiDraft(po.trackingNo ?? ""); setActionMenu(null); }}>
+                            Tambahkan resi
+                          </button>
+                        )}
+                        <button type="button" className="block w-full rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-muted" onClick={() => { setCancelTarget(po); setActionMenu(null); }}>
+                          Batalkan
+                        </button>
+                      </span>
+                    )}
+                  </span>
+                )}
+                {isOwner && po.status !== "RECEIVED" && po.status !== "CANCELLED" && po.status !== "ORDERED" && po.status !== "PAID" && (
+                  <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setCancelTarget(po)} title="Batalkan">
                     <X className="h-3.5 w-3.5" />
                   </Button>
                 )}
@@ -945,7 +962,7 @@ export default function PembelianPage() {
   }
 
   return (
-    <div className={`flex flex-col gap-3 ${tab === "supplier" ? "" : "md:h-full md:overflow-hidden"}`}>
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Pembelian</h1>
@@ -962,25 +979,8 @@ export default function PembelianPage() {
         )}
       </div>
 
-      {/* Stat tiles */}
-      <div className="grid gap-2.5 grid-cols-2 md:grid-cols-4">
-        {([
-          ["Perlu Beli", ropData.filter((r) => r.orderQty > 0).length, `${ropData.filter((r) => r.orderQty > 0).reduce((s, r) => s + r.orderQty, 0).toLocaleString()} unit disarankan`, "bg-danger-solid", "text-danger"],
-          ["PO Aktif", poStats.pendingApproval + poStats.approved + poStats.active, "dalam proses", "bg-primary", "text-primary"],
-          ["Belum Bayar", poStats.ordered, "menunggu pembayaran", "bg-info-solid", "text-info"],
-          ["Diterima", poStats.received, "PO selesai", "bg-success-solid", "text-success"],
-        ] as [string, number, string, string, string][]).map(([label, count, caption, barClass, numClass]) => (
-          <div key={label} className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
-            <div className={`absolute left-0 top-0 h-full w-[3px] ${barClass}`} />
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
-            <p className={`mt-1 font-mono text-[25px] font-semibold leading-none ${numClass}`}>{count.toLocaleString()}</p>
-            <p className="mt-1.5 font-mono text-[10.5px] text-muted-foreground">{caption}</p>
-          </div>
-        ))}
-      </div>
-
       {/* Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-border overflow-x-auto">
+      <div className="flex items-center gap-1.5 border-b border-border overflow-x-auto overflow-y-hidden">
         {([
           ["perlu-beli", `Perlu Beli`, ropData.filter(r => r.orderQty > 0).length],
           ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
@@ -1015,37 +1015,46 @@ export default function PembelianPage() {
             </Button>
           </div>
         )}
-        {tab === "supplier" && (
+        
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border">
+            <h2 className="text-[15px] font-bold">Batalkan {cancelTarget.poNumber}?</h2>
+            <p className="mt-2 text-[13px] text-muted-foreground">PO ini akan dibatalkan. Konfirmasi supaya tidak kepencet.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setCancelTarget(null)}>Tidak</Button>
+              <Button onClick={() => { const po = cancelTarget; setCancelTarget(null); handleCancel(po); }}>Ya, batalkan</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {resiTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border">
+            <h2 className="text-[15px] font-bold">Resi {resiTarget.poNumber}</h2>
+            <p className="mt-2 text-[13px] text-muted-foreground">Khusus order WA yang sudah dibayar.</p>
+            <Input value={resiDraft} onChange={(e) => setResiDraft(e.target.value)} placeholder="Nomor resi" className="mt-3 h-9" />
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setResiTarget(null)}>Tutup</Button>
+              <Button disabled={!resiDraft.trim()} onClick={async () => {
+                const res = await fetch(`/api/purchase-orders/${resiTarget.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trackingNo: resiDraft.trim() }) });
+                if (!res.ok) { toast.error("Gagal simpan resi"); return; }
+                toast.success("Resi disimpan");
+                setResiTarget(null);
+                fetchOrders();
+              }}>Simpan resi</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+{tab === "supplier" && (
           <Button size="sm" className="h-8 px-3 text-[12px] font-semibold" onClick={() => { setEditSupplier({ id: "", name: "", contact: null, shopeeUrl: null, note: null, _count: { purchaseOrders: 0 } }); setEditName(""); setEditContact(""); setEditShopeeUrl(""); setEditNote(""); }}>
             + Tambah Supplier
           </Button>
         )}
         {(tab === "sudah-beli" || tab === "diterima") && (
-          <div className="flex items-center gap-1.5 ml-auto">
-            <Label className="text-[11px] text-muted-foreground whitespace-nowrap">Tanggal:</Label>
-            <Input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-8 text-[11px] w-[120px] rounded-lg bg-card"
-            />
-            <span className="text-[11px] text-muted-foreground">—</span>
-            <Input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-8 text-[11px] w-[120px] rounded-lg bg-card"
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-8 text-[11px] px-2"
-              onClick={() => { setDateFrom(defaultDateFrom()); setDateTo(todayStr()); }}
-              title="Reset ke 90 hari terakhir"
-            >
-              Reset
-            </Button>
-          </div>
+          <PoRangePicker from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
         )}
       </div>
 
@@ -1055,7 +1064,7 @@ export default function PembelianPage() {
         <>
           {/* ===== TAB: PERLU BELI ===== */}
           {tab === "perlu-beli" && (
-            <div className="flex flex-col gap-3 flex-1 min-h-0 overflow-auto pb-1">
+            <div className="flex flex-col gap-3 pb-1">
               {needToBuy.length === 0 ? (
                 <Card className="shrink-0">
                   <CardContent className="py-12 text-center text-[13px] text-muted-foreground">Semua stok tercukupi</CardContent>
@@ -1146,16 +1155,16 @@ export default function PembelianPage() {
 
           {/* ===== TAB: PO AKTIF ===== */}
           {tab === "sudah-beli" && (
-            <Card className="rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
+            <Card className="rounded-2xl overflow-hidden">
               <div className="flex items-center gap-2 px-4 py-2.5 border-b flex-wrap">
                 <span className="text-[11px] font-semibold text-muted-foreground">Status:</span>
                 {([
                   ["all", `Semua`, poStatsFiltered.pendingApproval + poStatsFiltered.approved + poStatsFiltered.active, "bg-primary border-primary"],
-                  ["PENDING_APPROVAL", `Menunggu`, poStatsFiltered.pendingApproval, "bg-violet-solid border-violet-solid"],
+                  ["PENDING_APPROVAL", `Menunggu`, poStatsFiltered.pendingApproval, "bg-primary border-primary"],
                   // "Siap Diorder" (APPROVED) cuma tampil buat PO lama — alur baru langsung ke Belum Bayar.
-                  ...(poStatsFiltered.approved > 0 ? [["APPROVED", `Siap Diorder`, poStatsFiltered.approved, "bg-indigo-solid border-indigo-solid"]] : []),
-                  ["ORDERED", `Belum Bayar`, poStatsFiltered.ordered, "bg-info-solid border-info-solid"],
-                  ["PAID", `Sudah Bayar`, poStatsFiltered.paid, "bg-warning-solid border-warning-solid"],
+                  ...(poStatsFiltered.approved > 0 ? [["APPROVED", `Siap Diorder`, poStatsFiltered.approved, "bg-primary border-primary"]] : []),
+                  ["ORDERED", `Belum Bayar`, poStatsFiltered.ordered, "bg-primary border-primary"],
+                  ["PAID", `Sudah Bayar`, poStatsFiltered.paid, "bg-primary border-primary"],
                 ] as ["all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID", string, number, string][]).map(([key, label, count, activeClass]) => {
                   const isActive = activeStatusFilter === key;
                   return (
@@ -1179,25 +1188,18 @@ export default function PembelianPage() {
                   {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
                 </select>
               </div>
-              <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 text-xs text-muted-foreground">
-                <span>
-                  {ordersTotal > 0
-                    ? `${(ordersPage - 1) * PO_PAGE_SIZE + 1}–${Math.min(ordersPage * PO_PAGE_SIZE, ordersTotal)} dari ${ordersTotal.toLocaleString()} PO`
-                    : "Tidak ada PO"}
-                </span>
-                {ordersTotalPages > 1 && (
-                  <div className="flex gap-1 items-center">
-                    <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage <= 1 || ordersLoading} onClick={() => setOrdersPage((p) => p - 1)}>
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </Button>
-                    <span className="px-2">{ordersPage} / {ordersTotalPages}</span>
-                    <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage >= ordersTotalPages || ordersLoading} onClick={() => setOrdersPage((p) => p + 1)}>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <CardContent className="p-0 flex-1 overflow-auto" data-po-scroll>
+              {ordersTotalPages > 1 && (
+                <div className="flex items-center justify-end gap-1 border-b px-4 py-1.5">
+                  <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage <= 1 || ordersLoading} onClick={() => setOrdersPage((p) => p - 1)}>
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="px-2 text-xs text-muted-foreground">{ordersPage} / {ordersTotalPages}</span>
+                  <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage >= ordersTotalPages || ordersLoading} onClick={() => setOrdersPage((p) => p + 1)}>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
+              <CardContent className="p-0" data-po-scroll>
                 <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
@@ -1226,26 +1228,19 @@ export default function PembelianPage() {
 
           {/* ===== TAB: DITERIMA ===== */}
           {tab === "diterima" && (
-            <Card className="rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 text-xs text-muted-foreground">
-                <span>
-                  {ordersTotal > 0
-                    ? `${(ordersPage - 1) * PO_PAGE_SIZE + 1}–${Math.min(ordersPage * PO_PAGE_SIZE, ordersTotal)} dari ${ordersTotal.toLocaleString()} PO`
-                    : "Tidak ada PO"}
-                </span>
-                {ordersTotalPages > 1 && (
-                  <div className="flex gap-1 items-center">
-                    <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage <= 1 || ordersLoading} onClick={() => setOrdersPage((p) => p - 1)}>
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </Button>
-                    <span className="px-2">{ordersPage} / {ordersTotalPages}</span>
-                    <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage >= ordersTotalPages || ordersLoading} onClick={() => setOrdersPage((p) => p + 1)}>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <CardContent className="p-0 flex-1 overflow-auto">
+            <Card className="rounded-2xl overflow-hidden">
+              {ordersTotalPages > 1 && (
+                <div className="flex items-center justify-end gap-1 border-b px-4 py-1.5">
+                  <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage <= 1 || ordersLoading} onClick={() => setOrdersPage((p) => p - 1)}>
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="px-2 text-xs text-muted-foreground">{ordersPage} / {ordersTotalPages}</span>
+                  <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage >= ordersTotalPages || ordersLoading} onClick={() => setOrdersPage((p) => p + 1)}>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
+              <CardContent className="p-0">
                 <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
@@ -1917,3 +1912,61 @@ export default function PembelianPage() {
     </div>
   );
 }
+
+function PoRangePicker({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const [open, setOpen] = React.useState(false);
+  const [anchor, setAnchor] = React.useState<string | null>(null);
+  const start = from ? new Date(from + "T00:00:00") : new Date();
+  const [cursor, setCursor] = React.useState(new Date(start.getFullYear(), start.getMonth(), 1));
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const label = from === to ? (from === todayStr() ? "Hari ini" : formatShort(from)) : `${formatShort(from)} – ${formatShort(to)}`;
+  function formatShort(value: string) {
+    const d = new Date(value + "T00:00:00");
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  function iso(d: Date) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const pad = (first.getDay() + 6) % 7;
+  const count = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+  const cells: Array<Date | null> = Array(pad).fill(null);
+  for (let day = 1; day <= count; day += 1) cells.push(new Date(cursor.getFullYear(), cursor.getMonth(), day));
+  return (
+    <div className="relative ml-auto">
+      <Button type="button" variant="outline" className="h-8 gap-2 px-2.5 text-[12px] font-medium" onClick={() => setOpen((v) => !v)}>
+        <Calendar className="h-3.5 w-3.5" />
+        {label}
+      </Button>
+      {open && (
+        <>
+          <button type="button" className="fixed inset-0 z-30" aria-label="Tutup kalender" onClick={() => { setOpen(false); setAnchor(null); }} />
+          <div className="absolute right-0 top-9 z-40 w-[280px] rounded-xl border border-border bg-card p-3 shadow-xs">
+            <div className="mb-2 flex items-center justify-between">
+              <button type="button" className="rounded-md px-2 py-1 hover:bg-muted" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}>‹</button>
+              <span className="text-[13px] font-semibold">{months[cursor.getMonth()]} {cursor.getFullYear()}</span>
+              <button type="button" className="rounded-md px-2 py-1 hover:bg-muted" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}>›</button>
+            </div>
+            <div className="grid grid-cols-7 text-center text-[10px] font-semibold text-muted-foreground">{["Sen","Sel","Rab","Kam","Jum","Sab","Min"].map((d) => <span key={d} className="py-1">{d}</span>)}</div>
+            <div className="grid grid-cols-7">
+              {cells.map((day, index) => day ? (
+                <button key={iso(day)} type="button" className={`mx-auto my-0.5 grid size-8 place-items-center rounded-full text-[12px] ${iso(day) === from || iso(day) === to || (iso(day) > from && iso(day) < to) ? "bg-primary font-semibold text-white" : "hover:bg-muted"}`} onClick={() => {
+                  const picked = iso(day);
+                  if (!anchor) { setAnchor(picked); onChange(picked, picked); return; }
+                  const start = picked < anchor ? picked : anchor;
+                  const end = picked < anchor ? anchor : picked;
+                  onChange(start, end);
+                  setAnchor(null);
+                  setOpen(false);
+                }}>{day.getDate()}</button>
+              ) : <span key={`e-${index}`} />)}
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">Klik satu tanggal, atau dua tanggal untuk rentang.</p>
+            <button type="button" className="mt-2 h-7 px-1 text-[12px] font-medium text-primary" onClick={() => { const t = todayStr(); onChange(t, t); setAnchor(null); setOpen(false); }}>Reset ke hari ini</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+

@@ -246,6 +246,7 @@ model PurchaseOrder {
   totalInvoice    Float?
   invoiceImageUrl String?
   paymentProofUrl String?
+  trackingNo      String?
   approvedById    String?
   approvedAt      DateTime?
   paidAt          DateTime?

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { mergeOutboundWarehouse } from "@/lib/packing-scan-warehouse";
 import { recordOutflow } from "@/lib/stock-mutation";
 
 /**
@@ -163,7 +164,7 @@ export async function flushPendingShopeeOrdersForItem(skuInduk: string, namaVari
   const salesMap = new Map<string, { productId: string; date: Date; qty: number }>();
   // Collect outbound orders by resi
   const outboundMap = new Map<string, {
-    resi: string; warehouseId: string; orderDate: Date; rawItemName: string;
+    resi: string; warehouseId: string | null; orderDate: Date; rawItemName: string;
     items: { productId: string; quantity: number }[];
   }>();
 
@@ -185,9 +186,9 @@ export async function flushPendingShopeeOrdersForItem(skuInduk: string, namaVari
         else salesMap.set(salesKey, { productId: m.productId, date: normalizedDate, qty: actualQty });
       }
 
-      // Outbound → OutboundOrder (only if mode = "outflow" or "both", status qualifies + has resi + has warehouse)
+      // Antrian scan boleh tanpa gudang. Gudang dikunci saat resi discan.
       const statusLower = row.status.toLowerCase().trim();
-      if ((rowMode === "outflow" || rowMode === "both") && PENDING_SCAN_STATUSES.has(statusLower) && row.resi && m.warehouseId) {
+      if ((rowMode === "outflow" || rowMode === "both") && PENDING_SCAN_STATUSES.has(statusLower) && row.resi) {
         const shippedStr = row.waktuPengiriman ?? "";
         const shippedDate = shippedStr ? new Date(shippedStr.split(" ")[0]) : normalizedDate;
         const normalizedShipped = new Date(shippedDate.getFullYear(), shippedDate.getMonth(), shippedDate.getDate());
@@ -197,6 +198,7 @@ export async function flushPendingShopeeOrdersForItem(skuInduk: string, namaVari
           const existingItem = existing.items.find((i) => i.productId === m.productId);
           if (existingItem) existingItem.quantity += actualQty;
           else existing.items.push({ productId: m.productId, quantity: actualQty });
+          existing.warehouseId = mergeOutboundWarehouse(existing.warehouseId, m.warehouseId);
         } else {
           outboundMap.set(row.resi, {
             resi: row.resi,
@@ -293,7 +295,7 @@ export async function upsertDailySales(
 
 export interface OutboundOrderEntry {
   resi: string;
-  warehouseId: string;
+  warehouseId: string | null;
   orderDate: Date;
   rawItemName: string;
   items: { productId: string; quantity: number }[];

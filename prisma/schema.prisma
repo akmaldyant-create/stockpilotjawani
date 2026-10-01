@@ -380,7 +380,7 @@ model OutboundOrder {
   id           String         @id @default(cuid())
   resi         String         @unique
   channel      String // "scalev" | "shopee" | "mengantar" | "tiktok"
-  warehouseId  String
+  warehouseId  String? // kosong = Shopee yang gudangnya dikunci saat scan
   orderDate    DateTime       @db.Date
   status       OutboundStatus @default(PENDING)
   rawItemName  String?
@@ -389,7 +389,7 @@ model OutboundOrder {
   packedByName String? // nama kang packing dari dropdown manual
   createdAt    DateTime       @default(now())
 
-  warehouse Warehouse           @relation(fields: [warehouseId], references: [id])
+  warehouse Warehouse?          @relation(fields: [warehouseId], references: [id])
   scannedBy User?               @relation(fields: [scannedById], references: [id])
   items     OutboundOrderItem[]
 

@@ -398,7 +398,7 @@ export default function PanduanPage() {
               <Step no={2}>Ketik SKU di kolom &quot;Pilih Produk&quot; &gt; klik untuk mapping</Step>
               <Step no={3}>Jika produk belum ada, klik ikon + untuk tambah produk baru</Step>
               <h4 className="font-semibold mt-4 mb-2">Shopee</h4>
-              <p className="text-sm text-muted-foreground mb-2">Mapping berdasarkan SKU Induk + Nama Variasi. Termasuk pilih gudang asal per item.</p>
+              <p className="text-sm text-muted-foreground mb-2">Mapping berdasarkan SKU Induk + Nama Variasi. Gudang boleh dikosongkan: stok dipotong dari gudang akun yang men-scan. Kalau gudang diisi, akun yang scan harus gudang yang sama.</p>
             </CardContent></Card>
           </div>
         )}

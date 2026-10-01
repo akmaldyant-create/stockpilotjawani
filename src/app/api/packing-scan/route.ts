@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow, InsufficientStockError } from "@/lib/stock-mutation";
-import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+import { getAccess } from "@/lib/access";
 import { isStockGateOn } from "@/lib/stock-gate";
 import { markInputMengantarAllocationPacked } from "@/lib/input-mengantar-cycle";
+import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
+import { packingListWarehouseWhere, resolveScanWarehouse } from "@/lib/packing-scan-warehouse";
 
 type Shortage = { productId: string; required: number; available: number };
 class ShortStockError extends Error {
@@ -12,6 +14,13 @@ class ShortStockError extends Error {
     super("Stok tidak cukup");
     this.name = "ShortStockError";
     this.items = items;
+  }
+}
+
+class AlreadyScannedError extends Error {
+  constructor() {
+    super("Resi sudah di-scan sebelumnya");
+    this.name = "AlreadyScannedError";
   }
 }
 
@@ -47,7 +56,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (!order || !canAccessWarehouse(access, order.warehouseId)) {
+    if (!order) {
       return NextResponse.json({ error: "Resi tidak ditemukan dalam sistem" }, { status: 404 });
     }
 
@@ -61,6 +70,23 @@ export async function POST(request: NextRequest) {
     if (order.status === "CANCELLED") {
       return NextResponse.json({ error: "Order sudah dibatalkan" }, { status: 410 });
     }
+
+    const accountWarehouse = await loadAccountPackingWarehouse(access);
+    const decision = resolveScanWarehouse({
+      role: access.role,
+      accountWarehouseId: accountWarehouse?.id ?? null,
+      accountWarehouseName: accountWarehouse?.name ?? null,
+      orderWarehouseId: order.warehouseId,
+      orderWarehouseName: order.warehouse?.name ?? null,
+      channel: order.channel,
+    });
+    if (!decision.ok) {
+      return NextResponse.json({ error: decision.error }, { status: 409 });
+    }
+    const deductWarehouseId = decision.warehouseId;
+    const deductWarehouseName = accountWarehouse?.id === deductWarehouseId
+      ? accountWarehouse.name
+      : (order.warehouse?.name ?? accountWarehouse?.name ?? "gudang");
 
     const userId = access.userId;
     // Hard gate stok: barang ga boleh keluar kalau stok ga cukup (block outflow yang
@@ -104,6 +130,20 @@ export async function POST(request: NextRequest) {
     // Kalau ke-block di tengah → semuanya rollback (termasuk swap), order tetap PENDING.
     try {
       await prisma.$transaction(async (tx) => {
+        // Klaim dulu. Scan kedua menunggu kunci ini, lalu dapat 0 baris dan tidak memotong stok.
+        const claimed = await tx.outboundOrder.updateMany({
+          where: { id: order.id, status: "PENDING", warehouseId: order.warehouseId },
+          data: {
+            status: "SCANNED",
+            warehouseId: deductWarehouseId,
+            scannedAt: now,
+            scannedById: userId,
+            packedByName: cleanPacker,
+            orderDate: today,
+          },
+        });
+        if (claimed.count !== 1) throw new AlreadyScannedError();
+
         for (const it of effItems) {
           if (it.swapped) {
             await tx.outboundOrderItem.update({
@@ -116,7 +156,7 @@ export async function POST(request: NextRequest) {
         // Pre-check stok semua produk biar pesan error lengkap (semua SKU yg kurang).
         if (gateOn) {
           const invs = await tx.inventory.findMany({
-            where: { warehouseId: order.warehouseId, productId: { in: [...needByProduct.keys()] } },
+            where: { warehouseId: deductWarehouseId, productId: { in: [...needByProduct.keys()] } },
             select: { productId: true, quantity: true },
           });
           const availMap = new Map(invs.map((i) => [i.productId, i.quantity]));
@@ -127,23 +167,16 @@ export async function POST(request: NextRequest) {
         }
 
         for (const it of effItems) {
-          await recordOutflow(it.productId, order.warehouseId, now, it.quantity, tx, { allowNegative: !gateOn });
+          await recordOutflow(it.productId, deductWarehouseId, now, it.quantity, tx, { allowNegative: !gateOn });
         }
-        await tx.outboundOrder.update({
-          where: { id: order.id },
-          data: {
-            status: "SCANNED",
-            scannedAt: now,
-            scannedById: userId,
-            packedByName: cleanPacker,
-            orderDate: today,
-          },
-        });
         // `resi` adalah jembatan Input Mengantar ↔ Packing. Menutup alokasi di transaksi
         // yang sama mencegah kapasitas terlepas kalau outflow/mark SCANNED gagal di tengah.
         await markInputMengantarAllocationPacked(tx, order.resi, now);
       }, { timeout: 30_000, maxWait: 5_000 });
     } catch (err) {
+      if (err instanceof AlreadyScannedError) {
+        return NextResponse.json({ error: "Resi sudah di-scan sebelumnya" }, { status: 409 });
+      }
       if (err instanceof ShortStockError || err instanceof InsufficientStockError) {
         const short: Shortage[] = err instanceof ShortStockError
           ? err.items
@@ -183,7 +216,7 @@ export async function POST(request: NextRequest) {
       order: {
         resi: order.resi,
         channel: order.channel,
-        warehouse: order.warehouse.name,
+        warehouse: deductWarehouseName,
         scannedAt: now,
         items: order.items.map((i) => ({
           sku: i.product.sku,
@@ -211,7 +244,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") ?? "PENDING";
-    const warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
+    const warehouseId = searchParams.get("warehouseId");
     const channel = searchParams.get("channel");
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
@@ -222,7 +255,13 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get("limit") ?? "50");
 
     const where: Record<string, unknown> = { status };
-    if (warehouseId) where.warehouseId = warehouseId;
+    const warehouseWhere = packingListWarehouseWhere({
+      role: access.role,
+      staffWarehouseId: access.role === "WAREHOUSE_STAFF" ? access.warehouseId : null,
+      requestedWarehouseId: access.role === "WAREHOUSE_STAFF" ? null : warehouseId,
+      status,
+    });
+    if (warehouseWhere) Object.assign(where, warehouseWhere);
     if (channel) where.channel = channel;
     if (packedByName) where.packedByName = packedByName;
     if (search) where.resi = { contains: search, mode: "insensitive" };

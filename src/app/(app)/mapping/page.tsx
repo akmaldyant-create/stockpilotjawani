@@ -585,12 +585,9 @@ export default function MappingPage() {
   function stageShopeeProduct(skuInduk: string, namaVariasi: string, product: Product) {
     const key = `${skuInduk}|${namaVariasi}`;
     const qtyPerOrder = qtyInputs[key] ?? 1;
-    const warehouseId = shopeeWarehouseInputs[key] || null;
-    if (!warehouseId) {
-      toast.error("Pilih gudang dulu sebelum mapping produk");
-      return;
-    }
-    const warehouseName = warehousesList.find((w) => w.id === warehouseId)?.name || null;
+    const rawWarehouse = shopeeWarehouseInputs[key] ?? "";
+    const warehouseId = rawWarehouse && rawWarehouse !== "__scan__" ? rawWarehouse : null;
+    const warehouseName = warehouseId ? (warehousesList.find((w) => w.id === warehouseId)?.name || null) : null;
     setShopeeStaged((prev) => {
       const existing = prev[key] ?? [];
       if (existing.some((s) => s.productId === product.id)) return prev;
@@ -668,12 +665,9 @@ export default function MappingPage() {
 
     setShopeeMappings((prev) => prev.filter((m) => !(m.skuInduk === skuInduk && m.namaVariasi === namaVariasi)));
     setUnmatchedShopeeItems((prev) => prev.some((u) => u.skuInduk === skuInduk && u.namaVariasi === namaVariasi) ? prev : [...prev, { skuInduk, namaVariasi }]);
-    // Prefill warehouse from existing mapping (1 mapping = 1 warehouse, wajib)
+    // Gudang kosong = dikunci saat scan oleh akun gudang.
     const wh = existing[0]?.warehouseId;
-    if (wh) {
-      const key = `${skuInduk}|${namaVariasi}`;
-      setShopeeWarehouseInputs((prev) => ({ ...prev, [key]: wh }));
-    }
+    setShopeeWarehouseInputs((prev) => ({ ...prev, [key]: wh || "__scan__" }));
     setSearch(skuInduk);
     setTab("unmapped");
     toast.success(`"${skuInduk} — ${namaVariasi || '-'}" siap di-edit — ubah lalu klik Simpan`);
@@ -939,7 +933,7 @@ export default function MappingPage() {
                                     <div key={s.productId} className="flex items-center gap-1.5 text-xs bg-warning-muted border border-warning-border rounded px-2 py-1">
                                       <span className="font-mono text-primary">{s.sku}</span>
                                       <span className="text-muted-foreground truncate">{s.name}</span>
-                                      {s.warehouseName && <Badge variant="outline" className="text-[10px] shrink-0">{s.warehouseName}</Badge>}
+                                      <Badge variant="outline" className="text-[10px] shrink-0">{s.warehouseName ?? "Saat scan"}</Badge>
                                       <Badge variant="secondary" className="text-[10px] ml-auto shrink-0">x{s.qtyPerOrder}</Badge>
                                       <button onClick={() => unstageShopeeProduct(key, s.productId)} className="text-danger/70 hover:text-danger shrink-0"><Trash2 className="h-3 w-3" /></button>
                                     </div>
@@ -970,9 +964,16 @@ export default function MappingPage() {
                               </div>
                             </TableCell>
                             <TableCell className="align-top py-3">
-                              <Select value={shopeeWarehouseInputs[key] ?? ""} onValueChange={(v) => setShopeeWarehouseInputs((s) => ({ ...s, [key]: v ?? "" }))}>
-                                <SelectTrigger className="h-9 w-24 text-xs"><SelectValue placeholder="Gudang">{warehousesList.find((w) => w.id === shopeeWarehouseInputs[key])?.name}</SelectValue></SelectTrigger>
+                              <Select value={shopeeWarehouseInputs[key] ?? "__scan__"} onValueChange={(v) => setShopeeWarehouseInputs((s) => ({ ...s, [key]: v ?? "__scan__" }))}>
+                                <SelectTrigger className="h-9 w-28 text-xs" title="Kosongkan kalau gudang mengikuti akun yang men-scan">
+                                  <SelectValue placeholder="Saat scan">
+                                    {shopeeWarehouseInputs[key] && shopeeWarehouseInputs[key] !== "__scan__"
+                                      ? warehousesList.find((w) => w.id === shopeeWarehouseInputs[key])?.name
+                                      : "Saat scan"}
+                                  </SelectValue>
+                                </SelectTrigger>
                                 <SelectContent>
+                                  <SelectItem value="__scan__">Saat scan</SelectItem>
                                   {warehousesList.map((wh) => <SelectItem key={wh.id} value={wh.id}>{wh.name}</SelectItem>)}
                                 </SelectContent>
                               </Select>
@@ -1055,7 +1056,7 @@ export default function MappingPage() {
                               </TableCell>
                               <TableCell className="text-sm">{idx === 0 ? (m.namaVariasi || "-") : ""}</TableCell>
                               <TableCell className="text-sm">
-                                {idx === 0 ? (m.warehouse?.name ?? <span className="text-warning">Belum diset</span>) : ""}
+                                {idx === 0 ? (m.warehouse?.name ?? <span className="text-muted-foreground">Saat scan</span>) : ""}
                               </TableCell>
                               <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
                               <TableCell className="text-sm text-muted-foreground">{m.product.name}</TableCell>

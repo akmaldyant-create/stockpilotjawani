@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAccess, canAccessWarehouse } from "@/lib/access";
+import { getAccess } from "@/lib/access";
+import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
+import { resolveScanWarehouse, SCAN_TIME_WAREHOUSE_LABEL } from "@/lib/packing-scan-warehouse";
 
 /**
  * GET /api/packing-scan/lookup?resi=X
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    if (!order || !canAccessWarehouse(access, order.warehouseId)) {
+    if (!order) {
       return NextResponse.json({ error: "Resi tidak ditemukan dalam sistem" }, { status: 404 });
     }
     if (order.status === "SCANNED") {
@@ -35,12 +37,25 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Order sudah dibatalkan" }, { status: 410 });
     }
 
+    const accountWarehouse = await loadAccountPackingWarehouse(access);
+    const decision = resolveScanWarehouse({
+      role: access.role,
+      accountWarehouseId: accountWarehouse?.id ?? null,
+      accountWarehouseName: accountWarehouse?.name ?? null,
+      orderWarehouseId: order.warehouseId,
+      orderWarehouseName: order.warehouse?.name ?? null,
+      channel: order.channel,
+    });
+    if (!decision.ok) {
+      return NextResponse.json({ error: decision.error }, { status: 409 });
+    }
+
     return NextResponse.json({
       id: order.id,
       resi: order.resi,
       channel: order.channel,
-      warehouseId: order.warehouseId,
-      warehouse: order.warehouse.name,
+      warehouseId: decision.warehouseId,
+      warehouse: order.warehouse?.name ?? accountWarehouse?.name ?? SCAN_TIME_WAREHOUSE_LABEL,
       items: order.items.map((i) => ({
         id: i.id,
         productId: i.productId,

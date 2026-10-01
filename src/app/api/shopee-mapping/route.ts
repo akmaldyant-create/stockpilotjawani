@@ -47,12 +47,10 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { skuInduk, namaVariasi, productId, warehouseId, qtyPerOrder } = body;
+    const cleanWarehouseId = typeof warehouseId === "string" && warehouseId.trim() ? warehouseId.trim() : null;
 
     if (!skuInduk || !productId) {
       return NextResponse.json({ error: "skuInduk dan productId wajib" }, { status: 400 });
-    }
-    if (!warehouseId) {
-      return NextResponse.json({ error: "Gudang wajib dipilih untuk mapping Shopee" }, { status: 400 });
     }
 
     const mapping = await prisma.shopeeMapping.upsert({
@@ -61,11 +59,11 @@ export async function POST(request: NextRequest) {
         skuInduk,
         namaVariasi: namaVariasi ?? "",
         productId,
-        warehouseId,
+        warehouseId: cleanWarehouseId,
         qtyPerOrder: qtyPerOrder ?? 1,
       },
       update: {
-        warehouseId,
+        warehouseId: cleanWarehouseId,
         qtyPerOrder: qtyPerOrder ?? 1,
       },
       include: {

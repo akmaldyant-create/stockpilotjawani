@@ -40,7 +40,7 @@ export async function PUT(
 
     const { id } = await params;
     const body = await request.json();
-    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo, priceItems, receivedDate: receivedDateInput } = body;
+    const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo, priceItems, receivedDate: receivedDateInput, trackingNo } = body;
 
     // Authz per-aksi: bayar (PAID) boleh OWNER atau FINANCE; aksi lain OWNER-only.
     const allowed = status === "PAID"
@@ -53,6 +53,18 @@ export async function PUT(
       select: { status: true, source: true, warehouseId: true, paymentProofUrl: true },
     });
     if (!current) return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
+
+    if (trackingNo !== undefined && !status) {
+      if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (current.status !== "PAID" || current.source !== "wa") {
+        return NextResponse.json({ error: "Resi hanya untuk PO WA yang sudah dibayar" }, { status: 400 });
+      }
+      const order = await prisma.purchaseOrder.update({
+        where: { id },
+        data: { trackingNo: String(trackingNo).trim() || null },
+      });
+      return NextResponse.json(order);
+    }
 
     // Guard transisi status (alur: PENDING_APPROVAL → APPROVED → ORDERED → PAID → RECEIVED)
     if (status === "ORDERED" && current.status !== "APPROVED") {

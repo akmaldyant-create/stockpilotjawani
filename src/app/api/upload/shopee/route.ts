@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { mergeOutboundWarehouse } from "@/lib/packing-scan-warehouse";
 import { reverseOutflowsInRange, upsertDailySales, processOutflowOrOutbound } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedShopeeItems } from "@/lib/bulk-unmapped";
 
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     const salesMap = new Map<string, { productId: string; date: Date; qty: number }>();
     const outflowMap = new Map<string, { productId: string; warehouseId: string; date: Date; qty: number }>();
     const outboundMap = new Map<string, {
-      resi: string; warehouseId: string; orderDate: Date; rawItemName: string;
+      resi: string; warehouseId: string | null; orderDate: Date; rawItemName: string;
       items: { productId: string; quantity: number }[];
     }>();
 
@@ -160,8 +161,8 @@ export async function POST(request: NextRequest) {
           else { salesMap.set(salesKey, { productId: product.id, date: normalizedSales, qty: actualQty }); }
         }
 
-        // Outflow — use warehouseId from mapping
-        if ((mode === "outflow" || mode === "both") && isOutflowStatus(status, pendingScan) && product.warehouseId) {
+        // Antrian scan boleh tanpa gudang. Mode langsung tetap butuh gudang di mapping.
+        if ((mode === "outflow" || mode === "both") && isOutflowStatus(status, pendingScan)) {
           const shippedStr = row.waktuPengiriman ?? salesDateStr ?? "";
           const shippedDate = shippedStr ? new Date(shippedStr.split(" ")[0]) : new Date();
           const normalizedShipped = new Date(shippedDate.getFullYear(), shippedDate.getMonth(), shippedDate.getDate());
@@ -174,6 +175,7 @@ export async function POST(request: NextRequest) {
               const existingItem = existing.items.find((i) => i.productId === product.id);
               if (existingItem) existingItem.quantity += actualQty;
               else existing.items.push({ productId: product.id, quantity: actualQty });
+              existing.warehouseId = mergeOutboundWarehouse(existing.warehouseId, product.warehouseId);
             } else {
               outboundMap.set(resi, {
                 resi, warehouseId: product.warehouseId, orderDate: normalizedShipped,
@@ -181,14 +183,14 @@ export async function POST(request: NextRequest) {
                 items: [{ productId: product.id, quantity: actualQty }],
               });
             }
-          } else if (!pendingScan) {
+          } else if (!pendingScan && product.warehouseId) {
             const outKey = `${product.id}_${product.warehouseId}_${normalizedShipped.toISOString()}`;
             const existingOut = outflowMap.get(outKey);
             if (existingOut) { existingOut.qty += actualQty; }
             else { outflowMap.set(outKey, { productId: product.id, warehouseId: product.warehouseId, date: normalizedShipped, qty: actualQty }); }
+          } else if (!pendingScan && !product.warehouseId) {
+            results.noWarehouseCount++;
           }
-        } else if (isOutflowStatus(status, pendingScan) && !product.warehouseId) {
-          results.noWarehouseCount++;
         }
       }
     }

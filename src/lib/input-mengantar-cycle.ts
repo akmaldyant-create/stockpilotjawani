@@ -69,6 +69,8 @@ export async function getAwaitingPackingStock(db: DbClient): Promise<Map<string,
   }
   for (const outbound of pendingOutbound) {
     if (allocationResis.has(outbound.resi)) continue; // resi sama jangan dihitung dua kali
+    // Belum punya gudang = belum memegang stok gudang mana pun.
+    if (!outbound.warehouseId) continue;
     for (const item of outbound.items) {
       const key = stockKey(item.productId, outbound.warehouseId);
       reserved.set(key, (reserved.get(key) ?? 0) + item.quantity);

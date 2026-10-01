@@ -71,7 +71,7 @@ interface PendingOrder {
   channel: string;
   orderDate: string;
   rawItemName: string | null;
-  warehouse: { name: string };
+  warehouse: { name: string } | null;
   items: { quantity: number; product: { sku: string; name: string } }[];
 }
 
@@ -227,8 +227,8 @@ export default function PackingScanPage() {
         const data = await res.json();
         if (!res.ok) {
           setLastError(data.error);
-          if (res.status === 409) toast.warning("Resi sudah di-scan sebelumnya");
-          else toast.error(data.error);
+          if (typeof data.error === "string" && data.error.includes("sudah di-scan")) toast.warning(data.error);
+          else toast.error(data.error ?? "Scan gagal");
           setScanning(false);
           return;
         }
@@ -250,8 +250,8 @@ export default function PackingScanPage() {
         const data = await res.json();
         if (!res.ok) {
           setLastError(data.error);
-          if (res.status === 409) toast.warning("Resi sudah di-scan sebelumnya");
-          else toast.error(data.error);
+          if (typeof data.error === "string" && data.error.includes("sudah di-scan")) toast.warning(data.error);
+          else toast.error(data.error ?? "Scan gagal");
           setScanning(false);
           return;
         }
@@ -467,7 +467,7 @@ export default function PackingScanPage() {
                     <TableCell className="hidden md:table-cell">
                       <Badge className={`${channelColor(order.channel)} text-[10px] px-1.5 py-0 h-4`}>{order.channel}</Badge>
                     </TableCell>
-                    <TableCell className="hidden md:table-cell text-[12px]">{order.warehouse.name}</TableCell>
+                    <TableCell className="hidden md:table-cell text-[12px]">{order.warehouse?.name ?? "Ditentukan saat scan"}</TableCell>
                     <TableCell className="text-[11px]">
                       {order.items.map((i) => `${i.product.sku} (${i.quantity})`).join(", ")}
                     </TableCell>

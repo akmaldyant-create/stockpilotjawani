@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    if (!order || !canAccessWarehouse(access, order.warehouseId)) {
+    if (!order) {
       return NextResponse.json({ error: "Resi tidak ditemukan" }, { status: 404 });
     }
     if (order.status !== "SCANNED") {
@@ -81,6 +81,9 @@ export async function GET(request: NextRequest) {
         { error: `Resi ini belum di-pack (status: ${order.status}). Retur hanya untuk order yang sudah keluar.` },
         { status: 409 }
       );
+    }
+    if (!order.warehouseId || !order.warehouse || !canAccessWarehouse(access, order.warehouseId)) {
+      return NextResponse.json({ error: "Resi tidak ditemukan" }, { status: 404 });
     }
 
     return NextResponse.json({

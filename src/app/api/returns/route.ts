@@ -80,6 +80,9 @@ export async function POST(request: NextRequest) {
         if (!order) {
           return NextResponse.json({ error: "Resi tidak ditemukan & warehouse/channel tidak disertakan" }, { status: 404 });
         }
+        if (!order.warehouseId) {
+          return NextResponse.json({ error: "Resi ini belum punya gudang. Cek gudangnya lagi." }, { status: 409 });
+        }
         warehouseId = warehouseId ?? order.warehouseId;
         channel = channel ?? order.channel;
       }

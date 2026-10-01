@@ -20,6 +20,7 @@ import {
   Wallet, ImageIcon, ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SupplierPanel } from "./supplier-panel";
 
 // ---- Types ----
 
@@ -95,27 +96,6 @@ interface SupplierDetail {
   _count: { purchaseOrders: number };
 }
 
-interface SupplierSkuDetail {
-  sku: string;
-  name: string;
-  category: string | null;
-  totalQty: number;
-  avgPrice: number;
-  lastPrice: number;
-  lastDate: string;
-  orderCount: number;
-}
-
-interface SupplierRawPO {
-  id: string;
-  poNumber: string;
-  status: "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
-  orderDate: string;
-  receivedDate: string | null;
-  totalInvoice: number | null;
-  itemCount: number;
-}
-
 const sourceBadge: Record<string, { label: string; className: string }> = {
   shopee: { label: "Shopee", className: "bg-orange-muted text-orange hover:bg-orange-muted border-orange-border" },
   wa: { label: "WA Langganan", className: "bg-success-muted text-success hover:bg-success-muted border-success-border" },
@@ -138,14 +118,6 @@ function poTotalBuy(po: PurchaseOrder) {
 
 function poTotalQty(po: PurchaseOrder) {
   return po.items.reduce((s, i) => s + i.quantity, 0);
-}
-
-// Format rupiah ringkas untuk stat kecil: 38,5jt / 1,2 M / 540rb
-function rpShort(n: number) {
-  if (n >= 1e9) return (n / 1e9).toFixed(1).replace(".", ",") + " M";
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(".", ",") + "jt";
-  if (n >= 1e3) return Math.round(n / 1e3) + "rb";
-  return String(Math.round(n));
 }
 
 // ---- Component ----
@@ -241,7 +213,7 @@ export default function PembelianPage() {
   const [receiveDialog, setReceiveDialog] = useState<PurchaseOrder | null>(null);
   const [receiveWarehouseId, setReceiveWarehouseId] = useState("");
   const [receiveQtys, setReceiveQtys] = useState<Record<string, string>>({});
-  const [receiveNote, setReceiveNote] = useState("");
+  const [receiveDamaged, setReceiveDamaged] = useState<Record<string, string>>({});
 
   // Buy links popup state
   const [buyLinksProduct, setBuyLinksProduct] = useState<{ id: string; name: string } | null>(null);
@@ -257,12 +229,7 @@ export default function PembelianPage() {
   const [manualSelected, setManualSelected] = useState<Map<string, number>>(new Map()); // productId → qty
 
   // Supplier tab state
-  const [expandedSupplier, setExpandedSupplier] = useState<string | null>(null);
-  const [supplierSkus, setSupplierSkus] = useState<Record<string, SupplierSkuDetail[]>>({});
-  const [supplierRawPOs, setSupplierRawPOs] = useState<Record<string, SupplierRawPO[]>>({});
-  const [supplierLeadTimes, setSupplierLeadTimes] = useState<Record<string, { avg: number | null; sampleCount: number }>>({});
-  // Flag: sudah bulk-hydrate supplier SKUs untuk support client-side search by product
-  const supplierSkusHydratedRef = useRef(false);
+  const [supplierRefresh, setSupplierRefresh] = useState(0);
   const [editSupplier, setEditSupplier] = useState<SupplierDetail | null>(null);
   const [editName, setEditName] = useState("");
   const [editContact, setEditContact] = useState("");
@@ -428,73 +395,6 @@ export default function PembelianPage() {
       return b.items.length - a.items.length;
     });
   }, [needToBuy, lastSuppliers]);
-
-  // Saat tab supplier dibuka, fetch SEMUA detail supplier dalam 1 request via
-  // bulk endpoint. Menggantikan N+1 pattern lama (N parallel fetch per supplier).
-  // Cuma jalan sekali per session — ada ref guard.
-  useEffect(() => {
-    if (tab !== "supplier" || suppliers.length === 0 || supplierSkusHydratedRef.current) return;
-    supplierSkusHydratedRef.current = true;
-    fetch("/api/suppliers/details-batch")
-      .then((r) => r.json())
-      .then(
-        (data: Record<
-          string,
-          {
-            purchasedSkus?: SupplierSkuDetail[];
-            purchaseOrdersRaw?: SupplierRawPO[];
-            avgLeadTimeDays?: number | null;
-            leadTimeSampleCount?: number;
-          }
-        >) => {
-          if (!data || typeof data !== "object") return;
-          setSupplierSkus((prev) => {
-            const next = { ...prev };
-            for (const [id, payload] of Object.entries(data)) {
-              next[id] = payload.purchasedSkus ?? [];
-            }
-            return next;
-          });
-          setSupplierRawPOs((prev) => {
-            const next = { ...prev };
-            for (const [id, payload] of Object.entries(data)) {
-              next[id] = payload.purchaseOrdersRaw ?? [];
-            }
-            return next;
-          });
-          setSupplierLeadTimes((prev) => {
-            const next = { ...prev };
-            for (const [id, payload] of Object.entries(data)) {
-              next[id] = {
-                avg: typeof payload.avgLeadTimeDays === "number" ? payload.avgLeadTimeDays : null,
-                sampleCount: typeof payload.leadTimeSampleCount === "number" ? payload.leadTimeSampleCount : 0,
-              };
-            }
-            return next;
-          });
-        }
-      )
-      .catch(() => {
-        // Bulk endpoint fail — reset flag supaya bisa retry next tab switch
-        supplierSkusHydratedRef.current = false;
-      });
-  }, [tab, suppliers]);
-
-  // Filter supplier list by search. Search mencocokkan:
-  //  - nama supplier / kontak
-  //  - SKU atau nama produk yang pernah dibeli dari supplier itu
-  const filteredSuppliers = useMemo(() => {
-    if (tab !== "supplier" || !search) return suppliers;
-    const q = search.toLowerCase();
-    return suppliers.filter((s) => {
-      if (s.name.toLowerCase().includes(q)) return true;
-      if (s.contact?.toLowerCase().includes(q)) return true;
-      const skus = supplierSkus[s.id] ?? [];
-      return skus.some(
-        (sku) => sku.sku.toLowerCase().includes(q) || sku.name.toLowerCase().includes(q)
-      );
-    });
-  }, [tab, search, suppliers, supplierSkus]);
 
   // PO list data is provided by server (already filtered + paginated).
   // `orders` state holds the current page for the active PO tab.
@@ -669,7 +569,11 @@ export default function PembelianPage() {
         body: JSON.stringify({
           status: "RECEIVED",
           warehouseId: receiveWarehouseId || receiveDialog.warehouseId || null,
-          receivedItems: receiveDialog.items.map(i => ({ id: i.id, receivedQty: parseInt(receiveQtys[i.id] ?? String(i.quantity)) })),
+          receivedItems: receiveDialog.items.map(i => ({
+            id: i.id,
+            receivedQty: parseInt(receiveQtys[i.id] ?? String(i.quantity)) || 0,
+            damagedQty: parseInt(receiveDamaged[i.id] ?? "0") || 0,
+          })),
         }),
       });
       if (!res.ok) throw new Error();
@@ -834,29 +738,8 @@ export default function PembelianPage() {
     } catch { toast.error("Gagal menghapus"); }
   }
 
-  // Supplier functions
-  async function toggleSupplierExpand(supplierId: string) {
-    if (expandedSupplier === supplierId) { setExpandedSupplier(null); return; }
-    setExpandedSupplier(supplierId);
-    if (!supplierSkus[supplierId]) {
-      try {
-        const res = await fetch(`/api/suppliers/${supplierId}`);
-        const data = await res.json();
-        setSupplierSkus((prev) => ({ ...prev, [supplierId]: data.purchasedSkus ?? [] }));
-        setSupplierRawPOs((prev) => ({ ...prev, [supplierId]: data.purchaseOrdersRaw ?? [] }));
-        setSupplierLeadTimes((prev) => ({
-          ...prev,
-          [supplierId]: {
-            avg: typeof data.avgLeadTimeDays === "number" ? data.avgLeadTimeDays : null,
-            sampleCount: typeof data.leadTimeSampleCount === "number" ? data.leadTimeSampleCount : 0,
-          },
-        }));
-      } catch { /* ignore */ }
-    }
-  }
-
-  function openEditSupplier(s: SupplierDetail) {
-    setEditSupplier(s);
+  function openEditSupplier(s: { id: string; name: string; contact: string | null; shopeeUrl: string | null; note: string | null }) {
+    setEditSupplier({ ...s, _count: { purchaseOrders: 0 } });
     setEditName(s.name);
     setEditContact(s.contact ?? "");
     setEditShopeeUrl(s.shopeeUrl ?? "");
@@ -883,6 +766,7 @@ export default function PembelianPage() {
         toast.success("Supplier diupdate");
       }
       setEditSupplier(null);
+      setSupplierRefresh((n) => n + 1);
     } catch { toast.error("Gagal menyimpan"); }
     setSubmitting(false);
   }
@@ -966,7 +850,7 @@ export default function PembelianPage() {
                   </Button>
                 )}
                 {po.status === "PAID" && isOwner && (
-                  <Button size="sm" className="border-transparent bg-success-solid text-white font-semibold shadow-none hover:bg-success-solid/90" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveNote(""); }} title="Terima barang">
+                  <Button size="sm" className="border-transparent bg-success-solid text-white font-semibold shadow-none hover:bg-success-solid/90" onClick={() => { setReceiveDialog(po); setReceiveWarehouseId(""); setReceiveQtys(Object.fromEntries(po.items.map(i => [i.id, String(i.quantity)]))); setReceiveDamaged(Object.fromEntries(po.items.map(i => [i.id, "0"]))); }} title="Terima barang">
                     Terima
                   </Button>
                 )}
@@ -1389,161 +1273,11 @@ export default function PembelianPage() {
 
           {/* ===== TAB: SUPPLIER ===== */}
           {tab === "supplier" && (
-            <div className="flex-1 min-h-0 overflow-auto pb-1">
-              {(filteredSuppliers as (SupplierType & { _count?: { purchaseOrders: number } })[]).length === 0 ? (
-                <Card>
-                  <CardContent className="py-12 text-center text-[13px] text-muted-foreground">
-                    {search ? `Tidak ada supplier yang cocok dengan "${search}"` : "Belum ada supplier"}
-                  </CardContent>
-                </Card>
-              ) : (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {(filteredSuppliers as (SupplierType & { _count?: { purchaseOrders: number } })[]).map((s) => {
-                    const searchLower = search.toLowerCase();
-                    const skus = supplierSkus[s.id] ?? [];
-                    const skusLoaded = supplierSkus[s.id] !== undefined;
-                    // Auto-expand kalau search match by SKU/product (bukan cuma by nama supplier)
-                    const hasMatchingSku = search
-                      ? skus.some(
-                          (sku) =>
-                            sku.sku.toLowerCase().includes(searchLower) ||
-                            sku.name.toLowerCase().includes(searchLower)
-                        )
-                      : false;
-                    const isExpanded = expandedSupplier === s.id || hasMatchingSku;
-                    const lt = supplierLeadTimes[s.id];
-                    const totalBeli = skusLoaded ? skus.reduce((sum, sku) => sum + sku.totalQty * sku.avgPrice, 0) : null;
-                    const initials = s.name.replace(/[^a-zA-Z ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "S";
-                    return (
-                      <div
-                        key={s.id}
-                        className={`cursor-pointer rounded-xl bg-card p-4 ring-1 ring-border shadow-xs transition-shadow hover:shadow-sm ${isExpanded ? "md:col-span-2" : ""}`}
-                        onClick={() => toggleSupplierExpand(s.id)}
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] bg-accent text-[14px] font-bold text-primary">
-                            {initials}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[14px] font-bold text-foreground">
-                              {(s as SupplierDetail).shopeeUrl ? (
-                                <a href={(s as SupplierDetail).shopeeUrl!} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
-                                  {s.name}
-                                </a>
-                              ) : s.name}
-                            </div>
-                            <div className="mt-0.5 truncate font-mono text-[11.5px] text-muted-foreground">{s.contact || "—"}</div>
-                          </div>
-                          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); openEditSupplier(s as SupplierDetail); }}>Edit</Button>
-                        </div>
-                        <div className="mt-3.5 grid grid-cols-3 gap-2">
-                          <div className="rounded-[10px] bg-muted px-3 py-2">
-                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">SKU</div>
-                            <div className="font-mono text-[16px] font-semibold text-foreground">{skusLoaded ? skus.length : "—"}</div>
-                          </div>
-                          <div className="rounded-[10px] bg-muted px-3 py-2" title={lt?.avg != null ? `Rata-rata dari ${lt.sampleCount} PO received` : "Belum ada PO received"}>
-                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Lead time</div>
-                            <div className="font-mono text-[16px] font-semibold text-foreground">{lt?.avg != null ? `${lt.avg.toFixed(1)}h` : "—"}</div>
-                          </div>
-                          <div className="rounded-[10px] bg-muted px-3 py-2" title="Estimasi dari total qty × harga rata-rata per SKU">
-                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Total beli</div>
-                            <div className="font-mono text-[16px] font-semibold text-foreground">{totalBeli != null ? rpShort(totalBeli) : "—"}</div>
-                          </div>
-                        </div>
-                        {isExpanded && (
-                          <div className="mt-4 space-y-3 border-t border-border/60 pt-3" onClick={(e) => e.stopPropagation()}>
-                                    {(s as SupplierDetail).note && <p className="text-xs text-muted-foreground">Catatan: {(s as SupplierDetail).note}</p>}
-                                    {skus.length === 0 ? (
-                                      <p className="text-xs text-muted-foreground">
-                                        Agregasi per SKU kosong
-                                        {(supplierRawPOs[s.id]?.length ?? 0) > 0
-                                          ? " — kemungkinan PO-nya gak punya items (produk pernah dihapus / edit-remove items). Detail PO mentah di bawah."
-                                          : " — belum ada pembelian dari supplier ini."}
-                                      </p>
-                                    ) : (
-                                      <table className="w-full text-sm">
-                                        <thead>
-                                          <tr className="border-b border-border/40 text-xs text-muted-foreground">
-                                            <th className="text-left py-1.5 font-medium">SKU</th>
-                                            <th className="text-left py-1.5 font-medium">Nama</th>
-                                            <th className="text-right py-1.5 font-medium">Total Qty</th>
-                                            <th className="text-right py-1.5 font-medium">Avg Harga</th>
-                                            <th className="text-right py-1.5 font-medium">Harga Terakhir</th>
-                                            <th className="text-right py-1.5 font-medium">Jumlah PO</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {skus.map((sku) => {
-                                            const matches = search
-                                              ? sku.sku.toLowerCase().includes(searchLower) ||
-                                                sku.name.toLowerCase().includes(searchLower)
-                                              : false;
-                                            return (
-                                              <tr
-                                                key={sku.sku}
-                                                className={`border-b border-border/20 ${matches ? "bg-warning-muted" : ""}`}
-                                              >
-                                                <td className="py-1.5 font-mono text-xs text-primary">{sku.sku}</td>
-                                                <td className="py-1.5">{sku.name}</td>
-                                                <td className="py-1.5 text-right">{sku.totalQty.toLocaleString()}</td>
-                                                <td className="py-1.5 text-right">Rp {formatRp(sku.avgPrice)}</td>
-                                                <td className="py-1.5 text-right">Rp {formatRp(sku.lastPrice)}</td>
-                                                <td className="py-1.5 text-right">{sku.orderCount}</td>
-                                              </tr>
-                                            );
-                                          })}
-                                        </tbody>
-                                      </table>
-                                    )}
-
-                                    {/* Raw PO list — selalu tampil kalau ada PO, biar PO tanpa items tetap kelihatan */}
-                                    {(supplierRawPOs[s.id]?.length ?? 0) > 0 && (
-                                      <div>
-                                        <p className="text-xs font-medium text-muted-foreground mb-1.5 mt-2">
-                                          Daftar PO ({supplierRawPOs[s.id]!.length})
-                                        </p>
-                                        <table className="w-full text-sm">
-                                          <thead>
-                                            <tr className="border-b border-border/40 text-xs text-muted-foreground">
-                                              <th className="text-left py-1.5 font-medium">PO Number</th>
-                                              <th className="text-left py-1.5 font-medium">Status</th>
-                                              <th className="text-left py-1.5 font-medium">Order Date</th>
-                                              <th className="text-left py-1.5 font-medium">Received</th>
-                                              <th className="text-right py-1.5 font-medium">Total Invoice</th>
-                                              <th className="text-right py-1.5 font-medium">Items</th>
-                                            </tr>
-                                          </thead>
-                                          <tbody>
-                                            {supplierRawPOs[s.id]!.map((po) => (
-                                              <tr key={po.id} className="border-b border-border/20">
-                                                <td className="py-1.5 font-mono text-xs">{po.poNumber}</td>
-                                                <td className="py-1.5">
-                                                  <Badge variant="secondary" className="text-[10px]">{po.status}</Badge>
-                                                </td>
-                                                <td className="py-1.5 text-xs">{formatDate(po.orderDate)}</td>
-                                                <td className="py-1.5 text-xs text-muted-foreground">
-                                                  {po.receivedDate ? formatDate(po.receivedDate) : "—"}
-                                                </td>
-                                                <td className="py-1.5 text-right">
-                                                  {po.totalInvoice != null ? `Rp ${formatRp(po.totalInvoice)}` : "—"}
-                                                </td>
-                                                <td className={`py-1.5 text-right text-xs ${po.itemCount === 0 ? "text-danger font-semibold" : "text-muted-foreground"}`} title={po.itemCount === 0 ? "PO ini tidak punya items — kemungkinan produk pernah dihapus" : ""}>
-                                                  {po.itemCount}
-                                                </td>
-                                              </tr>
-                                            ))}
-                                          </tbody>
-                                        </table>
-                                      </div>
-                                    )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <SupplierPanel
+              search={search}
+              refreshKey={supplierRefresh}
+              onEdit={openEditSupplier}
+            />
           )}
         </>
       )}
@@ -1946,15 +1680,24 @@ export default function PembelianPage() {
 
       {/* ===== DIALOG: TERIMA ===== */}
       {receiveDialog && (() => {
-        const totalOrdered = receiveDialog.items.reduce((s, i) => s + i.quantity, 0);
-        const totalReceived = receiveDialog.items.reduce((s, i) => s + (parseInt(receiveQtys[i.id] ?? String(i.quantity)) || 0), 0);
-        const hasDifference = totalReceived !== totalOrdered;
+        const lines = receiveDialog.items.map((item) => {
+          const ordered = item.quantity;
+          const good = parseInt(receiveQtys[item.id] ?? String(ordered)) || 0;
+          const damaged = parseInt(receiveDamaged[item.id] ?? "0") || 0;
+          return { item, ordered, good, damaged, short: ordered - good - damaged };
+        });
+        const totalOrdered = lines.reduce((s, line) => s + line.ordered, 0);
+        const totalGood = lines.reduce((s, line) => s + line.good, 0);
+        const totalDamaged = lines.reduce((s, line) => s + line.damaged, 0);
+        const totalShort = lines.reduce((s, line) => s + line.short, 0);
+        const invalid = lines.some((line) => line.good < 0 || line.damaged < 0 || line.short < 0);
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setReceiveDialog(null)}>
-            <div className="bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-card rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold mb-1">Terima Barang</h3>
-              <p className="text-sm text-muted-foreground mb-4">PO: <span className="font-mono text-primary">{receiveDialog.poNumber}</span></p>
+              <p className="text-sm text-muted-foreground mb-1">PO: <span className="font-mono text-primary">{receiveDialog.poNumber}</span></p>
+              <p className="text-xs text-muted-foreground mb-4">Yang masuk stok hanya kolom bagus. Rusak dan kurang tidak menambah stok.</p>
 
               {!receiveDialog.warehouseId && (
                 <div className="space-y-1.5 mb-4">
@@ -1969,7 +1712,6 @@ export default function PembelianPage() {
                 <p className="text-sm mb-3">Gudang: <strong>{receiveDialog.warehouse.name}</strong></p>
               )}
 
-              {/* Item list with editable qty */}
               <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-4">
                 <table className="w-full text-sm">
                   <thead>
@@ -1977,16 +1719,16 @@ export default function PembelianPage() {
                       <th className="text-left py-2 px-3 font-medium sticky top-0 bg-muted/80">SKU</th>
                       <th className="text-left py-2 px-3 font-medium sticky top-0 bg-muted/80">Nama</th>
                       <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80">Pesan</th>
-                      <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-24">Diterima</th>
+                      <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-20">Bagus</th>
+                      <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-20">Rusak</th>
+                      <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80">Kurang</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {receiveDialog.items.map((item) => {
-                      const ordered = item.quantity;
-                      const received = parseInt(receiveQtys[item.id] ?? String(ordered)) || 0;
-                      const isDiff = received !== ordered;
+                    {lines.map(({ item, ordered, good, damaged, short }) => {
+                      const bad = short < 0 || good < 0 || damaged < 0;
                       return (
-                        <tr key={item.id} className={`border-b ${isDiff ? "bg-warning-muted" : ""}`}>
+                        <tr key={item.id} className={`border-b ${bad ? "bg-danger-muted" : short > 0 || damaged > 0 ? "bg-warning-muted" : ""}`}>
                           <td className="py-2 px-3 font-mono text-xs text-primary">{item.product.sku}</td>
                           <td className="py-2 px-3">{item.product.name}</td>
                           <td className="py-2 px-3 text-right text-muted-foreground">{ordered}</td>
@@ -1997,9 +1739,20 @@ export default function PembelianPage() {
                               max={ordered}
                               value={receiveQtys[item.id] ?? String(ordered)}
                               onChange={(e) => setReceiveQtys(prev => ({ ...prev, [item.id]: e.target.value }))}
-                              className={`w-20 h-7 text-right text-sm rounded border px-2 ml-auto block ${isDiff ? "border-warning bg-warning-muted" : "border-input"}`}
+                              className="w-16 h-7 text-right text-sm rounded border border-input px-2 ml-auto block"
                             />
                           </td>
+                          <td className="py-2 px-3 text-right">
+                            <input
+                              type="number"
+                              min={0}
+                              max={ordered}
+                              value={receiveDamaged[item.id] ?? "0"}
+                              onChange={(e) => setReceiveDamaged(prev => ({ ...prev, [item.id]: e.target.value }))}
+                              className="w-16 h-7 text-right text-sm rounded border border-input px-2 ml-auto block"
+                            />
+                          </td>
+                          <td className={`py-2 px-3 text-right font-mono ${bad ? "text-danger" : short > 0 ? "text-warning" : "text-muted-foreground"}`}>{short}</td>
                         </tr>
                       );
                     })}
@@ -2008,28 +1761,23 @@ export default function PembelianPage() {
                     <tr className="text-xs font-semibold border-t">
                       <td colSpan={2} className="py-2 px-3 text-right">Total:</td>
                       <td className="py-2 px-3 text-right">{totalOrdered}</td>
-                      <td className={`py-2 px-3 text-right ${hasDifference ? "text-warning" : "text-success"}`}>{totalReceived}</td>
+                      <td className="py-2 px-3 text-right text-success">{totalGood}</td>
+                      <td className="py-2 px-3 text-right">{totalDamaged}</td>
+                      <td className="py-2 px-3 text-right">{totalShort}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
 
-              {/* Difference warning */}
-              {hasDifference && (
-                <div className="bg-warning-muted border border-warning-border rounded-lg px-3 py-2 mb-3 text-xs text-warning">
-                  Selisih: {totalReceived - totalOrdered} pcs dari pesanan. Hanya qty yang diterima yang masuk ke stok.
+              {invalid && (
+                <div className="bg-danger-muted border border-danger-border rounded-lg px-3 py-2 mb-3 text-xs text-danger">
+                  Bagus + rusak tidak boleh melebihi qty pesan.
                 </div>
               )}
 
-              {/* Note */}
-              <div className="space-y-1.5 mb-4">
-                <Label className="text-xs">Catatan {hasDifference ? "(jelaskan selisih)" : "(opsional)"}</Label>
-                <Input placeholder={hasDifference ? "Misal: 2 rusak, 3 kurang kirim" : "Opsional"} value={receiveNote} onChange={(e) => setReceiveNote(e.target.value)} className="h-9" />
-              </div>
-
               <div className="flex gap-2">
-                <Button onClick={handleReceive} disabled={submitting || (!receiveDialog.warehouseId && !receiveWarehouseId)} className="flex-1">
-                  {submitting ? "Menyimpan..." : `Terima ${totalReceived} pcs`}
+                <Button onClick={handleReceive} disabled={submitting || invalid || (!receiveDialog.warehouseId && !receiveWarehouseId)} className="flex-1">
+                  {submitting ? "Menyimpan..." : `Masukkan ${totalGood} pcs ke stok`}
                 </Button>
                 <Button variant="outline" onClick={() => setReceiveDialog(null)}>Batal</Button>
               </div>

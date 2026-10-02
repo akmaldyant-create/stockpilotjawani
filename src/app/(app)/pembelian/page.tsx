@@ -148,8 +148,12 @@ export default function PembelianPage() {
   const [poStatsFiltered, setPoStatsFiltered] = useState<{ pendingApproval: number; approved: number; ordered: number; paid: number; received: number; active: number }>({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
   const [activeStatusFilter, setActiveStatusFilter] = useState<"all" | "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID">("all");
   const [warehouseFilter, setWarehouseFilter] = useState("");
-  const [dateFrom, setDateFrom] = useState<string>(todayStr);
-  const [dateTo, setDateTo] = useState<string>(todayStr);
+  const [poFrom, setPoFrom] = useState("");
+  const [poTo, setPoTo] = useState("");
+  const [recvFrom, setRecvFrom] = useState(todayStr);
+  const [recvTo, setRecvTo] = useState(todayStr);
+  const dateFrom = tab === "diterima" ? recvFrom : poFrom;
+  const dateTo = tab === "diterima" ? recvTo : poTo;
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [cancelTarget, setCancelTarget] = useState<PurchaseOrder | null>(null);
@@ -263,7 +267,9 @@ export default function PembelianPage() {
   // Angka sub-tab Status yang ikut filter aktif (tanggal/search/gudang).
   const fetchPoStatsFiltered = useCallback(async () => {
     try {
-      const params = new URLSearchParams({ dateFrom, dateTo });
+      const params = new URLSearchParams();
+      if (dateFrom) params.set("dateFrom", dateFrom);
+      if (dateTo) params.set("dateTo", dateTo);
       if (debouncedSearch) params.set("search", debouncedSearch);
       if (warehouseFilter) params.set("warehouseId", warehouseFilter);
       const res = await fetch(`/api/purchase-orders/stats?${params}`);
@@ -293,9 +299,9 @@ export default function PembelianPage() {
         statuses,
         page: String(ordersPage),
         limit: String(PO_PAGE_SIZE),
-        dateFrom,
-        dateTo,
       });
+      if (dateFrom) params.set("dateFrom", dateFrom);
+      if (dateTo) params.set("dateTo", dateTo);
       if (debouncedSearch) params.set("search", debouncedSearch);
       if (tab === "sudah-beli" && warehouseFilter) params.set("warehouseId", warehouseFilter);
       const res = await fetchWithRetry(`/api/purchase-orders?${params}`);
@@ -1053,8 +1059,11 @@ export default function PembelianPage() {
             + Tambah Supplier
           </Button>
         )}
-        {(tab === "sudah-beli" || tab === "diterima") && (
-          <PoRangePicker from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
+        {tab === "sudah-beli" && (
+          <PoRangePicker from={poFrom} to={poTo} emptyLabel="Semua tanggal" onChange={(from, to) => { setPoFrom(from); setPoTo(to); }} onClear={() => { setPoFrom(""); setPoTo(""); }} />
+        )}
+        {tab === "diterima" && (
+          <PoRangePicker from={recvFrom} to={recvTo} emptyLabel="Hari ini" onChange={(from, to) => { setRecvFrom(from); setRecvTo(to); }} onClear={() => { const t = todayStr(); setRecvFrom(t); setRecvTo(t); }} />
         )}
       </div>
 
@@ -1155,7 +1164,7 @@ export default function PembelianPage() {
 
           {/* ===== TAB: PO AKTIF ===== */}
           {tab === "sudah-beli" && (
-            <Card className="rounded-2xl overflow-hidden">
+            <Card className="gap-0 rounded-2xl py-0 overflow-hidden">
               <div className="flex items-center gap-2 px-4 py-2.5 border-b flex-wrap">
                 <span className="text-[11px] font-semibold text-muted-foreground">Status:</span>
                 {([
@@ -1228,7 +1237,7 @@ export default function PembelianPage() {
 
           {/* ===== TAB: DITERIMA ===== */}
           {tab === "diterima" && (
-            <Card className="rounded-2xl overflow-hidden">
+            <Card className="gap-0 rounded-2xl py-0 overflow-hidden">
               {ordersTotalPages > 1 && (
                 <div className="flex items-center justify-end gap-1 border-b px-4 py-1.5">
                   <Button size="sm" variant="outline" className="h-7 px-2" disabled={ordersPage <= 1 || ordersLoading} onClick={() => setOrdersPage((p) => p - 1)}>
@@ -1913,13 +1922,13 @@ export default function PembelianPage() {
   );
 }
 
-function PoRangePicker({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+function PoRangePicker({ from, to, emptyLabel, onChange, onClear }: { from: string; to: string; emptyLabel: string; onChange: (from: string, to: string) => void; onClear: () => void }) {
   const [open, setOpen] = React.useState(false);
   const [anchor, setAnchor] = React.useState<string | null>(null);
   const start = from ? new Date(from + "T00:00:00") : new Date();
   const [cursor, setCursor] = React.useState(new Date(start.getFullYear(), start.getMonth(), 1));
   const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-  const label = from === to ? (from === todayStr() ? "Hari ini" : formatShort(from)) : `${formatShort(from)} – ${formatShort(to)}`;
+  const label = !from && !to ? emptyLabel : from === to ? (from === todayStr() ? "Hari ini" : formatShort(from)) : `${formatShort(from)} – ${formatShort(to)}`;
   function formatShort(value: string) {
     const d = new Date(value + "T00:00:00");
     return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
@@ -1962,7 +1971,7 @@ function PoRangePicker({ from, to, onChange }: { from: string; to: string; onCha
               ) : <span key={`e-${index}`} />)}
             </div>
             <p className="mt-2 text-[11px] text-muted-foreground">Klik satu tanggal, atau dua tanggal untuk rentang.</p>
-            <button type="button" className="mt-2 h-7 px-1 text-[12px] font-medium text-primary" onClick={() => { const t = todayStr(); onChange(t, t); setAnchor(null); setOpen(false); }}>Reset ke hari ini</button>
+            <button type="button" className="mt-2 h-7 px-1 text-[12px] font-medium text-primary" onClick={() => { onClear(); setAnchor(null); setOpen(false); }}>{emptyLabel === "Semua tanggal" ? "Tampilkan semua" : "Reset ke hari ini"}</button>
           </div>
         </>
       )}

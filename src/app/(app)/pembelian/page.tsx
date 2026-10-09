@@ -985,43 +985,57 @@ export default function PembelianPage() {
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-border overflow-x-auto overflow-y-hidden">
-        {([
-          ["perlu-beli", `Perlu Beli`, ropData.filter(r => r.orderQty > 0).length],
-          ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
-          ["diterima", `Diterima`, null],
-          ["supplier", `Supplier`, suppliers.length],
-        ] as [Tab, string, number | null][])
-          .filter(([key]) => !isFinance || key === "sudah-beli" || key === "diterima")
-          .map(([key, label, count]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`-mb-px h-[38px] shrink-0 border-b-2 px-3.5 text-[13px] font-semibold transition-colors ${
-              tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {label}{count != null ? <span className="ml-1.5 font-mono text-[11px]">{count}</span> : null}
-          </button>
-        ))}
+      <div className="sticky -top-4 z-20 -mx-4 bg-background px-4 md:-top-6 md:-mx-6 md:px-6">
+        {/* Tabs */}
+        <div className="flex items-center gap-1.5 border-b border-border overflow-x-auto overflow-y-hidden">
+          {([
+            ["perlu-beli", `Perlu Beli`, ropData.filter(r => r.orderQty > 0).length],
+            ["sudah-beli", `PO Aktif`, poStats.pendingApproval + poStats.approved + poStats.active],
+            ["diterima", `Diterima`, null],
+            ["supplier", `Supplier`, suppliers.length],
+          ] as [Tab, string, number | null][])
+            .filter(([key]) => !isFinance || key === "sudah-beli" || key === "diterima")
+            .map(([key, label, count]) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={`-mb-px h-[38px] shrink-0 border-b-2 px-3.5 text-[13px] font-semibold transition-colors ${
+                tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}{count != null ? <span className="ml-1.5 font-mono text-[11px]">{count}</span> : null}
+            </button>
+          ))}
+        </div>
+
+        {/* Toolbar per tab */}
+        <div className="flex gap-2 items-center flex-wrap border-b border-border py-2">
+          <div className="relative flex-1 min-w-[140px] max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
+            <Input placeholder="Cari SKU / nama / PO..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-7 h-8 text-[12px] rounded-lg bg-card" />
+          </div>
+          {tab === "perlu-beli" && (
+            <div className="ml-auto flex items-center gap-2.5">
+              <span className="font-mono text-[11.5px] text-muted-foreground">{selected.size} dipilih</span>
+              <Button onClick={() => openBulkDialog()} disabled={selected.size === 0} size="sm" className="h-8 px-3.5 text-[12px] font-semibold">
+                Buat PO{selected.size > 0 ? ` (${selected.size} SKU)` : ""}
+              </Button>
+            </div>
+          )}
+          {tab === "supplier" && (
+            <Button size="sm" className="h-8 px-3 text-[12px] font-semibold" onClick={() => { setEditSupplier({ id: "", name: "", contact: null, shopeeUrl: null, note: null, _count: { purchaseOrders: 0 } }); setEditName(""); setEditContact(""); setEditShopeeUrl(""); setEditNote(""); }}>
+              + Tambah Supplier
+            </Button>
+          )}
+          {tab === "sudah-beli" && (
+            <PoRangePicker from={poFrom} to={poTo} emptyLabel="Semua tanggal" onChange={(from, to) => { setPoFrom(from); setPoTo(to); }} onClear={() => { setPoFrom(""); setPoTo(""); }} />
+          )}
+          {tab === "diterima" && (
+            <PoRangePicker from={recvFrom} to={recvTo} emptyLabel="Hari ini" onChange={(from, to) => { setRecvFrom(from); setRecvTo(to); }} onClear={() => { const t = todayStr(); setRecvFrom(t); setRecvTo(t); }} />
+          )}
+        </div>
       </div>
 
-      {/* Toolbar per tab */}
-      <div className="flex gap-2 items-center flex-wrap">
-        <div className="relative flex-1 min-w-[140px] max-w-xs">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-          <Input placeholder="Cari SKU / nama / PO..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-7 h-8 text-[12px] rounded-lg bg-card" />
-        </div>
-        {tab === "perlu-beli" && (
-          <div className="ml-auto flex items-center gap-2.5">
-            <span className="font-mono text-[11.5px] text-muted-foreground">{selected.size} dipilih</span>
-            <Button onClick={() => openBulkDialog()} disabled={selected.size === 0} size="sm" className="h-8 px-3.5 text-[12px] font-semibold">
-              Buat PO{selected.size > 0 ? ` (${selected.size} SKU)` : ""}
-            </Button>
-          </div>
-        )}
-        
       {cancelTarget && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border">
@@ -1053,19 +1067,6 @@ export default function PembelianPage() {
           </div>
         </div>
       )}
-
-{tab === "supplier" && (
-          <Button size="sm" className="h-8 px-3 text-[12px] font-semibold" onClick={() => { setEditSupplier({ id: "", name: "", contact: null, shopeeUrl: null, note: null, _count: { purchaseOrders: 0 } }); setEditName(""); setEditContact(""); setEditShopeeUrl(""); setEditNote(""); }}>
-            + Tambah Supplier
-          </Button>
-        )}
-        {tab === "sudah-beli" && (
-          <PoRangePicker from={poFrom} to={poTo} emptyLabel="Semua tanggal" onChange={(from, to) => { setPoFrom(from); setPoTo(to); }} onClear={() => { setPoFrom(""); setPoTo(""); }} />
-        )}
-        {tab === "diterima" && (
-          <PoRangePicker from={recvFrom} to={recvTo} emptyLabel="Hari ini" onChange={(from, to) => { setRecvFrom(from); setRecvTo(to); }} onClear={() => { const t = todayStr(); setRecvFrom(t); setRecvTo(t); }} />
-        )}
-      </div>
 
       {loading ? (
         <div className="text-[13px] text-muted-foreground py-6 text-center">Memuat data...</div>

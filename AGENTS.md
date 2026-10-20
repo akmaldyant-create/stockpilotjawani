@@ -42,3 +42,10 @@ Instruksi ini berlaku untuk seluruh repository. Tujuannya menjaga perubahan keci
 - Perubahan UI wajib dirender dan dilihat pada desktop: loading, data, kosong, error, filter, scroll, dan kontrol yang harus tersembunyi. DOM atau typecheck saja bukan bukti visual.
 - Setelah deployment, ulangi readback pada URL deployment dan cocokkan sampel penting dengan API/database. Jangan menyebut `live` tanpa bukti ini.
 - Laporan akhir memisahkan status code, test, database/migration, Git, deployment, dan sistem eksternal; sebutkan `tidak dilakukan` jika di luar scope.
+
+## Cursor Cloud
+
+- Database Cloud Agent adalah PostgreSQL lokal di VM, bukan Supabase production. Boot menulis `.env` (gitignored), menjalankan `prisma db push`, lalu seed.
+- Jangan menjalankan `prisma migrate deploy` pada database kosong. Migration `20260803043000_add_stock_opname_one_time_correction` mengubah tabel `StockOpname` yang tidak dibuat oleh migration sebelumnya, sehingga deploy berhenti.
+- Aplikasi dev dibuka di `http://localhost:3000`. Next.js menolak resource dev dari origin `127.0.0.1`.
+- Akun demo dan tiga gudang (Kediri, Bogor, Depok) berasal dari `prisma/seed.ts`.

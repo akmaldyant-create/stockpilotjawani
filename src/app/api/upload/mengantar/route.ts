@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { reverseOutflowsInRange, processOutflowOrOutbound } from "@/lib/upload-helpers";
+import { buildScalevMappingLookups, resolveScalevMappings } from "@/lib/scalev-mapping-resolve";
 
 export const maxDuration = 30;
 
@@ -79,18 +80,12 @@ export async function POST(request: NextRequest) {
       await reverseOutflowsInRange(new Date(dateFrom), new Date(dateTo));
     }
 
-    // Load ScalevMapping for matching (supports bundles: 1 item → multiple products)
+    // Load ScalevMapping for matching (supports bundles: 1 item → multiple products).
+    // Mengantar pakai nama barang (bukan Scalev variant id) → resolve by itemName.
     const savedMappings = await prisma.scalevMapping.findMany({
       include: { product: { select: { id: true, sku: true } } },
     });
-    const mappingLookup = new Map<string, { id: string; sku: string; qtyPerOrder: number }[]>();
-    for (const m of savedMappings) {
-      const key = m.itemName.toLowerCase().trim();
-      const entry = { id: m.product.id, sku: m.product.sku, qtyPerOrder: m.qtyPerOrder };
-      const existing = mappingLookup.get(key);
-      if (existing) existing.push(entry);
-      else mappingLookup.set(key, [entry]);
-    }
+    const mappingLookups = buildScalevMappingLookups(savedMappings);
 
     // Load warehouses
     const warehouses = await prisma.warehouse.findMany({ where: { isActive: true } });
@@ -144,7 +139,7 @@ export async function POST(request: NextRequest) {
       for (const { name: productName } of parsedProducts) {
         if (!productName) continue;
 
-        const products = mappingLookup.get(productName.toLowerCase().trim());
+        const products = resolveScalevMappings(mappingLookups, null, productName);
         if (!products) {
           if (!unmappedNames.has(productName)) {
             unmappedNames.add(productName);

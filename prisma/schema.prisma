@@ -190,12 +190,14 @@ enum MovementType {
 }
 
 model UnmappedItem {
-  id         String   @id @default(cuid())
-  itemName   String
-  source     String   @default("scalev") // "scalev" | "mengantar"
-  storeId    String? // FK ke ScalevStore (untuk Scalev source — diisi dari cron)
-  lastSeen   DateTime @default(now())
-  orderCount Int      @default(1)
+  id                     String   @id @default(cuid())
+  itemName               String
+  source                 String   @default("scalev") // "scalev" | "mengantar"
+  storeId                String? // FK ke ScalevStore (untuk Scalev source — diisi dari cron)
+  // Scalev variant_unique_id (mis. variant_xxx). Null untuk sumber non-Scalev / data lama.
+  scalevVariantUniqueId  String?
+  lastSeen               DateTime @default(now())
+  orderCount             Int      @default(1)
 
   store ScalevStore? @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
@@ -203,6 +205,7 @@ model UnmappedItem {
   @@index([itemName])
   @@index([source])
   @@index([storeId])
+  @@index([scalevVariantUniqueId])
 }
 
 enum POStatus {
@@ -509,14 +512,17 @@ model PendingReturnItem {
 //
 // Hanya untuk SALES (DailySales). Outflow tidak di-park (Scalev = sales-only source).
 model PendingScalevSale {
-  id         String   @id @default(cuid())
-  itemName   String
-  orderDate  DateTime // tanggal sales (sudah di-normalize ke awal hari)
-  quantity   Int // raw qty dari CSV, akan dikalikan qtyPerOrder saat flush
-  source     String   @default("scalev") // "scalev" atau "mengantar" (mengantar pakai mapping yang sama)
-  uploadedAt DateTime @default(now())
+  id                    String   @id @default(cuid())
+  itemName              String
+  // Scalev variant_unique_id bila tersedia dari API. Null untuk CSV/legacy.
+  scalevVariantUniqueId String?
+  orderDate             DateTime // tanggal sales (sudah di-normalize ke awal hari)
+  quantity              Int // raw qty dari CSV, akan dikalikan qtyPerOrder saat flush
+  source                String   @default("scalev") // "scalev" atau "mengantar" (mengantar pakai mapping yang sama)
+  uploadedAt            DateTime @default(now())
 
   @@index([itemName])
+  @@index([scalevVariantUniqueId])
   @@index([source])
 }
 
@@ -563,23 +569,28 @@ model ProductBuyLink {
 }
 
 model ScalevMapping {
-  id                 String   @id @default(cuid())
-  itemName           String
-  productId          String
-  qtyPerOrder        Int      @default(1)
-  // SKU offer/variant virtual di Scalev. Tidak dibuat sebagai Product fisik.
-  offerSku           String?
-  reportingParentSku String?
-  isPrimary          Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  itemName              String
+  productId             String
+  qtyPerOrder           Int      @default(1)
+  // SKU offer/variant virtual di Scalev (JDM ADS). Tidak dibuat sebagai Product fisik.
+  offerSku              String?
+  // ID stabil dari Scalev API (`variants[].unique_id` / order.variants.*.variant_unique_id).
+  // Dipakai sebagai kunci resolve sales; itemName tetap label/fallback.
+  scalevVariantUniqueId String?
+  reportingParentSku    String?
+  isPrimary             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([itemName, productId])
   @@unique([offerSku, productId])
+  @@unique([scalevVariantUniqueId, productId])
   @@index([itemName])
   @@index([offerSku])
+  @@index([scalevVariantUniqueId])
   @@index([reportingParentSku])
   @@index([productId])
 }

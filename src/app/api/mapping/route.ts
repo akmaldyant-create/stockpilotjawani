@@ -43,9 +43,20 @@ async function freshUnmapped(channel: Exclude<Channel, "shopee">, search = "") {
     return rows.filter((item) => !mapped.has(normalized(item.itemName)));
   }
 
-  const mappings = await prisma.scalevMapping.findMany({ select: { itemName: true } });
-  const mapped = new Set(mappings.map((item) => normalized(item.itemName)));
-  return rows.filter((item) => !mapped.has(normalized(item.itemName)));
+  const mappings = await prisma.scalevMapping.findMany({
+    select: { itemName: true, scalevVariantUniqueId: true },
+  });
+  const mappedNames = new Set(mappings.map((item) => normalized(item.itemName)));
+  const mappedVariantIds = new Set(
+    mappings
+      .map((item) => item.scalevVariantUniqueId?.trim())
+      .filter((id): id is string => Boolean(id)),
+  );
+  return rows.filter((item) => {
+    const variantId = item.scalevVariantUniqueId?.trim();
+    if (variantId && mappedVariantIds.has(variantId)) return false;
+    return !mappedNames.has(normalized(item.itemName));
+  });
 }
 
 async function freshShopeeUnmapped(search = "") {
@@ -152,6 +163,7 @@ async function mappedScalev(search: string, requestedPage: number, limit: number
       ? {
           OR: [
             { itemName: { contains: search, mode: "insensitive" } },
+            { scalevVariantUniqueId: { contains: search, mode: "insensitive" } },
             { product: { is: { sku: { contains: search, mode: "insensitive" } } } },
             { product: { is: { name: { contains: search, mode: "insensitive" } } } },
           ],

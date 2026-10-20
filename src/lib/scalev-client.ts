@@ -10,7 +10,10 @@
 const API_URL = process.env.SCALEV_API_URL?.replace(/\\n$/, "").trim() ?? "https://api.scalev.com/v3";
 const TOKEN = process.env.SCALEV_API_KEY?.replace(/\\n$/, "").trim();
 const ORDER_PAGE_SIZE = 25;
-const ORDER_COLUMNS = "order_id,final_variants,store,status,confirmed_time,platform";
+// `variants` membawa variant_unique_id stabil; `final_variants` tetap diminta
+// sebagai fallback kalau API tidak mengembalikan detail variants.
+const ORDER_COLUMNS =
+  "order_id,final_variants,variants,store,status,confirmed_time,platform";
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const FALLBACK_MAX_PAGES = 500;
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -23,6 +26,13 @@ export type ScalevStoreRaw = {
   custom_domain?: { id: number; full_url: string; is_verified: boolean } | null;
 };
 
+export type ScalevOrderVariantDetail = {
+  product?: number;
+  quantity?: number;
+  variant?: number;
+  variant_unique_id?: string;
+};
+
 export type ScalevOrderRaw = {
   id: number; // Scalev internal order ID — pakai sebagai dedup key
   order_id: string; // human readable
@@ -30,6 +40,8 @@ export type ScalevOrderRaw = {
   confirmed_time: string | null;
   platform?: string;
   final_variants?: Record<string, number>; // variantName → qty
+  // Detail per nama item: product id + variant id stabil dari Scalev.
+  variants?: Record<string, ScalevOrderVariantDetail>;
   store?: { id: number; name: string };
 };
 

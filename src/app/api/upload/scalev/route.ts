@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { upsertDailySales, flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
+import { buildScalevMappingLookups, resolveScalevMappings } from "@/lib/scalev-mapping-resolve";
 
 export const maxDuration = 30;
 
@@ -50,18 +51,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 1. Load saved mappings (1 item can map to multiple products — bundle)
+    // 1. Load saved mappings (1 item can map to multiple products — bundle).
+    // CSV Scalev tidak punya variant id → resolve by itemName (fallback).
     const savedMappings = await prisma.scalevMapping.findMany({
       include: { product: { select: { id: true, sku: true } } },
     });
-    const mappingLookup = new Map<string, { id: string; sku: string; qtyPerOrder: number }[]>();
-    for (const m of savedMappings) {
-      const key = m.itemName.toLowerCase().trim();
-      const entry = { id: m.product.id, sku: m.product.sku, qtyPerOrder: m.qtyPerOrder };
-      const existing = mappingLookup.get(key);
-      if (existing) existing.push(entry);
-      else mappingLookup.set(key, [entry]);
-    }
+    const mappingLookups = buildScalevMappingLookups(savedMappings);
 
     // 2. Collect status valid untuk sales. Shopee/Scalev kirim row dengan berbagai status,
     // semua yang dianggap "udah jadi sales" masuk ke DailySales.
@@ -81,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     const unmappedItems: string[] = [];
     for (const itemName of uniqueItems) {
-      if (!mappingLookup.has(itemName.toLowerCase().trim())) {
+      if (!resolveScalevMappings(mappingLookups, null, itemName)) {
         unmappedItems.push(itemName);
       }
     }
@@ -91,7 +86,7 @@ export async function POST(request: NextRequest) {
     }
 
     function matchProducts(itemName: string) {
-      return mappingLookup.get(itemName.toLowerCase().trim()) ?? null;
+      return resolveScalevMappings(mappingLookups, null, itemName);
     }
 
     const results = {

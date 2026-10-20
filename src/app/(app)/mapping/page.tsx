@@ -57,6 +57,7 @@ interface Mapping {
   itemName: string;
   productId: string;
   qtyPerOrder: number;
+  scalevVariantUniqueId?: string | null;
   product: { sku: string; name: string };
 }
 
@@ -81,6 +82,8 @@ export default function MappingPage() {
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [unmatchedItems, setUnmatchedItems] = useState<string[]>([]);
+  // itemName → Scalev variant_unique_id (dari UnmappedItem / sync API)
+  const [unmatchedVariantIds, setUnmatchedVariantIds] = useState<Record<string, string | null>>({});
   const [uploadedUnmatched, setUploadedUnmatched] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -163,6 +166,7 @@ export default function MappingPage() {
         const totalPages = Math.max(1, Math.ceil(filtered.length / 50));
         const safePage = Math.min(page, totalPages);
         setUnmatchedItems(filtered.slice((safePage - 1) * 50, safePage * 50));
+        setUnmatchedVariantIds({});
         setPageMeta({ page: safePage, limit: 50, total: filtered.length, totalPages });
         if (safePage !== page) setPage(safePage);
         setPendingCounts({});
@@ -192,12 +196,24 @@ export default function MappingPage() {
       } else if (channel === "shopee") {
         setUnmatchedShopeeItems(Array.isArray(payload.data) ? payload.data : []);
       } else {
-        const itemNames = Array.isArray(payload.data)
-          ? payload.data.map((item: { itemName: string }) => item.itemName)
+        const rows = Array.isArray(payload.data)
+          ? (payload.data as { itemName: string; scalevVariantUniqueId?: string | null }[])
           : [];
-        if (channel === "scalev") setUnmatchedItems(itemNames);
-        else if (channel === "mengantar") setUnmatchedMengantarItems(itemNames);
-        else setUnmatchedGudangItems(itemNames);
+        const itemNames = rows.map((item) => item.itemName);
+        const variantMap: Record<string, string | null> = {};
+        for (const row of rows) {
+          variantMap[row.itemName] = row.scalevVariantUniqueId?.trim() || null;
+        }
+        if (channel === "scalev") {
+          setUnmatchedItems(itemNames);
+          setUnmatchedVariantIds(variantMap);
+        } else if (channel === "mengantar") {
+          setUnmatchedMengantarItems(itemNames);
+          setUnmatchedVariantIds(variantMap);
+        } else {
+          setUnmatchedGudangItems(itemNames);
+          setUnmatchedVariantIds({});
+        }
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Gagal memuat data";
@@ -359,13 +375,23 @@ export default function MappingPage() {
   async function commitMapping(itemName: string) {
     const items = staged[itemName];
     if (!items || items.length === 0) return;
+    const scalevVariantUniqueId = unmatchedVariantIds[itemName]
+      ?? mappings.find((m) => m.itemName === itemName)?.scalevVariantUniqueId
+      ?? null;
 
     setSaving((s) => ({ ...s, [itemName]: true }));
     try {
       const res = await fetch("/api/scalev-mapping", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mappings: items.map((i) => ({ itemName, productId: i.productId, qtyPerOrder: i.qtyPerOrder })) }),
+        body: JSON.stringify({
+          mappings: items.map((i) => ({
+            itemName,
+            productId: i.productId,
+            qtyPerOrder: i.qtyPerOrder,
+            ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
+          })),
+        }),
       });
       if (!res.ok) throw new Error();
       const saveResult = await res.json().catch(() => ({}));
@@ -375,6 +401,11 @@ export default function MappingPage() {
       setUnmatchedItems((prev) => prev.filter((n) => n !== itemName));
       setUploadedUnmatched((prev) => prev?.filter((n) => n !== itemName) ?? null);
       setUnmatchedMengantarItems((prev) => prev.filter((n) => n !== itemName));
+      setUnmatchedVariantIds((prev) => {
+        const next = { ...prev };
+        delete next[itemName];
+        return next;
+      });
       // Refresh pending counts (item ini akan ke-zero karena udah di-flush)
       setPendingCounts((prev) => { const next = { ...prev }; delete next[itemName.toLowerCase().trim()]; return next; });
       // Clear staged
@@ -417,6 +448,7 @@ export default function MappingPage() {
   async function editMapping(itemName: string) {
     // Load existing mappings into staged state
     const existing = mappings.filter((m) => m.itemName === itemName);
+    const existingVariantId = existing.find((m) => m.scalevVariantUniqueId)?.scalevVariantUniqueId ?? null;
     setStaged((prev) => ({
       ...prev,
       [itemName]: existing.map((m) => ({
@@ -435,6 +467,9 @@ export default function MappingPage() {
     // Move to unmapped & remove from mappings state
     setMappings((prev) => prev.filter((m) => m.itemName !== itemName));
     setUnmatchedItems((prev) => prev.includes(itemName) ? prev : [...prev, itemName]);
+    if (existingVariantId) {
+      setUnmatchedVariantIds((prev) => ({ ...prev, [itemName]: existingVariantId }));
+    }
     setSearch(itemName);
     setTab("unmapped");
     toast.success(`"${itemName}" siap di-edit — ubah lalu klik Simpan`);
@@ -500,9 +535,18 @@ export default function MappingPage() {
     setBulkSaving(true);
     try {
       const payload = {
-        mappings: itemNames.flatMap((itemName) =>
-          bulkStaged.map((s) => ({ itemName, productId: s.productId, qtyPerOrder: s.qtyPerOrder }))
-        ),
+        mappings: itemNames.flatMap((itemName) => {
+          const scalevVariantUniqueId =
+            unmatchedVariantIds[itemName]
+            ?? mappings.find((m) => m.itemName === itemName)?.scalevVariantUniqueId
+            ?? null;
+          return bulkStaged.map((s) => ({
+            itemName,
+            productId: s.productId,
+            qtyPerOrder: s.qtyPerOrder,
+            ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
+          }));
+        }),
       };
       const res = await fetch("/api/scalev-mapping", {
         method: "POST",
@@ -758,7 +802,7 @@ export default function MappingPage() {
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">{channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {channel === "scalev" ? "Hubungkan item_name dari Scalev ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
+            {channel === "scalev" ? "Hubungkan item Scalev (variant ID + nama) ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
           </p>
         </div>
         <div className="flex gap-2">
@@ -1110,6 +1154,7 @@ export default function MappingPage() {
                       const filtered = getFilteredProducts(itemName);
                       const isOpen = activeDropdown === itemName;
                       const stagedItems = staged[itemName] ?? [];
+                      const variantId = unmatchedVariantIds[itemName];
 
                       return (
                         <TableRow key={itemName} className="hover:bg-muted/30">
@@ -1123,6 +1168,15 @@ export default function MappingPage() {
                               >
                                 <Plus className="h-3.5 w-3.5" />
                               </button>
+                              {variantId ? (
+                                <Badge
+                                  variant="outline"
+                                  className="font-mono text-[10px] max-w-[14rem] truncate"
+                                  title={`Scalev variant ID: ${variantId}`}
+                                >
+                                  {variantId}
+                                </Badge>
+                              ) : null}
                               {(() => {
                                 const p = pendingCounts[itemName.toLowerCase().trim()];
                                 if (!p || p.rows === 0) return null;
@@ -1368,16 +1422,23 @@ export default function MappingPage() {
                               </TableCell>
                               <TableCell className="text-sm">
                                 {idx === 0 && (
-                                  <div className="flex items-center gap-1.5">
-                                    <span>{m.itemName}</span>
-                                    {items.length > 1 && <Badge className="bg-violet-muted text-violet border-violet-border text-[10px]">Bundle ({items.length})</Badge>}
-                                    <button
-                                      onClick={() => editMapping(itemName)}
-                                      className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
-                                      title="Edit mapping"
-                                    >
-                                      <Pencil className="h-3 w-3" />Edit
-                                    </button>
+                                  <div className="flex flex-col gap-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span>{m.itemName}</span>
+                                      {items.length > 1 && <Badge className="bg-violet-muted text-violet border-violet-border text-[10px]">Bundle ({items.length})</Badge>}
+                                      <button
+                                        onClick={() => editMapping(itemName)}
+                                        className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
+                                        title="Edit mapping"
+                                      >
+                                        <Pencil className="h-3 w-3" />Edit
+                                      </button>
+                                    </div>
+                                    {m.scalevVariantUniqueId ? (
+                                      <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[20rem]" title={m.scalevVariantUniqueId}>
+                                        {m.scalevVariantUniqueId}
+                                      </span>
+                                    ) : null}
                                   </div>
                                 )}
                               </TableCell>

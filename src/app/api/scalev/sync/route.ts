@@ -4,6 +4,11 @@ import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { listOrdersWithMeta } from "@/lib/scalev-client";
 import { resolveScalevSyncDate, ScalevSyncDateError } from "@/lib/scalev-sync-date";
+import {
+  buildScalevMappingLookups,
+  extractScalevOrderVariantLines,
+  resolveScalevMappings,
+} from "@/lib/scalev-mapping-resolve";
 
 export const maxDuration = 300;
 
@@ -69,18 +74,11 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
 
   if (onStores.length === 0) return stats;
 
-  // 2. Load mapping lookup (sekali aja)
+  // 2. Load mapping lookup (sekali aja) — prefer variant_unique_id, fallback itemName
   const savedMappings = await prisma.scalevMapping.findMany({
     include: { product: { select: { id: true, sku: true } } },
   });
-  const mappingLookup = new Map<string, { id: string; sku: string; qtyPerOrder: number }[]>();
-  for (const m of savedMappings) {
-    const key = m.itemName.toLowerCase().trim();
-    const entry = { id: m.product.id, sku: m.product.sku, qtyPerOrder: m.qtyPerOrder };
-    const existing = mappingLookup.get(key);
-    if (existing) existing.push(entry);
-    else mappingLookup.set(key, [entry]);
-  }
+  const mappingLookups = buildScalevMappingLookups(savedMappings);
 
   // Aggregate sales across all On stores. Fetch + agregasi dilakukan di luar transaction
   // (transaction panjang = connection pool issue).
@@ -132,9 +130,17 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     orderCount: number;
     itemCount: number;
     unmappedSet: Set<string>;
-    pendingRows: { itemName: string; orderDate: Date; quantity: number; source: string }[];
+    unmappedInputs: { itemName: string; scalevVariantUniqueId: string | null }[];
+    pendingRows: {
+      itemName: string;
+      scalevVariantUniqueId: string | null;
+      orderDate: Date;
+      quantity: number;
+      source: string;
+    }[];
     localSales: Map<string, { productId: string; date: Date; qty: number }>;
     matchedForStore: Record<string, string>;
+    matchedFlushKeys: { itemName: string; scalevVariantUniqueId: string | null }[];
     validStatus: number;
     skippedStatus: number;
     skippedNoVariants: number;
@@ -144,8 +150,16 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
     const orders = ordersByStore.get(store.scalevStoreId) ?? [];
 
     const unmappedSetForStore = new Set<string>();
-    const pendingRowsForStore: { itemName: string; orderDate: Date; quantity: number; source: string }[] = [];
+    const unmappedInputsForStore: { itemName: string; scalevVariantUniqueId: string | null }[] = [];
+    const pendingRowsForStore: {
+      itemName: string;
+      scalevVariantUniqueId: string | null;
+      orderDate: Date;
+      quantity: number;
+      source: string;
+    }[] = [];
     const matchedForStore: Record<string, string> = {};
+    const matchedFlushKeysForStore: { itemName: string; scalevVariantUniqueId: string | null }[] = [];
     const localSales = new Map<string, { productId: string; date: Date; qty: number }>();
     let itemCountForStore = 0;
     let skippedStatus = 0;
@@ -159,23 +173,29 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
         continue;
       }
       validStatus++;
-      const variants = order.final_variants ?? {};
-      if (Object.keys(variants).length === 0) {
+      const lines = extractScalevOrderVariantLines(order);
+      if (lines.length === 0) {
         skippedNoVariants++;
         continue;
       }
 
-      for (const [rawName, rawQty] of Object.entries(variants)) {
-        const itemName = rawName.trim();
-        const qty = Number(rawQty) || 0;
-        if (!itemName || qty <= 0) continue;
+      for (const line of lines) {
+        const { itemName, scalevVariantUniqueId, quantity: qty } = line;
         itemCountForStore++;
 
-        const products = mappingLookup.get(itemName.toLowerCase().trim());
+        const products = resolveScalevMappings(
+          mappingLookups,
+          scalevVariantUniqueId,
+          itemName,
+        );
         if (!products) {
-          unmappedSetForStore.add(itemName);
+          if (!unmappedSetForStore.has(itemName)) {
+            unmappedSetForStore.add(itemName);
+            unmappedInputsForStore.push({ itemName, scalevVariantUniqueId });
+          }
           pendingRowsForStore.push({
             itemName,
+            scalevVariantUniqueId,
             orderDate: targetDate,
             quantity: qty,
             source: "scalev",
@@ -183,6 +203,7 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
           continue;
         }
         matchedForStore[itemName] = products.map((p) => p.sku).join(", ");
+        matchedFlushKeysForStore.push({ itemName, scalevVariantUniqueId });
 
         for (const product of products) {
           const actualQty = qty * product.qtyPerOrder;
@@ -194,7 +215,7 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
       }
     }
 
-    await bulkUpsertUnmappedItems(unmappedSetForStore, "scalev", store.id);
+    await bulkUpsertUnmappedItems(unmappedInputsForStore, "scalev", store.id);
     // NOTE: pendingScalevSale insert dipindah ke atomic transaction setelah loop
     // semua store. Kalau insert per-store di sini, sync re-run akan TAMBAH pending
     // (createMany cuma append, gak delete dulu) → kena bug akumulasi qty saat
@@ -205,9 +226,11 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
       orderCount: orders.length,
       itemCount: itemCountForStore,
       unmappedSet: unmappedSetForStore,
+      unmappedInputs: unmappedInputsForStore,
       pendingRows: pendingRowsForStore,
       localSales,
       matchedForStore,
+      matchedFlushKeys: matchedFlushKeysForStore,
       validStatus,
       skippedStatus,
       skippedNoVariants,
@@ -215,13 +238,21 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
   }
 
   // Merge per-store results into shared stats + salesMap + allPendingRows.
-  const allPendingRows: { itemName: string; orderDate: Date; quantity: number; source: string }[] = [];
+  const allPendingRows: {
+    itemName: string;
+    scalevVariantUniqueId: string | null;
+    orderDate: Date;
+    quantity: number;
+    source: string;
+  }[] = [];
+  const matchedFlushKeys: { itemName: string; scalevVariantUniqueId: string | null }[] = [];
   for (const r of perStoreResults) {
     stats.fetched += r.orderCount;
     stats.validStatus += r.validStatus;
     stats.skippedStatus += r.skippedStatus;
     stats.skippedNoVariants += r.skippedNoVariants;
     Object.assign(stats.matched, r.matchedForStore);
+    matchedFlushKeys.push(...r.matchedFlushKeys);
     for (const name of r.unmappedSet) {
       if (!stats.unmapped.includes(name)) stats.unmapped.push(name);
     }
@@ -282,9 +313,13 @@ async function doSync(dateParam: string | null): Promise<SyncStats> {
   stats.insertedRows = createRows.length;
   stats.processed = createRows.length;
 
-  // 6. Auto-flush parking lot
-  for (const itemName of Object.keys(stats.matched)) {
-    await flushPendingScalevSalesForItem(itemName);
+  // 6. Auto-flush parking lot (dedupe by itemName + variant id)
+  const flushedKeys = new Set<string>();
+  for (const key of matchedFlushKeys) {
+    const dedupe = `${key.scalevVariantUniqueId ?? ""}|${key.itemName.toLowerCase().trim()}`;
+    if (flushedKeys.has(dedupe)) continue;
+    flushedKeys.add(dedupe);
+    await flushPendingScalevSalesForItem(key.itemName, key.scalevVariantUniqueId);
   }
 
   return stats;

@@ -13,7 +13,7 @@ async function filterStale<T extends { itemName: string; source: string }>(items
 
   const [scalevMappings, gudangMappings] = await Promise.all([
     needScalev
-      ? prisma.scalevMapping.findMany({ select: { itemName: true } })
+      ? prisma.scalevMapping.findMany({ select: { itemName: true, scalevVariantUniqueId: true } })
       : Promise.resolve([]),
     needGudang
       ? prisma.gudangMapping.findMany({ select: { gudangSku: true } })
@@ -21,11 +21,22 @@ async function filterStale<T extends { itemName: string; source: string }>(items
   ]);
 
   const scalevSet = new Set(scalevMappings.map((m) => m.itemName.toLowerCase().trim()));
+  const scalevVariantSet = new Set(
+    scalevMappings
+      .map((m) => m.scalevVariantUniqueId?.trim())
+      .filter((id): id is string => Boolean(id)),
+  );
   const gudangSet = new Set(gudangMappings.map((m) => m.gudangSku.toLowerCase().trim()));
 
   return items.filter((i) => {
     const key = i.itemName.toLowerCase().trim();
-    if (i.source === "scalev" || i.source === "mengantar") return !scalevSet.has(key);
+    if (i.source === "scalev" || i.source === "mengantar") {
+      const variantId = "scalevVariantUniqueId" in i
+        ? (i as { scalevVariantUniqueId?: string | null }).scalevVariantUniqueId?.trim()
+        : undefined;
+      if (variantId && scalevVariantSet.has(variantId)) return false;
+      return !scalevSet.has(key);
+    }
     if (i.source === "gudang") return !gudangSet.has(key);
     return true;
   });

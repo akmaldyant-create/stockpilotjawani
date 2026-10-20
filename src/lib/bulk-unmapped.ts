@@ -12,12 +12,27 @@ import { prisma } from "@/lib/prisma";
  *   - Item baru → create dengan orderCount=1
  *   - Item existing → orderCount += 1, lastSeen = now
  */
+export type UnmappedItemInput =
+  | string
+  | { itemName: string; scalevVariantUniqueId?: string | null };
+
 export async function bulkUpsertUnmappedItems(
-  itemNames: Iterable<string>,
+  itemNames: Iterable<UnmappedItemInput>,
   source: string,
   storeId?: string | null,
 ) {
-  const names = [...new Set(itemNames)].filter((n) => n && n.trim());
+  const variantByName = new Map<string, string>();
+  const nameSet = new Set<string>();
+  for (const entry of itemNames) {
+    const itemName = (typeof entry === "string" ? entry : entry.itemName)?.trim();
+    if (!itemName) continue;
+    nameSet.add(itemName);
+    if (typeof entry !== "string") {
+      const variantId = entry.scalevVariantUniqueId?.trim();
+      if (variantId) variantByName.set(itemName, variantId);
+    }
+  }
+  const names = [...nameSet];
   if (names.length === 0) return { updated: 0, created: 0 };
 
   const existing = await prisma.unmappedItem.findMany({
@@ -26,12 +41,33 @@ export async function bulkUpsertUnmappedItems(
   });
   const existingByName = new Map(existing.map((e) => [e.itemName, e.id]));
 
-  const toUpdateIds = names.filter((n) => existingByName.has(n)).map((n) => existingByName.get(n)!);
+  const toUpdate = names.filter((n) => existingByName.has(n));
   const toCreate = names.filter((n) => !existingByName.has(n));
 
-  if (toUpdateIds.length > 0) {
+  // updateMany tidak bisa set scalevVariantUniqueId per-row berbeda, jadi update
+  // per nama saat ada variant id; sisanya bulk increment.
+  const toUpdateWithoutVariant: string[] = [];
+  for (const name of toUpdate) {
+    const id = existingByName.get(name)!;
+    const variantId = variantByName.get(name);
+    if (variantId) {
+      await prisma.unmappedItem.update({
+        where: { id },
+        data: {
+          orderCount: { increment: 1 },
+          lastSeen: new Date(),
+          scalevVariantUniqueId: variantId,
+          ...(storeId ? { storeId } : {}),
+        },
+      });
+    } else {
+      toUpdateWithoutVariant.push(id);
+    }
+  }
+
+  if (toUpdateWithoutVariant.length > 0) {
     await prisma.unmappedItem.updateMany({
-      where: { id: { in: toUpdateIds } },
+      where: { id: { in: toUpdateWithoutVariant } },
       data: {
         orderCount: { increment: 1 },
         lastSeen: new Date(),
@@ -42,12 +78,18 @@ export async function bulkUpsertUnmappedItems(
 
   if (toCreate.length > 0) {
     await prisma.unmappedItem.createMany({
-      data: toCreate.map((itemName) => ({ itemName, source, orderCount: 1, storeId: storeId ?? null })),
+      data: toCreate.map((itemName) => ({
+        itemName,
+        source,
+        orderCount: 1,
+        storeId: storeId ?? null,
+        scalevVariantUniqueId: variantByName.get(itemName) ?? null,
+      })),
       skipDuplicates: true,
     });
   }
 
-  return { updated: toUpdateIds.length, created: toCreate.length };
+  return { updated: toUpdate.length, created: toCreate.length };
 }
 
 /**

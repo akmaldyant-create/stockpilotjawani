@@ -48,9 +48,9 @@ export async function reverseOutflowsInRange(from: Date, to: Date) {
  * Flush parking-lot Scalev sales rows to DailySales for items that just got mapped.
  *
  * Called when a new ScalevMapping is created. Looks up all PendingScalevSale rows
- * with matching itemName (case-insensitive trim), processes each through the same
- * mapping (1 itemName can map to N products with their own qtyPerOrder), upserts
- * to DailySales, then deletes the pending rows in a transaction.
+ * with matching scalevVariantUniqueId (preferred) or itemName (case-insensitive trim),
+ * processes each through the same mapping (1 item → N products with their own
+ * qtyPerOrder), upserts to DailySales, then deletes the pending rows in a transaction.
  *
  * Idempotent guarantee: pending rows are deleted in the same transaction as the
  * DailySales writes — partial failure rolls back, so re-running the flush won't
@@ -59,23 +59,33 @@ export async function reverseOutflowsInRange(from: Date, to: Date) {
  * Returns: number of pending rows successfully flushed (NOT number of DailySales
  * upserts, since 1 pending row × N mappings → N upserts but 1 row consumed).
  */
-export async function flushPendingScalevSalesForItem(itemName: string): Promise<number> {
+export async function flushPendingScalevSalesForItem(
+  itemName: string,
+  scalevVariantUniqueId?: string | null,
+): Promise<number> {
   const key = itemName.toLowerCase().trim();
+  const variantId = scalevVariantUniqueId?.trim() || null;
 
   // Fetch all mapping destinations for this item (1 → N supports bundles)
   const mappings = await prisma.scalevMapping.findMany({
-    where: { itemName: { equals: itemName, mode: "insensitive" } },
+    where: {
+      OR: [
+        { itemName: { equals: itemName, mode: "insensitive" } },
+        ...(variantId ? [{ scalevVariantUniqueId: variantId }] : []),
+      ],
+    },
     select: { productId: true, qtyPerOrder: true },
   });
   if (mappings.length === 0) return 0;
 
-  // Fetch all pending rows with matching itemName (any source: scalev or mengantar)
+  // Fetch pending rows matching variant id and/or itemName (any source: scalev or mengantar)
   const pendingAll = await prisma.pendingScalevSale.findMany({
     orderBy: { orderDate: "asc" },
   });
-  const pending = pendingAll.filter(
-    (p) => p.itemName.toLowerCase().trim() === key
-  );
+  const pending = pendingAll.filter((p) => {
+    if (variantId && p.scalevVariantUniqueId === variantId) return true;
+    return p.itemName.toLowerCase().trim() === key;
+  });
   if (pending.length === 0) return 0;
 
   // Aggregate by (productId, date) to minimize upsert calls.

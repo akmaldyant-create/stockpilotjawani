@@ -3,17 +3,15 @@ import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { fetchAllMengantarPages, MENGANTAR_MAX_PAGE_SIZE } from "@/lib/mengantar-fetch";
 import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
+import { RTS_RANGE_DAYS, shouldDeleteMissingReturns } from "@/lib/rts-sync-policy";
 
-// Window: scan SELURUH antrian RTS yang masih aktif — bukan cuma createdAt baru.
-// API Mengantar cuma bisa filter dateRange by createdAt (BUKAN tanggal jadi RTS) DAN
-// antriannya di-sort createdAt desc. Jadi paket yang baru RTS sekarang tapi createdAt
-// lama nyangkut di tengah antrian dan KEBUANG kalau window-nya sempit (root cause resi
-// yang createdAt > window tapi baru retur). Window harus selebar kedalaman realistis
-// siklus create->RTS (per audit antrian: max ~176 hari) biar kebawa semua.
-// Tetap di-clamp ke backfillCutoff (floor: sebelum itu dianggap ditangani manual).
-// NB: Mengantar menolak size > 100. Full-scan pakai size=100 (~5× halaman vs size=500
-// lama). Deadline fetch dinaikkan ke 270s; route maxDuration=300 menyisakan headroom tulis DB.
-const RTS_RANGE_DAYS = 240;
+export { RTS_RANGE_DAYS, shouldDeleteMissingReturns } from "@/lib/rts-sync-policy";
+
+// Window: RTS_RANGE_DAYS. API Mengantar memfilter dateRange by createdAt.
+// Tetap di-clamp ke backfillCutoff. Size halaman 100; paginasi cursor (fallback:
+// pecahan tanggal) menghindari batas page×size 1500. Deadline fetch 270s, di bawah
+// maxDuration route 300s.
+
 export const DEFAULT_BACKFILL_CUTOFF = new Date("2026-03-01T00:00:00.000Z");
 
 // Window untuk daily incremental: hanya upsert resi dengan lastStatusChange dalam 48 jam terakhir.
@@ -147,7 +145,7 @@ export async function doSync(opts: SyncOpts = {}) {
     deadlineMs: 270_000,
     maxPages: 2000,
   });
-  console.log(`[rts-sync] fetched ${allOrders.length} unique orders in ${fetchStats.pages} pages (${fetchStats.elapsedMs}ms, stoppedBy=${fetchStats.stoppedBy}, complete=${fetchComplete})`);
+  console.log(`[rts-sync] fetched ${allOrders.length} unique orders in ${fetchStats.pages} pages (${fetchStats.elapsedMs}ms, stoppedBy=${fetchStats.stoppedBy}, strategy=${fetchStats.strategy}, complete=${fetchComplete})`);
 
   const [savedMappings, warehouses] = await Promise.all([
     prisma.scalevMapping.findMany({
@@ -442,7 +440,7 @@ export async function doSync(opts: SyncOpts = {}) {
 
   // Light touch: cuma update syncedAt buat resi lama yang masih di pipeline RTS API tapi
   // tidak ada update status terbaru. Tujuan: keep existingInRange comprehensive untuk
-  // cleanup logic (kalau syncedAt jadi stale > 30 hari, resi-nya jadi tidak terlacak).
+  // cleanup logic (kalau syncedAt lebih lama dari RTS_RANGE_DAYS, resi tidak ikut kandidat hapus).
   if (toTouchIds.length > 0) {
     await prisma.pendingReturn.updateMany({
       where: { id: { in: toTouchIds } },
@@ -452,9 +450,9 @@ export async function doSync(opts: SyncOpts = {}) {
   }
 
   // Cleanup terakhir: delete row stale (resi hilang dari API). HANYA kalau fetch LENGKAP
-  // (berhenti di empty page) DAN bukan backfill — fetch parsial/cap-truncated TIDAK boleh
-  // ngizinin mass-delete (resi yang kebetulan ga muncul ≠ udah bukan retur).
-  if (!fetchComplete || isBackfill) {
+  // (cursor habis / halaman kosong) DAN bukan backfill — fetch parsial TIDAK boleh
+  // menghapus retur yang kebetulan tidak terambil.
+  if (!shouldDeleteMissingReturns(fetchComplete, isBackfill)) {
     if (toDelete.length > 0) {
       stats.deleteSkipped = { reason: isBackfill ? "backfill" : fetchStats.stoppedBy, candidates: toDelete.length };
     }

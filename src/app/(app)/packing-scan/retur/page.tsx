@@ -50,6 +50,9 @@ const CHANNEL_LABELS: Record<string, string> = {
   scalev: "Scalev",
 };
 
+// Sedikit di atas maxDuration route sync (300s) supaya respons server sempat kembali.
+const RTS_SYNC_TIMEOUT_MS = 310_000;
+
 export default function ReturScanPage() {
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
@@ -233,19 +236,40 @@ export default function ReturScanPage() {
   const syncRTS = useCallback(async () => {
     if (syncing) return;
     setSyncing(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), RTS_SYNC_TIMEOUT_MS);
     try {
-      const res = await fetch("/api/mengantar/returns/sync", { method: "POST" });
-      const data = await res.json();
+      const res = await fetch("/api/mengantar/returns/sync", {
+        method: "POST",
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => null) as {
+        error?: unknown;
+        fetchComplete?: boolean;
+        upserted?: number;
+        deleted?: number;
+        fetched?: number;
+      } | null;
       if (!res.ok) {
-        toast.error(data.error ?? "Sync RTS gagal");
+        toast.error(typeof data?.error === "string" ? data.error : "Sync RTS gagal");
         return;
       }
-      const detail = `${data.upserted ?? 0} di-upsert, ${data.deleted ?? 0} dihapus, ${data.fetched ?? 0} dari API`;
+      if (data?.fetchComplete === false) {
+        toast.warning("Sync RTS belum lengkap. Data yang sudah terambil tetap disimpan; retur yang tidak muncul tidak ditutup.");
+        return;
+      }
+      const detail = `${data?.upserted ?? 0} di-upsert, ${data?.deleted ?? 0} dihapus, ${data?.fetched ?? 0} dari API`;
       toast.success(`Sync RTS Mengantar selesai — ${detail}`);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        toast.error("Sync RTS terlalu lama dan dihentikan. Coba lagi.");
+        return;
+      }
       toast.error("Gagal menghubungi server");
+    } finally {
+      clearTimeout(timer);
+      setSyncing(false);
     }
-    setSyncing(false);
   }, [syncing]);
 
   const cancelPreview = useCallback(() => {

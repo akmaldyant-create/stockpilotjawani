@@ -7,6 +7,11 @@
 //   3. `fetchComplete` JUJUR: true HANYA kalau loop berhenti karena empty page (coverage
 //      penuh). Caller pakai ini buat nge-gate operasi destruktif (cleanup delete).
 //   4. Dedup `_id` — API balikin ~88% baris duplikat per halaman.
+//   5. `size` di-clamp ke MENGANTAR_MAX_PAGE_SIZE — API menolak size > 100
+//      ("size must not exceed 100; use cursor to fetch the next page").
+
+export const MENGANTAR_MAX_PAGE_SIZE = 100;
+export const MENGANTAR_DEFAULT_PAGE_SIZE = 50;
 
 const DEFAULT_PAGE_TIMEOUT_MS = 12_000;
 const DEFAULT_DEADLINE_MS = 240_000; // sisain ~60s headroom di bawah maxDuration=300 buat fase tulis DB
@@ -40,6 +45,16 @@ export interface MengantarFetchOpts {
   deadlineMs?: number;
   maxPages?: number;
   pageTimeoutMs?: number;
+}
+
+/** Clamp page size ke batas API Mengantar (1..100). Default 50. */
+export function clampMengantarPageSize(size?: number): number {
+  const raw =
+    size == null || !Number.isFinite(size)
+      ? MENGANTAR_DEFAULT_PAGE_SIZE
+      : Math.trunc(size);
+  if (raw < 1) return 1;
+  return Math.min(raw, MENGANTAR_MAX_PAGE_SIZE);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -82,7 +97,7 @@ export async function fetchAllMengantarPages<T extends { _id?: string }>(
   opts: MengantarFetchOpts,
 ): Promise<MengantarFetchResult<T>> {
   const { baseUrl, apiKey, category, startDate, endDate } = opts;
-  const size = opts.size ?? 50;
+  const size = clampMengantarPageSize(opts.size);
   const deadlineMs = opts.deadlineMs ?? DEFAULT_DEADLINE_MS;
   const maxPages = opts.maxPages ?? DEFAULT_MAX_PAGES;
   const pageTimeoutMs = opts.pageTimeoutMs ?? DEFAULT_PAGE_TIMEOUT_MS;

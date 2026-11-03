@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
-import { fetchAllMengantarPages } from "@/lib/mengantar-fetch";
+import { fetchAllMengantarPages, MENGANTAR_MAX_PAGE_SIZE } from "@/lib/mengantar-fetch";
 import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
 
 // Window: scan SELURUH antrian RTS yang masih aktif — bukan cuma createdAt baru.
@@ -11,8 +11,8 @@ import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
 // yang createdAt > window tapi baru retur). Window harus selebar kedalaman realistis
 // siklus create->RTS (per audit antrian: max ~176 hari) biar kebawa semua.
 // Tetap di-clamp ke backfillCutoff (floor: sebelum itu dianggap ditangani manual).
-// NB: full-scan ini layak karena fetch pakai size=500 (lihat fetchAllMengantarPages
-// di bawah) — ~80 halaman / ~64s, selesai jauh di bawah deadline 240s.
+// NB: Mengantar menolak size > 100. Full-scan pakai size=100 (~5× halaman vs size=500
+// lama). Deadline fetch dinaikkan ke 270s; route maxDuration=300 menyisakan headroom tulis DB.
 const RTS_RANGE_DAYS = 240;
 export const DEFAULT_BACKFILL_CUTOFF = new Date("2026-03-01T00:00:00.000Z");
 
@@ -137,7 +137,15 @@ export async function doSync(opts: SyncOpts = {}) {
   if (startDate < backfillCutoff) startDate.setTime(backfillCutoff.getTime());
 
   const { orders: allOrders, fetchComplete, stats: fetchStats } = await fetchAllMengantarPages<MengantarOrder>({
-    baseUrl, apiKey, category: "rts", startDate, endDate, size: 500,
+    baseUrl,
+    apiKey,
+    category: "rts",
+    startDate,
+    endDate,
+    size: MENGANTAR_MAX_PAGE_SIZE,
+    // size 100 ≈ 5× halaman dibanding size=500 lama; beri ruang sebelum maxDuration=300.
+    deadlineMs: 270_000,
+    maxPages: 2000,
   });
   console.log(`[rts-sync] fetched ${allOrders.length} unique orders in ${fetchStats.pages} pages (${fetchStats.elapsedMs}ms, stoppedBy=${fetchStats.stoppedBy}, complete=${fetchComplete})`);
 

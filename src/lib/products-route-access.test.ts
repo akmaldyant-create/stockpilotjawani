@@ -221,7 +221,7 @@ test("bearer token read-only tidak bisa membuka view produk biasa", async () => 
     const response = await GET(reportingRequest("readonly-test", "regular-products"));
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), {
-      error: "Token read-only hanya dapat mengakses katalog SKU atau biaya reporting iklan",
+      error: "Token read-only hanya dapat mengakses katalog SKU, pencarian produk, atau biaya reporting iklan",
     });
   } finally {
     if (previousToken === undefined) delete process.env.STOCKPILOT_READONLY_TOKEN;

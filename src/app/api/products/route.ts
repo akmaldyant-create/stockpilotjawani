@@ -14,6 +14,12 @@ import {
   type AdsReportingCostEvidenceRow,
 } from "@/lib/ads-reporting-costs";
 import { getAccess } from "@/lib/access";
+import {
+  purchaseAvgHppSubquery,
+  skuSearchNeedle,
+  toSkuSearchItem,
+  type SkuSearchCostRow,
+} from "@/lib/effective-hpp";
 
 export const maxDuration = 10;
 
@@ -68,6 +74,69 @@ async function getSkuCatalog(request: NextRequest) {
   );
 }
 
+const NO_STORE = { "Cache-Control": "private, no-store" };
+
+async function getSkuSearch(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const needle = skuSearchNeedle(searchParams.get("q"));
+  const limit = positiveInteger(searchParams.get("limit"), 20, 50);
+  if (!needle) {
+    return NextResponse.json({ items: [] }, { headers: NO_STORE });
+  }
+
+  try {
+    // Satu query: filter produk dulu (maks. 50), lalu rata-rata pembelian hanya
+    // untuk id yang lolos lewat indeks PurchaseOrderItem.productId.
+    // Contains case-insensitive tidak bisa memakai btree Product_sku_normalized_key
+    // atau Product_name_idx (wildcard di depan). Batas baris menjaga query tetap ringan.
+    const rows = await prisma.$queryRaw<SkuSearchCostRow[]>`
+      WITH matched AS (
+        SELECT
+          p.id,
+          p.sku,
+          p.name,
+          p."parentSku",
+          p."isActive",
+          p."manualHpp"::float AS "manualHpp",
+          p."initialHpp"::float AS "initialHpp",
+          CASE
+            WHEN strpos(upper(btrim(p.sku)), upper(${needle})) = 1 THEN 0
+            ELSE 1
+          END AS match_rank
+        FROM "Product" p
+        WHERE strpos(upper(btrim(p.sku)), upper(${needle})) > 0
+           OR strpos(upper(p.name), upper(${needle})) > 0
+        ORDER BY match_rank ASC, upper(btrim(p.sku)) ASC, p.id ASC
+        LIMIT ${limit}
+      )
+      SELECT
+        m.sku,
+        m.name,
+        m."parentSku",
+        m."isActive",
+        m."manualHpp",
+        m."initialHpp",
+        h.avg_hpp::float AS "purchaseAvg"
+      FROM matched m
+      LEFT JOIN (
+        ${purchaseAvgHppSubquery(Prisma.sql`AND poi."productId" IN (SELECT id FROM matched)`)}
+      ) h ON h."productId" = m.id
+      ORDER BY m.match_rank ASC, upper(btrim(m.sku)) ASC, m.id ASC
+    `;
+
+    return NextResponse.json(
+      { items: rows.map((row) => toSkuSearchItem(row)) },
+      { headers: NO_STORE },
+    );
+  } catch (error) {
+    console.error("SKU search API error:", error);
+    return NextResponse.json(
+      { error: "Database connection failed", items: [] },
+      { status: 503, headers: NO_STORE },
+    );
+  }
+}
+
 async function getCurrentAdsReportingCosts(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const page = positiveInteger(searchParams.get("page"), 1, 10_000);
@@ -81,21 +150,7 @@ async function getCurrentAdsReportingCosts(request: NextRequest) {
                COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp")::float AS hpp
         FROM "Product" p
         LEFT JOIN (
-          SELECT poi."productId",
-                 COALESCE(
-                   SUM(CASE WHEN po.status = 'RECEIVED'
-                            THEN COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity)
-                            END)
-                   / NULLIF(SUM(CASE WHEN po.status = 'RECEIVED'
-                                     THEN COALESCE(poi."receivedQty", poi.quantity)
-                                     END), 0),
-                   SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
-                   / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0)
-                 ) AS avg_hpp
-          FROM "PurchaseOrderItem" poi
-          JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
-          WHERE po.status != 'CANCELLED'
-          GROUP BY poi."productId"
+          ${purchaseAvgHppSubquery()}
         ) h ON h."productId" = p.id
         ORDER BY upper(btrim(p.sku)) ASC, p.id ASC
         LIMIT ${limit} OFFSET ${offset}
@@ -362,13 +417,13 @@ export async function GET(request: NextRequest) {
     if (readOnlyRequest) {
       if (!wantsReadOnlyView) {
         return NextResponse.json(
-          { error: "Token read-only hanya dapat mengakses katalog SKU atau biaya reporting iklan" },
+          { error: "Token read-only hanya dapat mengakses katalog SKU, pencarian produk, atau biaya reporting iklan" },
           { status: 400 },
         );
       }
-      return requestedView === "ads-reporting-costs"
-        ? await getAdsReportingCosts(request)
-        : await getSkuCatalog(request);
+      if (requestedView === "ads-reporting-costs") return await getAdsReportingCosts(request);
+      if (requestedView === "sku-search") return await getSkuSearch(request);
+      return await getSkuCatalog(request);
     }
     if (wantsReadOnlyView) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -429,21 +484,7 @@ export async function GET(request: NextRequest) {
         GROUP BY "productId"
       ) s ON s."productId" = p.id
       LEFT JOIN (
-        SELECT poi."productId",
-               COALESCE(
-                 SUM(CASE WHEN po.status = 'RECEIVED'
-                          THEN COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity)
-                          END)
-                 / NULLIF(SUM(CASE WHEN po.status = 'RECEIVED'
-                                   THEN COALESCE(poi."receivedQty", poi.quantity)
-                                   END), 0),
-                 SUM(COALESCE(poi."adjustedPrice", poi."buyPrice") * COALESCE(poi."receivedQty", poi.quantity))
-                 / NULLIF(SUM(COALESCE(poi."receivedQty", poi.quantity)), 0)
-               ) AS avg_hpp
-        FROM "PurchaseOrderItem" poi
-        JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
-        WHERE po.status != 'CANCELLED'
-        GROUP BY poi."productId"
+        ${purchaseAvgHppSubquery()}
       ) h ON h."productId" = p.id
       WHERE p."isActive" = true ${searchCondition} ${categoryCondition}
       ORDER BY ${orderColumn} ${dirSql} NULLS LAST, p.name ASC

@@ -2,6 +2,7 @@ import type { AdsReportingCost } from "./ads-reporting-costs";
 
 export const STOCKPILOT_READ_ONLY_PRODUCT_VIEWS = new Set([
   "sku-catalog",
+  "sku-search",
   "ads-reporting-costs",
 ]);
 

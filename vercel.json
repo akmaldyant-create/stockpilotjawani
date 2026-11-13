@@ -8,7 +8,7 @@
     },
     {
       "path": "/api/mengantar/sync",
-      "schedule": "0 20 * * *"
+      "schedule": "15 20 * * *"
     },
     {
       "path": "/api/mengantar/returns/sync",

@@ -12,10 +12,10 @@ test("membentuk SKU induk dari dua segmen pertama", () => {
   assert.equal(parentSkuFromStockpilotSku("INVALID"), null);
 });
 
-test("hanya mengizinkan dua view produk untuk token read-only", () => {
+test("hanya mengizinkan view produk read-only untuk token katalog", () => {
   assert.deepEqual(
     [...STOCKPILOT_READ_ONLY_PRODUCT_VIEWS].sort(),
-    ["ads-reporting-costs", "sku-catalog"],
+    ["ads-reporting-costs", "sku-catalog", "sku-search"],
   );
 });
 

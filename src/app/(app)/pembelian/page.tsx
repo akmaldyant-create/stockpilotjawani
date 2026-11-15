@@ -210,6 +210,8 @@ export default function PembelianPage() {
   const [payDialog, setPayDialog] = useState<PurchaseOrder | null>(null);
   const [payProofFile, setPayProofFile] = useState<File | null>(null);
   const [payProofPreview, setPayProofPreview] = useState<string | null>(null);
+  const [storedProofSignedUrl, setStoredProofSignedUrl] = useState<string | null>(null);
+  const payProofRequest = useRef(0);
 
   // Image preview lightbox
   const [imagePreview, setImagePreview] = useState<{ url: string; title: string } | null>(null);
@@ -647,6 +649,45 @@ export default function PembelianPage() {
     setSubmitting(false);
   }
 
+  function closePayDialog() {
+    payProofRequest.current += 1;
+    if (payProofPreview) URL.revokeObjectURL(payProofPreview);
+    setPayDialog(null);
+    setPayProofFile(null);
+    setPayProofPreview(null);
+    setStoredProofSignedUrl(null);
+  }
+
+  function openPayDialog(po: PurchaseOrder) {
+    const requestId = ++payProofRequest.current;
+    if (payProofPreview) URL.revokeObjectURL(payProofPreview);
+    setPayDialog(po);
+    setPayProofFile(null);
+    setPayProofPreview(null);
+    setStoredProofSignedUrl(null);
+    if (!po.paymentProofUrl) return;
+    fetch(`/api/purchase-orders/${po.id}/attachment?kind=proof`)
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (payProofRequest.current !== requestId) return;
+        if (data?.url) setStoredProofSignedUrl(data.url);
+      })
+      .catch(() => {});
+  }
+
+  async function openAttachment(poId: string, kind: "invoice" | "proof", title: string) {
+    try {
+      const res = await fetch(`/api/purchase-orders/${poId}/attachment?kind=${kind}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data?.url !== "string") {
+        throw new Error(data?.error || "Gagal membuka lampiran");
+      }
+      setImagePreview({ url: data.url, title });
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Gagal membuka lampiran");
+    }
+  }
+
   // ORDERED → PAID: FINANCE/OWNER bayar (source WA wajib upload bukti dulu)
   async function handlePay() {
     if (!payDialog) return;
@@ -668,10 +709,7 @@ export default function PembelianPage() {
         body: JSON.stringify({ status: "PAID" }),
       });
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error ?? "Gagal bayar"); }
-      if (payProofPreview) URL.revokeObjectURL(payProofPreview);
-      setPayDialog(null);
-      setPayProofFile(null);
-      setPayProofPreview(null);
+      closePayDialog();
       toast.success(`PO ${payDialog.poNumber} ditandai lunas`);
       fetchOrders();
       fetchPoStats();
@@ -826,7 +864,7 @@ export default function PembelianPage() {
                 {po.invoiceImageUrl && (
                   <button
                     type="button"
-                    onClick={() => setImagePreview({ url: po.invoiceImageUrl!, title: `Invoice ${po.poNumber}` })}
+                    onClick={() => openAttachment(po.id, "invoice", `Invoice ${po.poNumber}`)}
                     className="text-muted-foreground hover:text-primary p-1"
                     title="Lihat foto invoice"
                   >
@@ -836,7 +874,7 @@ export default function PembelianPage() {
                 {po.paymentProofUrl && (
                   <button
                     type="button"
-                    onClick={() => setImagePreview({ url: po.paymentProofUrl!, title: `Bukti Bayar ${po.poNumber}` })}
+                    onClick={() => openAttachment(po.id, "proof", `Bukti Bayar ${po.poNumber}`)}
                     className="text-success hover:text-success p-1"
                     title="Lihat bukti bayar"
                   >
@@ -849,7 +887,7 @@ export default function PembelianPage() {
                   </Button>
                 )}
                 {po.status === "ORDERED" && (isOwner || isFinance) && (
-                  <Button size="sm" className="font-semibold" onClick={() => { setPayDialog(po); setPayProofFile(null); setPayProofPreview(null); }} title="Bayar pesanan">
+                  <Button size="sm" className="font-semibold" onClick={() => openPayDialog(po)} title="Bayar pesanan">
                     Bayar
                   </Button>
                 )}
@@ -1862,7 +1900,7 @@ export default function PembelianPage() {
 
       {/* Bayar dialog (FINANCE/OWNER, ORDERED→PAID) */}
       {payDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPayDialog(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={closePayDialog}>
           <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-3">Bayar Pesanan</h3>
             <div className="rounded-lg border border-border/60 divide-y divide-border/40 mb-4 text-sm">
@@ -1886,9 +1924,9 @@ export default function PembelianPage() {
                   }}
                   className="h-9 text-xs"
                 />
-                {(payProofPreview || payDialog.paymentProofUrl) && (
+                {(payProofPreview || storedProofSignedUrl) && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={payProofPreview ?? payDialog.paymentProofUrl!} alt="Bukti bayar" className="max-h-40 rounded border border-border/40 mt-1" />
+                  <img src={payProofPreview ?? storedProofSignedUrl!} alt="Bukti bayar" className="max-h-40 rounded border border-border/40 mt-1" />
                 )}
                 <p className="text-[10px] text-muted-foreground">JPG/PNG/WebP, maks 5MB.</p>
               </div>
@@ -1900,7 +1938,7 @@ export default function PembelianPage() {
               <Button onClick={handlePay} disabled={submitting || (payDialog.source === "wa" && !payProofFile && !payDialog.paymentProofUrl)} className="flex-1">
                 {submitting ? "Memproses..." : "Tandai Lunas"}
               </Button>
-              <Button variant="outline" onClick={() => setPayDialog(null)}>Batal</Button>
+              <Button variant="outline" onClick={closePayDialog}>Batal</Button>
             </div>
           </div>
         </div>

@@ -13,7 +13,7 @@ model User {
   name            String
   email           String   @unique
   hashedPassword  String
-  plainPassword   String? // salinan plaintext utk dilihat OWNER (PIN-gated). Direkam saat create/reset password.
+  plainPassword   String? // Legacy. Aplikasi tidak lagi menulis kolom ini. Kosongkan lewat langkah production terpisah.
   role            UserRole @default(OWNER)
   warehouseId     String?
   isActive        Boolean  @default(true)

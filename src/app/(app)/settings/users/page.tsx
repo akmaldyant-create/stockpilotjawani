@@ -13,7 +13,7 @@ import {
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
 } from "@/components/ui/sheet";
-import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Lock, Copy } from "lucide-react";
+import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
 
@@ -68,11 +68,10 @@ export default function UsersPage() {
   const [features, setFeatures] = useState<Set<string>>(new Set());
   const [isActive, setIsActive] = useState(true);
 
-  // Lihat password (PIN-gated). pwMap null = terkunci.
-  const [pwMap, setPwMap] = useState<Record<string, string | null> | null>(null);
-  const [pinOpen, setPinOpen] = useState(false);
-  const [pinInput, setPinInput] = useState("");
-  const [pwLoading, setPwLoading] = useState(false);
+  const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -120,20 +119,49 @@ export default function UsersPage() {
     });
   }
 
-  async function unlockPasswords() {
-    setPwLoading(true);
-    try {
-      const res = await fetch(`/api/users/passwords?pin=${encodeURIComponent(pinInput)}`);
-      if (res.status === 403) { toast.error("PIN salah"); setPwLoading(false); return; }
-      if (!res.ok) throw new Error();
-      const data: { id: string; plainPassword: string | null }[] = await res.json();
-      setPwMap(Object.fromEntries(data.map((u) => [u.id, u.plainPassword])));
-      setPinOpen(false);
-      setPinInput("");
-    } catch {
-      toast.error("Gagal memuat password");
+  function openReset(u: UserRow) {
+    setResetTarget(u);
+    setResetPasswordInput("");
+    setRevealedPassword(null);
+  }
+  function closeReset() {
+    setResetTarget(null);
+    setResetPasswordInput("");
+    setRevealedPassword(null);
+  }
+
+  async function submitReset() {
+    if (!resetTarget) return;
+    if (resetPasswordInput && resetPasswordInput.length < 8) {
+      toast.error("Password minimal 8 karakter");
+      return;
     }
-    setPwLoading(false);
+    setResettingPassword(true);
+    try {
+      const res = await fetch(`/api/users/${resetTarget.id}/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(resetPasswordInput ? { password: resetPasswordInput } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Gagal reset password");
+      if (typeof data.password !== "string" || !data.password) throw new Error("Password baru tidak diterima");
+      setRevealedPassword(data.password);
+      setResetPasswordInput("");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Gagal reset password");
+    }
+    setResettingPassword(false);
+  }
+
+  async function copyRevealedPassword() {
+    if (!revealedPassword) return;
+    try {
+      await navigator.clipboard.writeText(revealedPassword);
+      toast.success("Password disalin");
+    } catch {
+      toast.error("Gagal menyalin");
+    }
   }
 
   async function save() {
@@ -190,11 +218,6 @@ export default function UsersPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {pwMap ? (
-            <Button size="sm" variant="outline" onClick={() => setPwMap(null)}><Lock className="h-3.5 w-3.5 mr-1" />Sembunyikan</Button>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => { setPinOpen(true); setPinInput(""); }}><KeyRound className="h-3.5 w-3.5 mr-1" />Lihat Password</Button>
-          )}
           <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Tambah Pengguna</Button>
         </div>
       </div>
@@ -209,15 +232,14 @@ export default function UsersPage() {
                 <TableHead>Role</TableHead>
                 <TableHead>Gudang</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Password</TableHead>
                 <TableHead className="text-right">Aksi</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Memuat...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">Memuat...</TableCell></TableRow>
               ) : users.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Belum ada user</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">Belum ada user</TableCell></TableRow>
               ) : users.map((u) => (
                 <TableRow key={u.id} className={u.isActive ? "" : "opacity-55"}>
                   <TableCell className="font-medium">{u.name}{u.id === meId && <span className="text-[10px] text-muted-foreground ml-1">(kamu)</span>}</TableCell>
@@ -229,22 +251,13 @@ export default function UsersPage() {
                       ? <Badge className="text-[10px] bg-success-muted text-success border-success-border">Aktif</Badge>
                       : <Badge variant="outline" className="text-[10px]">Nonaktif</Badge>}
                   </TableCell>
-                  <TableCell>
-                    {pwMap ? (
-                      pwMap[u.id] ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="font-mono text-xs">{pwMap[u.id]}</span>
-                          <button onClick={() => { navigator.clipboard.writeText(pwMap[u.id]!); toast.success("Disalin"); }} className="text-muted-foreground hover:text-primary" title="Salin"><Copy className="h-3 w-3" /></button>
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground italic">belum terekam</span>
-                      )
-                    ) : (
-                      <span className="text-muted-foreground tracking-widest text-xs">••••••</span>
-                    )}
-                  </TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openEdit(u)}>Edit</Button>
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openReset(u)}>
+                        <KeyRound className="h-3 w-3 mr-1" />Reset Password
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openEdit(u)}>Edit</Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -253,18 +266,52 @@ export default function UsersPage() {
         </CardContent>
       </Card>
 
-      {pinOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-20" onClick={() => setPinOpen(false)}>
-          <div className="bg-card rounded-xl shadow-xl w-full max-w-xs p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold mb-1 flex items-center gap-1.5"><KeyRound className="h-4 w-4" />Lihat Password</h3>
-            <p className="text-[11px] text-muted-foreground mb-3">Masukkan PIN. Cuma password yang di-set/reset lewat app yang terekam.</p>
-            <form onSubmit={(e) => { e.preventDefault(); unlockPasswords(); }} className="space-y-3">
-              <Input type="password" inputMode="numeric" value={pinInput} onChange={(e) => setPinInput(e.target.value)} placeholder="PIN" autoFocus className="h-9" />
-              <div className="flex gap-2">
-                <Button type="submit" disabled={pwLoading || !pinInput} className="flex-1">{pwLoading ? "Membuka..." : "Buka"}</Button>
-                <Button type="button" variant="outline" onClick={() => setPinOpen(false)}>Batal</Button>
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-20" onClick={closeReset}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold mb-1 flex items-center gap-1.5"><KeyRound className="h-4 w-4" />Reset Password</h3>
+            <p className="text-[12px] text-muted-foreground mb-3">
+              Password baru untuk <span className="font-medium text-foreground">{resetTarget.name}</span>.
+              Kosongkan untuk membuat password acak yang kuat.
+            </p>
+            {resetTarget.id === meId && (
+              <p className="text-[12px] rounded-md bg-warning-muted text-warning border border-warning-border px-3 py-2 mb-3">
+                Ini akun kamu. Setelah reset, masuk lagi dengan password baru.
+              </p>
+            )}
+            {revealedPassword ? (
+              <div className="space-y-3">
+                <p className="text-[12px] text-muted-foreground">Password ini hanya ditampilkan sekali. Salin dan simpan sekarang.</p>
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+                  <span className="font-mono text-sm break-all flex-1">{revealedPassword}</span>
+                  <button type="button" onClick={copyRevealedPassword} className="text-muted-foreground hover:text-primary shrink-0" title="Salin">
+                    <Copy className="h-4 w-4" />
+                  </button>
+                </div>
+                <Button type="button" className="w-full" onClick={closeReset}>Tutup</Button>
               </div>
-            </form>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); submitReset(); }} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Password baru (opsional)</Label>
+                  <Input
+                    type="text"
+                    value={resetPasswordInput}
+                    onChange={(e) => setResetPasswordInput(e.target.value)}
+                    placeholder="min. 8 karakter, atau kosongkan"
+                    autoComplete="off"
+                    autoFocus
+                    className="h-9 font-mono"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={resettingPassword} className="flex-1">
+                    {resettingPassword ? "Mereset..." : "Reset Password"}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={closeReset}>Batal</Button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -284,11 +331,17 @@ export default function UsersPage() {
               <Label className="text-xs">Email</Label>
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9" />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">{editing ? "Reset Password" : "Password"}</Label>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9"
-                placeholder={editing ? "kosongkan kalau tidak diubah" : "min. 8 karakter"} />
-            </div>
+            {editing ? (
+              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">
+                Untuk mengganti password, pakai tombol Reset Password di daftar pengguna. Password baru hanya ditampilkan sekali.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Password</Label>
+                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9"
+                  placeholder="min. 8 karakter" autoComplete="new-password" />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label className="text-xs">Role</Label>
               <select value={role} onChange={(e) => changeRole(e.target.value as Role)}

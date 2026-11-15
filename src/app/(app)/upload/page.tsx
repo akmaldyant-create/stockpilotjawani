@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,6 +45,8 @@ interface UploadResult {
 }
 
 export default function QuickUploadPage() {
+  const { data: session } = useSession();
+  const isOwner = session?.user?.role === "OWNER";
   const [activeTab, setActiveTab] = useState<UploadTab>("sales");
   const [step, setStep] = useState<UploadStep>("upload");
   const [parseResult, setParseResult] = useState<ParseResult | null>(null);
@@ -345,22 +348,39 @@ export default function QuickUploadPage() {
   const canUpload = parseResult && detectedFormat !== "unknown" && (!needsDateRange || (dateFrom && dateTo));
 
   const [resetting, setResetting] = useState(false);
+  const [resetDialog, setResetDialog] = useState<null | "sales" | "mutations">(null);
+  const [resetPhrase, setResetPhrase] = useState("");
 
-  async function handleReset(type: "sales" | "mutations") {
-    const label = type === "sales" ? "data sales" : "mutasi stok";
-    if (!confirm(`Yakin ingin RESET semua ${label}? Tindakan ini tidak bisa dibatalkan.`)) return;
-    if (!confirm(`KONFIRMASI ULANG: Hapus semua ${label}?`)) return;
+  function openResetDialog(type: "sales" | "mutations") {
+    setResetPhrase("");
+    setResetDialog(type);
+  }
 
+  function closeResetDialog() {
+    if (resetting) return;
+    setResetDialog(null);
+    setResetPhrase("");
+  }
+
+  async function submitReset() {
+    if (!resetDialog) return;
+    if (resetPhrase.trim() !== "HAPUS") {
+      toast.error("Ketik HAPUS untuk konfirmasi");
+      return;
+    }
+    const type = resetDialog;
     setResetting(true);
     try {
       const res = await fetch("/api/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type }),
+        body: JSON.stringify({ type, confirm: "HAPUS" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       toast.success(data.message);
+      setResetDialog(null);
+      setResetPhrase("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Reset gagal");
     }
@@ -431,14 +451,16 @@ export default function QuickUploadPage() {
                     </ul>
                   </CardContent>
                 </Card>
+                {isOwner && (
                 <button
-                  onClick={() => handleReset("sales")}
+                  onClick={() => openResetDialog("sales")}
                   disabled={resetting}
                   className="flex items-center gap-1.5 text-xs text-danger hover:text-danger transition-colors mt-1"
                 >
                   <Trash2 className="h-3 w-3" />
                   {resetting ? "Mereset..." : "Reset semua data sales"}
                 </button>
+                )}
               </>
             )}
             {activeTab === "stok" && (
@@ -475,14 +497,16 @@ export default function QuickUploadPage() {
                   </p>
                 </CardContent>
               </Card>
+              {isOwner && (
               <button
-                onClick={() => handleReset("mutations")}
+                onClick={() => openResetDialog("mutations")}
                 disabled={resetting}
                 className="flex items-center gap-1.5 text-xs text-danger hover:text-danger transition-colors mt-1"
               >
                 <Trash2 className="h-3 w-3" />
                 {resetting ? "Mereset..." : "Reset semua mutasi stok"}
               </button>
+              )}
               </>
             )}
           </div>
@@ -792,6 +816,34 @@ export default function QuickUploadPage() {
           )}
 
           <Button onClick={reset}>Upload Lagi</Button>
+        </div>
+      )}
+
+      {resetDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={closeResetDialog}>
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold mb-1">Reset {resetDialog === "sales" ? "data sales" : "mutasi stok"}</h3>
+            <p className="text-[12px] text-muted-foreground mb-3">
+              Tindakan ini menghapus semua {resetDialog === "sales" ? "data sales" : "mutasi stok"} dan tidak bisa dibatalkan.
+              Ketik HAPUS untuk melanjutkan.
+            </p>
+            <form onSubmit={(e) => { e.preventDefault(); submitReset(); }} className="space-y-3">
+              <Input
+                value={resetPhrase}
+                onChange={(e) => setResetPhrase(e.target.value)}
+                placeholder="HAPUS"
+                autoComplete="off"
+                autoFocus
+                className="h-9 font-mono"
+              />
+              <div className="flex gap-2">
+                <Button type="submit" variant="destructive" disabled={resetting || resetPhrase.trim() !== "HAPUS"} className="flex-1">
+                  {resetting ? "Mereset..." : "Hapus data"}
+                </Button>
+                <Button type="button" variant="outline" onClick={closeResetDialog} disabled={resetting}>Batal</Button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

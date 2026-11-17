@@ -39,7 +39,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { ScalevHistoryScopeDialog } from "@/components/scalev-history-scope-dialog";
 import {
-  payloadForScalevHistoryChoice,
+  historyFieldsForSave,
   shouldAskScalevHistory,
   type ScalevHistoryChoice,
 } from "@/lib/scalev-mapping-history";
@@ -475,15 +475,19 @@ export default function MappingPage() {
 
   async function confirmHistoryPrompt() {
     if (!historyPrompt || historySaving) return;
-    const payload = payloadForScalevHistoryChoice(historyChoice, historyFrom);
-    if (!payload.ok) {
-      toast.error(payload.error);
+    const decision = historyFieldsForSave(
+      historyPrompt.mode === "bulk" ? "append" : "replace",
+      historyChoice,
+      historyFrom,
+    );
+    if (!decision.ok) {
+      toast.error(decision.error);
       return;
     }
     setHistorySaving(true);
     const saved = historyPrompt.mode === "bulk"
-      ? await commitBulkMapping(payload)
-      : await commitMapping(historyPrompt.itemName, payload);
+      ? await commitBulkMapping(decision.fields)
+      : await commitMapping(historyPrompt.itemName, decision.fields);
     setHistorySaving(false);
     if (saved) setHistoryPrompt(null);
   }
@@ -1752,6 +1756,11 @@ export default function MappingPage() {
           choice={historyChoice}
           fromDate={historyFrom}
           saving={historySaving}
+          notice={
+            historyPrompt.mode === "bulk"
+              ? "Pilihan default tidak mengubah tanda koreksi yang sudah tersimpan."
+              : undefined
+          }
           onChoiceChange={setHistoryChoice}
           onFromDateChange={setHistoryFrom}
           onCancel={() => { if (!historySaving) setHistoryPrompt(null); }}

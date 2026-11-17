@@ -73,6 +73,22 @@ export function payloadForScalevHistoryChoice(
   return { ok: true, applyToHistory: true, applyFrom: parsed.applyFrom.toISOString().slice(0, 10) };
 }
 
+export function historyFieldsForSave(
+  mode: "replace" | "append",
+  choice: ScalevHistoryChoice,
+  fromDate: string,
+): { ok: true; fields?: { applyToHistory: boolean; applyFrom: string | null } } | { ok: false; error: string } {
+  const payload = payloadForScalevHistoryChoice(choice, fromDate);
+  if (!payload.ok) return payload;
+  // Append (tambah SKU) dengan "hanya pesanan baru" tidak boleh menimpa
+  // applyToHistory/applyFrom yang sudah tersimpan di baris lain item yang sama.
+  if (mode === "append" && !payload.applyToHistory) return { ok: true };
+  return {
+    ok: true,
+    fields: { applyToHistory: payload.applyToHistory, applyFrom: payload.applyFrom },
+  };
+}
+
 export function scalevHistoryColumns(scope: ScalevHistoryScope): {
   applyToHistory?: boolean;
   applyFrom?: Date | null;

@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { POST } from "../app/api/scalev-mapping/route";
 import { prisma } from "./prisma";
 import {
+  historyFieldsForSave,
   payloadForScalevHistoryChoice,
   shouldAskScalevHistory,
 } from "./scalev-mapping-history";
@@ -57,6 +58,21 @@ test("item baru tidak ditanya, perubahan mapping ditanya", () => {
     replacedItemNames: ["Lensa Lama"],
     existingItemNames: ["Lensa Lama"],
   }), false);
+});
+
+test("tambah SKU tidak menimpa koreksi lama kecuali dipilih eksplisit", () => {
+  const kept = historyFieldsForSave("append", "new-only", "");
+  assert.equal(kept.ok, true);
+  if (kept.ok) assert.equal(kept.fields, undefined);
+
+  const all = historyFieldsForSave("append", "all-history", "");
+  assert.deepEqual(all, { ok: true, fields: { applyToHistory: true, applyFrom: null } });
+
+  const fromDate = historyFieldsForSave("append", "from-date", "2026-03-15");
+  assert.deepEqual(fromDate, { ok: true, fields: { applyToHistory: true, applyFrom: "2026-03-15" } });
+
+  const replaced = historyFieldsForSave("replace", "new-only", "");
+  assert.deepEqual(replaced, { ok: true, fields: { applyToHistory: false, applyFrom: null } });
 });
 
 test("menyimpan mapping dengan tiga pilihan koreksi riwayat", { concurrency: false }, async () => {

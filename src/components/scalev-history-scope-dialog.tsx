@@ -15,6 +15,7 @@ export function ScalevHistoryScopeDialog({
   choice,
   fromDate,
   saving,
+  notice,
   onChoiceChange,
   onFromDateChange,
   onCancel,
@@ -24,6 +25,7 @@ export function ScalevHistoryScopeDialog({
   choice: ScalevHistoryChoice;
   fromDate: string;
   saving: boolean;
+  notice?: string;
   onChoiceChange: (choice: ScalevHistoryChoice) => void;
   onFromDateChange: (value: string) => void;
   onCancel: () => void;
@@ -44,9 +46,12 @@ export function ScalevHistoryScopeDialog({
         <h3 id="scalev-history-title" className="text-lg font-bold">
           Berlaku juga untuk pesanan lama?
         </h3>
-        <p className="mt-1 mb-4 text-sm text-muted-foreground">
-          Item: <span className="font-medium break-words text-foreground">{itemLabel}</span>
-        </p>
+        <div className="mt-1 mb-4 space-y-2">
+          <p className="text-sm text-muted-foreground">
+            Item: <span className="font-medium break-words text-foreground">{itemLabel}</span>
+          </p>
+          {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
+        </div>
         <div className="space-y-2">
           {OPTIONS.map((option) => {
             const selected = choice === option.value;

@@ -1,4 +1,5 @@
 import type { AdsReportingCost } from "./ads-reporting-costs";
+import { formatScalevApplyFrom } from "./scalev-mapping-history";
 
 export const STOCKPILOT_READ_ONLY_PRODUCT_VIEWS = new Set([
   "sku-catalog",
@@ -21,6 +22,8 @@ export type AdsReportingMappingRow = {
   offerSku?: string | null;
   reportingParentSku?: string | null;
   isPrimary?: boolean;
+  applyToHistory?: boolean | null;
+  applyFrom?: Date | string | null;
 };
 
 function normalizeSku(value: unknown) {
@@ -79,6 +82,8 @@ export function buildAdsReportingCatalogResponse(input: {
             reportingParentSku: reportingParentSku || null,
             isPrimary: row.isPrimary === true,
           } : {}),
+          applyToHistory: row.applyToHistory === true,
+          applyFrom: formatScalevApplyFrom(row.applyFrom),
         }];
       })
     : [];

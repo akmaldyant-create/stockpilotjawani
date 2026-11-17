@@ -214,6 +214,63 @@ test("endpoint historical membentuk snapshot received as-of dalam transaksi read
   }
 });
 
+test("katalog reporting mengirim applyToHistory dan applyFrom ke jdm-ads", { concurrency: false }, async () => {
+  const previousToken = process.env.STOCKPILOT_READONLY_TOKEN;
+  process.env.STOCKPILOT_READONLY_TOKEN = "readonly-test";
+  const mutablePrisma = prisma as unknown as { $transaction: typeof prisma.$transaction };
+  const originalTransaction = mutablePrisma.$transaction;
+
+  const fakeTx = {
+    product: { count: async () => 1 },
+    scalevMapping: {
+      findMany: async () => [{
+        itemName: "Bexo Lens",
+        qtyPerOrder: 1,
+        offerSku: null,
+        reportingParentSku: null,
+        isPrimary: false,
+        applyToHistory: true,
+        applyFrom: new Date("2026-04-02T00:00:00.000Z"),
+        product: { sku: "KCM-BXO-CM-3040" },
+      }],
+    },
+    $queryRaw: async (strings: TemplateStringsArray) => {
+      const sql = strings.join("?");
+      if (sql.includes('SELECT p.sku, p.name, p."parentSku"')) {
+        return [{
+          sku: "KCM-BXO-CM-3040",
+          parentSku: "KCM-BXO",
+          name: "Bexo",
+          hpp: 123,
+        }];
+      }
+      if (sql.includes('AS "catalogVersion"')) return [{ catalogVersion: "history-version" }];
+      throw new Error(`Query test tidak dikenali: ${sql.slice(0, 80)}`);
+    },
+  };
+
+  mutablePrisma.$transaction = (async (callback: (tx: typeof fakeTx) => Promise<unknown>) => {
+    return callback(fakeTx);
+  }) as unknown as typeof prisma.$transaction;
+
+  try {
+    const response = await GET(reportingRequest("readonly-test"));
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.mappings, [{
+      itemName: "Bexo Lens",
+      sku: "KCM-BXO-CM-3040",
+      qtyPerOrder: 1,
+      applyToHistory: true,
+      applyFrom: "2026-04-02",
+    }]);
+  } finally {
+    mutablePrisma.$transaction = originalTransaction;
+    if (previousToken === undefined) delete process.env.STOCKPILOT_READONLY_TOKEN;
+    else process.env.STOCKPILOT_READONLY_TOKEN = previousToken;
+  }
+});
+
 test("bearer token read-only tidak bisa membuka view produk biasa", async () => {
   const previousToken = process.env.STOCKPILOT_READONLY_TOKEN;
   process.env.STOCKPILOT_READONLY_TOKEN = "readonly-test";

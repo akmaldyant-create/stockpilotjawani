@@ -1,8 +1,117 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  parseScalevHistoryScope,
+  scalevHistoryColumns,
+  type ScalevHistoryScope,
+} from "@/lib/scalev-mapping-history";
 import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 
 export const maxDuration = 30;
+
+type MappingBody = {
+  itemName?: unknown;
+  productId?: unknown;
+  qtyPerOrder?: unknown;
+  scalevVariantUniqueId?: unknown;
+  applyToHistory?: unknown;
+  applyFrom?: unknown;
+};
+
+type PreparedMapping = {
+  itemName: string;
+  productId: string;
+  qtyPerOrder: number;
+  scalevVariantUniqueId: string | null;
+  scope: ScalevHistoryScope;
+};
+
+function variantIdOf(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function scopeKey(scope: Extract<ScalevHistoryScope, { kind: "set" }>) {
+  return `${scope.applyToHistory ? "1" : "0"}|${scope.applyFrom?.toISOString().slice(0, 10) ?? ""}`;
+}
+
+function prepareMapping(raw: MappingBody, qtyPerOrder: number):
+  | { skip: true }
+  | { error: string }
+  | { mapping: PreparedMapping } {
+  if (!raw.itemName || !raw.productId) return { skip: true };
+  if (typeof raw.itemName !== "string" || typeof raw.productId !== "string") {
+    return { error: "itemName dan productId wajib" };
+  }
+  const scope = parseScalevHistoryScope(raw);
+  if (scope.kind === "error") return { error: scope.error };
+  return {
+    mapping: {
+      itemName: raw.itemName,
+      productId: raw.productId,
+      qtyPerOrder,
+      scalevVariantUniqueId: variantIdOf(raw.scalevVariantUniqueId),
+      scope,
+    },
+  };
+}
+
+function historyByItem(mappings: PreparedMapping[]):
+  | { ok: false; error: string }
+  | { ok: true; scopes: Map<string, Extract<ScalevHistoryScope, { kind: "set" }>> } {
+  const scopes = new Map<string, Extract<ScalevHistoryScope, { kind: "set" }>>();
+  for (const mapping of mappings) {
+    if (mapping.scope.kind !== "set") continue;
+    const previous = scopes.get(mapping.itemName);
+    if (previous && scopeKey(previous) !== scopeKey(mapping.scope)) {
+      return { ok: false, error: "Pilihan koreksi untuk item yang sama harus sama" };
+    }
+    scopes.set(mapping.itemName, mapping.scope);
+  }
+  return { ok: true, scopes };
+}
+
+async function writeMappings(mappings: PreparedMapping[]): Promise<
+  | { ok: false; error: string }
+  | { ok: true; last: unknown }
+> {
+  const grouped = historyByItem(mappings);
+  if (!grouped.ok) return grouped;
+
+  let last: unknown = null;
+  for (const mapping of mappings) {
+    const history = scalevHistoryColumns(mapping.scope);
+    last = await prisma.scalevMapping.upsert({
+      where: {
+        itemName_productId: { itemName: mapping.itemName, productId: mapping.productId },
+      },
+      create: {
+        itemName: mapping.itemName,
+        productId: mapping.productId,
+        qtyPerOrder: mapping.qtyPerOrder,
+        scalevVariantUniqueId: mapping.scalevVariantUniqueId,
+        ...history,
+      },
+      update: {
+        qtyPerOrder: mapping.qtyPerOrder,
+        ...(mapping.scalevVariantUniqueId ? { scalevVariantUniqueId: mapping.scalevVariantUniqueId } : {}),
+        ...history,
+      },
+      include: { product: { select: { sku: true, name: true } } },
+    });
+  }
+
+  for (const [itemName, scope] of grouped.scopes) {
+    await prisma.scalevMapping.updateMany({
+      where: { itemName },
+      data: {
+        applyToHistory: scope.applyToHistory,
+        applyFrom: scope.applyFrom,
+      },
+    });
+  }
+
+  return { ok: true, last };
+}
 
 // GET: List all mappings (with optional pagination)
 export async function GET(request: NextRequest) {
@@ -48,68 +157,51 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    // Bulk create: { mappings: [{ itemName, productId, qtyPerOrder?, scalevVariantUniqueId? }] }
+    // Bulk create: { mappings: [{ itemName, productId, qtyPerOrder?, scalevVariantUniqueId?, applyToHistory?, applyFrom? }] }
     if (Array.isArray(body.mappings)) {
-      let created = 0;
-      const flushKeys = new Map<string, { itemName: string; scalevVariantUniqueId: string | null }>();
-
-      for (const m of body.mappings) {
-        if (!m.itemName || !m.productId) continue;
-        const scalevVariantUniqueId =
-          typeof m.scalevVariantUniqueId === "string" && m.scalevVariantUniqueId.trim()
-            ? m.scalevVariantUniqueId.trim()
-            : null;
-
-        await prisma.scalevMapping.upsert({
-          where: { itemName_productId: { itemName: m.itemName, productId: m.productId } },
-          create: {
-            itemName: m.itemName,
-            productId: m.productId,
-            qtyPerOrder: m.qtyPerOrder ?? 1,
-            scalevVariantUniqueId,
-          },
-          update: {
-            qtyPerOrder: m.qtyPerOrder ?? 1,
-            ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
-          },
-        });
-        created++;
-        const flushKey = `${scalevVariantUniqueId ?? ""}|${String(m.itemName).toLowerCase().trim()}`;
-        flushKeys.set(flushKey, { itemName: m.itemName, scalevVariantUniqueId });
+      const prepared: PreparedMapping[] = [];
+      for (const raw of body.mappings as MappingBody[]) {
+        const qtyPerOrder = raw.qtyPerOrder ?? 1;
+        const result = prepareMapping(
+          raw,
+          typeof qtyPerOrder === "number" ? qtyPerOrder : Number(qtyPerOrder) || 1,
+        );
+        if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
+        if ("mapping" in result) prepared.push(result.mapping);
       }
 
-      // Auto-flush parking lot rows for newly mapped items.
+      const written = await writeMappings(prepared);
+      if (!written.ok) return NextResponse.json({ error: written.error }, { status: 400 });
+
+      const flushKeys = new Map<string, { itemName: string; scalevVariantUniqueId: string | null }>();
+      for (const mapping of prepared) {
+        const flushKey = `${mapping.scalevVariantUniqueId ?? ""}|${mapping.itemName.toLowerCase().trim()}`;
+        flushKeys.set(flushKey, {
+          itemName: mapping.itemName,
+          scalevVariantUniqueId: mapping.scalevVariantUniqueId,
+        });
+      }
+
       let flushed = 0;
       for (const key of flushKeys.values()) {
         flushed += await flushPendingScalevSalesForItem(key.itemName, key.scalevVariantUniqueId);
       }
 
-      return NextResponse.json({ created, total: body.mappings.length, flushed });
+      return NextResponse.json({ created: prepared.length, total: body.mappings.length, flushed });
     }
 
-    // Single create: { itemName, productId, qtyPerOrder, scalevVariantUniqueId? }
-    if (body.itemName && body.productId) {
-      const qtyPerOrder = parseInt(body.qtyPerOrder) || 1;
-      const scalevVariantUniqueId =
-        typeof body.scalevVariantUniqueId === "string" && body.scalevVariantUniqueId.trim()
-          ? body.scalevVariantUniqueId.trim()
-          : null;
-      const mapping = await prisma.scalevMapping.upsert({
-        where: { itemName_productId: { itemName: body.itemName, productId: body.productId } },
-        create: {
-          itemName: body.itemName,
-          productId: body.productId,
-          qtyPerOrder,
-          scalevVariantUniqueId,
-        },
-        update: {
-          qtyPerOrder,
-          ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
-        },
-        include: { product: { select: { sku: true, name: true } } },
-      });
-      const flushed = await flushPendingScalevSalesForItem(body.itemName, scalevVariantUniqueId);
-      return NextResponse.json({ ...mapping, flushed });
+    // Single create: { itemName, productId, qtyPerOrder, scalevVariantUniqueId?, applyToHistory?, applyFrom? }
+    const single = prepareMapping(body as MappingBody, Number.parseInt(String(body.qtyPerOrder ?? ""), 10) || 1);
+    if ("error" in single) return NextResponse.json({ error: single.error }, { status: 400 });
+    if ("mapping" in single) {
+      const written = await writeMappings([single.mapping]);
+      if (!written.ok) return NextResponse.json({ error: written.error }, { status: 400 });
+      const flushed = await flushPendingScalevSalesForItem(
+        single.mapping.itemName,
+        single.mapping.scalevVariantUniqueId,
+      );
+      const saved = written.last && typeof written.last === "object" ? written.last : {};
+      return NextResponse.json({ ...saved, flushed });
     }
 
     return NextResponse.json({ error: "itemName dan productId wajib" }, { status: 400 });

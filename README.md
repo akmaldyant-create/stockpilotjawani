@@ -57,6 +57,44 @@ Authorization: Bearer <secret>
 `CRON_SECRET` hanya berlaku untuk endpoint GET cron yang dikenal dan tidak lagi
 menjadi bypass global untuk API StockPilot.
 
+## Pencarian produk read-only untuk JDM ADS
+
+Kolom cari produk memakai token yang sama dengan katalog SKU:
+
+```text
+GET /api/products?view=sku-search&q=bexo&limit=20
+Authorization: Bearer <secret>
+```
+
+`q` dicari tanpa membedakan huruf besar/kecil pada SKU dan nama. SKU yang diawali
+`q` diurutkan lebih dulu, lalu SKU atau nama yang hanya mengandung `q`. `limit`
+bawaan 20 dan maksimum 50. `q` kosong atau kurang dari 2 karakter mengembalikan
+`items` kosong tanpa query database.
+
+Produk nonaktif ikut dikirim dengan `isActive: false`. `parentSku` adalah nilai
+kolom produk; kosong menjadi `null`. `hpp` memakai prioritas yang sama dengan
+biaya reporting iklan saat ini: `manualHpp`, lalu rata-rata tertimbang pembelian
+(PO diterima, atau PO selain dibatalkan bila belum ada penerimaan), lalu
+`initialHpp`. Nilai kosong atau 0 dilewati, jadi `hpp` dan `hppSource` `null`
+hanya bila ketiga sumber kosong atau 0.
+
+```json
+{
+  "items": [
+    {
+      "sku": "KCM-BXO-CM-3040",
+      "name": "Bexo cokelat",
+      "parentSku": "KCM-BXO",
+      "hpp": 24000,
+      "hppSource": "manual",
+      "isActive": true
+    }
+  ]
+}
+```
+
+`hppSource` hanya `"manual"`, `"purchase_avg"`, `"initial"`, atau `null`.
+
 ## Provisioning produk dari JDM ADS
 
 JDM ADS membuat SKU fisik dan komposisi offer Scalev melalui endpoint khusus

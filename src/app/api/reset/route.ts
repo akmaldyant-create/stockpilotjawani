@@ -1,23 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess } from "@/lib/access";
+import { handleDataReset } from "@/lib/data-reset";
 
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { type } = body; // "sales" | "mutations"
-
-    if (type === "sales") {
-      // Reset all DailySales
+  return handleDataReset(request, {
+    getAccess,
+    deleteSales: async () => {
       const deleted = await prisma.dailySales.deleteMany();
-      return NextResponse.json({
-        ok: true,
-        message: `${deleted.count} data sales dihapus`,
-        count: deleted.count,
-      });
-    }
-
-    if (type === "mutations") {
-      // 1. Restore inventory from outflows before deleting
+      return deleted.count;
+    },
+    resetMutations: async () => {
       const mutations = await prisma.stockMutation.findMany({
         where: { outQty: { gt: 0 } },
       });
@@ -30,19 +23,8 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      // 2. Delete all StockMutation
       const deleted = await prisma.stockMutation.deleteMany();
-
-      return NextResponse.json({
-        ok: true,
-        message: `${deleted.count} mutasi dihapus, inventory dikembalikan`,
-        count: deleted.count,
-      });
-    }
-
-    return NextResponse.json({ error: "Type harus 'sales' atau 'mutations'" }, { status: 400 });
-  } catch (error) {
-    console.error("Reset error:", error);
-    return NextResponse.json({ error: "Reset gagal" }, { status: 500 });
-  }
+      return deleted.count;
+    },
+  });
 }

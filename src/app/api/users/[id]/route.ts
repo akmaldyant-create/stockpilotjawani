@@ -71,7 +71,6 @@ export async function PATCH(
   if (p.isActive !== undefined) data.isActive = p.isActive;
   if (p.password) {
     data.hashedPassword = await hash(p.password, 10); // kosong = tidak diubah
-    data.plainPassword = p.password; // rekam salinan utk halaman password (PIN-gated, OWNER-only)
   }
   if (finalRole === "STOCK_VIEWER") {
     data.warehouseId = null;

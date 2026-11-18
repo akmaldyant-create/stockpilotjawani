@@ -13,7 +13,7 @@ model User {
   name            String
   email           String   @unique
   hashedPassword  String
-  plainPassword   String? // salinan plaintext utk dilihat OWNER (PIN-gated). Direkam saat create/reset password.
+  plainPassword   String? // Legacy. Aplikasi tidak lagi menulis kolom ini. Kosongkan lewat langkah production terpisah.
   role            UserRole @default(OWNER)
   warehouseId     String?
   isActive        Boolean  @default(true)
@@ -580,6 +580,11 @@ model ScalevMapping {
   scalevVariantUniqueId String?
   reportingParentSku    String?
   isPrimary             Boolean  @default(false)
+  // false = perubahan hanya untuk pesanan baru.
+  // true + applyFrom null = koreksi semua pesanan lama.
+  // true + applyFrom = koreksi pesanan mulai tanggal itu (hari kalender).
+  applyToHistory        Boolean   @default(false)
+  applyFrom             DateTime? @db.Date
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 

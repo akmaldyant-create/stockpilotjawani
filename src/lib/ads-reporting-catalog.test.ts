@@ -12,10 +12,10 @@ test("membentuk SKU induk dari dua segmen pertama", () => {
   assert.equal(parentSkuFromStockpilotSku("INVALID"), null);
 });
 
-test("hanya mengizinkan dua view produk untuk token read-only", () => {
+test("hanya mengizinkan view produk read-only untuk token katalog", () => {
   assert.deepEqual(
     [...STOCKPILOT_READ_ONLY_PRODUCT_VIEWS].sort(),
-    ["ads-reporting-costs", "sku-catalog"],
+    ["ads-reporting-costs", "sku-catalog", "sku-search"],
   );
 });
 
@@ -43,8 +43,8 @@ test("menghasilkan kontrak HPP dan mapping bundle yang aman", () => {
       { sku: "KCM-BXO-HM-4150", parentSku: "KCM-BXO", name: "Bexo hitam", hpp: null },
     ],
     mappings: [
-      { itemName: "BEXO LENS", sku: "KCM-BXO-CM-3040", qtyPerOrder: 1 },
-      { itemName: "BEXO LENS", sku: "KCM-BXO-HM-4150", qtyPerOrder: 2 },
+      { itemName: "BEXO LENS", sku: "KCM-BXO-CM-3040", qtyPerOrder: 1, applyToHistory: false, applyFrom: null },
+      { itemName: "BEXO LENS", sku: "KCM-BXO-HM-4150", qtyPerOrder: 2, applyToHistory: false, applyFrom: null },
     ],
     catalogVersion: "snapshot-v1",
     total: 2,
@@ -105,6 +105,8 @@ test("memprioritaskan parent eksplisit dan mengirim komposisi offer bundle", () 
       offerSku: "OF-KCM-OVL-ALL-3040",
       reportingParentSku: "KCM-OVL",
       isPrimary: true,
+      applyToHistory: false,
+      applyFrom: null,
     },
     {
       itemName: "Oval Lens - All in - 30-40",
@@ -113,6 +115,8 @@ test("memprioritaskan parent eksplisit dan mengirim komposisi offer bundle", () 
       offerSku: "OF-KCM-OVL-ALL-3040",
       reportingParentSku: "KCM-OVL",
       isPrimary: false,
+      applyToHistory: false,
+      applyFrom: null,
     },
   ]);
 });
@@ -152,6 +156,8 @@ test("mengirim bukti primary untuk mapping itemName legacy tanpa membuat offer S
       qtyPerOrder: 1,
       reportingParentSku: "KCM-BXO",
       isPrimary: true,
+      applyToHistory: false,
+      applyFrom: null,
     },
     {
       itemName: "BEXO LENS - HITAM - 60 - REGULER",
@@ -159,7 +165,46 @@ test("mengirim bukti primary untuk mapping itemName legacy tanpa membuat offer S
       qtyPerOrder: 1,
       reportingParentSku: "KCM-BXO",
       isPrimary: false,
+      applyToHistory: false,
+      applyFrom: null,
     },
+  ]);
+});
+
+test("katalog reporting mengirim tiga pilihan koreksi riwayat", () => {
+  const response = buildAdsReportingCatalogResponse({
+    productRows: [{ sku: "KCM-BXO-CM-3040", name: "Bexo", hpp: 24_000 }],
+    mappingRows: [
+      { itemName: "Baru", sku: "KCM-BXO-CM-3040", qtyPerOrder: 1 },
+      {
+        itemName: "Semua lama",
+        sku: "KCM-BXO-CM-3040",
+        qtyPerOrder: 1,
+        applyToHistory: true,
+        applyFrom: null,
+      },
+      {
+        itemName: "Mulai tanggal",
+        sku: "KCM-BXO-CM-3040",
+        qtyPerOrder: 1,
+        applyToHistory: true,
+        applyFrom: new Date("2026-03-01T00:00:00.000Z"),
+      },
+    ],
+    catalogVersion: "history-v1",
+    page: 1,
+    limit: 500,
+    total: 1,
+  });
+
+  assert.deepEqual(response.mappings.map((mapping) => ({
+    itemName: mapping.itemName,
+    applyToHistory: mapping.applyToHistory,
+    applyFrom: mapping.applyFrom,
+  })), [
+    { itemName: "Baru", applyToHistory: false, applyFrom: null },
+    { itemName: "Semua lama", applyToHistory: true, applyFrom: null },
+    { itemName: "Mulai tanggal", applyToHistory: true, applyFrom: "2026-03-01" },
   ]);
 });
 

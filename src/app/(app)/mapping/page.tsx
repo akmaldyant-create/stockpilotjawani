@@ -37,6 +37,12 @@ import { toast } from "sonner";
 import { parseFile } from "@/lib/import-parser";
 import { useDebounce } from "@/hooks/use-debounce";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ScalevHistoryScopeDialog } from "@/components/scalev-history-scope-dialog";
+import {
+  historyFieldsForSave,
+  shouldAskScalevHistory,
+  type ScalevHistoryChoice,
+} from "@/lib/scalev-mapping-history";
 
 const CATEGORIES = [
   { label: "FASHION", code: "FSN" },
@@ -144,6 +150,13 @@ export default function MappingPage() {
   const [bulkDropdownOpen, setBulkDropdownOpen] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [pullingToday, setPullingToday] = useState(false);
+  const [replacedItemNames, setReplacedItemNames] = useState<Set<string>>(new Set());
+  const [historyPrompt, setHistoryPrompt] = useState<
+    { mode: "item"; itemName: string } | { mode: "bulk" } | null
+  >(null);
+  const [historyChoice, setHistoryChoice] = useState<ScalevHistoryChoice>("new-only");
+  const [historyFrom, setHistoryFrom] = useState("");
+  const [historySaving, setHistorySaving] = useState(false);
   const activeProductQuery = useDebounce(activeDropdown ? (productSearch[activeDropdown] ?? "") : "", 250);
   const debouncedBulkProductSearch = useDebounce(bulkProductSearch, 250);
 
@@ -372,9 +385,12 @@ export default function MappingPage() {
     });
   }
 
-  async function commitMapping(itemName: string) {
+  async function commitMapping(
+    itemName: string,
+    history?: { applyToHistory: boolean; applyFrom: string | null },
+  ): Promise<boolean> {
     const items = staged[itemName];
-    if (!items || items.length === 0) return;
+    if (!items || items.length === 0) return false;
     const scalevVariantUniqueId = unmatchedVariantIds[itemName]
       ?? mappings.find((m) => m.itemName === itemName)?.scalevVariantUniqueId
       ?? null;
@@ -390,6 +406,9 @@ export default function MappingPage() {
             productId: i.productId,
             qtyPerOrder: i.qtyPerOrder,
             ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
+            ...(history
+              ? { applyToHistory: history.applyToHistory, applyFrom: history.applyFrom }
+              : {}),
           })),
         }),
       });
@@ -410,6 +429,12 @@ export default function MappingPage() {
       setPendingCounts((prev) => { const next = { ...prev }; delete next[itemName.toLowerCase().trim()]; return next; });
       // Clear staged
       setStaged((prev) => { const next = { ...prev }; delete next[itemName]; return next; });
+      setReplacedItemNames((prev) => {
+        if (!prev.has(itemName)) return prev;
+        const next = new Set(prev);
+        next.delete(itemName);
+        return next;
+      });
       // Remove from UnmappedItem table in background
       fetch(`/api/unmapped-items?itemName=${encodeURIComponent(itemName)}&source=scalev`, { method: "DELETE" }).catch(() => {});
       fetch(`/api/unmapped-items?itemName=${encodeURIComponent(itemName)}&source=mengantar`, { method: "DELETE" }).catch(() => {});
@@ -420,10 +445,51 @@ export default function MappingPage() {
         toast.success(`${items.length} produk di-mapping untuk "${itemName}"`);
       }
       await refreshData();
+      return true;
     } catch {
       toast.error("Gagal menyimpan");
+      return false;
+    } finally {
+      setSaving((s) => ({ ...s, [itemName]: false }));
     }
-    setSaving((s) => ({ ...s, [itemName]: false }));
+  }
+
+  function openHistoryPrompt(prompt: { mode: "item"; itemName: string } | { mode: "bulk" }) {
+    setHistoryChoice("new-only");
+    setHistoryFrom("");
+    setHistoryPrompt(prompt);
+  }
+
+  function saveItem(itemName: string) {
+    if (shouldAskScalevHistory({
+      channel,
+      itemName,
+      replacedItemNames,
+      existingItemNames: mappings.map((mapping) => mapping.itemName),
+    })) {
+      openHistoryPrompt({ mode: "item", itemName });
+      return;
+    }
+    void commitMapping(itemName);
+  }
+
+  async function confirmHistoryPrompt() {
+    if (!historyPrompt || historySaving) return;
+    const decision = historyFieldsForSave(
+      historyPrompt.mode === "bulk" ? "append" : "replace",
+      historyChoice,
+      historyFrom,
+    );
+    if (!decision.ok) {
+      toast.error(decision.error);
+      return;
+    }
+    setHistorySaving(true);
+    const saved = historyPrompt.mode === "bulk"
+      ? await commitBulkMapping(decision.fields)
+      : await commitMapping(historyPrompt.itemName, decision.fields);
+    setHistorySaving(false);
+    if (saved) setHistoryPrompt(null);
   }
 
   async function deleteMapping(id: string, itemName: string) {
@@ -446,6 +512,11 @@ export default function MappingPage() {
   }
 
   async function editMapping(itemName: string) {
+    setReplacedItemNames((prev) => {
+      const next = new Set(prev);
+      next.add(itemName);
+      return next;
+    });
     // Load existing mappings into staged state
     const existing = mappings.filter((m) => m.itemName === itemName);
     const existingVariantId = existing.find((m) => m.scalevVariantUniqueId)?.scalevVariantUniqueId ?? null;
@@ -524,13 +595,15 @@ export default function MappingPage() {
     setBulkDropdownOpen(false);
   }
 
-  async function commitBulkMapping() {
+  async function commitBulkMapping(
+    history?: { applyToHistory: boolean; applyFrom: string | null },
+  ): Promise<boolean> {
     if (bulkStaged.length === 0) {
       toast.error("Pilih minimal satu SKU dulu");
-      return;
+      return false;
     }
     const itemNames = Array.from(selectedItemNames);
-    if (itemNames.length === 0) return;
+    if (itemNames.length === 0) return false;
 
     setBulkSaving(true);
     try {
@@ -545,6 +618,9 @@ export default function MappingPage() {
             productId: s.productId,
             qtyPerOrder: s.qtyPerOrder,
             ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
+            ...(history
+              ? { applyToHistory: history.applyToHistory, applyFrom: history.applyFrom }
+              : {}),
           }));
         }),
       };
@@ -567,10 +643,13 @@ export default function MappingPage() {
       clearSelection();
       closeBulkDialog();
       await refreshData();
+      return true;
     } catch {
       toast.error("Gagal menyimpan bulk mapping");
+      return false;
+    } finally {
+      setBulkSaving(false);
     }
-    setBulkSaving(false);
   }
 
   // Gudang mapping functions
@@ -1264,7 +1343,7 @@ export default function MappingPage() {
                               {stagedItems.length > 0 && (
                                 <Button
                                   size="sm"
-                                  onClick={() => commitMapping(itemName)}
+                                  onClick={() => saveItem(itemName)}
                                   disabled={saving[itemName]}
                                   className="text-xs"
                                 >
@@ -1654,7 +1733,7 @@ export default function MappingPage() {
 
               <div className="flex items-center gap-2">
                 <Button
-                  onClick={commitBulkMapping}
+                  onClick={() => openHistoryPrompt({ mode: "bulk" })}
                   disabled={bulkSaving || bulkStaged.length === 0}
                   className="flex-1"
                 >
@@ -1666,6 +1745,28 @@ export default function MappingPage() {
           </div>
         );
       })()}
+
+      {historyPrompt ? (
+        <ScalevHistoryScopeDialog
+          itemLabel={
+            historyPrompt.mode === "bulk"
+              ? `${selectedItemNames.size} item yang sudah punya mapping`
+              : historyPrompt.itemName
+          }
+          choice={historyChoice}
+          fromDate={historyFrom}
+          saving={historySaving}
+          notice={
+            historyPrompt.mode === "bulk"
+              ? "Pilihan default tidak mengubah tanda koreksi yang sudah tersimpan."
+              : undefined
+          }
+          onChoiceChange={setHistoryChoice}
+          onFromDateChange={setHistoryFrom}
+          onCancel={() => { if (!historySaving) setHistoryPrompt(null); }}
+          onConfirm={() => { void confirmHistoryPrompt(); }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -78,19 +78,14 @@ export async function POST(
       );
     }
 
-    const { data: publicData } = supabase.storage
-      .from(PO_BUCKET)
-      .getPublicUrl(path);
-    const publicUrl = publicData.publicUrl;
-
     const updated = await prisma.purchaseOrder.update({
       where: { id },
       data: kind === "invoice"
-        ? { invoiceImageUrl: publicUrl }
-        : { paymentProofUrl: publicUrl },
+        ? { invoiceImageUrl: path }
+        : { paymentProofUrl: path },
     });
 
-    return NextResponse.json({ ok: true, url: publicUrl, po: updated });
+    return NextResponse.json({ ok: true, path, po: updated });
   } catch (error) {
     console.error("PO upload error:", error);
     return NextResponse.json(

@@ -45,7 +45,7 @@ Instruksi ini berlaku untuk seluruh repository. Tujuannya menjaga perubahan keci
 
 ## Cursor Cloud
 
-- Database Cloud Agent adalah PostgreSQL lokal di VM, bukan Supabase production. Boot menulis `.env` (gitignored), menjalankan `prisma db push`, lalu seed.
+- Boot tidak menyiapkan database. Tidak ada environment build yang selesai, agent memakai image default, skrip start tidak jalan, file `.env` tidak ditulis, dan PostgreSQL tidak terpasang. `.env` tetap gitignored lewat pola `.env*`. Jangan mengarah ke Supabase production.
 - Jangan menjalankan `prisma migrate deploy` pada database kosong. Migration `20260803043000_add_stock_opname_one_time_correction` mengubah tabel `StockOpname` yang tidak dibuat oleh migration sebelumnya, sehingga deploy berhenti.
 - Aplikasi dev dibuka di `http://localhost:3000`. Next.js menolak resource dev dari origin `127.0.0.1`.
-- Akun demo dan tiga gudang (Kediri, Bogor, Depok) berasal dari `prisma/seed.ts`.
+- Akun demo `admin@inventory.app` dan tiga gudang (Kediri, Bogor, Depok) didefinisikan di `prisma/seed.ts`. Boot tidak menjalankan `prisma db push` atau seed.

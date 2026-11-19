@@ -19,6 +19,8 @@ import {
 import { Search, ArrowUpDown, ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
+import { effectiveFeatures } from "@/lib/features";
+import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 
 interface InventoryItem {
   id: string;
@@ -194,18 +196,26 @@ export default function InventoryPage() {
   }, [items, sortKey, sortDir]);
 
   const negativeCount = items.filter(i => i.quantity < 0).length;
+  const searchQuery = debouncedSearch.trim();
+  const hasActiveFilter = searchQuery.length > 0 || warehouseId !== "all";
+  const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
 
-  const columns: { key: SortKey; label: string; align: string }[] = [
-    { key: "sku", label: "SKU", align: "text-left" },
+  const columns: { key: SortKey; label: string; align: string; hide?: string; width?: string }[] = [
+    { key: "sku", label: "SKU", align: "text-left", width: "max-md:w-[24%]" },
     { key: "name", label: "Nama Produk", align: "text-left" },
-    { key: "warehouse", label: "Gudang", align: "text-left" },
-    { key: "category", label: "Kategori", align: "text-left" },
-    { key: "quantity", label: "Stok", align: "text-right" },
-    { key: "status", label: "Status", align: "text-left" },
+    { key: "warehouse", label: "Gudang", align: "text-left", hide: "hidden md:table-cell" },
+    { key: "category", label: "Kategori", align: "text-left", hide: "hidden md:table-cell" },
+    { key: "quantity", label: "Stok", align: "text-right", width: "max-md:w-[18%]" },
+    { key: "status", label: "Status", align: "text-left", width: "max-md:w-[27%]" },
   ];
 
+  function clearFilters() {
+    setSearch("");
+    setWarehouseId("all");
+  }
+
   return (
-    <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
+    <div className="flex min-w-0 max-w-full flex-col gap-3 md:h-full md:overflow-hidden">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
@@ -289,23 +299,32 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 overflow-hidden py-0">
-        <CardContent className="p-0 flex-1 overflow-auto">
-          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+      <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden py-0">
+        <CardContent className="p-0 flex-1 min-w-0 overflow-auto">
+          <Table className="max-md:table-fixed [&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                {columns.map((col) => (
+                {columns.map((col) => {
+                  const ariaSort = sortKey === col.key
+                    ? sortDir === "asc" ? "ascending" : "descending"
+                    : "none";
+                  return (
                   <TableHead
                     key={col.key}
-                    className={`sticky top-0 z-10 bg-muted border-b cursor-pointer select-none hover:bg-muted/50 ${col.align}`}
-                    onClick={() => toggleSort(col.key)}
+                    aria-sort={ariaSort}
+                    className={`sticky top-0 z-10 bg-muted border-b whitespace-normal hover:bg-muted/50 md:whitespace-nowrap ${col.align} ${col.hide ?? ""} ${col.width ?? ""}`}
                   >
-                    <span className="inline-flex items-center text-[10px] font-bold uppercase tracking-wider">
+                    <button
+                      type="button"
+                      className={`w-full min-w-0 max-w-full bg-transparent text-[10px] font-bold uppercase tracking-wider whitespace-normal md:whitespace-nowrap ${col.align}`}
+                      onClick={() => toggleSort(col.key)}
+                    >
                       {col.label}
                       <SortIcon active={sortKey === col.key} dir={sortDir} />
-                    </span>
+                    </button>
                   </TableHead>
-                ))}
+                  );
+                })}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -323,8 +342,16 @@ export default function InventoryPage() {
                 </TableRow>
               ) : sorted.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-[12px] text-muted-foreground">
-                    Tidak ada data
+                  <TableCell colSpan={6} className="py-8 text-center">
+                    {hasActiveFilter ? (
+                      <FilterEmptyState noun="produk" query={searchQuery} onClear={clearFilters} />
+                    ) : (
+                      <NextStepEmptyState
+                        lead="Belum ada stok."
+                        action="Upload stok gudang dulu."
+                        href={canUpload ? "/upload" : undefined}
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -334,7 +361,7 @@ export default function InventoryPage() {
                     className={`${isStockViewer ? "" : "cursor-pointer hover:bg-muted/30"} ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
                     onClick={isStockViewer ? undefined : () => router.push(`/products/${item.product.id}`)}
                   >
-                    <TableCell className="font-mono text-[11px] text-primary">
+                    <TableCell className="whitespace-normal break-words font-mono text-[11px] text-primary md:whitespace-nowrap">
                       {isStockViewer ? (
                         item.product.sku
                       ) : (
@@ -347,11 +374,14 @@ export default function InventoryPage() {
                         </Link>
                       )}
                     </TableCell>
-                    <TableCell className="font-medium text-[12px] max-w-[220px] whitespace-normal">
+                    <TableCell className="max-w-[220px] whitespace-normal font-medium text-[12px]">
                       <span className="line-clamp-2">{item.product.name}</span>
+                      <span className="mt-0.5 block text-[10px] font-normal leading-tight text-muted-foreground md:hidden">
+                        {item.warehouse.name}
+                      </span>
                     </TableCell>
-                    <TableCell className="text-[12px]">{item.warehouse.name}</TableCell>
-                    <TableCell>
+                    <TableCell className="hidden text-[12px] md:table-cell">{item.warehouse.name}</TableCell>
+                    <TableCell className="hidden md:table-cell">
                       {item.product.category && (
                         <Badge variant="secondary" className="font-normal text-[10px] px-1.5 py-0 h-4">{item.product.category}</Badge>
                       )}

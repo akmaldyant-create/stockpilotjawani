@@ -24,9 +24,9 @@ export default async function AppLayout({
         Lewati ke konten
       </a>
       <Sidebar />
-      <div className="md:ml-[218px] flex flex-col h-screen">
+      <div className="md:ml-[218px] flex h-screen min-w-0 flex-col">
         <Header />
-        <main id="konten" tabIndex={-1} className="flex-1 min-h-0 p-4 md:p-6 overflow-auto pb-safe focus:outline-none">{children}</main>
+        <main id="konten" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto p-4 pb-safe focus:outline-none md:p-6">{children}</main>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +19,8 @@ import {
   ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, History,
 } from "lucide-react";
 import { toast } from "sonner";
+import { effectiveFeatures } from "@/lib/features";
+import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 
 const BarcodeScanner = dynamic(
   () => import("@/components/packing/barcode-scanner").then((m) => m.BarcodeScanner),
@@ -82,6 +85,8 @@ interface Stats {
 }
 
 export default function PackingScanPage() {
+  const { data: session } = useSession();
+  const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
   const [scanning, setScanning] = useState(false);
@@ -378,9 +383,26 @@ export default function PackingScanPage() {
     return "bg-violet-muted text-violet";
   };
 
+  const pendingQuery = pendingSearch.trim();
+  const pendingFiltered =
+    pendingQuery.length > 0 ||
+    (pendingChannel !== "" && pendingChannel !== "all") ||
+    (pendingWarehouse !== "" && pendingWarehouse !== "all") ||
+    pendingDateFrom !== "" ||
+    pendingDateTo !== "";
+
+  function clearPendingFilters() {
+    setPendingSearch("");
+    setPendingChannel("");
+    setPendingWarehouse("");
+    setPendingDateFrom("");
+    setPendingDateTo("");
+    setPendingPage(1);
+  }
+
   if (showPending) {
     return (
-      <div className="space-y-3">
+      <div className="min-w-0 max-w-full space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
@@ -401,7 +423,7 @@ export default function PackingScanPage() {
           </Button>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap gap-2">
           <div className="relative flex-1 min-w-[140px] max-w-sm">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
             <Input
@@ -445,20 +467,20 @@ export default function PackingScanPage() {
             aria-label="Dari tanggal"
             value={pendingDateFrom}
             onChange={(e) => { setPendingDateFrom(e.target.value); setPendingPage(1); }}
-            className="w-[130px] h-8 md:text-[12px] rounded-lg"
+            className="h-8 w-[130px] max-w-full rounded-lg md:text-[12px]"
           />
           <Input
             type="date"
             aria-label="Sampai tanggal"
             value={pendingDateTo}
             onChange={(e) => { setPendingDateTo(e.target.value); setPendingPage(1); }}
-            className="w-[130px] h-8 md:text-[12px] rounded-lg"
+            className="h-8 w-[130px] max-w-full rounded-lg md:text-[12px]"
           />
         </div>
 
-        <Card className="rounded-xl border border-border/60 overflow-hidden py-0">
-          <CardContent className="p-0">
-            <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+        <Card className="min-w-0 overflow-hidden rounded-xl border border-border/60 py-0">
+          <CardContent className="min-w-0 p-0">
+            <Table className="max-md:table-fixed [&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
@@ -482,16 +504,35 @@ export default function PackingScanPage() {
                   </TableRow>
                 ) : pendingOrders.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Tidak ada order pending</TableCell>
+                    <TableCell colSpan={6} className="py-8 text-center">
+                      {pendingFiltered ? (
+                        <FilterEmptyState noun="order" query={pendingQuery} onClear={clearPendingFilters} />
+                      ) : (
+                        <NextStepEmptyState
+                          lead="Belum ada order pending."
+                          action={canUpload ? "Upload order dulu." : "Tunggu order diunggah."}
+                          href={canUpload ? "/upload" : undefined}
+                        />
+                      )}
+                    </TableCell>
                   </TableRow>
                 ) : pendingOrders.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell className="font-mono text-[11px]">{order.resi}</TableCell>
+                    <TableCell className="whitespace-normal break-words font-mono text-[11px] md:whitespace-nowrap">
+                      <div>{order.resi}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-sans md:hidden">
+                        <Badge className={`${channelColor(order.channel)} px-1.5 py-0 h-4 text-[10px]`}>{order.channel}</Badge>
+                        <span className="text-[10px] text-muted-foreground">{order.warehouse?.name ?? "Ditentukan saat scan"}</span>
+                        <span className="text-[10px] tabular-nums text-muted-foreground">
+                          {new Date(order.orderDate).toLocaleDateString("id")}
+                        </span>
+                      </div>
+                    </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <Badge className={`${channelColor(order.channel)} text-[10px] px-1.5 py-0 h-4`}>{order.channel}</Badge>
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-[12px]">{order.warehouse?.name ?? "Ditentukan saat scan"}</TableCell>
-                    <TableCell className="text-[11px]">
+                    <TableCell className="whitespace-normal break-words text-[11px] md:whitespace-nowrap">
                       {order.items.map((i, idx) => (
                         <span key={`${order.id}-${i.product.id}`}>
                           {idx > 0 && ", "}

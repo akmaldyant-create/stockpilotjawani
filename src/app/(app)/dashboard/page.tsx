@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -28,6 +29,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
+import { effectiveFeatures } from "@/lib/features";
+import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 
 interface RopItem {
   productId: string;
@@ -85,6 +88,8 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
 }
 
 export default function DashboardPage() {
+  const { data: session } = useSession();
+  const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
   const [ropData, setRopData] = useState<RopItem[]>([]);
   const [hppMap, setHppMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -326,8 +331,24 @@ export default function DashboardPage() {
     { key: null, label: "", align: "text-right" },
   ];
 
+  function clearFilters() {
+    setSearch("");
+    setPage(1);
+    const tabs: { key: FilterTab; count: number }[] = [
+      { key: "alert", count: alertCount },
+      { key: "slow", count: slowMovingCount },
+      { key: "deadstock", count: deadstockCount },
+      { key: "paused", count: pausedCount },
+      { key: "ok", count: okCount },
+    ];
+    const active = tabs.find((tab) => tab.key === filterTab);
+    if (!active || active.count === 0) {
+      setFilterTab(tabs.find((tab) => tab.count > 0)?.key ?? "alert");
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 max-w-full flex-col gap-3">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Dashboard</h1>
@@ -531,8 +552,8 @@ export default function DashboardPage() {
           </div>
 
           {/* Unified table */}
-          <Card className="overflow-hidden py-0">
-            <CardContent className="p-0 overflow-x-auto">
+          <Card className="min-w-0 overflow-hidden py-0">
+            <CardContent className="min-w-0 overflow-x-auto p-0">
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -572,8 +593,16 @@ export default function DashboardPage() {
                 <TableBody>
                   {filteredAndSorted.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} className="text-center py-10 text-[12px] text-muted-foreground">
-                        {search ? "Tidak ada produk yang cocok" : "Tidak ada data"}
+                      <TableCell colSpan={10} className="py-10 text-center">
+                        {ropData.length === 0 && search.trim() === "" ? (
+                          <NextStepEmptyState
+                            lead="Belum ada stok."
+                            action="Upload stok gudang dulu."
+                            href={canUpload ? "/upload" : undefined}
+                          />
+                        ) : (
+                          <FilterEmptyState noun="produk" query={search} onClear={clearFilters} />
+                        )}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -584,13 +613,16 @@ export default function DashboardPage() {
                       const isUpdatingReorder = updatingReorderIds.has(item.productId);
                       return (
                         <TableRow key={item.productId} className={`border-border/40 hover:bg-muted/30 ${isSlowMoving ? "bg-warning-muted/50" : ""}`}>
-                          <TableCell className="font-mono text-[11px]">
+                          <TableCell className="whitespace-normal font-mono text-[11px] max-md:break-words md:whitespace-nowrap">
                             <Link href={`/products/${item.productId}`} className="text-primary hover:underline">
                               {item.sku}
                             </Link>
+                            <div className="mt-0.5 line-clamp-2 font-sans text-[12px] font-semibold leading-snug text-foreground md:hidden">
+                              {item.name}
+                            </div>
                           </TableCell>
-                          <TableCell className="hidden md:table-cell max-w-[230px]">
-                            <div className="truncate text-[12.5px] font-semibold text-foreground">{item.name}</div>
+                          <TableCell className="hidden max-w-[230px] whitespace-normal md:table-cell">
+                            <div className="line-clamp-2 text-[12.5px] font-semibold text-foreground">{item.name}</div>
                             <div className="font-mono text-[10px] text-muted-foreground">{whBreakdown(item.stockByWarehouse)}</div>
                           </TableCell>
                           <TableCell className="text-right font-mono text-[12px] font-semibold text-foreground">{item.totalStock.toLocaleString()}</TableCell>

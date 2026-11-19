@@ -593,10 +593,10 @@ export default function PackingScanPage() {
           <button
             type="button"
             onClick={() => setSwapMode(!swapMode)}
-            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${swapMode ? "bg-info" : "bg-neutral-border"}`}
+            className={`relative inline-flex h-5 w-9 items-center rounded-full motion-safe:transition-colors ${swapMode ? "bg-info" : "bg-neutral-border"}`}
             aria-label="Toggle ganti produk"
           >
-            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-card transition ${swapMode ? "motion-safe:translate-x-[18px]" : "motion-safe:translate-x-0.5"}`} />
+            <span className={`inline-block h-3.5 w-3.5 rounded-full bg-card motion-safe:transition ${swapMode ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </button>
         </CardContent>
       </Card>

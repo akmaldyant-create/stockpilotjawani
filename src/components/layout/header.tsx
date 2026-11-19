@@ -21,7 +21,7 @@ export function Header() {
         <SheetTrigger aria-label="Buka menu navigasi" className="md:hidden inline-flex items-center justify-center rounded-lg p-2 hover:bg-muted">
           <Menu className="h-5 w-5 text-muted-foreground" />
         </SheetTrigger>
-        <SheetContent side="left" className="w-60 p-0 bg-sidebar text-sidebar-foreground">
+        <SheetContent side="left" className="w-60 p-0 bg-sidebar text-sidebar-foreground [&_[data-slot=sheet-close]]:text-sidebar-foreground [&_[data-slot=sheet-close]:hover]:bg-sidebar-accent [&_[data-slot=sheet-close]:hover]:text-sidebar-foreground">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <MobileNav onNavigate={() => setOpen(false)} />
         </SheetContent>

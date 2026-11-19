@@ -16,9 +16,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, ArrowUpDown, ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
+import { Search, ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Loader2 } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
+import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 
@@ -37,6 +38,8 @@ interface InventoryItem {
     name: string;
   };
 }
+
+const formatId = new Intl.NumberFormat("id-ID");
 
 type SortKey = "sku" | "name" | "warehouse" | "category" | "quantity" | "status";
 type SortDir = "asc" | "desc";
@@ -76,6 +79,8 @@ export default function InventoryPage() {
   const [gateOn, setGateOn] = useState<boolean | null>(null);
   const [gateEnvKill, setGateEnvKill] = useState(false);
   const [gatePending, setGatePending] = useState(false);
+  const gatePendingRef = useRef(false);
+  const refreshingRef = useRef(false);
 
   useEffect(() => {
     if (!session?.user || isStockViewer) return;
@@ -88,8 +93,9 @@ export default function InventoryPage() {
   }, [isStockViewer, session?.user]);
 
   const toggleGate = async () => {
-    if (gateOn === null || gatePending || gateEnvKill) return;
+    if (gateOn === null || gatePendingRef.current || gateEnvKill) return;
     const next = !gateOn;
+    gatePendingRef.current = true;
     setGatePending(true);
     setGateOn(next); // optimistic
     try {
@@ -100,14 +106,20 @@ export default function InventoryPage() {
       });
       if (!res.ok) {
         setGateOn(!next); // revert
-        toast.error(res.status === 403 ? "Hanya OWNER yang bisa ubah gate" : "Gagal ubah gate stok");
+        toast.error(
+          res.status === 403
+            ? "Hanya pemilik yang bisa mengubah Gate Stok. Minta pemilik akun untuk mengubahnya."
+            : "Gate Stok gagal diubah. Periksa koneksi lalu coba lagi.",
+          errorToastOptions,
+        );
       } else {
         toast.success(next ? "Gate stok dinyalakan" : "Gate stok dimatikan");
       }
     } catch {
       setGateOn(!next);
-      toast.error("Gagal ubah gate stok");
+      toast.error("Server tidak terjangkau. Periksa koneksi lalu coba ubah Gate Stok lagi.", errorToastOptions);
     } finally {
+      gatePendingRef.current = false;
       setGatePending(false);
     }
   };
@@ -124,8 +136,12 @@ export default function InventoryPage() {
   }, [warehouseId, search, sortKey, sortDir, router]);
 
   const fetchInventory = useCallback(async (manual = false) => {
+    if (manual && refreshingRef.current) return;
     const requestId = ++requestIdRef.current;
-    if (manual) setRefreshing(true);
+    if (manual) {
+      refreshingRef.current = true;
+      setRefreshing(true);
+    }
     else if (!hasLoadedRef.current) setLoading(true);
     const params = new URLSearchParams();
     if (warehouseId) params.set("warehouseId", warehouseId);
@@ -144,8 +160,9 @@ export default function InventoryPage() {
     } catch {
       if (requestId !== requestIdRef.current) return;
       setRefreshError(true);
-      if (manual) toast.error("Gagal memperbarui stok");
+      if (manual) toast.error("Stok gagal dimuat ulang. Periksa koneksi lalu tekan Muat ulang.", errorToastOptions);
     } finally {
+      if (manual) refreshingRef.current = false;
       if (requestId !== requestIdRef.current) return;
       hasLoadedRef.current = true;
       setLoading(false);
@@ -221,19 +238,22 @@ export default function InventoryPage() {
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
         </div>
-        {session?.user && !isStockViewer && <div
-          className="flex items-center gap-2"
-          title={gateEnvKill ? "Dimatikan paksa via env STOCK_GATE" : "Blokir packing kalau stok tidak cukup"}
-        >
+        {session?.user && !isStockViewer && <div className="flex items-center gap-2">
           <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>
+          {gatePending && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none text-muted-foreground" aria-hidden="true" />}
+          {gateEnvKill && (
+            <span id="gate-stok-lock" className="max-w-[9rem] text-[11px] leading-tight text-muted-foreground">Dikunci dari pengaturan server</span>
+          )}
           <button
             type="button"
             role="switch"
             aria-labelledby="gate-stok-label"
+            aria-describedby={gateEnvKill ? "gate-stok-lock" : undefined}
             aria-checked={gateOn ?? false}
-            onClick={toggleGate}
-            disabled={gateOn === null || gatePending || gateEnvKill}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
+            aria-disabled={gateOn === null || gatePending || gateEnvKill || undefined}
+            aria-busy={gatePending || undefined}
+            onClick={() => { if (gateOn === null || gatePending || gateEnvKill) return; void toggleGate(); }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full motion-safe:transition-colors aria-disabled:opacity-50 ${
               gateOn ? "bg-primary" : "bg-neutral-border"
             }`}
           >
@@ -250,7 +270,8 @@ export default function InventoryPage() {
         <div className="relative flex-1 min-w-[140px] max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
           <Input
-            placeholder="Cari SKU atau nama..."
+            aria-label="Cari SKU atau nama produk"
+            placeholder="Cari SKU atau nama…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-7 h-8 md:text-[12px] rounded-lg"
@@ -264,12 +285,17 @@ export default function InventoryPage() {
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 text-[11px]"
-          disabled={refreshing}
-          onClick={() => void fetchInventory(true)}
+          aria-disabled={refreshing || undefined}
+          aria-busy={refreshing || undefined}
+          className="h-8 text-[11px] aria-disabled:opacity-60"
+          onClick={() => { if (!refreshing) void fetchInventory(true); }}
         >
-          <RefreshCw className={`mr-1 h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          Refresh
+          {refreshing ? (
+            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          {refreshing ? "Memproses…" : "Muat ulang"}
         </Button>
         {!(refreshError && items.length === 0) && (
           <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
@@ -282,13 +308,13 @@ export default function InventoryPage() {
       </div>
 
       {refreshError && items.length > 0 && (
-        <div className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[11px] text-warning">
-          Pembaruan terakhir gagal. Data sebelumnya tetap ditampilkan; tekan Refresh untuk mencoba lagi.
+        <div role="alert" className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[11px] text-warning">
+          Pembaruan stok gagal. Data sebelumnya tetap ditampilkan. Periksa koneksi lalu tekan Muat ulang.
         </div>
       )}
       {refreshError && items.length === 0 && !loading && (
-        <div className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
-          Stok belum bisa dimuat. Tekan Refresh untuk mencoba lagi.
+        <div role="alert" className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
+          Stok belum bisa dimuat. Periksa koneksi lalu tekan Muat ulang.
         </div>
       )}
 
@@ -331,13 +357,13 @@ export default function InventoryPage() {
               {loading ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-[12px] text-muted-foreground">
-                    Memuat data...
+                    Memuat data…
                   </TableCell>
                 </TableRow>
               ) : refreshError && sorted.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-[12px] text-warning">
-                    Stok belum bisa dimuat. Tekan Refresh untuk mencoba lagi.
+                    Stok belum bisa dimuat. Periksa koneksi lalu tekan Muat ulang.
                   </TableCell>
                 </TableRow>
               ) : sorted.length === 0 ? (
@@ -387,7 +413,7 @@ export default function InventoryPage() {
                       )}
                     </TableCell>
                     <TableCell className={`text-right text-[12px] font-semibold tabular-nums ${item.quantity < 0 ? "text-danger" : ""}`}>
-                      {item.quantity.toLocaleString()}
+                      {formatId.format(item.quantity)}
                     </TableCell>
                     <TableCell>
                       {item.quantity < 0 ? (

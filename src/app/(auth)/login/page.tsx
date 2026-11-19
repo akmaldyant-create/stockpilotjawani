@@ -1,20 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { signIn, getSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/logo";
 
+const LOGIN_ERROR_ID = "login-error";
+const LOGIN_ERROR = "Email atau password salah. Periksa email dan password, lalu coba lagi.";
+
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const loadingRef = useRef(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     setError("");
 
@@ -26,7 +33,8 @@ export default function LoginPage() {
     });
 
     if (result?.error) {
-      setError("Email atau password salah");
+      setError(LOGIN_ERROR);
+      loadingRef.current = false;
       setLoading(false);
     } else {
       const session = await getSession();
@@ -43,6 +51,8 @@ export default function LoginPage() {
       router.refresh();
     }
   }
+
+  const invalid = error ? true : undefined;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-card px-4">
@@ -62,9 +72,14 @@ export default function LoginPage() {
               id="email"
               name="email"
               type="email"
+              autoComplete="username"
+              spellCheck={false}
+              autoCapitalize="none"
               placeholder="admin@inventory.app"
               className="h-11"
               required
+              aria-invalid={invalid}
+              aria-describedby={error ? LOGIN_ERROR_ID : undefined}
             />
           </div>
           <div className="space-y-2">
@@ -73,16 +88,25 @@ export default function LoginPage() {
               id="password"
               name="password"
               type="password"
+              autoComplete="current-password"
               placeholder="••••••••"
               className="h-11"
               required
+              aria-invalid={invalid}
+              aria-describedby={error ? LOGIN_ERROR_ID : undefined}
             />
           </div>
           {error && (
-            <p className="text-sm text-destructive">{error}</p>
+            <p id={LOGIN_ERROR_ID} role="alert" className="text-sm text-destructive">{error}</p>
           )}
-          <Button type="submit" className="w-full h-11 text-sm font-semibold" disabled={loading}>
-            {loading ? "Masuk..." : "Masuk"}
+          <Button
+            type="submit"
+            className="w-full h-11 text-sm font-semibold aria-disabled:opacity-70"
+            aria-disabled={loading || undefined}
+            aria-busy={loading || undefined}
+          >
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+            {loading ? "Memproses…" : "Masuk"}
           </Button>
         </form>
       </div>

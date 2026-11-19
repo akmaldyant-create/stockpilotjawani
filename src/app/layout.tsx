@@ -14,7 +14,10 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "StockPilot",
+  title: {
+    template: "%s · StockPilot",
+    default: "StockPilot",
+  },
   description: "Inventory Control & Demand Planning",
   manifest: "/manifest.json",
   appleWebApp: {

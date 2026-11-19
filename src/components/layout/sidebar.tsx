@@ -131,11 +131,13 @@ export function Sidebar() {
           <div className="text-[10.5px] text-white/50">{roleLabel(session?.user?.role)}</div>
         </div>
         <button
+          type="button"
           onClick={() => signOut({ callbackUrl: "/login" })}
           className="rounded-md p-1.5 text-white/40 transition-colors hover:bg-sidebar-accent hover:text-white"
           title="Keluar"
+          aria-label="Keluar"
         >
-          <Power className="h-4 w-4" />
+          <Power className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </aside>

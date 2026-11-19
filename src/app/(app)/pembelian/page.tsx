@@ -1010,7 +1010,6 @@ export default function PembelianPage() {
       <div className="flex items-center gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Pembelian</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">Alur PO: Approval → Order → Bayar → Terima</p>
         </div>
         {!isFinance && (
           <Button

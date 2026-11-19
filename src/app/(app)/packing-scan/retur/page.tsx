@@ -347,7 +347,6 @@ export default function ReturScanPage() {
             <Undo2 className="h-5 w-5" />
             Scan Retur
           </h1>
-          <p className="text-[12px] text-muted-foreground">Scan resi retur, tentukan kondisi barang</p>
         </div>
         <div className="flex gap-1.5">
           <Link

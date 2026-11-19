@@ -92,7 +92,6 @@ export default function MovementsPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
-        <p className="text-[12px] text-muted-foreground mt-0.5">Audit trail semua perubahan stok</p>
       </div>
 
       <div className="flex gap-3">

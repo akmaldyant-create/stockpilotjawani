@@ -214,7 +214,6 @@ export default function UsersPage() {
           </div>
           <div>
             <h1 className="text-[22px] font-extrabold tracking-tight">Pengguna</h1>
-            <p className="text-[12px] text-muted-foreground mt-0.5">Kelola akun, role, fitur yang bisa diakses, & status aktif</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

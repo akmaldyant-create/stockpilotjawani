@@ -38,6 +38,7 @@ import { parseFile } from "@/lib/import-parser";
 import { useDebounce } from "@/hooks/use-debounce";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { ScalevHistoryScopeDialog } from "@/components/scalev-history-scope-dialog";
+import { InfoTip } from "@/components/info-tip";
 import {
   historyFieldsForSave,
   shouldAskScalevHistory,
@@ -879,10 +880,12 @@ export default function MappingPage() {
 
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">{channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {channel === "scalev" ? "Hubungkan item Scalev (variant ID + nama) ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
-          </p>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">{channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping</h1>
+            <InfoTip label={`Info ${channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping`}>
+              {channel === "scalev" ? "Hubungkan item Scalev (variant ID + nama) ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
+            </InfoTip>
+          </div>
         </div>
         <div className="flex max-w-full flex-wrap gap-2">
           {channel === "scalev" ? (

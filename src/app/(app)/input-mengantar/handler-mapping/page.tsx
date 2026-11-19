@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { InfoTip } from "@/components/info-tip";
 
 type Assignee = { id: string; name: string; email: string | null };
 type HandlerRow = {
@@ -155,12 +156,14 @@ export default function HandlerMappingPage() {
           <Link href="/input-mengantar" className="mb-2 inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Input Mengantar
           </Link>
-          <h1 className="flex items-center gap-2 text-[22px] font-extrabold tracking-tight">
-            <Link2 className="h-5 w-5 text-primary" /> Mapping Handler
-          </h1>
-          <p className="mt-0.5 max-w-2xl text-[12px] text-muted-foreground">
-            Hubungkan ID handler Scalev ke ID user Mengantar. Nama dan email boleh berbeda dan hanya ditampilkan sebagai referensi.
-          </p>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-extrabold tracking-tight">
+              <Link2 className="h-5 w-5 shrink-0 text-primary" /> Mapping Handler
+            </h1>
+            <InfoTip label="Info Mapping Handler">
+              Hubungkan ID handler Scalev ke ID user Mengantar. Nama dan email boleh berbeda dan hanya ditampilkan sebagai referensi.
+            </InfoTip>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={load} disabled={loading || savingSuggestions}>

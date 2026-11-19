@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,10 +29,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatRp } from "@/lib/format";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
+import { InfoTip } from "@/components/info-tip";
 
 interface RopItem {
   productId: string;
@@ -73,39 +73,6 @@ function whBreakdown(stockByWarehouse: { warehouseName: string; quantity: number
     .filter((w) => w.quantity > 0)
     .map((w) => `${WH_CODE[w.warehouseName] ?? w.warehouseName.slice(0, 3).toUpperCase()} ${formatId.format(w.quantity)}`);
   return parts.length ? parts.join(" · ") : "stok 0";
-}
-
-function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const pinnedRef = useRef(false);
-  return (
-    <Tooltip
-      open={open}
-      onOpenChange={(next, details) => {
-        const reason = details.reason;
-        if (!next && pinnedRef.current && (reason === "trigger-hover" || reason === "trigger-press")) return;
-        if (!next) pinnedRef.current = false;
-        setOpen(next);
-      }}
-    >
-      <TooltipTrigger
-        type="button"
-        aria-label={label}
-        closeOnClick={false}
-        onClick={(event) => {
-          event.stopPropagation();
-          pinnedRef.current = true;
-          setOpen(true);
-        }}
-        className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[11px] leading-none text-current outline-none before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''] hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span aria-hidden="true">ⓘ</span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="block max-w-[240px] whitespace-normal text-left leading-snug">
-        {children}
-      </TooltipContent>
-    </Tooltip>
-  );
 }
 
 type SortKey = "sku" | "name" | "totalStock" | "smartAvg" | "rop" | "orderQty" | "status";
@@ -393,7 +360,6 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Dashboard</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">Ringkasan inventory Anda</p>
         </div>
         <Link
           href="/upload"
@@ -483,9 +449,11 @@ export default function DashboardPage() {
             </div>
             <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
               <div className="absolute left-0 top-0 h-full w-[3px] bg-success-solid" />
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Aman</p>
+              <p className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+                Aman
+                <InfoTip label="Info Aman">tidak perlu aksi</InfoTip>
+              </p>
               <p className="mt-1 font-mono text-[25px] font-semibold leading-none text-success">{okCount}</p>
-              <p className="mt-1.5 text-[10px] font-medium text-muted-foreground">tidak perlu aksi</p>
             </div>
           </div>
 

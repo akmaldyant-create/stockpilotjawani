@@ -4,7 +4,8 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -332,11 +333,15 @@ export default function DashboardPage() {
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Dashboard</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">Ringkasan inventory Anda</p>
         </div>
-        <Link href="/upload">
-          <Button className="h-9 px-4 text-[13px] font-semibold">
-            <Upload className="mr-1 h-4 w-4" />
-            Upload
-          </Button>
+        <Link
+          href="/upload"
+          className={cn(
+            buttonVariants({ className: "h-9 px-4 text-[13px] font-semibold" }),
+            "focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          )}
+        >
+          <Upload className="mr-1 h-4 w-4" />
+          Upload
         </Link>
       </div>
 
@@ -414,11 +419,19 @@ export default function DashboardPage() {
               <p className="min-w-0 text-[12.5px] leading-snug text-warning">
                 <strong>{unmappedCount} produk</strong> Scalev belum termapping
               </p>
-              <Link href="/mapping" className="ml-auto shrink-0">
-                <Button size="sm" variant="outline" className="h-7 border-warning-border bg-transparent px-2.5 text-[11.5px] font-semibold text-warning hover:bg-warning-muted">
-                  Mapping
-                  <ArrowRight className="ml-0.5 h-3 w-3" />
-                </Button>
+              <Link
+                href="/mapping"
+                className={cn(
+                  buttonVariants({
+                    size: "sm",
+                    variant: "outline",
+                    className: "ml-auto h-7 shrink-0 border-warning-border bg-transparent px-2.5 text-[11.5px] font-semibold text-warning hover:bg-warning-muted",
+                  }),
+                  "focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                )}
+              >
+                Mapping
+                <ArrowRight className="ml-0.5 h-3 w-3" />
               </Link>
             </div>
           )}
@@ -469,11 +482,13 @@ export default function DashboardPage() {
               ] as [FilterTab, string, number | null][]).map(([key, label, count]) => (
                 <button
                   key={key}
+                  type="button"
+                  aria-pressed={filterTab === key}
                   onClick={() => { setFilterTab(key); setPage(1); }}
-                  className={`rounded-lg px-3 py-[5px] text-[11.5px] font-semibold transition-all ${
+                  className={`rounded-lg border px-3 py-[5px] text-[11.5px] outline-none transition-all focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring ${
                     filterTab === key
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "border-foreground bg-card font-semibold text-foreground shadow-sm"
+                      : "border-transparent font-medium text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {label}{count != null && count > 0 ? ` (${count})` : ""}

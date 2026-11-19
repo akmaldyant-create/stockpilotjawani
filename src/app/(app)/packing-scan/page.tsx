@@ -585,16 +585,18 @@ export default function PackingScanPage() {
         <CardContent className="py-2.5 px-3 flex items-center gap-2.5">
           <Replace className={`h-4 w-4 shrink-0 ${swapMode ? "text-info" : "text-muted-foreground"}`} />
           <div className="flex-1">
-            <p className="text-[12px] font-medium leading-tight">Mode Ganti Produk</p>
+            <p id="mode-ganti-produk-label" className="text-[12px] font-medium leading-tight">Mode Ganti Produk</p>
             <p className="text-[10px] text-muted-foreground leading-snug">
               {swapMode ? "Dialog pilih produk baru muncul setelah scan" : "Scan langsung commit"}
             </p>
           </div>
           <button
             type="button"
+            role="switch"
+            aria-labelledby="mode-ganti-produk-label"
+            aria-checked={swapMode}
             onClick={() => setSwapMode(!swapMode)}
-            className={`relative inline-flex h-5 w-9 items-center rounded-full motion-safe:transition-colors ${swapMode ? "bg-info" : "bg-neutral-border"}`}
-            aria-label="Toggle ganti produk"
+            className={`relative inline-flex h-5 w-9 items-center rounded-full outline-none motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${swapMode ? "bg-info" : "bg-neutral-border"}`}
           >
             <span className={`inline-block h-3.5 w-3.5 rounded-full bg-card motion-safe:transition ${swapMode ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </button>
@@ -624,18 +626,22 @@ export default function PackingScanPage() {
       {/* Mode segmented control */}
       <div className="flex gap-0.5 bg-muted/80 rounded-lg p-0.5 w-fit">
         <button
+          type="button"
+          aria-pressed={mode === "camera"}
           onClick={() => setMode("camera")}
-          className={`px-3 py-1 text-[11px] font-medium rounded-md transition-colors inline-flex items-center ${
-            mode === "camera" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+          className={`inline-flex items-center rounded-md px-3 py-1 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+            mode === "camera" ? "bg-card font-semibold text-foreground shadow-sm" : "font-medium text-muted-foreground"
           }`}
         >
           <Camera className="mr-1 h-3 w-3" />
           Kamera
         </button>
         <button
+          type="button"
+          aria-pressed={mode === "manual"}
           onClick={() => setMode("manual")}
-          className={`px-3 py-1 text-[11px] font-medium rounded-md transition-colors inline-flex items-center ${
-            mode === "manual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+          className={`inline-flex items-center rounded-md px-3 py-1 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+            mode === "manual" ? "bg-card font-semibold text-foreground shadow-sm" : "font-medium text-muted-foreground"
           }`}
         >
           <Keyboard className="mr-1 h-3 w-3" />

@@ -334,17 +334,18 @@ export default function DashboardPage() {
   function clearFilters() {
     setSearch("");
     setPage(1);
-    const tabs: { key: FilterTab; count: number }[] = [
-      { key: "alert", count: alertCount },
-      { key: "slow", count: slowMovingCount },
-      { key: "deadstock", count: deadstockCount },
-      { key: "paused", count: pausedCount },
-      { key: "ok", count: okCount },
-    ];
-    const active = tabs.find((tab) => tab.key === filterTab);
-    if (!active || active.count === 0) {
-      setFilterTab(tabs.find((tab) => tab.count > 0)?.key ?? "alert");
-    }
+    const counts: Record<FilterTab, number> = {
+      alert: alertCount,
+      slow: slowMovingCount,
+      deadstock: deadstockCount,
+      paused: pausedCount,
+      ok: okCount,
+      spike: velocitySpikeCount,
+      resume: resumeHintCount,
+    };
+    if (counts[filterTab] > 0) return;
+    const fallback: FilterTab[] = ["alert", "slow", "deadstock", "paused", "ok"];
+    setFilterTab(fallback.find((tab) => counts[tab] > 0) ?? "alert");
   }
 
   return (

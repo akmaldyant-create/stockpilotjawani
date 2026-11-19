@@ -33,6 +33,19 @@ function withRecovery(message: string, recovery: string) {
   return `${base} ${recovery}`;
 }
 
+function PackingMessageRow({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <>
+      <TableRow className="md:hidden">
+        <TableCell colSpan={3} className={className}>{children}</TableCell>
+      </TableRow>
+      <TableRow className="hidden md:table-row">
+        <TableCell colSpan={6} className={className}>{children}</TableCell>
+      </TableRow>
+    </>
+  );
+}
+
 const BarcodeScanner = dynamic(
   () => import("@/components/packing/barcode-scanner").then((m) => m.BarcodeScanner),
   { ssr: false, loading: () => <div className="bg-black rounded-lg min-h-[200px] flex items-center justify-center text-white/60 text-sm">Memuat scanner…</div> }
@@ -506,7 +519,7 @@ export default function PackingScanPage() {
             </SelectContent>
           </Select>
           <Select value={pendingWarehouse} onValueChange={(v) => { setPendingWarehouse(v ?? ""); setPendingPage(1); }}>
-            <SelectTrigger className="w-[120px] h-8 text-base md:text-[12px]">
+            <SelectTrigger className="h-8 max-w-full shrink-0 text-base md:text-[12px]">
               <SelectValue placeholder="Gudang">
                 {(v: string | null) =>
                   !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
@@ -538,9 +551,9 @@ export default function PackingScanPage() {
 
         <Card className="min-w-0 overflow-hidden rounded-xl border border-border/60 py-0">
           <CardContent className="min-w-0 p-0">
-            <Table className="max-md:table-fixed [&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+            <Table className="w-full min-w-full max-md:table-fixed [&_th]:h-auto [&_th]:min-h-8 [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
-                <TableRow className="hover:bg-transparent">
+                <TableRow className="bg-muted hover:bg-muted">
                   <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
                   <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
                   <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
@@ -551,18 +564,13 @@ export default function PackingScanPage() {
               </TableHeader>
               <TableBody>
                 {pendingLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Memuat…</TableCell>
-                  </TableRow>
+                  <PackingMessageRow className="text-center py-6 text-[12px] text-muted-foreground">Memuat…</PackingMessageRow>
                 ) : pendingError ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-6 text-[12px] text-danger">
-                      Antrian belum bisa dimuat. Periksa koneksi lalu tekan Coba lagi.
-                    </TableCell>
-                  </TableRow>
+                  <PackingMessageRow className="text-center py-6 text-[12px] text-danger">
+                    Antrian belum bisa dimuat. Periksa koneksi lalu tekan Coba lagi.
+                  </PackingMessageRow>
                 ) : pendingOrders.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-8 text-center">
+                  <PackingMessageRow className="py-8 text-center">
                       {pendingFiltered ? (
                         <FilterEmptyState noun="order" query={pendingQuery} onClear={clearPendingFilters} />
                       ) : (
@@ -572,8 +580,7 @@ export default function PackingScanPage() {
                           href={canUpload ? "/upload" : undefined}
                         />
                       )}
-                    </TableCell>
-                  </TableRow>
+                  </PackingMessageRow>
                 ) : pendingOrders.map((order) => (
                   <TableRow key={order.id}>
                     <TableCell className="whitespace-normal break-words font-mono text-[11px] md:whitespace-nowrap">
@@ -676,7 +683,7 @@ export default function PackingScanPage() {
           <div className="flex-1">
             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Kang packing</label>
             <Select value={packerName} onValueChange={(v) => setPackerName(v ?? "")}>
-              <SelectTrigger className="h-8 mt-0.5 text-[12px]">
+              <SelectTrigger className="mt-0.5 h-8 w-full max-w-full text-base md:text-[12px]">
                 <SelectValue placeholder="Pilih nama packer…" />
               </SelectTrigger>
               <SelectContent>
@@ -705,7 +712,7 @@ export default function PackingScanPage() {
             aria-labelledby="mode-ganti-produk-label"
             aria-checked={swapMode}
             onClick={() => setSwapMode(!swapMode)}
-            className={`relative inline-flex h-5 w-9 items-center rounded-full outline-none motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${swapMode ? "bg-info" : "bg-neutral-border"}`}
+            className={`relative inline-flex h-5 w-9 items-center rounded-full outline-none motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${swapMode ? "bg-info" : "bg-neutral-solid"}`}
           >
             <span className={`inline-block h-3.5 w-3.5 rounded-full bg-card motion-safe:transition ${swapMode ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </button>
@@ -841,7 +848,7 @@ export default function PackingScanPage() {
                         className="h-9 text-sm"
                         autoFocus
                       />
-                      <div className="max-h-48 overflow-y-auto space-y-1">
+                      <div className="max-h-48 space-y-1 overflow-y-auto overscroll-contain">
                         {swapLoading ? (
                           <p className="text-xs text-muted-foreground py-1">Mencari…</p>
                         ) : swapResults.length === 0 && swapSearch ? (

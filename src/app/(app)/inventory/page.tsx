@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -25,6 +25,9 @@ import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 import { useLiveStatus } from "@/lib/live-status";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+import { DEFAULT_PAGE_SIZE, parsePositiveInt } from "@/lib/pagination";
+import { parseInventorySortDir, parseInventorySortKey, type InventorySortDir, type InventorySortKey } from "@/lib/inventory-sort";
 
 interface InventoryItem {
   id: string;
@@ -44,20 +47,14 @@ interface InventoryItem {
 
 const formatId = new Intl.NumberFormat("id-ID");
 
-type SortKey = "sku" | "name" | "warehouse" | "category" | "quantity" | "status";
-type SortDir = "asc" | "desc";
+type SortKey = InventorySortKey;
+type SortDir = InventorySortDir;
 
 function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
   if (!active) return <ArrowUpDown className="h-3 w-3 ml-1 opacity-30" />;
   return dir === "asc"
     ? <ArrowUp className="h-3 w-3 ml-1 text-primary" />
     : <ArrowDown className="h-3 w-3 ml-1 text-primary" />;
-}
-
-function getStatusOrder(qty: number) {
-  if (qty === 0) return 0;
-  if (qty < 10) return 1;
-  return 2;
 }
 
 function InventoryMessageRow({ className, children }: { className: string; children: React.ReactNode }) {
@@ -88,15 +85,27 @@ export default function InventoryPage() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const hasLoadedRef = useRef(false);
   const requestIdRef = useRef(0);
-  const [sortKey, setSortKey] = useState<SortKey>((searchParams.get("sk") as SortKey) ?? "quantity");
-  const [sortDir, setSortDir] = useState<SortDir>((searchParams.get("sd") as SortDir) ?? "desc");
+  const [sortKey, setSortKey] = useState<SortKey>(() => parseInventorySortKey(searchParams.get("sk")));
+  const [sortDir, setSortDir] = useState<SortDir>(() => parseInventorySortDir(searchParams.get("sd")));
+  const [page, setPage] = useState(() => parsePositiveInt(searchParams.get("page"), 1));
+  const [total, setTotal] = useState(0);
+  const [negativeCount, setNegativeCount] = useState(0);
+  const [pageLimit, setPageLimit] = useState(DEFAULT_PAGE_SIZE);
+  const [totalPages, setTotalPages] = useState(1);
   const debouncedSearch = useDebounce(search);
+  const filterSignature = `${warehouseId}\n${debouncedSearch}\n${sortKey}\n${sortDir}`;
+  const [trackedFilters, setTrackedFilters] = useState(filterSignature);
   // Stock gate (hard lock packing saat stok kurang) — toggle runtime, null = belum kebaca.
   const [gateOn, setGateOn] = useState<boolean | null>(null);
   const [gateEnvKill, setGateEnvKill] = useState(false);
   const [gatePending, setGatePending] = useState(false);
   const gatePendingRef = useRef(false);
   const refreshingRef = useRef(false);
+  const ignoreQueryRef = useRef<string | null>(null);
+  if (trackedFilters !== filterSignature) {
+    setTrackedFilters(filterSignature);
+    setPage(1);
+  }
 
   useEffect(() => {
     if (!session?.user || isStockViewer) return;
@@ -147,11 +156,17 @@ export default function InventoryPage() {
     if (search) params.set("q", search);
     if (sortKey !== "quantity") params.set("sk", sortKey);
     if (sortDir !== "desc") params.set("sd", sortDir);
+    if (page > 1) params.set("page", String(page));
     const url = params.toString() ? `?${params}` : "/inventory";
     router.replace(url, { scroll: false });
-  }, [warehouseId, search, sortKey, sortDir, router]);
+  }, [warehouseId, search, sortKey, sortDir, page, router]);
 
   const fetchInventory = useCallback(async (manual = false) => {
+    const queryKey = `${warehouseId}|${debouncedSearch}|${sortKey}|${sortDir}|${page}`;
+    if (!manual && ignoreQueryRef.current === queryKey) {
+      ignoreQueryRef.current = null;
+      return;
+    }
     if (manual && refreshingRef.current) return;
     const requestId = ++requestIdRef.current;
     if (manual) {
@@ -159,19 +174,32 @@ export default function InventoryPage() {
       setRefreshing(true);
     }
     else if (!hasLoadedRef.current) setLoading(true);
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(DEFAULT_PAGE_SIZE),
+      sortKey,
+      sortDir,
+    });
     if (warehouseId) params.set("warehouseId", warehouseId);
     if (debouncedSearch) params.set("search", debouncedSearch);
 
     try {
       const res = await fetch(`/api/inventory?${params}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`Inventory ${res.status}`);
-      const data = await res.json();
-      if (!Array.isArray(data)) throw new Error("Format inventory tidak valid");
+      const payload: unknown = await res.json();
+      if (!isInventoryPage(payload)) throw new Error("Format inventory tidak valid");
       if (requestId !== requestIdRef.current) return;
-      setItems(data);
+      setItems(payload.data);
+      setTotal(payload.total);
+      setNegativeCount(payload.negativeCount);
+      setPageLimit(payload.limit);
+      setTotalPages(payload.totalPages);
       setLastUpdated(new Date());
       setRefreshError(false);
+      if (payload.page !== page) {
+        ignoreQueryRef.current = `${warehouseId}|${debouncedSearch}|${sortKey}|${sortDir}|${payload.page}`;
+        setPage(payload.page);
+      }
       if (manual) toast.success("Stok diperbarui");
     } catch {
       if (requestId !== requestIdRef.current) return;
@@ -184,7 +212,7 @@ export default function InventoryPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [warehouseId, debouncedSearch]);
+  }, [warehouseId, debouncedSearch, sortKey, sortDir, page]);
 
   useEffect(() => { fetchInventory(); }, [fetchInventory]);
   useEffect(() => {
@@ -216,27 +244,9 @@ export default function InventoryPage() {
       ? "Memuat data…"
       : refreshError && items.length === 0
         ? ""
-        : `${items.length} produk ditemukan`
+        : `${total} produk ditemukan`
   );
 
-  const sorted = useMemo(() => {
-    const arr = [...items];
-    arr.sort((a, b) => {
-      let cmp = 0;
-      switch (sortKey) {
-        case "sku": cmp = a.product.sku.localeCompare(b.product.sku); break;
-        case "name": cmp = a.product.name.localeCompare(b.product.name); break;
-        case "warehouse": cmp = a.warehouse.name.localeCompare(b.warehouse.name); break;
-        case "category": cmp = (a.product.category ?? "").localeCompare(b.product.category ?? ""); break;
-        case "quantity": cmp = a.quantity - b.quantity; break;
-        case "status": cmp = getStatusOrder(a.quantity) - getStatusOrder(b.quantity); break;
-      }
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-    return arr;
-  }, [items, sortKey, sortDir]);
-
-  const negativeCount = items.filter(i => i.quantity < 0).length;
   const searchQuery = debouncedSearch.trim();
   const hasActiveFilter = searchQuery.length > 0 || warehouseId !== "all";
   const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
@@ -331,7 +341,7 @@ export default function InventoryPage() {
           <TooltipContent>Muat ulang</TooltipContent>
         </Tooltip>
         {!(refreshError && items.length === 0) && (
-          <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
+          <span className="text-[11px] text-muted-foreground tabular-nums">{total} produk</span>
         )}
         {lastUpdated && (
           <span className="text-[11px] text-muted-foreground tabular-nums">
@@ -358,7 +368,7 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <Card aria-busy={loading || refreshing || undefined} className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden py-0">
+      <Card aria-busy={loading || refreshing || undefined} className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 min-w-0 gap-0 overflow-hidden py-0">
         <CardContent className="p-0 flex-1 min-w-0 overflow-auto">
           <Table className="w-full min-w-full max-md:table-fixed [&_th]:h-auto [&_th]:min-h-8 [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
@@ -391,11 +401,11 @@ export default function InventoryPage() {
                 <InventoryMessageRow className="text-center py-8 text-[12px] text-muted-foreground">
                   Memuat data…
                 </InventoryMessageRow>
-              ) : refreshError && sorted.length === 0 ? (
+              ) : refreshError && items.length === 0 ? (
                 <InventoryMessageRow className="text-center py-8 text-[12px] text-warning">
                   Stok belum bisa dimuat. Periksa koneksi lalu coba muat ulang.
                 </InventoryMessageRow>
-              ) : sorted.length === 0 ? (
+              ) : items.length === 0 ? (
                 <InventoryMessageRow className="py-8 text-center">
                   {hasActiveFilter ? (
                     <FilterEmptyState noun="produk" query={searchQuery} onClear={clearFilters} />
@@ -408,7 +418,7 @@ export default function InventoryPage() {
                   )}
                 </InventoryMessageRow>
               ) : (
-                sorted.map((item) => (
+                items.map((item) => (
                   <TableRow
                     key={item.id}
                     className={`${isStockViewer ? "" : "cursor-pointer hover:bg-muted/30"} ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
@@ -459,7 +469,35 @@ export default function InventoryPage() {
             </TableBody>
           </Table>
         </CardContent>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={pageLimit}
+          itemLabel="produk"
+          disabled={loading || refreshing}
+          onPageChange={setPage}
+        />
       </Card>
     </div>
   );
+}
+
+function isInventoryPage(payload: unknown): payload is {
+  data: InventoryItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  negativeCount: number;
+} {
+  if (!payload || typeof payload !== "object") return false;
+  const row = payload as Record<string, unknown>;
+  return Array.isArray(row.data)
+    && typeof row.total === "number"
+    && typeof row.page === "number"
+    && typeof row.limit === "number"
+    && row.limit > 0
+    && typeof row.totalPages === "number"
+    && typeof row.negativeCount === "number";
 }

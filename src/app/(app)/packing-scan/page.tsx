@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -16,15 +16,26 @@ import {
 } from "@/components/ui/select";
 import {
   ScanBarcode, Package, CheckCircle, AlertCircle, Search,
-  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, History,
+  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, History, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 
+function asErrorText(value: unknown, fallback: string) {
+  return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
+
+function withRecovery(message: string, recovery: string) {
+  if (/periksa|coba lagi|lalu |ulangi|muat ulang|lanjut ke/i.test(message)) return message;
+  const base = /[.!?…]$/.test(message) ? message : `${message}.`;
+  return `${base} ${recovery}`;
+}
+
 const BarcodeScanner = dynamic(
   () => import("@/components/packing/barcode-scanner").then((m) => m.BarcodeScanner),
-  { ssr: false, loading: () => <div className="bg-black rounded-lg min-h-[200px] flex items-center justify-center text-white/60 text-sm">Memuat scanner...</div> }
+  { ssr: false, loading: () => <div className="bg-black rounded-lg min-h-[200px] flex items-center justify-center text-white/60 text-sm">Memuat scanner…</div> }
 );
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -89,10 +100,15 @@ export default function PackingScanPage() {
   const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
+  const [resiHint, setResiHint] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const scanningRef = useRef(false);
+  const confirmingRef = useRef(false);
+  const syncingRef = useRef(false);
   const [preview, setPreview] = useState<PreviewOrder | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [lastResult, setLastResult] = useState<ScanResult | null>(null);
+  const [lastResultKind, setLastResultKind] = useState<"scan" | "pack">("scan");
   const [lastError, setLastError] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
 
@@ -184,50 +200,73 @@ export default function PackingScanPage() {
   }, [showPending, fetchPending]);
 
   const syncMengantar = useCallback(async () => {
-    if (syncing) return;
-    if (!confirm("Sync ambil data pending pickup Mengantar 30 hari terakhir. Resi yang tidak ada di API akan dihapus dari pending list. Lanjut?")) return;
+    if (syncingRef.current) return;
+    if (!confirm("Sinkron ambil data pending pickup Mengantar 30 hari terakhir. Resi yang tidak ada di API akan dihapus dari pending list. Lanjut?")) return;
+    syncingRef.current = true;
     setSyncing(true);
     try {
       const res = await fetch("/api/mengantar/sync", { method: "POST" });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(data.error ?? "Sync gagal");
-        setSyncing(false);
+        toast.error(
+          withRecovery(asErrorText(data?.error, "Sinkron gagal"), "Periksa koneksi lalu coba sinkron lagi."),
+          errorToastOptions,
+        );
         return;
       }
-      toast.success(`Sync Mengantar selesai — ${data.upserted} baru, ${data.deleted} dihapus, ${data.fetched} total`);
+      toast.success(`Sinkron Mengantar selesai — ${data.upserted} baru, ${data.deleted} dihapus, ${data.fetched} total`);
       fetchStats();
       if (showPending) fetchPending();
     } catch {
-      toast.error("Gagal menghubungi server");
+      toast.error("Server tidak terjangkau. Periksa koneksi lalu coba sinkron lagi.", errorToastOptions);
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
     }
-    setSyncing(false);
-  }, [syncing, fetchStats, showPending, fetchPending]);
+  }, [fetchStats, showPending, fetchPending]);
 
   const cancelOrder = useCallback(async (id: string, resi: string) => {
     if (!confirm(`Hapus resi ${resi}? Tindakan ini permanen.`)) return;
     try {
       const res = await fetch(`/api/outbound-orders/${id}`, { method: "DELETE" });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(data.error ?? "Gagal menghapus");
+        toast.error(
+          withRecovery(asErrorText(data?.error, "Resi gagal dihapus"), "Periksa koneksi lalu coba hapus lagi."),
+          errorToastOptions,
+        );
         return;
       }
       toast.success(`Resi ${resi} dihapus`);
       fetchPending();
       fetchStats();
     } catch {
-      toast.error("Gagal menghubungi server");
+      toast.error("Server tidak terjangkau. Periksa koneksi lalu coba hapus lagi.", errorToastOptions);
     }
   }, [fetchPending, fetchStats]);
 
+  const reportScanError = useCallback((value: unknown) => {
+    const raw = asErrorText(value, "Scan gagal");
+    const alreadyScanned = raw.toLowerCase().includes("sudah di-scan");
+    const message = withRecovery(
+      raw,
+      alreadyScanned ? "Lanjut ke resi berikutnya." : "Periksa nomor resi lalu scan ulang.",
+    );
+    setLastError(message);
+    if (alreadyScanned) toast.warning(message);
+    else toast.error(message, errorToastOptions);
+  }, []);
+
   const processScan = useCallback(async (resi: string) => {
-    if (scanning || !resi) return;
+    if (scanningRef.current || !resi) return;
     if (!packerName) {
-      toast.error("Pilih nama packer dulu di atas");
+      const message = "Nama kang packing belum dipilih. Pilih nama di atas lalu scan ulang.";
+      setLastError(message);
+      toast.error(message, errorToastOptions);
       return;
     }
     if (preview) return; // sedang ada preview, konfirmasi dulu
+    scanningRef.current = true;
     setScanning(true);
     setLastError(null);
 
@@ -237,10 +276,7 @@ export default function PackingScanPage() {
         const res = await fetch(`/api/packing-scan/lookup?resi=${encodeURIComponent(resi)}`);
         const data = await res.json();
         if (!res.ok) {
-          setLastError(data.error);
-          if (typeof data.error === "string" && data.error.includes("sudah di-scan")) toast.warning(data.error);
-          else toast.error(data.error ?? "Scan gagal");
-          setScanning(false);
+          reportScanError(data.error);
           return;
         }
         setPreview(data);
@@ -260,27 +296,30 @@ export default function PackingScanPage() {
         });
         const data = await res.json();
         if (!res.ok) {
-          setLastError(data.error);
-          if (typeof data.error === "string" && data.error.includes("sudah di-scan")) toast.warning(data.error);
-          else toast.error(data.error ?? "Scan gagal");
-          setScanning(false);
+          reportScanError(data.error);
           return;
         }
         setLastResult(data.order);
+        setLastResultKind("scan");
         setLastError(null);
-        toast.success(`Resi ${resi} berhasil di-scan!`);
+        toast.success(`Resi ${resi} ter-scan`);
         fetchStats();
         if (showPending) fetchPending();
         setTimeout(() => setLastResult(null), 5000);
       }
     } catch {
-      toast.error("Gagal menghubungi server");
+      const message = "Server tidak terjangkau. Periksa koneksi lalu scan ulang.";
+      setLastError(message);
+      toast.error(message, errorToastOptions);
+    } finally {
+      scanningRef.current = false;
+      setScanning(false);
     }
-    setScanning(false);
-  }, [scanning, packerName, preview, swapMode, fetchStats, showPending, fetchPending]);
+  }, [packerName, preview, swapMode, fetchStats, showPending, fetchPending, reportScanError]);
 
   const confirmPacking = useCallback(async () => {
-    if (!preview || confirming) return;
+    if (!preview || confirmingRef.current) return;
+    confirmingRef.current = true;
     setConfirming(true);
     try {
       const swaps = preview.items
@@ -293,21 +332,31 @@ export default function PackingScanPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error ?? "Gagal konfirmasi");
-        setConfirming(false);
+        const message = withRecovery(
+          asErrorText(data?.error, "Konfirmasi packing gagal"),
+          "Periksa koneksi lalu konfirmasi ulang.",
+        );
+        setLastError(message);
+        toast.error(message, errorToastOptions);
         return;
       }
       setLastResult(data.order);
+      setLastResultKind("pack");
+      setLastError(null);
       setPreview(null);
-      toast.success(`Resi ${preview.resi} berhasil di-pack!`);
+      toast.success(`Resi ${preview.resi} sudah di-pack`);
       fetchStats();
       if (showPending) fetchPending();
       setTimeout(() => setLastResult(null), 5000);
     } catch {
-      toast.error("Gagal menghubungi server");
+      const message = "Server tidak terjangkau. Periksa koneksi lalu konfirmasi ulang.";
+      setLastError(message);
+      toast.error(message, errorToastOptions);
+    } finally {
+      confirmingRef.current = false;
+      setConfirming(false);
     }
-    setConfirming(false);
-  }, [preview, confirming, packerName, fetchStats, showPending, fetchPending]);
+  }, [preview, packerName, fetchStats, showPending, fetchPending]);
 
   const cancelPreview = useCallback(() => {
     setPreview(null);
@@ -371,10 +420,15 @@ export default function PackingScanPage() {
 
   function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (manualResi.trim()) {
-      processScan(manualResi.trim());
-      setManualResi("");
+    if (scanningRef.current || preview) return;
+    const resi = manualResi.trim();
+    if (!resi) {
+      setResiHint("Isi nomor resi dulu");
+      return;
     }
+    setResiHint(null);
+    processScan(resi);
+    setManualResi("");
   }
 
   const channelColor = (ch: string) => {
@@ -407,8 +461,8 @@ export default function PackingScanPage() {
           <div>
             <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
             {pendingError ? (
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <p className="text-[12px] text-danger">Antrian belum bisa dimuat.</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2" role="alert">
+                <p className="text-[12px] text-danger">Antrian belum bisa dimuat. Periksa koneksi lalu tekan Coba lagi.</p>
                 <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => void fetchPending()}>
                   Coba lagi
                 </Button>
@@ -427,14 +481,18 @@ export default function PackingScanPage() {
           <div className="relative flex-1 min-w-[140px] max-w-sm">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
             <Input
-              placeholder="Cari resi..."
+              aria-label="Cari resi"
+              placeholder="Cari resi…"
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="characters"
               value={pendingSearch}
               onChange={(e) => { setPendingSearch(e.target.value); setPendingPage(1); }}
               className="pl-7 h-8 md:text-[12px] rounded-lg"
             />
           </div>
           <Select value={pendingChannel} onValueChange={(v) => { setPendingChannel(v ?? ""); setPendingPage(1); }}>
-            <SelectTrigger className="w-[120px] h-8 text-[12px]">
+            <SelectTrigger className="w-[120px] h-8 text-base md:text-[12px]">
               <SelectValue placeholder="Channel">
                 {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
               </SelectValue>
@@ -448,7 +506,7 @@ export default function PackingScanPage() {
             </SelectContent>
           </Select>
           <Select value={pendingWarehouse} onValueChange={(v) => { setPendingWarehouse(v ?? ""); setPendingPage(1); }}>
-            <SelectTrigger className="w-[120px] h-8 text-[12px]">
+            <SelectTrigger className="w-[120px] h-8 text-base md:text-[12px]">
               <SelectValue placeholder="Gudang">
                 {(v: string | null) =>
                   !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
@@ -494,12 +552,12 @@ export default function PackingScanPage() {
               <TableBody>
                 {pendingLoading ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell>
+                    <TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Memuat…</TableCell>
                   </TableRow>
                 ) : pendingError ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-6 text-[12px] text-danger">
-                      Antrian belum bisa dimuat.
+                      Antrian belum bisa dimuat. Periksa koneksi lalu tekan Coba lagi.
                     </TableCell>
                   </TableRow>
                 ) : pendingOrders.length === 0 ? (
@@ -594,9 +652,19 @@ export default function PackingScanPage() {
             <History className="mr-1 h-3.5 w-3.5" />
             Riwayat
           </Link>
-          <Button size="sm" className="h-8 px-2.5 text-[11px]" onClick={syncMengantar} disabled={syncing}>
-            <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Sync..." : "Sync"}
+          <Button
+            size="sm"
+            className="h-8 px-2.5 text-[11px] aria-disabled:opacity-60"
+            onClick={() => { if (!syncing) void syncMengantar(); }}
+            aria-disabled={syncing || undefined}
+            aria-busy={syncing || undefined}
+          >
+            {syncing ? (
+              <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {syncing ? "Memproses…" : "Sinkron"}
           </Button>
         </div>
       </div>
@@ -609,7 +677,7 @@ export default function PackingScanPage() {
             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Kang packing</label>
             <Select value={packerName} onValueChange={(v) => setPackerName(v ?? "")}>
               <SelectTrigger className="h-8 mt-0.5 text-[12px]">
-                <SelectValue placeholder="Pilih nama packer..." />
+                <SelectValue placeholder="Pilih nama packer…" />
               </SelectTrigger>
               <SelectContent>
                 {packers.map((p) => (
@@ -694,18 +762,35 @@ export default function PackingScanPage() {
       {mode === "camera" ? (
         <BarcodeScanner onScan={processScan} enabled={!scanning && !preview} />
       ) : (
-        <form onSubmit={handleManualSubmit} className="flex gap-2">
-          <Input
-            placeholder="Ketik atau paste nomor resi..."
-            value={manualResi}
-            onChange={(e) => setManualResi(e.target.value)}
-            className="flex-1 h-12 text-lg font-mono"
-            autoFocus
-            disabled={!!preview}
-          />
-          <Button type="submit" disabled={scanning || !manualResi.trim() || !!preview} className="h-12 px-6">
-            {scanning ? "..." : "Scan"}
-          </Button>
+        <form onSubmit={handleManualSubmit} className="space-y-1.5">
+          <div className="flex gap-2">
+            <Input
+              aria-label="Nomor resi"
+              placeholder="Ketik atau paste nomor resi…"
+              value={manualResi}
+              onChange={(e) => { setManualResi(e.target.value); if (resiHint) setResiHint(null); }}
+              className="flex-1 h-12 text-lg font-mono"
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoFocus
+              disabled={!!preview}
+              aria-invalid={resiHint ? true : undefined}
+              aria-describedby={resiHint ? "resi-required" : undefined}
+            />
+            <Button
+              type="submit"
+              aria-disabled={scanning || !!preview || undefined}
+              aria-busy={scanning || undefined}
+              className="h-12 px-6 aria-disabled:opacity-60"
+            >
+              {scanning && <Loader2 className="mr-1 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              {scanning ? "Memproses…" : "Scan"}
+            </Button>
+          </div>
+          {resiHint && (
+            <p id="resi-required" role="alert" className="text-[12px] text-danger">{resiHint}</p>
+          )}
         </form>
       )}
 
@@ -749,7 +834,8 @@ export default function PackingScanPage() {
                   {swapItemId === item.id && (
                     <div className="mt-2 border-t pt-2 space-y-2">
                       <Input
-                        placeholder="Cari SKU atau nama produk..."
+                        aria-label="Cari SKU atau nama produk"
+                        placeholder="Cari SKU atau nama produk…"
                         value={swapSearch}
                         onChange={(e) => setSwapSearch(e.target.value)}
                         className="h-9 text-sm"
@@ -757,7 +843,7 @@ export default function PackingScanPage() {
                       />
                       <div className="max-h-48 overflow-y-auto space-y-1">
                         {swapLoading ? (
-                          <p className="text-xs text-muted-foreground py-1">Mencari...</p>
+                          <p className="text-xs text-muted-foreground py-1">Mencari…</p>
                         ) : swapResults.length === 0 && swapSearch ? (
                           <p className="text-xs text-muted-foreground py-1">Tidak ada hasil</p>
                         ) : swapResults.map((p) => (
@@ -776,10 +862,21 @@ export default function PackingScanPage() {
               ))}
             </div>
             <div className="flex gap-2 pt-2">
-              <Button onClick={confirmPacking} disabled={confirming} className="flex-1">
-                {confirming ? "..." : "Konfirmasi Packing"}
+              <Button
+                onClick={() => { if (!confirming) void confirmPacking(); }}
+                aria-disabled={confirming || undefined}
+                aria-busy={confirming || undefined}
+                className="flex-1 aria-disabled:opacity-60"
+              >
+                {confirming && <Loader2 className="mr-1 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                {confirming ? "Memproses…" : "Konfirmasi Packing"}
               </Button>
-              <Button variant="outline" onClick={cancelPreview} disabled={confirming}>
+              <Button
+                variant="outline"
+                onClick={() => { if (!confirming) cancelPreview(); }}
+                aria-disabled={confirming || undefined}
+                className="aria-disabled:opacity-60"
+              >
                 Batal
               </Button>
             </div>
@@ -793,7 +890,7 @@ export default function PackingScanPage() {
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center gap-1.5 mb-2">
               <CheckCircle className="h-4 w-4 text-success" />
-              <span className="font-semibold text-success text-[13px]">Berhasil!</span>
+              <span className="font-semibold text-success text-[13px]">{lastResultKind === "pack" ? "Sudah di-pack" : "Ter-scan"}</span>
               <Badge className={`${channelColor(lastResult.channel)} text-[10px] px-1.5 py-0 h-4`}>{lastResult.channel}</Badge>
             </div>
             <div className="text-[12px] space-y-0.5">
@@ -816,9 +913,9 @@ export default function PackingScanPage() {
 
       {/* Last error */}
       {lastError && !lastResult && (
-        <Card className="rounded-xl border-danger-border bg-danger-muted/50">
+        <Card className="rounded-xl border-danger-border bg-danger-muted/50" role="alert">
           <CardContent className="py-3 px-3.5 flex items-center gap-1.5">
-            <AlertCircle className="h-4 w-4 text-danger shrink-0" />
+            <AlertCircle className="h-4 w-4 text-danger shrink-0" aria-hidden="true" />
             <span className="text-[12px] text-danger">{lastError}</span>
           </CardContent>
         </Card>

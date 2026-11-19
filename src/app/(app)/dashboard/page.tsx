@@ -33,6 +33,7 @@ import { formatRp } from "@/lib/format";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 import { InfoTip } from "@/components/info-tip";
+import { useLiveStatus } from "@/lib/live-status";
 
 interface RopItem {
   productId: string;
@@ -325,6 +326,14 @@ export default function DashboardPage() {
     return sorted;
   }, [ropData, sortKey, sortDir, filterTab, search]);
 
+  const liveStatus = useLiveStatus(
+    loading
+      ? "Memuat data…"
+      : error
+        ? ""
+        : `${filteredAndSorted.length} produk ditemukan`
+  );
+
   const columns: { key: SortKey | null; label: string; align: string; hide?: string; tip?: string }[] = [
     { key: "sku", label: "SKU", align: "text-left" },
     { key: "name", label: "Nama", align: "text-left", hide: "hidden md:table-cell" },
@@ -357,6 +366,7 @@ export default function DashboardPage() {
 
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3">
+      <div role="status" className="sr-only">{liveStatus}</div>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Dashboard</h1>
@@ -373,6 +383,7 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      <div className="flex min-w-0 max-w-full flex-col gap-3" aria-busy={loading || undefined}>
       {loading ? (
         <div className="text-muted-foreground py-6 text-center text-[13px]">Memuat data…</div>
       ) : error ? (
@@ -815,6 +826,7 @@ export default function DashboardPage() {
           )}
         </>
       )}
+      </div>
     </div>
   );
 }

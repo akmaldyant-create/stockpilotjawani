@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
+import { useLiveStatus } from "@/lib/live-status";
 
 interface InventoryItem {
   id: string;
@@ -210,6 +211,14 @@ export default function InventoryPage() {
     }
   }
 
+  const liveStatus = useLiveStatus(
+    loading || refreshing
+      ? "Memuat data…"
+      : refreshError && items.length === 0
+        ? ""
+        : `${items.length} produk ditemukan`
+  );
+
   const sorted = useMemo(() => {
     const arr = [...items];
     arr.sort((a, b) => {
@@ -248,6 +257,7 @@ export default function InventoryPage() {
 
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3 md:h-full md:overflow-hidden">
+      <div role="status" className="sr-only">{liveStatus}</div>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
@@ -320,9 +330,6 @@ export default function InventoryPage() {
           </TooltipTrigger>
           <TooltipContent>Muat ulang</TooltipContent>
         </Tooltip>
-        <span className="sr-only" role="status" aria-live="polite">
-          {refreshing ? "Memuat ulang stok" : ""}
-        </span>
         {!(refreshError && items.length === 0) && (
           <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
         )}
@@ -351,7 +358,7 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden py-0">
+      <Card aria-busy={loading || refreshing || undefined} className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden py-0">
         <CardContent className="p-0 flex-1 min-w-0 overflow-auto">
           <Table className="w-full min-w-full max-md:table-fixed [&_th]:h-auto [&_th]:min-h-8 [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>

@@ -22,6 +22,18 @@ import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
+import { useLiveStatus } from "@/lib/live-status";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 function asErrorText(value: unknown, fallback: string) {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -31,6 +43,88 @@ function withRecovery(message: string, recovery: string) {
   if (/periksa|coba lagi|lalu |ulangi|muat ulang|lanjut ke/i.test(message)) return message;
   const base = /[.!?…]$/.test(message) ? message : `${message}.`;
   return `${base} ${recovery}`;
+}
+
+function DeleteResiButton({ resi, onConfirm }: { resi: string; onConfirm: () => void }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0 text-danger hover:text-danger hover:bg-danger-muted"
+            aria-label={`Hapus resi ${resi}`}
+            title="Hapus resi"
+          />
+        }
+      >
+        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+      </AlertDialogTrigger>
+      <AlertDialogContent initialFocus={() => cancelRef.current}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Hapus resi {resi}?</AlertDialogTitle>
+          <AlertDialogDescription>Resi ini dihapus permanen dari antrian.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel ref={cancelRef}>Batal</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-danger-solid text-white hover:bg-danger-solid/85"
+            onClick={onConfirm}
+          >
+            Hapus resi
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function SyncMengantarButton({ syncing, onConfirm }: { syncing: boolean; onConfirm: () => void }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next && syncing) return;
+        setOpen(next);
+      }}
+    >
+      <AlertDialogTrigger
+        render={
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 px-2.5 text-[11px] aria-disabled:opacity-60"
+            aria-disabled={syncing || undefined}
+            aria-busy={syncing || undefined}
+          />
+        }
+      >
+        {syncing ? (
+          <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        ) : (
+          <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        {syncing ? "Memproses…" : "Sinkron"}
+      </AlertDialogTrigger>
+      <AlertDialogContent initialFocus={() => cancelRef.current}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Sinkron dari Mengantar?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Data pending pickup 30 hari terakhir diambil dari Mengantar. Resi yang tidak ada di Mengantar dihapus dari antrian.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel ref={cancelRef}>Batal</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>Sinkron sekarang</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 function PackingMessageRow({ className, children }: { className: string; children: React.ReactNode }) {
@@ -118,6 +212,7 @@ export default function PackingScanPage() {
   const scanningRef = useRef(false);
   const confirmingRef = useRef(false);
   const syncingRef = useRef(false);
+  const deletingRef = useRef(false);
   const [preview, setPreview] = useState<PreviewOrder | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [lastResult, setLastResult] = useState<ScanResult | null>(null);
@@ -212,9 +307,18 @@ export default function PackingScanPage() {
     if (showPending) fetchPending();
   }, [showPending, fetchPending]);
 
+  const liveStatus = useLiveStatus(
+    !showPending
+      ? ""
+      : pendingLoading
+        ? "Memuat data…"
+        : pendingError
+          ? ""
+          : `${pendingTotal} order ditemukan`
+  );
+
   const syncMengantar = useCallback(async () => {
     if (syncingRef.current) return;
-    if (!confirm("Sinkron ambil data pending pickup Mengantar 30 hari terakhir. Resi yang tidak ada di API akan dihapus dari pending list. Lanjut?")) return;
     syncingRef.current = true;
     setSyncing(true);
     try {
@@ -239,7 +343,8 @@ export default function PackingScanPage() {
   }, [fetchStats, showPending, fetchPending]);
 
   const cancelOrder = useCallback(async (id: string, resi: string) => {
-    if (!confirm(`Hapus resi ${resi}? Tindakan ini permanen.`)) return;
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     try {
       const res = await fetch(`/api/outbound-orders/${id}`, { method: "DELETE" });
       const data = await res.json().catch(() => null);
@@ -255,6 +360,8 @@ export default function PackingScanPage() {
       fetchStats();
     } catch {
       toast.error("Server tidak terjangkau. Periksa koneksi lalu coba hapus lagi.", errorToastOptions);
+    } finally {
+      deletingRef.current = false;
     }
   }, [fetchPending, fetchStats]);
 
@@ -467,9 +574,14 @@ export default function PackingScanPage() {
     setPendingPage(1);
   }
 
+  const liveRegion = (
+    <div role="status" className="sr-only">{liveStatus}</div>
+  );
+
   if (showPending) {
     return (
       <div className="min-w-0 max-w-full space-y-3">
+        {liveRegion}
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
@@ -549,7 +661,7 @@ export default function PackingScanPage() {
           />
         </div>
 
-        <Card className="min-w-0 overflow-hidden rounded-xl border border-border/60 py-0">
+        <Card aria-busy={pendingLoading || undefined} className="min-w-0 overflow-hidden rounded-xl border border-border/60 py-0">
           <CardContent className="min-w-0 p-0">
             <Table className="w-full min-w-full max-md:table-fixed [&_th]:h-auto [&_th]:min-h-8 [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
@@ -612,15 +724,10 @@ export default function PackingScanPage() {
                       {new Date(order.orderDate).toLocaleDateString("id")}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 w-7 p-0 text-danger hover:text-danger hover:bg-danger-muted"
-                        onClick={() => cancelOrder(order.id, order.resi)}
-                        title="Hapus resi"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      <DeleteResiButton
+                        resi={order.resi}
+                        onConfirm={() => { void cancelOrder(order.id, order.resi); }}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -646,6 +753,7 @@ export default function PackingScanPage() {
 
   return (
     <div className="space-y-3 max-w-2xl mx-auto">
+      {liveRegion}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight">Scan Packing</h1>
@@ -658,20 +766,7 @@ export default function PackingScanPage() {
             <History className="mr-1 h-3.5 w-3.5" />
             Riwayat
           </Link>
-          <Button
-            size="sm"
-            className="h-8 px-2.5 text-[11px] aria-disabled:opacity-60"
-            onClick={() => { if (!syncing) void syncMengantar(); }}
-            aria-disabled={syncing || undefined}
-            aria-busy={syncing || undefined}
-          >
-            {syncing ? (
-              <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            ) : (
-              <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {syncing ? "Memproses…" : "Sinkron"}
-          </Button>
+          <SyncMengantarButton syncing={syncing} onConfirm={() => { void syncMengantar(); }} />
         </div>
       </div>
 
@@ -720,7 +815,15 @@ export default function PackingScanPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setShowPending(true)} className="w-full rounded-xl bg-transparent p-0 text-left">
+        <button
+          type="button"
+          onClick={() => {
+            setPendingError(false);
+            setPendingLoading(true);
+            setShowPending(true);
+          }}
+          className="w-full rounded-xl bg-transparent p-0 text-left"
+        >
         <Card className="rounded-xl border border-border/60 cursor-pointer hover:border-primary/50">
           <CardContent className="py-3 px-3.5 text-center">
             <Package className="h-4 w-4 mx-auto text-warning mb-0.5" />

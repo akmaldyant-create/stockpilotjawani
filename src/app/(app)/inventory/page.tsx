@@ -57,6 +57,19 @@ function getStatusOrder(qty: number) {
   return 2;
 }
 
+function InventoryMessageRow({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <>
+      <TableRow className="md:hidden">
+        <TableCell colSpan={4} className={className}>{children}</TableCell>
+      </TableRow>
+      <TableRow className="hidden md:table-row">
+        <TableCell colSpan={6} className={className}>{children}</TableCell>
+      </TableRow>
+    </>
+  );
+}
+
 export default function InventoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -218,12 +231,12 @@ export default function InventoryPage() {
   const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
 
   const columns: { key: SortKey; label: string; align: string; hide?: string; width?: string }[] = [
-    { key: "sku", label: "SKU", align: "text-left", width: "max-md:w-[24%]" },
-    { key: "name", label: "Nama Produk", align: "text-left" },
+    { key: "sku", label: "SKU", align: "text-left", width: "max-md:w-[22%]" },
+    { key: "name", label: "Nama Produk", align: "text-left", width: "max-md:w-[34%]" },
     { key: "warehouse", label: "Gudang", align: "text-left", hide: "hidden md:table-cell" },
     { key: "category", label: "Kategori", align: "text-left", hide: "hidden md:table-cell" },
     { key: "quantity", label: "Stok", align: "text-right", width: "max-md:w-[18%]" },
-    { key: "status", label: "Status", align: "text-left", width: "max-md:w-[27%]" },
+    { key: "status", label: "Status", align: "text-left", width: "max-md:w-[26%]" },
   ];
 
   function clearFilters() {
@@ -254,11 +267,11 @@ export default function InventoryPage() {
             aria-busy={gatePending || undefined}
             onClick={() => { if (gateOn === null || gatePending || gateEnvKill) return; void toggleGate(); }}
             className={`relative inline-flex h-6 w-11 items-center rounded-full motion-safe:transition-colors aria-disabled:opacity-50 ${
-              gateOn ? "bg-primary" : "bg-neutral-border"
+              gateOn ? "bg-primary" : "bg-neutral-solid"
             }`}
           >
             <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-card shadow transition-transform ${
+              className={`inline-block h-4 w-4 transform rounded-full bg-card shadow motion-safe:transition-transform ${
                 gateOn ? "translate-x-6" : "translate-x-1"
               }`}
             />
@@ -327,9 +340,9 @@ export default function InventoryPage() {
 
       <Card className="rounded-2xl border border-border/60 flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden py-0">
         <CardContent className="p-0 flex-1 min-w-0 overflow-auto">
-          <Table className="max-md:table-fixed [&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+          <Table className="w-full min-w-full max-md:table-fixed [&_th]:h-auto [&_th]:min-h-8 [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
-              <TableRow className="hover:bg-transparent">
+              <TableRow className="bg-muted hover:bg-muted">
                 {columns.map((col) => {
                   const ariaSort = sortKey === col.key
                     ? sortDir === "asc" ? "ascending" : "descending"
@@ -342,7 +355,7 @@ export default function InventoryPage() {
                   >
                     <button
                       type="button"
-                      className={`w-full min-w-0 max-w-full bg-transparent text-[10px] font-bold uppercase tracking-wider whitespace-normal md:whitespace-nowrap ${col.align}`}
+                      className={`w-full min-w-0 max-w-full bg-transparent text-[10px] font-bold uppercase leading-tight tracking-normal whitespace-normal md:tracking-wider md:whitespace-nowrap ${col.align}`}
                       onClick={() => toggleSort(col.key)}
                     >
                       {col.label}
@@ -355,31 +368,25 @@ export default function InventoryPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-[12px] text-muted-foreground">
-                    Memuat data…
-                  </TableCell>
-                </TableRow>
+                <InventoryMessageRow className="text-center py-8 text-[12px] text-muted-foreground">
+                  Memuat data…
+                </InventoryMessageRow>
               ) : refreshError && sorted.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-[12px] text-warning">
-                    Stok belum bisa dimuat. Periksa koneksi lalu tekan Muat ulang.
-                  </TableCell>
-                </TableRow>
+                <InventoryMessageRow className="text-center py-8 text-[12px] text-warning">
+                  Stok belum bisa dimuat. Periksa koneksi lalu tekan Muat ulang.
+                </InventoryMessageRow>
               ) : sorted.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center">
-                    {hasActiveFilter ? (
-                      <FilterEmptyState noun="produk" query={searchQuery} onClear={clearFilters} />
-                    ) : (
-                      <NextStepEmptyState
-                        lead="Belum ada stok."
-                        action="Upload stok gudang dulu."
-                        href={canUpload ? "/upload" : undefined}
-                      />
-                    )}
-                  </TableCell>
-                </TableRow>
+                <InventoryMessageRow className="py-8 text-center">
+                  {hasActiveFilter ? (
+                    <FilterEmptyState noun="produk" query={searchQuery} onClear={clearFilters} />
+                  ) : (
+                    <NextStepEmptyState
+                      lead="Belum ada stok."
+                      action="Upload stok gudang dulu."
+                      href={canUpload ? "/upload" : undefined}
+                    />
+                  )}
+                </InventoryMessageRow>
               ) : (
                 sorted.map((item) => (
                   <TableRow

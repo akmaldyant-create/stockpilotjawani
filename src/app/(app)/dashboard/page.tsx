@@ -97,7 +97,7 @@ function InfoTip({ label, children }: { label: string; children: React.ReactNode
           pinnedRef.current = true;
           setOpen(true);
         }}
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[11px] leading-none text-current outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[11px] leading-none text-current outline-none before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''] hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span aria-hidden="true">ⓘ</span>
       </TooltipTrigger>
@@ -548,8 +548,8 @@ export default function DashboardPage() {
           )}
 
           {/* Filter segmented control + Search */}
-          <div className="flex gap-2 items-center flex-wrap">
-            <div className="flex gap-0.5 rounded-[10px] bg-secondary p-[3px]">
+          <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap gap-0.5 rounded-[10px] bg-secondary p-[3px]">
               {([
                 ["alert", `Perlu Beli`, alertCount],
                 ["slow", `Lambat laku`, slowMovingCount],
@@ -562,7 +562,7 @@ export default function DashboardPage() {
                   type="button"
                   aria-pressed={filterTab === key}
                   onClick={() => { setFilterTab(key); setPage(1); }}
-                  className={`rounded-lg border px-3 py-[5px] text-[11.5px] outline-none transition-all focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`shrink-0 rounded-lg border px-2.5 py-[5px] text-[11.5px] outline-none transition-[color,background-color,border-color,box-shadow] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring ${
                     filterTab === key
                       ? "border-foreground bg-card font-semibold text-foreground shadow-sm"
                       : "border-transparent font-medium text-muted-foreground hover:text-foreground"

@@ -401,7 +401,7 @@ export default function QuickUploadPage() {
       </div>
 
       {/* Tab selector */}
-      <div className="flex gap-1 bg-muted rounded-lg p-1 w-fit">
+      <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
         {tabConfig.map((t) => (
           <button
             key={t.key}

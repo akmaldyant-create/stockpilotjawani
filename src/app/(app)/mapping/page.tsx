@@ -866,7 +866,7 @@ export default function MappingPage() {
   return (
     <div className="space-y-3">
       {/* Channel toggle */}
-      <div className="flex gap-2 bg-muted rounded-lg p-1 w-fit">
+      <div className="flex max-w-full flex-wrap gap-2 rounded-lg bg-muted p-1">
         {(["scalev", "mengantar", "gudang", "shopee"] as const).map((item) => {
           const count = summary?.channels[item].unmappedGroups ?? 0;
           return (
@@ -877,14 +877,14 @@ export default function MappingPage() {
         })}
       </div>
 
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">{channel === "scalev" ? "Scalev" : channel === "mengantar" ? "Mengantar" : channel === "gudang" ? "Gudang" : "Shopee"} Mapping</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {channel === "scalev" ? "Hubungkan item Scalev (variant ID + nama) ke SKU produk" : channel === "mengantar" ? "Hubungkan nama produk dari data mengantar ke SKU produk" : channel === "gudang" ? "Hubungkan SKU dari file gudang ke SKU di StockPilot" : "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk"}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex max-w-full flex-wrap gap-2">
           {channel === "scalev" ? (
             <Button
               variant="outline"
@@ -958,7 +958,7 @@ export default function MappingPage() {
       </div>
 
       {/* Search + Tabs */}
-      <div className="flex gap-3 items-center">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -968,7 +968,7 @@ export default function MappingPage() {
             className="pl-9 h-10"
           />
         </div>
-        <div className="flex gap-1 bg-muted rounded-lg p-1">
+        <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
           <button
             onClick={() => { setTab("unmapped"); setPage(1); clearSelection(); }}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${

@@ -46,7 +46,7 @@ export function Sidebar() {
         <LogoMark className="h-7 w-7 rounded-lg" />
         <span className="font-extrabold text-[16px] tracking-tight text-white">StockPilot</span>
       </div>
-      <nav className="flex-1 space-y-px px-2.5 pb-2.5 overflow-auto">
+      <nav className="flex-1 space-y-px overflow-auto overscroll-contain px-2.5 pb-2.5">
         {items.map((item, idx) => {
           if ("divider" in item) {
             return <div key={`div-${idx}`} className="my-2 border-t border-sidebar-border mx-2" />;

@@ -88,14 +88,8 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
         setReady(true);
       } catch (err: unknown) {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg.includes("Permission") || msg.includes("NotAllowedError")) {
-          setError("Izin kamera ditolak. Buka pengaturan browser untuk mengizinkan akses kamera.");
-        } else if (msg.includes("NotFoundError") || msg.includes("Requested device not found")) {
-          setError("Kamera tidak ditemukan. Pastikan perangkat memiliki kamera.");
-        } else {
-          setError("Gagal membuka kamera: " + msg);
-        }
+        console.error(err);
+        setError("Kamera tidak bisa dibuka. Pakai tab Ketik Manual untuk input resi.");
       }
     }
 
@@ -125,8 +119,8 @@ export function BarcodeScanner({ onScan, enabled }: BarcodeScannerProps) {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center bg-zinc-900 rounded-lg p-6 min-h-[250px]">
-        <p className="text-danger/70 text-sm text-center">{error}</p>
+      <div className="flex items-center justify-center bg-danger-muted rounded-lg p-6 min-h-[250px]">
+        <p className="text-danger text-sm text-center">{error}</p>
       </div>
     );
   }

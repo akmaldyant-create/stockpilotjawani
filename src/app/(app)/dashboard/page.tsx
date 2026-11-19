@@ -506,7 +506,7 @@ export default function DashboardPage() {
                 placeholder="Cari SKU / nama..."
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="pl-7 h-8 text-[12px] rounded-lg bg-card"
+                className="pl-7 h-8 md:text-[12px] rounded-lg bg-card"
               />
             </div>
             <span className="font-mono text-[11.5px] text-muted-foreground">
@@ -521,19 +521,37 @@ export default function DashboardPage() {
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    {columns.map((col) => (
+                    {columns.map((col) => {
+                      const ariaSort = col.key
+                        ? sortKey === col.key
+                          ? sortDir === "asc" ? "ascending" : "descending"
+                          : "none"
+                        : undefined;
+                      const labelClass = col.tip ? "border-b border-dashed border-muted-foreground/40 cursor-help" : "";
+                      return (
                       <TableHead
                         key={col.label}
-                        className={`sticky top-0 z-10 bg-muted border-b ${col.align} ${col.key ? "cursor-pointer select-none hover:bg-secondary" : ""} ${col.hide ?? ""}`}
-                        onClick={col.key ? () => toggleSort(col.key as SortKey) : undefined}
+                        aria-sort={ariaSort}
+                        className={`sticky top-0 z-10 bg-muted border-b ${col.align} ${col.key ? "hover:bg-secondary" : ""} ${col.hide ?? ""}`}
                         title={col.tip}
                       >
-                        <span className={`inline-flex items-center ${col.tip ? "border-b border-dashed border-muted-foreground/40 cursor-help" : ""}`}>
-                          {col.label}
-                          {col.key && <SortIcon active={sortKey === col.key} dir={sortDir} />}
-                        </span>
+                        {col.key ? (
+                          <button
+                            type="button"
+                            className={`inline-flex items-center bg-transparent uppercase ${labelClass}`}
+                            onClick={() => toggleSort(col.key as SortKey)}
+                          >
+                            {col.label}
+                            <SortIcon active={sortKey === col.key} dir={sortDir} />
+                          </button>
+                        ) : (
+                          <span className={`inline-flex items-center ${labelClass}`}>
+                            {col.label}
+                          </span>
+                        )}
                       </TableHead>
-                    ))}
+                      );
+                    })}
                   </TableRow>
                 </TableHeader>
                 <TableBody>

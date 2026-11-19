@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Input } from "@/components/ui/input";
@@ -214,10 +215,11 @@ export default function InventoryPage() {
           className="flex items-center gap-2"
           title={gateEnvKill ? "Dimatikan paksa via env STOCK_GATE" : "Blokir packing kalau stok tidak cukup"}
         >
-          <span className="text-[12px] text-muted-foreground">Gate Stok</span>
+          <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>
           <button
             type="button"
             role="switch"
+            aria-labelledby="gate-stok-label"
             aria-checked={gateOn ?? false}
             onClick={toggleGate}
             disabled={gateOn === null || gatePending || gateEnvKill}
@@ -241,10 +243,10 @@ export default function InventoryPage() {
             placeholder="Cari SKU atau nama..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-7 h-8 text-[12px] rounded-lg"
+            className="pl-7 h-8 md:text-[12px] rounded-lg"
           />
         </div>
-        <select className="h-8 rounded-lg border border-input bg-background px-2 text-[12px]" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+        <select aria-label="Gudang" className="h-8 rounded-lg border border-input bg-background px-2 text-base md:text-[12px]" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
           <option value="all">Semua gudang</option>
           {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
         </select>
@@ -259,7 +261,9 @@ export default function InventoryPage() {
           <RefreshCw className={`mr-1 h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           Refresh
         </Button>
-        <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
+        {!(refreshError && items.length === 0) && (
+          <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
+        )}
         {lastUpdated && (
           <span className="text-[11px] text-muted-foreground tabular-nums">
             Diperbarui {lastUpdated.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
@@ -267,9 +271,14 @@ export default function InventoryPage() {
         )}
       </div>
 
-      {refreshError && (
+      {refreshError && items.length > 0 && (
         <div className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[11px] text-warning">
           Pembaruan terakhir gagal. Data sebelumnya tetap ditampilkan; tekan Refresh untuk mencoba lagi.
+        </div>
+      )}
+      {refreshError && items.length === 0 && !loading && (
+        <div className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
+          Stok belum bisa dimuat. Tekan Refresh untuk mencoba lagi.
         </div>
       )}
 
@@ -306,6 +315,12 @@ export default function InventoryPage() {
                     Memuat data...
                   </TableCell>
                 </TableRow>
+              ) : refreshError && sorted.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-[12px] text-warning">
+                    Stok belum bisa dimuat. Tekan Refresh untuk mencoba lagi.
+                  </TableCell>
+                </TableRow>
               ) : sorted.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-[12px] text-muted-foreground">
@@ -320,10 +335,20 @@ export default function InventoryPage() {
                     onClick={isStockViewer ? undefined : () => router.push(`/products/${item.product.id}`)}
                   >
                     <TableCell className="font-mono text-[11px] text-primary">
-                      {item.product.sku}
+                      {isStockViewer ? (
+                        item.product.sku
+                      ) : (
+                        <Link
+                          href={`/products/${item.product.id}`}
+                          className="hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {item.product.sku}
+                        </Link>
+                      )}
                     </TableCell>
-                    <TableCell className="font-medium text-[12px] max-w-[220px] truncate">
-                      {item.product.name}
+                    <TableCell className="font-medium text-[12px] max-w-[220px] whitespace-normal">
+                      <span className="line-clamp-2">{item.product.name}</span>
                     </TableCell>
                     <TableCell className="text-[12px]">{item.warehouse.name}</TableCell>
                     <TableCell>

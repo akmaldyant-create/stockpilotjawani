@@ -293,7 +293,7 @@ export async function GET(request: NextRequest) {
         include: {
           items: {
             include: {
-              product: { select: { sku: true, name: true } },
+              product: { select: { id: true, sku: true, name: true } },
               originalProduct: { select: { sku: true, name: true } },
             },
           },

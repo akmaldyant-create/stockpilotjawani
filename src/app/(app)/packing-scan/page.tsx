@@ -72,7 +72,7 @@ interface PendingOrder {
   orderDate: string;
   rawItemName: string | null;
   warehouse: { name: string } | null;
-  items: { quantity: number; product: { sku: string; name: string } }[];
+  items: { quantity: number; product: { id: string; sku: string; name: string } }[];
 }
 
 interface Stats {
@@ -127,6 +127,7 @@ export default function PackingScanPage() {
   const [pendingDateFrom, setPendingDateFrom] = useState("");
   const [pendingDateTo, setPendingDateTo] = useState("");
   const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingError, setPendingError] = useState(false);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
 
   const fetchStats = useCallback(async () => {
@@ -160,12 +161,17 @@ export default function PackingScanPage() {
     if (pendingDateTo) params.set("dateTo", pendingDateTo);
     try {
       const res = await fetch(`/api/packing-scan?${params}`);
+      if (!res.ok) throw new Error(`Packing list ${res.status}`);
       const data = await res.json();
       setPendingOrders(Array.isArray(data.orders) ? data.orders : []);
       setPendingTotal(typeof data.total === "number" ? data.total : 0);
       setPendingTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
-    } catch { toast.error("Gagal memuat data"); }
-    setPendingLoading(false);
+      setPendingError(false);
+    } catch {
+      setPendingError(true);
+    } finally {
+      setPendingLoading(false);
+    }
   }, [pendingPage, pendingSearch, pendingWarehouse, pendingChannel, pendingDateFrom, pendingDateTo]);
 
   useEffect(() => {
@@ -378,7 +384,16 @@ export default function PackingScanPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
-            <p className="text-[12px] text-muted-foreground tabular-nums">{pendingTotal} order menunggu scan</p>
+            {pendingError ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <p className="text-[12px] text-danger">Antrian belum bisa dimuat.</p>
+                <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => void fetchPending()}>
+                  Coba lagi
+                </Button>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted-foreground tabular-nums">{pendingTotal} order menunggu scan</p>
+            )}
           </div>
           <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px]" onClick={() => setShowPending(false)}>
             <ScanBarcode className="mr-1 h-3.5 w-3.5" />
@@ -393,7 +408,7 @@ export default function PackingScanPage() {
               placeholder="Cari resi..."
               value={pendingSearch}
               onChange={(e) => { setPendingSearch(e.target.value); setPendingPage(1); }}
-              className="pl-7 h-8 text-[12px] rounded-lg"
+              className="pl-7 h-8 md:text-[12px] rounded-lg"
             />
           </div>
           <Select value={pendingChannel} onValueChange={(v) => { setPendingChannel(v ?? ""); setPendingPage(1); }}>
@@ -427,15 +442,17 @@ export default function PackingScanPage() {
           </Select>
           <Input
             type="date"
+            aria-label="Dari tanggal"
             value={pendingDateFrom}
             onChange={(e) => { setPendingDateFrom(e.target.value); setPendingPage(1); }}
-            className="w-[130px] h-8 text-[12px] rounded-lg"
+            className="w-[130px] h-8 md:text-[12px] rounded-lg"
           />
           <Input
             type="date"
+            aria-label="Sampai tanggal"
             value={pendingDateTo}
             onChange={(e) => { setPendingDateTo(e.target.value); setPendingPage(1); }}
-            className="w-[130px] h-8 text-[12px] rounded-lg"
+            className="w-[130px] h-8 md:text-[12px] rounded-lg"
           />
         </div>
 
@@ -457,6 +474,12 @@ export default function PackingScanPage() {
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell>
                   </TableRow>
+                ) : pendingError ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-6 text-[12px] text-danger">
+                      Antrian belum bisa dimuat.
+                    </TableCell>
+                  </TableRow>
                 ) : pendingOrders.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Tidak ada order pending</TableCell>
@@ -469,7 +492,15 @@ export default function PackingScanPage() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-[12px]">{order.warehouse?.name ?? "Ditentukan saat scan"}</TableCell>
                     <TableCell className="text-[11px]">
-                      {order.items.map((i) => `${i.product.sku} (${i.quantity})`).join(", ")}
+                      {order.items.map((i, idx) => (
+                        <span key={`${order.id}-${i.product.id}`}>
+                          {idx > 0 && ", "}
+                          <Link href={`/products/${i.product.id}`} className="font-mono text-primary hover:underline">
+                            {i.product.sku}
+                          </Link>
+                          {` (${i.quantity})`}
+                        </span>
+                      ))}
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-muted-foreground text-[11px] tabular-nums">
                       {new Date(order.orderDate).toLocaleDateString("id")}
@@ -494,11 +525,11 @@ export default function PackingScanPage() {
 
         {pendingTotalPages > 1 && (
           <div className="flex items-center justify-end gap-1.5">
-            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={pendingPage <= 1} onClick={() => setPendingPage(pendingPage - 1)}>
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" aria-label="Halaman sebelumnya" disabled={pendingPage <= 1} onClick={() => setPendingPage(pendingPage - 1)}>
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
             <span className="text-[11px] text-muted-foreground tabular-nums">{pendingPage} / {pendingTotalPages}</span>
-            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={pendingPage >= pendingTotalPages} onClick={() => setPendingPage(pendingPage + 1)}>
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" aria-label="Halaman berikutnya" disabled={pendingPage >= pendingTotalPages} onClick={() => setPendingPage(pendingPage + 1)}>
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -565,20 +596,22 @@ export default function PackingScanPage() {
             className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${swapMode ? "bg-info" : "bg-neutral-border"}`}
             aria-label="Toggle ganti produk"
           >
-            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-card transition ${swapMode ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-card transition ${swapMode ? "motion-safe:translate-x-[18px]" : "motion-safe:translate-x-0.5"}`} />
           </button>
         </CardContent>
       </Card>
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-2">
-        <Card className="rounded-xl border border-border/60 cursor-pointer hover:border-primary/50" onClick={() => setShowPending(true)}>
+        <button type="button" onClick={() => setShowPending(true)} className="w-full rounded-xl bg-transparent p-0 text-left">
+        <Card className="rounded-xl border border-border/60 cursor-pointer hover:border-primary/50">
           <CardContent className="py-3 px-3.5 text-center">
             <Package className="h-4 w-4 mx-auto text-warning mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.pending ?? 0}</p>
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">Belum di-scan</p>
           </CardContent>
         </Card>
+        </button>
         <Card className="rounded-xl border border-border/60">
           <CardContent className="py-3 px-3.5 text-center">
             <CheckCircle className="h-4 w-4 mx-auto text-success mb-0.5" />
@@ -709,7 +742,7 @@ export default function PackingScanPage() {
 
       {/* Last scan result */}
       {lastResult && (
-        <Card className="rounded-xl border-success-border bg-success-muted/50 animate-in fade-in slide-in-from-top-2">
+        <Card className="rounded-xl border-success-border bg-success-muted/50 animate-in fade-in motion-safe:slide-in-from-top-2">
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center gap-1.5 mb-2">
               <CheckCircle className="h-4 w-4 text-success" />

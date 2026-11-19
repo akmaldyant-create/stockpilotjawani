@@ -10,6 +10,9 @@ import { signOut, useSession } from "next-auth/react";
 import { navItems, filterNavForRole, navHrefs, isNavActive } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 
+const NAV_FOCUS =
+  "outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white";
+
 const ALERT_MAP: Record<string, keyof ReturnType<typeof useSidebarAlerts>> = {
   "/pembelian": "siapDiorder",
   "/approval": "pendingApprovals",
@@ -52,12 +55,17 @@ export function Sidebar() {
           if ("group" in item) {
             const hasActive = item.children.some((c) => isActive(c.href));
             const open = openGroups.has(item.group) || hasActive;
+            const panelId = `sidebar-grup-${item.group.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
             return (
               <div key={`grp-${item.group}`}>
                 <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={panelId}
                   onClick={() => toggleGroup(item.group)}
                   className={cn(
                     "flex w-full items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] font-medium transition-colors",
+                    NAV_FOCUS,
                     hasActive ? "text-white" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
@@ -65,14 +73,15 @@ export function Sidebar() {
                   {item.group}
                   <ChevronDown className={cn("ml-auto h-3.5 w-3.5 text-white/35 transition-transform", open ? "" : "-rotate-90")} />
                 </button>
-                {open && (
-                  <div className="mt-0.5 space-y-px pl-3.5">
+                <div id={panelId} hidden={!open} className="mt-0.5 space-y-px pl-3.5">
                     {item.children.map((child) => (
                       <Link
                         key={child.href}
                         href={child.href}
+                        aria-current={isActive(child.href) ? "page" : undefined}
                         className={cn(
                           "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] transition-colors",
+                          NAV_FOCUS,
                           isActive(child.href)
                             ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
                             : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -82,8 +91,7 @@ export function Sidebar() {
                         {child.label}
                       </Link>
                     ))}
-                  </div>
-                )}
+                </div>
               </div>
             );
           }
@@ -94,8 +102,10 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive(item.href) ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] font-medium transition-colors",
+                NAV_FOCUS,
                 isActive(item.href)
                   ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
                   : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"

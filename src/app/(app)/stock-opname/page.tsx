@@ -112,7 +112,6 @@ export default function StockOpnamePage() {
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Stock Opname</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">Hitung stok fisik dan bandingkan dengan stok sistem</p>
         </div>
         <Button onClick={() => setShowCreate(true)} className="shrink-0">
           <Plus className="h-4 w-4 mr-1.5" />
@@ -157,7 +156,6 @@ export default function StockOpnamePage() {
           <CardContent className="py-12 text-center">
             <ClipboardCheck className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
             <p className="font-medium">Belum ada Stock Opname</p>
-            <p className="text-sm text-muted-foreground mt-1">Klik &quot;Mulai SO Baru&quot; untuk memulai</p>
           </CardContent>
         </Card>
       ) : (

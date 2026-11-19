@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
 
 // Urutan tahap kerja yang sebenarnya (lihat pull/route.ts): stok/gudang dicek dulu, baru
@@ -193,13 +194,17 @@ export default function InputMengantarPage() {
       {/* Header */}
       <div className="flex items-start justify-between gap-6">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-2">
-            <Truck className="h-5 w-5 text-primary" /> Input Mengantar
-          </h1>
-          <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim.
-            {data?.lastPulledAt ? ` Terakhir tarik: ${fmtDate(data.lastPulledAt)}.` : ""}
-          </p>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="min-w-0 text-[22px] font-extrabold tracking-tight flex items-center gap-2">
+              <Truck className="h-5 w-5 shrink-0 text-primary" /> Input Mengantar
+            </h1>
+            <InfoTip label="Info Input Mengantar">
+              Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim.
+            </InfoTip>
+          </div>
+          {data?.lastPulledAt ? (
+            <p className="mt-0.5 text-[12px] text-muted-foreground">Terakhir tarik: {fmtDate(data.lastPulledAt)}.</p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <Link href="/input-mengantar/handler-mapping" className={buttonVariants({ variant: "outline" })}>

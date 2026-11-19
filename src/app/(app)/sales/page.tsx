@@ -27,6 +27,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { formatDate } from "@/lib/format";
+import { InfoTip } from "@/components/info-tip";
 import { toast } from "sonner";
 
 interface DailyData {
@@ -219,10 +220,10 @@ export default function SalesPage() {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Sales</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">
-            Data penjualan 14 hari terakhir
-          </p>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Sales</h1>
+            <InfoTip label="Info Sales">Data penjualan 14 hari terakhir</InfoTip>
+          </div>
         </div>
         <Button
           size="sm"

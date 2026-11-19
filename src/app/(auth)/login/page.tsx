@@ -60,9 +60,6 @@ export default function LoginPage() {
         <div className="text-center">
           <LogoMark className="mx-auto mb-4 h-14 w-14" />
           <h1 className="text-2xl font-bold text-foreground">StockPilot</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Masuk ke akun Anda
-          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { RefreshCw, Search, Store as StoreIcon } from "lucide-react";
 import { toast } from "sonner";
+import { InfoTip } from "@/components/info-tip";
 
 interface ScalevStoreRow {
   id: string;
@@ -100,10 +101,12 @@ export default function ScalevStoresSettingsPage() {
             <StoreIcon className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-[22px] font-extrabold tracking-tight">Toko Scalev</h1>
-            <p className="text-[12px] text-muted-foreground mt-0.5">
-              Toko yang <span className="font-medium text-success">aktif</span> ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
-            </p>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-[22px] font-extrabold tracking-tight">Toko Scalev</h1>
+              <InfoTip label="Info Toko Scalev">
+                Toko yang aktif ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
+              </InfoTip>
+            </div>
           </div>
         </div>
         <Button size="sm" onClick={handleSyncStores} disabled={syncingStores}>

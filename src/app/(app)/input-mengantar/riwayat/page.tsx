@@ -43,7 +43,6 @@ export default function InputMengantarRiwayatPage() {
           <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-2">
             <History className="h-5 w-5 text-primary" /> Riwayat Input Mengantar
           </h1>
-          <p className="text-[12px] text-muted-foreground">Order yang sudah terkirim, gagal, atau dihapus dari antrian kerja.</p>
         </div>
         <Link href="/input-mengantar" className={buttonVariants({ variant: "outline" })}>
           <ArrowLeft className="h-4 w-4" /> Kembali ke Antrian Kerja

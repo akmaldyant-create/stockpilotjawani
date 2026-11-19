@@ -12,6 +12,7 @@ import { ShieldCheck, Check, X, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { formatRp } from "@/lib/format";
+import { InfoTip } from "@/components/info-tip";
 
 interface POItem {
   id: string;
@@ -107,8 +108,12 @@ export default function ApprovalPage() {
           <ShieldCheck className="h-5 w-5 text-violet" />
         </div>
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Approval Pembelian</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar.</p>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Approval Pembelian</h1>
+            <InfoTip label="Info Approval Pembelian">
+              Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar.
+            </InfoTip>
+          </div>
         </div>
       </div>
 

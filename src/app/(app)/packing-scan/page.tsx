@@ -649,7 +649,6 @@ export default function PackingScanPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight">Scan Packing</h1>
-          <p className="text-[12px] text-muted-foreground">Scan barcode resi untuk catat barang keluar</p>
         </div>
         <div className="flex gap-1.5">
           <Link

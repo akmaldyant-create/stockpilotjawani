@@ -12,6 +12,7 @@ import {
 import { Upload, CheckCircle, AlertCircle, ShoppingCart, Warehouse, ArrowUpCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { parseFile, type ParseResult } from "@/lib/import-parser";
+import { InfoTip } from "@/components/info-tip";
 
 type UploadTab = "sales" | "stok" | "outflow";
 type UploadStep = "upload" | "preview" | "mapping" | "result";
@@ -397,7 +398,6 @@ export default function QuickUploadPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Quick Upload</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Import data sales, stok gudang, dan mutasi barang</p>
       </div>
 
       {/* Tab selector */}
@@ -443,7 +443,6 @@ export default function QuickUploadPage() {
                 <Card className="border-primary/30 bg-primary/5">
                   <CardContent className="py-4 text-sm">
                     <p className="font-medium text-primary mb-2">Data Sales</p>
-                    <p className="text-muted-foreground">Upload file Scalev CSV atau Shopee Excel. Sistem otomatis detect format.</p>
                     <ul className="text-xs text-muted-foreground mt-2 space-y-1">
                       <li>• <strong>Scalev</strong>: sales dari <code>confirmed_time</code></li>
                       <li>• <strong>Shopee</strong>: sales dari <code>Waktu Pembayaran</code></li>
@@ -466,8 +465,10 @@ export default function QuickUploadPage() {
             {activeTab === "stok" && (
               <Card className="border-info-border bg-info-muted/50">
                 <CardContent className="py-4 text-sm">
-                  <p className="font-medium text-info mb-2">Stok Gudang (Snapshot)</p>
-                  <p className="text-muted-foreground">Upload file stok terkini dari masing-masing gudang. Stok akan di-overwrite dengan nilai baru.</p>
+                  <p className="mb-2 flex items-center gap-1 font-medium text-info">
+                    Stok Gudang (Snapshot)
+                    <InfoTip label="Info Stok Gudang">Upload file stok terkini dari masing-masing gudang. Stok akan di-overwrite dengan nilai baru.</InfoTip>
+                  </p>
                   <ul className="text-xs text-muted-foreground mt-2 space-y-1">
                     <li>• Kolom: <code>SKU</code> + <code>Gudang</code> + <code>Stock Sekarang</code></li>
                     <li>• Atau: <code>SKU</code> + <code>stock_kediri</code> + <code>stock_bogor</code> + <code>stock_depok</code></li>
@@ -479,8 +480,12 @@ export default function QuickUploadPage() {
               <>
               <Card className="border-danger-border bg-danger-muted/50">
                 <CardContent className="py-4 text-sm">
-                  <p className="font-medium text-danger mb-2">Barang Keluar (Shipped)</p>
-                  <p className="text-muted-foreground">Upload Shopee Excel atau Data Mengantar. <strong>Scalev tidak bisa dipakai</strong> untuk Barang Keluar — Scalev = sumber sales.</p>
+                  <p className="mb-2 flex items-center gap-1 font-medium text-danger">
+                    Barang Keluar (Shipped)
+                    <InfoTip label="Info Barang Keluar">
+                      Upload Shopee Excel atau Data Mengantar. <strong>Scalev tidak bisa dipakai</strong> untuk Barang Keluar — Scalev = sumber sales.
+                    </InfoTip>
+                  </p>
                   <div className="flex items-center gap-2 mt-3 p-2 rounded-md bg-card border">
                     <button
                       onClick={() => setPendingScan(!pendingScan)}

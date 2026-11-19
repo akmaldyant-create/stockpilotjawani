@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -173,7 +175,7 @@ export default function InventoryPage() {
     } catch {
       if (requestId !== requestIdRef.current) return;
       setRefreshError(true);
-      if (manual) toast.error("Stok gagal dimuat ulang. Periksa koneksi lalu tekan Muat ulang.", errorToastOptions);
+      if (manual) toast.error("Stok gagal dimuat ulang. Periksa koneksi lalu coba muat ulang.", errorToastOptions);
     } finally {
       if (manual) refreshingRef.current = false;
       if (requestId !== requestIdRef.current) return;
@@ -249,7 +251,6 @@ export default function InventoryPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
-          <p className="text-[12px] text-muted-foreground mt-0.5">Stok per gudang</p>
         </div>
         {session?.user && !isStockViewer && <div className="flex items-center gap-2">
           <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>
@@ -294,22 +295,34 @@ export default function InventoryPage() {
           <option value="all">Semua gudang</option>
           {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
         </select>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-disabled={refreshing || undefined}
-          aria-busy={refreshing || undefined}
-          className="h-8 text-[11px] aria-disabled:opacity-60"
-          onClick={() => { if (!refreshing) void fetchInventory(true); }}
-        >
-          {refreshing ? (
-            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          ) : (
-            <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-          )}
-          {refreshing ? "Memproses…" : "Muat ulang"}
-        </Button>
+        <div className="basis-full h-0 sm:hidden" aria-hidden="true" />
+        <Tooltip>
+          <TooltipTrigger
+            type="button"
+            aria-label="Muat ulang stok"
+            aria-disabled={refreshing || undefined}
+            aria-busy={refreshing || undefined}
+            onClick={() => { if (!refreshing) void fetchInventory(true); }}
+            className={cn(
+              buttonVariants({
+                variant: "outline",
+                size: "icon",
+                className: "size-8 max-md:min-h-8 max-md:min-w-8 aria-disabled:opacity-60",
+              }),
+              "relative max-md:before:absolute max-md:before:top-1/2 max-md:before:left-1/2 max-md:before:size-11 max-md:before:-translate-x-1/2 max-md:before:-translate-y-1/2 max-md:before:content-['']"
+            )}
+          >
+            {refreshing ? (
+              <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            )}
+          </TooltipTrigger>
+          <TooltipContent>Muat ulang</TooltipContent>
+        </Tooltip>
+        <span className="sr-only" role="status" aria-live="polite">
+          {refreshing ? "Memuat ulang stok" : ""}
+        </span>
         {!(refreshError && items.length === 0) && (
           <span className="text-[11px] text-muted-foreground tabular-nums">{items.length} produk</span>
         )}
@@ -322,12 +335,12 @@ export default function InventoryPage() {
 
       {refreshError && items.length > 0 && (
         <div role="alert" className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[11px] text-warning">
-          Pembaruan stok gagal. Data sebelumnya tetap ditampilkan. Periksa koneksi lalu tekan Muat ulang.
+          Pembaruan stok gagal. Data sebelumnya tetap ditampilkan. Periksa koneksi lalu coba muat ulang.
         </div>
       )}
       {refreshError && items.length === 0 && !loading && (
         <div role="alert" className="rounded-xl border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
-          Stok belum bisa dimuat. Periksa koneksi lalu tekan Muat ulang.
+          Stok belum bisa dimuat. Periksa koneksi lalu coba muat ulang.
         </div>
       )}
 
@@ -373,7 +386,7 @@ export default function InventoryPage() {
                 </InventoryMessageRow>
               ) : refreshError && sorted.length === 0 ? (
                 <InventoryMessageRow className="text-center py-8 text-[12px] text-warning">
-                  Stok belum bisa dimuat. Periksa koneksi lalu tekan Muat ulang.
+                  Stok belum bisa dimuat. Periksa koneksi lalu coba muat ulang.
                 </InventoryMessageRow>
               ) : sorted.length === 0 ? (
                 <InventoryMessageRow className="py-8 text-center">

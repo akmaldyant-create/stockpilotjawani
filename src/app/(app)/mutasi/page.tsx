@@ -249,7 +249,6 @@ export default function MutasiPage() {
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
       <div>
         <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Mutasi Stok</h1>
-        <p className="text-[12px] text-muted-foreground mt-0.5">Barang masuk dan keluar per gudang</p>
       </div>
 
       {/* Summary cards */}

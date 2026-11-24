@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check:arch": "node scripts/check-arch.mjs",
-    "test": "tsx --test src/**/*.test.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
     "postinstall": "prisma generate"
   },
   "prisma": {

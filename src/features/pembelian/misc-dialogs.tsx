@@ -82,7 +82,7 @@ export function EditSupplierDialog({ supplier, onClose, onSaved }: EditSupplierD
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Opsional" />
           </div>
           <div className="flex gap-2 pt-2">
-            <Button onClick={handleSave} disabled={submitting || !name} className="flex-1">
+            <Button onClick={handleSave} disabled={submitting || !name.trim()} className="flex-1">
               {submitting ? "Menyimpan..." : "Simpan"}
             </Button>
             <Button variant="outline" onClick={onClose}>Batal</Button>
@@ -130,11 +130,9 @@ export function BuyLinksDialog({ product, onClose, onCountChange }: BuyLinksDial
       });
       if (!res.ok) throw new Error();
       const link = await res.json();
-      setLinks((prev) => {
-        const next = [link, ...prev];
-        onCountChange(product.id, next.length);
-        return next;
-      });
+      const nextCount = links.length + 1;
+      setLinks((prev) => [link, ...prev]);
+      onCountChange(product.id, nextCount);
       setNewLabel("");
       setNewUrl("");
       toast.success("Link ditambahkan");
@@ -145,12 +143,11 @@ export function BuyLinksDialog({ product, onClose, onCountChange }: BuyLinksDial
 
   async function deleteBuyLink(linkId: string) {
     try {
-      await fetch(`/api/products/${product.id}/buy-links?linkId=${linkId}`, { method: "DELETE" });
-      setLinks((prev) => {
-        const next = prev.filter((l) => l.id !== linkId);
-        onCountChange(product.id, next.length);
-        return next;
-      });
+      const res = await fetch(`/api/products/${product.id}/buy-links?linkId=${linkId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      const nextCount = Math.max(0, links.length - 1);
+      setLinks((prev) => prev.filter((l) => l.id !== linkId));
+      onCountChange(product.id, nextCount);
     } catch {
       toast.error("Gagal menghapus");
     }
@@ -233,6 +230,26 @@ interface ResiDialogProps {
 
 export function ResiDialog({ po, onClose, onSaved }: ResiDialogProps) {
   const [draft, setDraft] = useState(po.trackingNo ?? "");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSaveResi() {
+    if (!draft.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/purchase-orders/${po.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trackingNo: draft.trim() }),
+      });
+      if (!res.ok) { toast.error("Gagal simpan resi"); return; }
+      toast.success("Resi disimpan");
+      onSaved();
+    } catch {
+      toast.error("Gagal simpan resi");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
@@ -241,21 +258,9 @@ export function ResiDialog({ po, onClose, onSaved }: ResiDialogProps) {
         <p className="mt-2 text-[13px] text-muted-foreground">Khusus order WA yang sudah dibayar.</p>
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Nomor resi" className="mt-3 h-9" />
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Tutup</Button>
-          <Button
-            disabled={!draft.trim()}
-            onClick={async () => {
-              const res = await fetch(`/api/purchase-orders/${po.id}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ trackingNo: draft.trim() }),
-              });
-              if (!res.ok) { toast.error("Gagal simpan resi"); return; }
-              toast.success("Resi disimpan");
-              onSaved();
-            }}
-          >
-            Simpan resi
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>Tutup</Button>
+          <Button disabled={!draft.trim() || submitting} onClick={() => void handleSaveResi()}>
+            {submitting ? "Menyimpan..." : "Simpan resi"}
           </Button>
         </div>
       </div>

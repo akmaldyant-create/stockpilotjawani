@@ -41,7 +41,8 @@ Instruksi ini berlaku untuk seluruh repository. Tujuannya menjaga perubahan keci
 
 ## Verifikasi dan definition of done
 
-- Mulai dari test paling sempit, lalu jalankan `npx tsc --noEmit`, `npm run lint`, `npm test`, dan `npm run build` sesuai risiko perubahan.
+- Baca `docs/ARCHITECTURE.md` sebelum menambah halaman, endpoint API, atau logika bisnis baru; jaga file non-test ≤ 450 baris dan ikuti batas layer.
+- Mulai dari test paling sempit, lalu jalankan `npm run check:arch`, `npx tsc --noEmit`, `npm run lint`, `npm test`, dan `npm run build` sesuai risiko perubahan.
 - Untuk auth/inventory, uji happy path, tanpa login, role salah, gudang salah, stok nol/minus, request langsung ke endpoint tulis, dan kegagalan refresh.
 - Perubahan UI wajib dirender dan dilihat pada desktop: loading, data, kosong, error, filter, scroll, dan kontrol yang harus tersembunyi. DOM atau typecheck saja bukan bukti visual.
 - Setelah deployment, ulangi readback pada URL deployment dan cocokkan sampel penting dengan API/database. Jangan menyebut `live` tanpa bukti ini.

@@ -52,7 +52,9 @@ Kediri, Bogor, Depok
 - Upload routes di `src/app/api/upload/` (scalev, shopee, mengantar, gudang, sales)
 
 ## Conventions
-- API routes: Next.js App Router (`src/app/api/`)
-- Pages: `src/app/(app)/` (authenticated), `src/app/(auth)/` (public)
-- Components: `src/components/`
+- Baca `docs/ARCHITECTURE.md` untuk peta layer (`src/app/`, `src/features/`, `src/domains/`, `src/lib/`) dan batas ukuran file (≤ 450 baris).
+- Jalankan `npm run check:arch` untuk memastikan tidak ada pelanggaran layer, circular dependency, atau file yang membengkak.
+- API routes: Next.js App Router (`src/app/api/`) — adapter HTTP tipis
+- Pages: `src/app/(app)/` (authenticated), `src/app/(auth)/` (public) — entry halaman tipis
+- Feature UI: `src/features/<fitur>/`; Domain logic: `src/domains/<domain>/`; Shared UI: `src/components/`
 - File naming: kebab-case for files, PascalCase for components

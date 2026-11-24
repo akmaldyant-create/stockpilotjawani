@@ -1,7 +1,6 @@
 {
   "note": "Ratchet baseline untuk file legacy > 450 baris. Jangan menambah file baru atau menaikkan angka maxLines. Hapus entri setelah file selesai dipecah hingga <= 450 baris.",
   "maxLines": {
-    "src/app/(app)/mapping/page.tsx": 1775,
     "src/app/(app)/packing-scan/(scan)/page.tsx": 1034,
     "src/components/input-mengantar/bucket-table.tsx": 964,
     "src/app/(app)/upload/page.tsx": 856,

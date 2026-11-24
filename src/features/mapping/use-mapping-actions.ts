@@ -231,39 +231,44 @@ export function useMappingActions(
 
   async function deleteMapping(id: string, itemName: string) {
     try {
-      await fetch(`/api/scalev-mapping/${id}`, { method: "DELETE" });
-      setMappings((prev) => {
-        const updated = prev.filter((m) => m.id !== id);
-        if (!updated.some((m) => m.itemName === itemName)) {
-          setUnmatchedItems((p) => [...p, itemName]);
-        }
-        return updated;
-      });
+      const res = await fetch(`/api/scalev-mapping/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      const remaining = mappings.filter((m) => m.id !== id);
+      setMappings(remaining);
+      if (!remaining.some((m) => m.itemName === itemName)) {
+        setUnmatchedItems((p) => (p.includes(itemName) ? p : [...p, itemName]));
+      }
       toast.success("Mapping dihapus");
       await refreshData();
     } catch { toast.error("Gagal menghapus"); }
   }
 
   async function editMapping(itemName: string) {
-    setReplacedItemNames((prev) => new Set(prev).add(itemName));
     const existing = mappings.filter((m) => m.itemName === itemName);
     const existingVariantId = existing.find((m) => m.scalevVariantUniqueId)?.scalevVariantUniqueId ?? null;
-    setStaged((prev) => ({
-      ...prev,
-      [itemName]: existing.map((m) => ({
-        productId: m.productId, sku: m.product.sku, name: m.product.name, qtyPerOrder: m.qtyPerOrder,
-      })),
-    }));
-    for (const m of existing) {
-      await fetch(`/api/scalev-mapping/${m.id}`, { method: "DELETE" }).catch(() => {});
+    try {
+      for (const m of existing) {
+        const res = await fetch(`/api/scalev-mapping/${m.id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error();
+      }
+      setReplacedItemNames((prev) => new Set(prev).add(itemName));
+      setStaged((prev) => ({
+        ...prev,
+        [itemName]: existing.map((m) => ({
+          productId: m.productId, sku: m.product.sku, name: m.product.name, qtyPerOrder: m.qtyPerOrder,
+        })),
+      }));
+      setMappings((prev) => prev.filter((m) => m.itemName !== itemName));
+      setUnmatchedItems((prev) => (prev.includes(itemName) ? prev : [...prev, itemName]));
+      if (existingVariantId) setUnmatchedVariantIds((prev) => ({ ...prev, [itemName]: existingVariantId }));
+      setSearch(itemName);
+      setTab("unmapped");
+      toast.success(`"${itemName}" siap di-edit — ubah lalu klik Simpan`);
+      await fetchSummary();
+    } catch {
+      toast.error("Gagal mengedit mapping");
+      await refreshData();
     }
-    setMappings((prev) => prev.filter((m) => m.itemName !== itemName));
-    setUnmatchedItems((prev) => (prev.includes(itemName) ? prev : [...prev, itemName]));
-    if (existingVariantId) setUnmatchedVariantIds((prev) => ({ ...prev, [itemName]: existingVariantId }));
-    setSearch(itemName);
-    setTab("unmapped");
-    toast.success(`"${itemName}" siap di-edit — ubah lalu klik Simpan`);
-    await fetchSummary();
   }
 
   async function saveGudangMapping(gudangSku: string, productId: string) {
@@ -288,7 +293,8 @@ export function useMappingActions(
 
   async function deleteGudangMapping(id: string, gudangSku: string) {
     try {
-      await fetch(`/api/gudang-mapping/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/gudang-mapping/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
       setGudangMappings((prev) => prev.filter((m) => m.id !== id));
       setUnmatchedGudangItems((prev) => [...prev, gudangSku]);
       toast.success("Mapping dihapus — dikembalikan ke Belum Mapping");
@@ -298,7 +304,8 @@ export function useMappingActions(
 
   async function editGudangMapping(id: string, gudangSku: string) {
     try {
-      await fetch(`/api/gudang-mapping/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/gudang-mapping/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
       setGudangMappings((prev) => prev.filter((m) => m.id !== id));
       setUnmatchedGudangItems((prev) => (prev.includes(gudangSku) ? prev : [...prev, gudangSku]));
       setSearch(gudangSku);
@@ -365,7 +372,8 @@ export function useMappingActions(
 
   async function deleteShopeeMapping(id: string, skuInduk: string, namaVariasi: string) {
     try {
-      await fetch(`/api/shopee-mapping/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/shopee-mapping/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
       setShopeeMappings((prev) => prev.filter((m) => m.id !== id));
       setUnmatchedShopeeItems((prev) => [...prev, { skuInduk, namaVariasi }]);
       toast.success("Mapping dihapus — dikembalikan ke Belum Mapping");
@@ -376,25 +384,31 @@ export function useMappingActions(
   async function editShopeeMapping(_id: string, skuInduk: string, namaVariasi: string) {
     const key = `${skuInduk}|${namaVariasi}`;
     const existing = shopeeMappings.filter((m) => m.skuInduk === skuInduk && m.namaVariasi === namaVariasi);
-    setShopeeStaged((prev) => ({
-      ...prev,
-      [key]: existing.map((m) => ({
-        productId: m.productId, sku: m.product.sku, name: m.product.name,
-        qtyPerOrder: m.qtyPerOrder, warehouseId: m.warehouseId, warehouseName: m.warehouse?.name || null,
-      })),
-    }));
-    for (const m of existing) {
-      await fetch(`/api/shopee-mapping/${m.id}`, { method: "DELETE" }).catch(() => {});
+    try {
+      for (const m of existing) {
+        const res = await fetch(`/api/shopee-mapping/${m.id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error();
+      }
+      setShopeeStaged((prev) => ({
+        ...prev,
+        [key]: existing.map((m) => ({
+          productId: m.productId, sku: m.product.sku, name: m.product.name,
+          qtyPerOrder: m.qtyPerOrder, warehouseId: m.warehouseId, warehouseName: m.warehouse?.name || null,
+        })),
+      }));
+      setShopeeMappings((prev) => prev.filter((m) => !(m.skuInduk === skuInduk && m.namaVariasi === namaVariasi)));
+      setUnmatchedShopeeItems((prev) =>
+        prev.some((u) => u.skuInduk === skuInduk && u.namaVariasi === namaVariasi) ? prev : [...prev, { skuInduk, namaVariasi }]
+      );
+      setShopeeWarehouseInputs((prev) => ({ ...prev, [key]: existing[0]?.warehouseId || "__scan__" }));
+      setSearch(skuInduk);
+      setTab("unmapped");
+      toast.success(`"${skuInduk} — ${namaVariasi || "-"}" siap di-edit — ubah lalu klik Simpan`);
+      await fetchSummary();
+    } catch {
+      toast.error("Gagal mengedit mapping");
+      await refreshData();
     }
-    setShopeeMappings((prev) => prev.filter((m) => !(m.skuInduk === skuInduk && m.namaVariasi === namaVariasi)));
-    setUnmatchedShopeeItems((prev) =>
-      prev.some((u) => u.skuInduk === skuInduk && u.namaVariasi === namaVariasi) ? prev : [...prev, { skuInduk, namaVariasi }]
-    );
-    setShopeeWarehouseInputs((prev) => ({ ...prev, [key]: existing[0]?.warehouseId || "__scan__" }));
-    setSearch(skuInduk);
-    setTab("unmapped");
-    toast.success(`"${skuInduk} — ${namaVariasi || "-"}" siap di-edit — ubah lalu klik Simpan`);
-    await fetchSummary();
   }
 
   return {

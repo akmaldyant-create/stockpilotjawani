@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { parseFile } from "@/lib/import-parser";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -53,7 +53,10 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
     setSummary(payload as MappingSummary);
   }, []);
 
+  const fetchSeqRef = useRef(0);
+
   const fetchData = useCallback(async () => {
+    const reqId = ++fetchSeqRef.current;
     setLoading(true);
     setLoadError(null);
     try {
@@ -77,6 +80,7 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
       if (debouncedSearch) query.set("search", debouncedSearch);
       const response = await fetch(`/api/mapping?${query}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
+      if (reqId !== fetchSeqRef.current) return;
       if (!response.ok) throw new Error(payload.error ?? "Gagal mengambil data mapping");
 
       const nextMeta = payload.pagination as PageMeta;
@@ -116,11 +120,12 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
         }
       }
     } catch (error) {
+      if (reqId !== fetchSeqRef.current) return;
       const message = error instanceof Error ? error.message : "Gagal memuat data";
       setLoadError(message);
       toast.error(message);
     }
-    setLoading(false);
+    if (reqId === fetchSeqRef.current) setLoading(false);
   }, [channel, tab, page, debouncedSearch, uploadedUnmatched]);
 
   const refreshData = useCallback(async () => {

@@ -172,7 +172,11 @@ export default function MappingPage() {
           onCreated={(itemName, newProduct) => {
             data.setProducts((prev) => [...prev, newProduct]);
             setAddDialog(null);
-            actions.stageProduct(itemName, newProduct);
+            if (data.channel === "gudang") {
+              void actions.saveGudangMapping(itemName, newProduct.id);
+            } else {
+              actions.stageProduct(itemName, newProduct);
+            }
           }}
         />
       )}

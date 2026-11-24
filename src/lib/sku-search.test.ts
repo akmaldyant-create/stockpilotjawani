@@ -310,11 +310,15 @@ test("subquery rata-rata pembelian dipakai bersama dan tidak disalin ulang", () 
   const filtered = flattenSql(filteredQuery.strings, filteredQuery.values);
   assert.match(filtered, /AND poi\."productId" IN \(SELECT id FROM matched\)/);
 
-  const route = readFileSync(new URL("../app/api/products/route.ts", import.meta.url), "utf8");
+  const productSources = [
+    readFileSync(new URL("../app/api/products/route.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../domains/products/catalog.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../domains/products/ads-reporting.ts", import.meta.url), "utf8"),
+  ].join("\n");
   const hpp = readFileSync(new URL("./hpp.ts", import.meta.url), "utf8");
-  assert.equal(route.match(/purchaseAvgHppSubquery\(/g)?.length, 3);
+  assert.equal(productSources.match(/purchaseAvgHppSubquery\(/g)?.length, 3);
   assert.equal(hpp.match(/purchaseAvgHppSubquery\(/g)?.length, 1);
-  assert.doesNotMatch(route, /AS avg_hpp/);
+  assert.doesNotMatch(productSources, /AS avg_hpp/);
   assert.doesNotMatch(hpp, /AS avg_hpp/);
 });
 

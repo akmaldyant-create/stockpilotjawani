@@ -52,9 +52,9 @@ test("bearer token read-only menolak asOf invalid atau ganda sebelum query datab
 });
 
 test("jalur historical reporting hanya memuat operasi baca", () => {
-  const source = readFileSync(new URL("../app/api/products/route.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../domains/products/ads-reporting.ts", import.meta.url), "utf8");
   const start = source.indexOf("async function getHistoricalAdsReportingCosts");
-  const end = source.indexOf("async function getAdsReportingCosts", start);
+  const end = source.indexOf("export async function getAdsReportingCosts", start);
   assert.ok(start >= 0 && end > start);
   const historicalRoute = source.slice(start, end);
   assert.doesNotMatch(historicalRoute, /\b(?:INSERT|UPDATE|DELETE|UPSERT|MERGE|CALL)\b/i);

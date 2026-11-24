@@ -83,8 +83,11 @@ export function usePembelianData(isFinance: boolean) {
     } catch { /* ignore */ }
   }, [dateFrom, dateTo, debouncedSearch, warehouseFilter]);
 
+  const ordersSeqRef = useRef(0);
+
   const fetchOrders = useCallback(async () => {
     if (tab !== "sudah-beli" && tab !== "diterima") return;
+    const reqId = ++ordersSeqRef.current;
     setOrdersLoading(true);
     try {
       const statuses =
@@ -104,14 +107,15 @@ export function usePembelianData(isFinance: boolean) {
       if (tab === "sudah-beli" && warehouseFilter) params.set("warehouseId", warehouseFilter);
       const res = await fetchWithRetry(`/api/purchase-orders?${params}`);
       const data = await res.json();
+      if (reqId !== ordersSeqRef.current) return;
       if (data && Array.isArray(data.data)) {
         setOrders(data.data);
         setOrdersTotalPages(data.totalPages ?? 1);
       }
     } catch {
-      toast.error("Gagal memuat PO");
+      if (reqId === ordersSeqRef.current) toast.error("Gagal memuat PO");
     }
-    setOrdersLoading(false);
+    if (reqId === ordersSeqRef.current) setOrdersLoading(false);
   }, [tab, ordersPage, dateFrom, dateTo, debouncedSearch, activeStatusFilter, warehouseFilter]);
 
   const fetchData = useCallback(async () => {

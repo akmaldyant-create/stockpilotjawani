@@ -177,23 +177,29 @@ export async function lookupAndIngestMengantarReturn(
   }
 
   if (!order) return { type: "empty" };
+
+  const warehouseName = parseOriginToWarehouse(order.SHIPPER_NAME ?? "");
+  const warehouses = await db.warehouse.findMany({ where: { isActive: true } });
+  const warehouseId = warehouseName ? warehouses.find((row) => row.name === warehouseName)?.id : undefined;
+  // Status/pod kurir hanya untuk gudang yang boleh diakses. Gudang lain tetap 404 generik.
+  if (warehouseId && !canAccessWarehouse(access, warehouseId)) return { type: "forbidden" };
+
   if (!isReturnAtWarehouse(order)) {
+    if (!warehouseId) {
+      return { type: "not_rts", error: "Status Mengantar untuk resi ini belum tercatat retur sampai gudang." };
+    }
     return {
       type: "not_rts",
       error: `Status Mengantar untuk resi ini masih '${order.status ?? "-"}' (pod: ${order.pod_code ?? "-"}), belum tercatat retur sampai gudang.`,
     };
   }
 
-  const warehouseName = parseOriginToWarehouse(order.SHIPPER_NAME ?? "");
-  const warehouses = await db.warehouse.findMany({ where: { isActive: true } });
-  const warehouseId = warehouseName ? warehouses.find((row) => row.name === warehouseName)?.id : undefined;
   if (!warehouseId) {
     return {
       type: "unmapped_warehouse",
       error: "Gudang asal Mengantar untuk resi ini tidak dikenali. Retur belum dicatat.",
     };
   }
-  if (!canAccessWarehouse(access, warehouseId)) return { type: "forbidden" };
 
   const mappings = await db.scalevMapping.findMany({
     include: { product: { select: { id: true, sku: true } } },
@@ -259,6 +265,9 @@ export async function resolveReturnLookup(args: {
 
   const order = await db.outboundOrder.findUnique({ where: { resi }, include: PENDING_INCLUDE });
   if (order && order.channel !== "mengantar") return outboundResult(order, args.access);
+  if (order?.channel === "mengantar" && (!order.warehouseId || !canAccessWarehouse(args.access, order.warehouseId))) {
+    return { status: 404, body: { error: "Resi tidak ditemukan" } };
+  }
 
   const inputMengantar = order
     ? null

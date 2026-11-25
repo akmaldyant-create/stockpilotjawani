@@ -131,6 +131,48 @@ test("status Mengantar yang belum sampai gudang mengembalikan 409 tanpa PendingR
   assert.match(String(result.body.error), /belum tercatat retur sampai gudang/);
 });
 
+test("gudang lain tidak melihat status Mengantar dan tidak memicu lookup", async () => {
+  const bogor: AccessSession = { ...owner, role: "WAREHOUSE_STAFF", warehouseId: "wh-bogor" };
+  let called = 0;
+  const known = await resolveReturnLookup({
+    resiRaw: "3572032600702802",
+    access: bogor,
+    env: { apiKey: SECRET, baseUrl: BASE },
+    db: lookupDb({
+      order: {
+        resi: "3572032600702802",
+        channel: "mengantar",
+        status: "SCANNED",
+        warehouseId: "wh-kediri",
+        scannedAt: null,
+        warehouse: { name: "Kediri" },
+        items: [],
+      },
+    }),
+    fetchImpl: async () => {
+      called += 1;
+      return fetchJson({ data: [] });
+    },
+  });
+  const probed = await resolveReturnLookup({
+    resiRaw: "3572032600702802",
+    access: bogor,
+    env: { apiKey: SECRET, baseUrl: BASE },
+    db: lookupDb(),
+    fetchImpl: async () => fetchJson({
+      success: true,
+      data: [mengantarOrder({ cnote_no: "3572032600702802", status: "active", pod_code: "CR1" })],
+    }),
+  });
+
+  assert.equal(called, 0);
+  assert.equal(known.status, 404);
+  assert.equal(known.body.error, "Resi tidak ditemukan");
+  assert.equal(probed.status, 404);
+  assert.equal(JSON.stringify(probed.body).includes("active"), false);
+  assert.equal(JSON.stringify(probed.body).includes("CR1"), false);
+});
+
 test("resi Shopee tidak memanggil API Mengantar", async () => {
   let called = 0;
   const result = await resolveReturnLookup({

@@ -16,6 +16,8 @@
 //   `page` diabaikan API begitu `cursor` dikirim. Tanpa courier, page×size tidak boleh
 //   melewati 1500 (page 16 × size 100 ditolak 400). Kalau response tidak punya
 //   `nextCursor`, fallback memecah dateRange supaya tiap pecahan di bawah 15 halaman.
+//   dateRange opsional: tanpa start+end, list category mengembalikan order non-arsip
+//   (~6 bulan). Fallback pecahan tanggal tanpa rentang memakai 180 hari terakhir.
 
 export const MENGANTAR_MAX_PAGE_SIZE = 100;
 export const MENGANTAR_DEFAULT_PAGE_SIZE = 50;
@@ -27,6 +29,7 @@ const RETRY_ATTEMPTS = 3;
 // 14 × 100 = 1400, di bawah 15 halaman × 100 dan di bawah plafon page×size 1500.
 const OFFSET_PAGE_CAP = 14;
 const MIN_WINDOW_MS = 1000;
+const NO_CURSOR_WINDOW_MS = 180 * 24 * 60 * 60 * 1000;
 
 export type FetchStoppedBy = "empty" | "deadline" | "maxpages" | "error";
 export type MengantarFetchStrategy = "cursor" | "window";
@@ -51,8 +54,8 @@ export interface MengantarFetchOpts {
   baseUrl: string;
   apiKey: string;
   category: string;
-  startDate: Date;
-  endDate: Date;
+  startDate?: Date;
+  endDate?: Date;
   size?: number;
   deadlineMs?: number;
   maxPages?: number;
@@ -118,20 +121,29 @@ function pastDeadline(state: { t0: number; deadlineMs: number }): boolean {
 
 function orderUrl(
   state: Pick<RunState<{ _id?: string }>, "baseUrl" | "apiKey" | "category" | "size">,
-  range: { start: Date; end: Date },
+  range: { start?: Date; end?: Date },
   paging: { page?: number; cursor?: string },
 ): string {
   // new URL() me-strip whitespace/newline nyasar di baseUrl/apiKey (env kadang ada trailing \n).
   const url = new URL(`${state.baseUrl}/api/public/${state.apiKey}/order`);
   url.searchParams.set("category", state.category);
   url.searchParams.set("size", String(state.size));
-  url.searchParams.set("dateRange", JSON.stringify({
-    startDate: range.start.toISOString(),
-    endDate: range.end.toISOString(),
-  }));
+  if (range.start && range.end) {
+    url.searchParams.set("dateRange", JSON.stringify({
+      startDate: range.start.toISOString(),
+      endDate: range.end.toISOString(),
+    }));
+  }
   if (paging.cursor) url.searchParams.set("cursor", paging.cursor);
   else if (paging.page != null) url.searchParams.set("page", String(paging.page));
   return url.toString();
+}
+
+function resolveWindowRange(start?: Date, end?: Date): { start: Date; end: Date } {
+  if (start && end) return { start, end };
+  const resolvedEnd = end ?? new Date();
+  const resolvedStart = start ?? new Date(resolvedEnd.getTime() - NO_CURSOR_WINDOW_MS);
+  return { start: resolvedStart, end: resolvedEnd };
 }
 
 function absorb<T extends { _id?: string }>(state: RunState<T>, data: unknown[]): void {
@@ -200,8 +212,8 @@ async function pullPage<T extends { _id?: string }>(
 async function followCursor<T extends { _id?: string }>(
   state: RunState<T>,
   initialCursor: string,
-  start: Date,
-  end: Date,
+  start?: Date,
+  end?: Date,
 ): Promise<void> {
   let cursor = initialCursor;
   const seenCursors = new Set<string>();
@@ -316,7 +328,8 @@ export async function fetchAllMengantarPages<T extends { _id?: string }>(
           state.stoppedBy = "empty";
         } else {
           strategy = "window";
-          await fetchWindow(state, opts.startDate, opts.endDate);
+          const windowRange = resolveWindowRange(opts.startDate, opts.endDate);
+          await fetchWindow(state, windowRange.start, windowRange.end);
         }
       }
     }

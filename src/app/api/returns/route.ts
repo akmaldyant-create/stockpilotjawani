@@ -7,6 +7,7 @@ import {
   getMengantarClaimStatusLabel,
   getMengantarClaimStatusSortRank,
 } from "@/lib/mengantar-claim-status";
+import { findStoredResi, foldedResiEquals, normalizeResi, warehouseForKnownResi } from "@/lib/rts-courier-rules";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       channel?: string;
     };
 
-    const resi = (body.resi ?? "").trim();
+    let resi = normalizeResi(body.resi ?? "");
     const condition = body.condition;
     const packedByName = (body.packedByName ?? "").trim() || null;
     const notes = (body.notes ?? "").trim() || null;
@@ -52,10 +53,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Reject double-scan (universal): resi yang sudah ada di ReturnLog tidak boleh dipindai 2x.
-    const existingLog = await prisma.returnLog.findUnique({
-      where: { resi },
-      select: { id: true },
-    });
+    const existingLog = await findStoredResi(
+      resi,
+      () => prisma.returnLog.findUnique({ where: { resi }, select: { id: true } }),
+      () => prisma.returnLog.findFirst({
+        where: { resi: foldedResiEquals(resi) },
+        select: { id: true },
+      }),
+    );
     if (existingLog) {
       return NextResponse.json(
         { error: "Resi sudah pernah di-scan retur, tidak boleh dipindai dua kali" },
@@ -64,19 +69,41 @@ export async function POST(request: NextRequest) {
     }
 
     // Resolve warehouse/channel via lookup (PendingReturn dulu, OutboundOrder fallback).
-    const pending = await prisma.pendingReturn.findUnique({
-      where: { resi },
-      select: { id: true, warehouseId: true, channel: true, receivedAt: true },
-    });
+    const pending = await findStoredResi(
+      resi,
+      () => prisma.pendingReturn.findUnique({
+        where: { resi },
+        select: { id: true, resi: true, warehouseId: true, channel: true, receivedAt: true },
+      }),
+      () => prisma.pendingReturn.findFirst({
+        where: { resi: foldedResiEquals(resi) },
+        select: { id: true, resi: true, warehouseId: true, channel: true, receivedAt: true },
+      }),
+    );
+    if (pending) {
+      if (!canAccessWarehouse(access, pending.warehouseId)) {
+        return NextResponse.json({ error: "Resi tidak ditemukan" }, { status: 404 });
+      }
+      resi = pending.resi;
+    }
+    ({ warehouseId, channel } = warehouseForKnownResi(warehouseId, channel, pending));
     if (!warehouseId || !channel) {
       if (pending) {
         warehouseId = warehouseId ?? pending.warehouseId;
         channel = channel ?? pending.channel;
       } else {
-        const order = await prisma.outboundOrder.findUnique({
-          where: { resi },
-          select: { warehouseId: true, channel: true },
-        });
+        const order = await findStoredResi(
+          resi,
+          () => prisma.outboundOrder.findUnique({
+            where: { resi },
+            select: { resi: true, warehouseId: true, channel: true },
+          }),
+          () => prisma.outboundOrder.findFirst({
+            where: { resi: foldedResiEquals(resi) },
+            select: { resi: true, warehouseId: true, channel: true },
+          }),
+        );
+        if (order) resi = order.resi;
         if (!order) {
           return NextResponse.json({ error: "Resi tidak ditemukan & warehouse/channel tidak disertakan" }, { status: 404 });
         }

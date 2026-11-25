@@ -247,6 +247,25 @@ test("jejak InputMengantar tanpa outbound tetap 409 kalau API kosong", async () 
   assert.match(String(result.body.error), /tidak ditemukan di Mengantar/);
 });
 
+test("jejak InputMengantar beda kapital tetap 409 kalau API kosong", async () => {
+  const db = lookupDb();
+  db.inputMengantarOrder.findFirst = async (args) => {
+    if (typeof args.where.resi === "string") return null;
+    return { id: "imo-case" };
+  };
+  const result = await resolveReturnLookup({
+    resiRaw: "spxid1",
+    access: owner,
+    env: { apiKey: SECRET, baseUrl: BASE },
+    db,
+    fetchImpl: async () => fetchJson({ success: true, data: [] }),
+  });
+
+  assert.equal(result.status, 409);
+  assert.equal(result.body.source, undefined);
+  assert.match(String(result.body.error), /tidak ditemukan di Mengantar/);
+});
+
 test("resi Shopee tidak memanggil API Mengantar", async () => {
   let called = 0;
   const result = await resolveReturnLookup({

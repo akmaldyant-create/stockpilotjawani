@@ -75,7 +75,10 @@ export interface ReturnLookupDb {
     }) => Promise<OutboundLookupRow | null>;
   };
   inputMengantarOrder: {
-    findFirst: (args: { where: { resi: string }; select: { id: true } }) => Promise<{ id: string } | null>;
+    findFirst: (args: {
+      where: { resi: string | { equals: string; mode: "insensitive" } };
+      select: { id: true };
+    }) => Promise<{ id: string } | null>;
   };
   scalevMapping: {
     findMany: (args: unknown) => Promise<{ itemName: string; qtyPerOrder: number; product: { id: string } }[]>;
@@ -302,7 +305,14 @@ export async function resolveReturnLookup(args: {
 
   const inputMengantar = order
     ? null
-    : await db.inputMengantarOrder.findFirst({ where: { resi }, select: { id: true } });
+    : await findStoredResi(
+      resi,
+      () => db.inputMengantarOrder.findFirst({ where: { resi }, select: { id: true } }),
+      () => db.inputMengantarOrder.findFirst({
+        where: { resi: { equals: resi, mode: "insensitive" } },
+        select: { id: true },
+      }),
+    );
   const mengantarCandidate = order?.channel === "mengantar" || inputMengantar != null || !order;
   const apiKey = args.env?.apiKey ?? process.env.MENGANTAR_API_KEY;
   const baseUrl = args.env?.baseUrl ?? process.env.MENGANTAR_BASE_URL;

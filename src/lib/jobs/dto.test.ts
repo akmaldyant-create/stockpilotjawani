@@ -44,6 +44,17 @@ test("user satu gudang tidak melihat resi gudang lain", () => {
   assert.equal(body.includes("wouldDeleteResiScopes"), false);
 });
 
+test("kunci lanjutan internal tidak ikut ke klien", () => {
+  const dto = toSyncJobDto(job({ pages: 2, _cf: { seen: ["RAHASIA-CF"] } }), {
+    role: "OWNER",
+    warehouseId: null,
+  });
+  const body = JSON.stringify(dto);
+  assert.equal(body.includes("_cf"), false);
+  assert.equal(body.includes("RAHASIA-CF"), false);
+  assert.equal(dto.progress.pages, 2);
+});
+
 test("owner melihat resi semua gudang, daftar tanpa gudang tidak ikut", () => {
   const dto = toSyncJobDto(job(scopes), { role: "OWNER", warehouseId: null });
   assert.deepEqual(dto.result?.toCreateResis, ["RESI-A", "RESI-B"]);

@@ -11,10 +11,10 @@ import {
   updateProgress,
 } from "@/lib/jobs/sync-job";
 import { sanitizeJobError, type SyncJobStore, type SyncJobTrigger } from "@/lib/jobs/types";
-import { createVercelJobRunner } from "@/lib/jobs/vercel-runner";
+import { createPlatformJobRunner } from "@/lib/cloudflare/job-runner";
+import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/retries";
 
-/** Tarik Input Mengantar membuka dan menutup run. Jangan diulang otomatis. */
-export const INPUT_MENGANTAR_PULL_RETRIES = 0;
+export { INPUT_MENGANTAR_PULL_RETRIES };
 
 /** Sync tanggal lain tidak boleh menumpang job yang sedang berjalan. */
 export class ScalevSyncBusyError extends Error {
@@ -43,12 +43,13 @@ function schedule(args: EnqueueBase & {
     store,
   ).then(({ job, reused }) => {
     if (!reused) {
-      const runner = args.runner ?? createVercelJobRunner();
+      const runner = args.runner ?? createPlatformJobRunner(args.kind);
       runner.start(async () => {
         const result = await args.work(job.id, store);
         await markJobSucceeded(job.id, result, store);
       }, {
         retries: args.retries,
+        jobId: job.id,
         onFailure: async (error) => {
           console.error(`${args.label}:`, sanitizeJobError(error));
           await markJobFailed(job.id, error, store);
@@ -90,7 +91,7 @@ export async function enqueueScalevSync(args: EnqueueBase & { dateParam: string 
     if (job.progress.wibDate !== wibDateStr) throw new ScalevSyncBusyError();
     return { id: job.id };
   }
-  const runner = args.runner ?? createVercelJobRunner();
+  const runner = args.runner ?? createPlatformJobRunner("SCALEV_SYNC");
   runner.start(async () => {
     const result: SyncStats = await syncScalevDay(args.dateParam, {
       ...args.ports,
@@ -101,6 +102,7 @@ export async function enqueueScalevSync(args: EnqueueBase & { dateParam: string 
     await markJobSucceeded(job.id, result, store);
   }, {
     retries: 0,
+    jobId: job.id,
     onFailure: async (error) => {
       console.error("Scalev sync error:", sanitizeJobError(error));
       await markJobFailed(job.id, error, store);

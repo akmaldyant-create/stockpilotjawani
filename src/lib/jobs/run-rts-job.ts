@@ -11,8 +11,8 @@ import {
 } from "@/lib/jobs/sync-job";
 import type { SyncJobStore } from "@/lib/jobs/types";
 import { sanitizeJobError, type SyncJobTrigger } from "@/lib/jobs/types";
+import { createPlatformJobRunner } from "@/lib/cloudflare/job-runner";
 import type { JobRunner } from "@/lib/jobs/runner";
-import { createVercelJobRunner } from "@/lib/jobs/vercel-runner";
 
 async function pingHealthcheck(stats: RtsRunStats & { dryRun?: boolean }): Promise<void> {
   const url = process.env.HEALTHCHECK_RETURNS_URL;
@@ -50,12 +50,21 @@ export async function enqueueRtsSync(args: {
 }): Promise<{ id: string }> {
   const store = args.store ?? prismaSyncJobStore;
   const { job, reused } = await startJob(
-    { kind: "RTS_SYNC", trigger: args.trigger, triggeredById: args.triggeredById },
+    {
+      kind: "RTS_SYNC",
+      trigger: args.trigger,
+      triggeredById: args.triggeredById,
+      progress: {
+        backfill: !!args.opts.backfill,
+        dryRun: !!args.opts.dryRun,
+        ...(args.opts.freshHours != null ? { freshHours: args.opts.freshHours } : {}),
+      },
+    },
     store,
   );
   if (!reused) {
-    const runner = args.runner ?? createVercelJobRunner();
-    runner.start(() => executeRtsJob(job.id, args.opts, store));
+    const runner = args.runner ?? createPlatformJobRunner("RTS_SYNC");
+    runner.start(() => executeRtsJob(job.id, args.opts, store), { jobId: job.id });
   }
   return { id: job.id };
 }

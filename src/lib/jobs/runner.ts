@@ -8,6 +8,11 @@ export interface JobStartOptions {
   retries?: number;
   /** Dipanggil sekali setelah percobaan habis. Kerja yang menelan error sendiri tidak masuk ke sini. */
   onFailure?: (error: unknown) => Promise<void> | void;
+  /**
+   * Dipakai runner Cloudflare untuk `env.<WF>.create({ params: { jobId } })`.
+   * Runner Vercel mengabaikan field ini dan tetap menjalankan `work`.
+   */
+  jobId?: string;
 }
 
 export interface JobRunner {

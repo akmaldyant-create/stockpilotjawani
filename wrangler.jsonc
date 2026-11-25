@@ -1,0 +1,159 @@
+{
+  // Cron sengaja kosong sampai cutover S6, termasuk production dan top-level.
+  // `wrangler deploy` bring-up pertama tidak boleh menyalakan cron dobel dengan Vercel.
+  // Jadwal yang diisi saat S6, sama dengan vercel.json:
+  // "0 20 * * *" SCALEV_SYNC, "15 20 * * *" MENGANTAR_PICKUP_SYNC, "0 0 * * *" RTS_SYNC.
+  // Preview juga kosong: cron preview akan memakai Hyperdrive branch, tetapi lebih aman
+  // tidak menembak Scalev atau Mengantar sampai S6.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stockpilot",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "limits": { "cpu_ms": 300000 },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+  },
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "<HYPERDRIVE_ID_PRODUCTION>",
+      "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+  ],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+  "workflows": [
+    { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
+    { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+    { "binding": "ScalevSyncWorkflow", "name": "stockpilot-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+    { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+  ],
+  "triggers": {
+    "crons": []
+  },
+  "vars": {
+    "NEXTAUTH_URL": "https://stockpilot.my.id",
+    "SCALEV_API_URL": "https://api.scalev.com/v3",
+    "MENGANTAR_BASE_URL": "<MENGANTAR_BASE_URL_PRODUCTION>",
+    "SUPABASE_URL": "<SUPABASE_URL_PRODUCTION>",
+    "INPUT_MENGANTAR_SEND_ENABLED": "<ISI_OLEH_RIZ_DARI_VERCEL>",
+    "STOCKPILOT_JDM_WRITE_MODE": "<ISI_OLEH_RIZ_DARI_VERCEL>"
+  },
+  "env": {
+    "preview": {
+      "name": "stockpilot-preview",
+      "workers_dev": true,
+      "limits": { "cpu_ms": 300000 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+      },
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "<HYPERDRIVE_ID_PREVIEW>",
+          "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview" }
+      ],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot-preview" }],
+      "workflows": [
+        { "binding": "RtsSyncWorkflow", "name": "stockpilot-preview-rts-sync", "class_name": "RtsSyncWorkflow" },
+        { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-preview-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+        { "binding": "ScalevSyncWorkflow", "name": "stockpilot-preview-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+        { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-preview-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+      ],
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+      ],
+      "triggers": {
+        "crons": []
+      },
+      "vars": {
+        "NEXTAUTH_URL": "https://stockpilot-preview.jawanimendunia.workers.dev",
+        "SCALEV_API_URL": "https://api.scalev.com/v3",
+        "MENGANTAR_BASE_URL": "<MENGANTAR_BASE_URL_PREVIEW>",
+        "SUPABASE_URL": "<SUPABASE_URL_BRANCH_PREVIEW>",
+        "INPUT_MENGANTAR_SEND_ENABLED": "0",
+        "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
+      }
+    },
+    "production": {
+      "name": "stockpilot",
+      "workers_dev": false,
+      "limits": { "cpu_ms": 300000 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+      },
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "<HYPERDRIVE_ID_PRODUCTION>",
+          "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+      ],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+      "workflows": [
+        { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
+        { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+        { "binding": "ScalevSyncWorkflow", "name": "stockpilot-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+        { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+      ],
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+      ],
+      "triggers": {
+        "crons": []
+      },
+      "vars": {
+        "NEXTAUTH_URL": "https://stockpilot.my.id",
+        "SCALEV_API_URL": "https://api.scalev.com/v3",
+        "MENGANTAR_BASE_URL": "<MENGANTAR_BASE_URL_PRODUCTION>",
+        "SUPABASE_URL": "<SUPABASE_URL_PRODUCTION>",
+        "INPUT_MENGANTAR_SEND_ENABLED": "<ISI_OLEH_RIZ_DARI_VERCEL>",
+        "STOCKPILOT_JDM_WRITE_MODE": "<ISI_OLEH_RIZ_DARI_VERCEL>"
+      }
+    }
+  }
+}

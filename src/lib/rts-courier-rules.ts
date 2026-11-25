@@ -13,6 +13,52 @@ import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
 //
 // spx dan Sap sengaja belum punya cabang. Audit pod_code live tidak dijalankan
 // (kredensial API Mengantar tidak ada di lingkungan ini). Jangan menebak kodenya.
+export interface SkippedPodBucket {
+  courier: string;
+  podCode: string;
+  status: string;
+  count: number;
+}
+
+const SKIPPED_POD_LABEL_MAX = 80;
+const PINNED_SKIP_COURIERS = new Set(["spx", "Sap", "SPX"]);
+
+function skippedPodLabel(value: string | undefined): string {
+  const trimmed = (value ?? "").trim();
+  const label = trimmed || "(none)";
+  return label.length <= SKIPPED_POD_LABEL_MAX ? label : label.slice(0, SKIPPED_POD_LABEL_MAX);
+}
+
+/**
+ * Ringkasan order yang tidak lolos gate gudang, diurutkan dari yang terbanyak.
+ * Kombinasi `spx`/`Sap` ikut disimpan walau di luar top-N, dengan batas yang sama,
+ * supaya sync production bisa dibaca tanpa menebak kode kurir.
+ */
+export function summarizeSkippedPodCodes(
+  orders: { courier?: string; pod_code?: string; status?: string }[],
+  limit = 20,
+): { buckets: SkippedPodBucket[]; truncated: number } {
+  const cap = Math.max(1, Math.trunc(limit));
+  const counts = new Map<string, SkippedPodBucket>();
+  for (const order of orders) {
+    const courier = skippedPodLabel(order.courier);
+    const podCode = skippedPodLabel(order.pod_code);
+    const status = skippedPodLabel(order.status);
+    const key = `${courier}\0${podCode}\0${status}`;
+    const existing = counts.get(key);
+    if (existing) existing.count += 1;
+    else counts.set(key, { courier, podCode, status, count: 1 });
+  }
+  const sorted = [...counts.values()].sort((a, b) => b.count - a.count || a.courier.localeCompare(b.courier) || a.podCode.localeCompare(b.podCode));
+  const top = sorted.slice(0, cap);
+  const included = new Set(top.map((bucket) => `${bucket.courier}\0${bucket.podCode}\0${bucket.status}`));
+  const pinned = sorted
+    .filter((bucket) => PINNED_SKIP_COURIERS.has(bucket.courier) && !included.has(`${bucket.courier}\0${bucket.podCode}\0${bucket.status}`))
+    .slice(0, cap);
+  const buckets = [...top, ...pinned];
+  return { buckets, truncated: sorted.length - buckets.length };
+}
+
 export function isReturnAtWarehouse(o: { courier?: string; pod_code?: string; status?: string }): boolean {
   const c = o.courier ?? "";
   const p = o.pod_code ?? "";

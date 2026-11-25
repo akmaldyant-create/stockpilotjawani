@@ -16,6 +16,7 @@ function quietDb(hooks?: {
   onFind?: (where: Record<string, unknown>) => unknown[];
   onDelete?: () => void;
   onCreate?: (data: Record<string, unknown>) => void;
+  onUpsert?: (value: string) => void;
   returnLogs?: { id: string; resi: string; createdAt: Date }[];
   mappings?: { itemName: string; qtyPerOrder: number; product: { id: string; sku: string } }[];
   warehouses?: { id: string; name: string }[];
@@ -47,7 +48,10 @@ function quietDb(hooks?: {
       findMany: async () => hooks?.returnLogs ?? [],
     },
     mengantarSyncState: {
-      upsert: async () => ({ key: "returns_sync_last_run", value: "{}" }),
+      upsert: async (args: { create: { value: string } }) => {
+        hooks?.onUpsert?.(args.create.value);
+        return { key: "returns_sync_last_run", value: args.create.value };
+      },
     },
   } as unknown as PrismaClient;
 }
@@ -104,6 +108,37 @@ test("backfill memakai cutoff apa adanya, tidak dipotong 30 hari", async () => {
     const spanDays = (Date.parse(range.endDate) - Date.parse(range.startDate)) / DAY_MS;
     assert.ok(spanDays > 30);
     assert.ok(Math.abs(Date.parse(range.endDate) - Date.now()) < 5_000);
+  });
+});
+
+test("ringkasan skip spx masuk ke marker sync tanpa membuat PendingReturn", async () => {
+  let stored = "";
+  const orders = [
+    { _id: "spx-1", cnote_no: "SPX1", courier: "spx", pod_code: "RTS", status: "RTS", SHIPPER_NAME: "HAVANA STORE (KEDIRI)", GOODS_DESC: "TENNA (1 Pcs)" },
+    { _id: "spx-2", cnote_no: "SPX2", courier: "spx", pod_code: "RTS", status: "RTS", SHIPPER_NAME: "HAVANA STORE (KEDIRI)", GOODS_DESC: "TENNA (1 Pcs)" },
+    { _id: "jne-1", cnote_no: "JNE1", courier: "JNE", pod_code: "CR1", status: "active", SHIPPER_NAME: "HAVANA STORE (KEDIRI)", GOODS_DESC: "TENNA (1 Pcs)" },
+  ];
+  await withFetch(() => jsonResponse({ success: true, data: orders, nextCursor: "" }), async () => {
+    const result = await doSync({
+      db: quietDb({
+        onUpsert: (value) => {
+          stored = value;
+        },
+        onCreate: () => {
+          throw new Error("spx tidak boleh dibuat");
+        },
+      }),
+    });
+    assert.equal(result.created, 0);
+    assert.equal(result.skippedNotArrived, 3);
+    assert.deepEqual(result.skippedPodSummary.buckets, [
+      { courier: "spx", podCode: "RTS", status: "RTS", count: 2 },
+      { courier: "JNE", podCode: "CR1", status: "active", count: 1 },
+    ]);
+    const marker = JSON.parse(stored) as { skippedPodSummary: typeof result.skippedPodSummary };
+    assert.deepEqual(marker.skippedPodSummary, result.skippedPodSummary);
+    assert.equal(stored.includes("http"), false);
+    assert.equal(stored.includes("api/public"), false);
   });
 });
 

@@ -193,8 +193,12 @@ test("error dan timeout Mengantar tidak membocorkan api key", async () => {
 
     assert.equal(timeout.status, 504);
     assert.equal(down.status, 502);
+    assert.equal(timeout.body.error, "Mengantar tidak bisa dihubungi, coba lagi.");
+    assert.equal(down.body.error, "Mengantar tidak bisa dihubungi, coba lagi.");
     const leaked = JSON.stringify({ timeout, down, logs });
     assert.equal(leaked.includes(SECRET), false);
+    assert.equal(leaked.includes(BASE), false);
+    assert.equal(leaked.includes("/api/public/"), false);
     assert.match(leaked, /mengantar fetch gagal timeout/);
     assert.match(leaked, /mengantar fetch gagal status=503/);
   } finally {
@@ -202,28 +206,41 @@ test("error dan timeout Mengantar tidak membocorkan api key", async () => {
   }
 });
 
-test("resi Mengantar yang sudah dikenal tidak jatuh ke Shopee saat API gagal", async () => {
-  const result = await resolveReturnLookup({
-    resiRaw: "3572082600154611",
-    access: owner,
-    env: { apiKey: SECRET, baseUrl: BASE },
-    db: lookupDb({
-      order: {
-        resi: "3572082600154611",
-        channel: "mengantar",
-        status: "SCANNED",
-        warehouseId: "wh-kediri",
-        scannedAt: null,
-        warehouse: { name: "Kediri" },
-        items: [],
-      },
-    }),
-    fetchImpl: async () => new Response("nope", { status: 503 }),
-  });
+test("resi Mengantar yang sudah dikenal membalas 409 tanpa URL atau API key", async () => {
+  const logs: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    logs.push(args);
+  };
+  try {
+    const result = await resolveReturnLookup({
+      resiRaw: "3572082600154611",
+      access: owner,
+      env: { apiKey: SECRET, baseUrl: BASE },
+      db: lookupDb({
+        order: {
+          resi: "3572082600154611",
+          channel: "mengantar",
+          status: "SCANNED",
+          warehouseId: "wh-kediri",
+          scannedAt: null,
+          warehouse: { name: "Kediri" },
+          items: [],
+        },
+      }),
+      fetchImpl: async () => new Response(`${BASE}/api/public/${SECRET}/order`, { status: 503 }),
+    });
 
-  assert.equal(result.status, 409);
-  assert.match(String(result.body.error), /Jangan catat sebagai Shopee/);
-  assert.equal(result.body.source, undefined);
+    assert.equal(result.status, 409);
+    assert.equal(result.body.error, "Mengantar tidak bisa dihubungi, coba lagi.");
+    assert.equal(result.body.source, undefined);
+    const leaked = JSON.stringify({ result, logs });
+    assert.equal(leaked.includes(SECRET), false);
+    assert.equal(leaked.includes(BASE), false);
+    assert.equal(leaked.includes("/api/public/"), false);
+  } finally {
+    console.error = original;
+  }
 });
 
 test("bentrok resi unik memakai PendingReturn yang sudah ada", async () => {

@@ -8,6 +8,7 @@ import {
   buildRtsDraft,
   indexScalevMappings,
   isReturnAtWarehouse,
+  summarizeSkippedPodCodes,
   type RtsDraft,
 } from "@/lib/rts-courier-rules";
 
@@ -118,11 +119,17 @@ export async function doSync(opts: SyncOpts = {}) {
     skippedNoMapping: 0,
     skippedStaleRts: 0,
     unmappedItems: [] as string[],
+    skippedPodSummary: { buckets: [] as { courier: string; podCode: string; status: string; count: number }[], truncated: 0 },
   };
   const unmappedNames = new Set<string>();
+  const skippedPodOrders: { courier?: string; pod_code?: string; status?: string }[] = [];
 
   for (const order of allOrders) {
-    if (!isReturnAtWarehouse(order)) { stats.skippedNotArrived++; continue; }
+    if (!isReturnAtWarehouse(order)) {
+      stats.skippedNotArrived++;
+      skippedPodOrders.push(order);
+      continue;
+    }
 
     const warehouseName = parseOriginToWarehouse(order.SHIPPER_NAME ?? "");
     const warehouseId = warehouseName ? warehouseByName.get(warehouseName) : null;
@@ -139,6 +146,8 @@ export async function doSync(opts: SyncOpts = {}) {
     }
     draftMap.set(built.draft.resi, built.draft);
   }
+
+  stats.skippedPodSummary = summarizeSkippedPodCodes(skippedPodOrders);
 
   await bulkUpsertUnmappedItems(unmappedNames, "mengantar");
 
@@ -332,6 +341,6 @@ export async function doSync(opts: SyncOpts = {}) {
     update: { value: JSON.stringify(stats) },
   }).catch((e) => console.error("[rts-sync] gagal tulis marker:", e));
 
-  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} complete=${stats.fetchComplete} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} claimUpdated=${stats.claimUpdated} touched=${stats.touched} deleted=${stats.deleted} deleteSkipped=${JSON.stringify(stats.deleteSkipped)}`);
+  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} complete=${stats.fetchComplete} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} claimUpdated=${stats.claimUpdated} touched=${stats.touched} deleted=${stats.deleted} deleteSkipped=${JSON.stringify(stats.deleteSkipped)} skippedPodSummary=${JSON.stringify(stats.skippedPodSummary)}`);
   return stats;
 }

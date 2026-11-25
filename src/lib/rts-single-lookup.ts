@@ -286,10 +286,10 @@ export async function resolveReturnLookup(args: {
       if (order) {
         return {
           status: 409,
-          body: { error: "Gagal menghubungi Mengantar untuk resi ini. Jangan catat sebagai Shopee. Coba lagi." },
+          body: { error: "Mengantar tidak bisa dihubungi, coba lagi." },
         };
       }
-      return { status: live.httpStatus, body: { error: "Gagal menghubungi Mengantar. Coba lagi." } };
+      return { status: live.httpStatus, body: { error: "Mengantar tidak bisa dihubungi, coba lagi." } };
     }
   }
 

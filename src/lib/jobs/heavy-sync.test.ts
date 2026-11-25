@@ -20,6 +20,7 @@ import {
   enqueueMengantarPickupSync,
   enqueueScalevSync,
   INPUT_MENGANTAR_PULL_RETRIES,
+  ScalevSyncBusyError,
 } from "@/lib/jobs/run-heavy-sync";
 import type { SyncJobKind, SyncJobRecord, SyncJobStore } from "@/lib/jobs/types";
 import type { AccessSession } from "@/lib/access";
@@ -311,6 +312,54 @@ function inputOrder(id: string, extra: { postal?: string; notes?: string; handle
     store: { id: 9, name: "Toko" },
   };
 }
+
+test("sync Scalev tanggal lain tidak menumpang job yang sedang jalan", async () => {
+  const store = new MemorySyncJobStore();
+  let starts = 0;
+  const runner = { start() { starts += 1; } };
+  const first = await enqueueScalevSync({
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    dateParam: "2026-01-15",
+    store,
+    runner,
+  });
+  await assert.rejects(
+    () => enqueueScalevSync({
+      trigger: "MANUAL",
+      triggeredById: "user-1",
+      dateParam: "2026-01-14",
+      store,
+      runner,
+    }),
+    ScalevSyncBusyError,
+  );
+  const sameDay = await enqueueScalevSync({
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    dateParam: "2026-01-15",
+    store,
+    runner,
+  });
+  assert.equal(sameDay.id, first.id);
+  assert.equal(store.rows.length, 1);
+  assert.equal(store.rows[0]?.progress.wibDate, "2026-01-15");
+  assert.equal(starts, 1);
+
+  const response = await handleScalevSyncPost(new NextRequest("https://stockpilot.test/api/scalev/sync", {
+    method: "POST",
+    body: JSON.stringify({ date: "2026-01-14" }),
+  }), {
+    getAccess: async () => access,
+    isCronAuthorized,
+    enqueuePull: async () => ({ id: "x" }),
+    enqueueScalev: async () => { throw new ScalevSyncBusyError(); },
+    enqueueMengantar: async () => ({ id: "x" }),
+  });
+  assert.equal(response.status, 409);
+  const body = await response.json() as { error?: string };
+  assert.match(body.error ?? "", /tanggal lain/);
+});
 
 test("hasil job tarik sama dengan fungsi lama pada fixture yang sama", async () => {
   const firstSaved: { id: string; bucket: string }[] = [];

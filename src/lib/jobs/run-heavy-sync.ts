@@ -1,6 +1,7 @@
 import { pullInputMengantar, type PullPorts, type PullResult } from "@/lib/input-mengantar-pull";
 import { syncMengantarPickup, type MengantarPickupPorts, type MengantarPickupStats } from "@/lib/mengantar-pickup-sync";
 import { syncScalevDay, type ScalevSyncPorts, type SyncStats } from "@/lib/scalev-sync-run";
+import { resolveScalevSyncDate } from "@/lib/scalev-sync-date";
 import type { JobRunner } from "@/lib/jobs/runner";
 import {
   markJobFailed,
@@ -14,6 +15,14 @@ import { createVercelJobRunner } from "@/lib/jobs/vercel-runner";
 
 /** Tarik Input Mengantar membuka dan menutup run. Jangan diulang otomatis. */
 export const INPUT_MENGANTAR_PULL_RETRIES = 0;
+
+/** Sync tanggal lain tidak boleh menumpang job yang sedang berjalan. */
+export class ScalevSyncBusyError extends Error {
+  constructor() {
+    super("Sync Scalev untuk tanggal lain masih berjalan. Tunggu selesai, lalu coba lagi.");
+    this.name = "ScalevSyncBusyError";
+  }
+}
 
 type EnqueueBase = {
   trigger: SyncJobTrigger;
@@ -69,21 +78,35 @@ export async function enqueueInputMengantarPull(args: EnqueueBase & { ports?: Pu
 }
 
 export async function enqueueScalevSync(args: EnqueueBase & { dateParam: string | null; ports?: ScalevSyncPorts }): Promise<{ id: string }> {
-  return schedule({
-    ...args,
+  const { wibDateStr } = resolveScalevSyncDate(args.dateParam);
+  const store = args.store ?? prismaSyncJobStore;
+  const { job, reused } = await startJob({
     kind: "SCALEV_SYNC",
+    trigger: args.trigger,
+    triggeredById: args.triggeredById,
+    progress: { wibDate: wibDateStr },
+  }, store);
+  if (reused) {
+    if (job.progress.wibDate !== wibDateStr) throw new ScalevSyncBusyError();
+    return { id: job.id };
+  }
+  const runner = args.runner ?? createVercelJobRunner();
+  runner.start(async () => {
+    const result: SyncStats = await syncScalevDay(args.dateParam, {
+      ...args.ports,
+      onProgress: async (snapshot) => {
+        await updateProgress(job.id, snapshot, store);
+      },
+    });
+    await markJobSucceeded(job.id, result, store);
+  }, {
     retries: 0,
-    label: "Scalev sync error",
-    work: async (jobId, store) => {
-      const result: SyncStats = await syncScalevDay(args.dateParam, {
-        ...args.ports,
-        onProgress: async (snapshot) => {
-          await updateProgress(jobId, snapshot, store);
-        },
-      });
-      return result;
+    onFailure: async (error) => {
+      console.error("Scalev sync error:", sanitizeJobError(error));
+      await markJobFailed(job.id, error, store);
     },
   });
+  return { id: job.id };
 }
 
 export async function enqueueMengantarPickupSync(args: EnqueueBase & { ports?: MengantarPickupPorts }): Promise<{ id: string }> {

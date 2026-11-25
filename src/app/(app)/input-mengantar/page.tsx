@@ -156,8 +156,9 @@ export default function InputMengantarPage() {
       if (json.dryRun) {
         await load();
       } else if (json.cycleClosed) {
-        // Kirim sukses menutup run aktif. Tarik ulang langsung membuka siklus baru dengan
-        // stok fisik dikurangi alokasi resi yang masih menunggu Packing.
+        // Kirim sukses menutup run aktif. Muat ulang dulu supaya daftar siap tidak
+        // tertinggal, lalu tarik siklus baru di belakang.
+        await load();
         await beginPull();
       } else {
         // Gagal sebagian/timeout: jangan reset atau tarik ulang secara buta.
@@ -285,7 +286,7 @@ export default function InputMengantarPage() {
       {/* Action bar for ready bucket */}
       {tab === "ready" && (
         <div className="flex justify-end gap-2">
-          <Button onClick={() => setSendReviewOpen(true)} disabled={sending || rows.length === 0} variant="default">
+          <Button onClick={() => setSendReviewOpen(true)} disabled={sending || pull.syncing || rows.length === 0} variant="default">
             <Send className="h-4 w-4" />
             {sending ? "Mengirim..." : `Tinjau & Kirim ${rows.length} Order`}
           </Button>
@@ -387,14 +388,14 @@ export default function InputMengantarPage() {
           </div>
 
           <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
-            <Button variant="outline" onClick={() => setSendReviewOpen(false)} disabled={sending}>
+            <Button variant="outline" onClick={() => setSendReviewOpen(false)} disabled={sending || pull.syncing}>
               Batal
             </Button>
-            <Button variant="secondary" onClick={() => handleSendAll(true)} disabled={sending || readySummary.orders === 0}>
+            <Button variant="secondary" onClick={() => handleSendAll(true)} disabled={sending || pull.syncing || readySummary.orders === 0}>
               <Send className="h-4 w-4" />
               {sending ? "Menguji..." : `Uji ${readySummary.orders} tanpa kirim`}
             </Button>
-            <Button onClick={() => handleSendAll(false)} disabled={sending || readySummary.orders === 0}>
+            <Button onClick={() => handleSendAll(false)} disabled={sending || pull.syncing || readySummary.orders === 0}>
               <Send className="h-4 w-4" />
               {sending ? "Mengirim..." : `Kirim ${readySummary.orders} Order`}
             </Button>

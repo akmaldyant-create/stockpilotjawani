@@ -129,6 +129,7 @@ export interface StartJobInput {
   kind: SyncJobKind;
   trigger: SyncJobTrigger;
   triggeredById?: string | null;
+  progress?: Record<string, unknown>;
 }
 
 async function expireStale(job: SyncJobRecord, store: SyncJobStore, now = new Date()): Promise<SyncJobRecord> {
@@ -153,9 +154,9 @@ export async function startJob(
       kind: input.kind,
       status: "RUNNING",
       trigger: input.trigger,
-      triggeredById: input.triggeredById ?? null,
-      progress: {},
-      result: null,
+        triggeredById: input.triggeredById ?? null,
+        progress: { ...(input.progress ?? {}) },
+        result: null,
       error: null,
       startedAt: now,
       finishedAt: null,

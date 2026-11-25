@@ -4,6 +4,7 @@ import {
   enqueueInputMengantarPull,
   enqueueMengantarPickupSync,
   enqueueScalevSync,
+  ScalevSyncBusyError,
 } from "@/lib/jobs/run-heavy-sync";
 import { sanitizeJobError } from "@/lib/jobs/types";
 import { ScalevSyncDateError, resolveScalevSyncDate } from "@/lib/scalev-sync-date";
@@ -75,6 +76,9 @@ async function startScalev(
     const job: EnqueueResult = await deps.enqueueScalev({ trigger, triggeredById, dateParam });
     return NextResponse.json({ jobId: job.id }, { status: 202 });
   } catch (error) {
+    if (error instanceof ScalevSyncBusyError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     return failed("Sync gagal:", error);
   }
 }

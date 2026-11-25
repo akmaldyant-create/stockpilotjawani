@@ -1,0 +1,807 @@
+{
+  "slice": "S0",
+  "title": "Baseline produksi Vercel sebelum migrasi Cloudflare",
+  "baseUrl": "https://stockpilot.my.id",
+  "mode": "readonly",
+  "recordedAt": "2026-11-25T19:22:03.366Z",
+  "startedAt": "2026-11-25T19:21:59.192Z",
+  "repoHead": "81202a916caeb3ea82350455adcd907c1d59ec6d",
+  "deploymentSha": null,
+  "deploymentNote": "SHA deploy Vercel yang sedang melayani produksi tidak dibaca di S0. Respons dicocokkan dengan src/proxy.ts pada repoHead ini.",
+  "command": "npm run smoke -- --base https://stockpilot.my.id --readonly",
+  "creds": "absent",
+  "db": "absent",
+  "summary": {
+    "pass": 16,
+    "fail": 0,
+    "skip": 43
+  },
+  "authBehavior": {
+    "source": "src/proxy.ts dan src/lib/server-api-auth.ts, dicocokkan dengan respons produksi",
+    "pagesWithoutSession": "307 ke /login?callbackUrl=<path>. proxy memakai NextResponse.redirect (307), bukan 302. Produksi sesuai.",
+    "apiWithoutSession": "401 dengan body error Unauthorized dari proxy, sebelum route handler.",
+    "cronWithoutBearer": "GET cron tanpa header Authorization membalas 401 yang sama dalam puluhan milidetik. Body tidak memuat kunci hasil sync, jadi handler doSync tidak jalan.",
+    "manifestWithoutSession": "GET /manifest.json tanpa sesi 307 ke /login. Matcher proxy tidak mengecualikan .json. Ikon png, svg, dan ico dikecualikan matcher dan membalas 200.",
+    "unknownPathWithoutSession": "GET /s0-tidak-ada tanpa sesi 307 ke /login. Halaman 404 baru terlihat setelah login, karena proxy menolak lebih dulu.",
+    "differsFromPlan": false
+  },
+  "checks": [
+    {
+      "id": "A3.dashboard",
+      "name": "Tanpa sesi /dashboard mengarah ke /login",
+      "status": "pass",
+      "httpStatus": 307,
+      "ms": 334,
+      "detail": "307 /login?callbackUrl=%2Fdashboard"
+    },
+    {
+      "id": "A3.packing-scan",
+      "name": "Tanpa sesi /packing-scan mengarah ke /login",
+      "status": "pass",
+      "httpStatus": 307,
+      "ms": 68,
+      "detail": "307 /login?callbackUrl=%2Fpacking-scan"
+    },
+    {
+      "id": "A3.inventory",
+      "name": "Tanpa sesi /api/inventory menolak",
+      "status": "pass",
+      "httpStatus": 401,
+      "ms": 34,
+      "detail": "401 {error:Unauthorized}"
+    },
+    {
+      "id": "G2.returns.sync",
+      "name": "Cron /api/mengantar/returns/sync tanpa bearer",
+      "status": "pass",
+      "httpStatus": 401,
+      "ms": 44,
+      "detail": "401, body hanya error Unauthorized, tanpa kunci hasil sync"
+    },
+    {
+      "id": "G2.mengantar.sync",
+      "name": "Cron /api/mengantar/sync tanpa bearer",
+      "status": "pass",
+      "httpStatus": 401,
+      "ms": 48,
+      "detail": "401, body hanya error Unauthorized, tanpa kunci hasil sync"
+    },
+    {
+      "id": "G2.scalev.sync",
+      "name": "Cron /api/scalev/sync tanpa bearer",
+      "status": "pass",
+      "httpStatus": 401,
+      "ms": 29,
+      "detail": "401, body hanya error Unauthorized, tanpa kunci hasil sync"
+    },
+    {
+      "id": "N2.anon",
+      "name": "Tanpa sesi /s0-tidak-ada mengarah ke /login",
+      "status": "pass",
+      "httpStatus": 307,
+      "ms": 28,
+      "detail": "307 /login?callbackUrl=%2Fs0-tidak-ada"
+    },
+    {
+      "id": "A1.http",
+      "name": "GET /login",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 422,
+      "detail": "200 text/html"
+    },
+    {
+      "id": "A2.probe",
+      "name": "GET /api/auth/bosbot-sso tanpa sesi",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 355,
+      "detail": "200, field enabled dan status ada"
+    },
+    {
+      "id": "M1.manifest",
+      "name": "Tanpa sesi /manifest.json mengarah ke /login",
+      "status": "pass",
+      "httpStatus": 307,
+      "ms": 38,
+      "detail": "307 /login?callbackUrl=%2Fmanifest.json"
+    },
+    {
+      "id": "M1.favicon",
+      "name": "Ikon favicon",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 31,
+      "detail": "200 image/vnd.microsoft.icon"
+    },
+    {
+      "id": "M1.apple",
+      "name": "Apple touch icon",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 39,
+      "detail": "200 image/png"
+    },
+    {
+      "id": "M1.icon192",
+      "name": "Ikon 192",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 34,
+      "detail": "200 image/png"
+    },
+    {
+      "id": "M1.icon512",
+      "name": "Ikon 512",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 30,
+      "detail": "200 image/png"
+    },
+    {
+      "id": "M1.maskable",
+      "name": "Ikon maskable",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 34,
+      "detail": "200 image/png"
+    },
+    {
+      "id": "A1.login",
+      "name": "Halaman login menampilkan form",
+      "status": "pass",
+      "httpStatus": 200,
+      "ms": 1193,
+      "detail": "200, heading dan kolom email tampil"
+    },
+    {
+      "id": "A1.session",
+      "name": "Login kredensial masuk ke aplikasi",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.K2",
+      "name": "Halaman /dashboard",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.B1",
+      "name": "Halaman /packing-scan",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.B3",
+      "name": "Halaman /packing-scan/riwayat",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.C1",
+      "name": "Halaman /packing-scan/retur",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.C4",
+      "name": "Halaman /packing-scan/retur/riwayat",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.E1",
+      "name": "Halaman /input-mengantar",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.E3",
+      "name": "Halaman /input-mengantar/handler-mapping",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.E3b",
+      "name": "Halaman /input-mengantar/riwayat",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.H1",
+      "name": "Halaman /inventory",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.H2",
+      "name": "Halaman /transfer-stok",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.H3",
+      "name": "Halaman /stock-opname",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.H4",
+      "name": "Halaman /movements",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.H4b",
+      "name": "Halaman /mutasi",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.H4c",
+      "name": "Halaman /audit",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.I1",
+      "name": "Halaman /pembelian",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.I2",
+      "name": "Halaman /approval",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.J1",
+      "name": "Halaman /import",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.J2",
+      "name": "Halaman /upload",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.J2b",
+      "name": "Halaman /mapping",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.K1",
+      "name": "Halaman /products",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.K1b",
+      "name": "Halaman /settings/scalev-stores",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.K1c",
+      "name": "Halaman /settings/users",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "ui.K2s",
+      "name": "Halaman /sales",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.H1",
+      "name": "GET /api/inventory",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K1",
+      "name": "GET /api/products",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K1b",
+      "name": "GET /api/warehouses",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K1c",
+      "name": "GET /api/users",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K1d",
+      "name": "GET /api/scalev-stores",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.B3",
+      "name": "GET /api/packing-scan",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.C4",
+      "name": "GET /api/returns",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K2",
+      "name": "GET /api/sales",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K2b",
+      "name": "GET /api/rop",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.H4",
+      "name": "GET /api/stock-movements",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.H4b",
+      "name": "GET /api/stock-mutations",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.H2",
+      "name": "GET /api/stock-transfers",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.H3",
+      "name": "GET /api/opname",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.I1",
+      "name": "GET /api/purchase-orders",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.E1",
+      "name": "GET /api/input-mengantar/list",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.E3",
+      "name": "GET /api/input-mengantar/handler-mappings",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.J2",
+      "name": "GET /api/mapping",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "api.K2c",
+      "name": "GET /api/sidebar-alerts",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no creds)"
+    },
+    {
+      "id": "counts.compare",
+      "name": "Bandingkan jumlah baris dengan baseline",
+      "status": "skip",
+      "httpStatus": null,
+      "ms": 0,
+      "detail": "SKIPPED (no db). Snapshot dan toleransi ada di docs/migration/baseline-vercel.json; perbandingan jalan kalau DATABASE_URL terpasang."
+    }
+  ],
+  "login": {
+    "status": "pending",
+    "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix",
+    "checks": [
+      {
+        "id": "A1.session",
+        "name": "Login kredensial masuk ke aplikasi",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.K2",
+        "name": "Halaman /dashboard",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.B1",
+        "name": "Halaman /packing-scan",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.B3",
+        "name": "Halaman /packing-scan/riwayat",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.C1",
+        "name": "Halaman /packing-scan/retur",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.C4",
+        "name": "Halaman /packing-scan/retur/riwayat",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.E1",
+        "name": "Halaman /input-mengantar",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.E3",
+        "name": "Halaman /input-mengantar/handler-mapping",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.E3b",
+        "name": "Halaman /input-mengantar/riwayat",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.H1",
+        "name": "Halaman /inventory",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.H2",
+        "name": "Halaman /transfer-stok",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.H3",
+        "name": "Halaman /stock-opname",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.H4",
+        "name": "Halaman /movements",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.H4b",
+        "name": "Halaman /mutasi",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.H4c",
+        "name": "Halaman /audit",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.I1",
+        "name": "Halaman /pembelian",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.I2",
+        "name": "Halaman /approval",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.J1",
+        "name": "Halaman /import",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.J2",
+        "name": "Halaman /upload",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.J2b",
+        "name": "Halaman /mapping",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.K1",
+        "name": "Halaman /products",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.K1b",
+        "name": "Halaman /settings/scalev-stores",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.K1c",
+        "name": "Halaman /settings/users",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "ui.K2s",
+        "name": "Halaman /sales",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.H1",
+        "name": "GET /api/inventory",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K1",
+        "name": "GET /api/products",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K1b",
+        "name": "GET /api/warehouses",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K1c",
+        "name": "GET /api/users",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K1d",
+        "name": "GET /api/scalev-stores",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.B3",
+        "name": "GET /api/packing-scan",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.C4",
+        "name": "GET /api/returns",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K2",
+        "name": "GET /api/sales",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K2b",
+        "name": "GET /api/rop",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.H4",
+        "name": "GET /api/stock-movements",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.H4b",
+        "name": "GET /api/stock-mutations",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.H2",
+        "name": "GET /api/stock-transfers",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.H3",
+        "name": "GET /api/opname",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.I1",
+        "name": "GET /api/purchase-orders",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.E1",
+        "name": "GET /api/input-mengantar/list",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.E3",
+        "name": "GET /api/input-mengantar/handler-mappings",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.J2",
+        "name": "GET /api/mapping",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      },
+      {
+        "id": "api.K2c",
+        "name": "GET /api/sidebar-alerts",
+        "status": "pending",
+        "note": "baseline login dijalankan Riz di produksi (browser login), screenshot + catatan per baris matrix"
+      }
+    ]
+  },
+  "counts": {
+    "source": "SELECT read-only oleh Riz via Supabase",
+    "capturedAt": "2026-11-26T02:08:39+07:00",
+    "capturedAtLabel": "26 Nov 2026 02:08:39 WIB",
+    "note": "Data live, diambil 26 Nov 2026 02:08:39 WIB lewat SELECT read-only Riz di Supabase. Sync RTS dan scan retur menggeser PendingReturn yang belum diterima. Import dan CRUD menggeser Product. Angka bisa bergeser. Smoke membandingkan dengan tolerance, bukan exact match. Warehouse tidak berubah karena sync atau scan, jadi toleransinya 0.",
+    "product": {
+      "total": 3838,
+      "active": 3740
+    },
+    "warehouse": {
+      "total": 3,
+      "active": 3
+    },
+    "pendingReturnBelumDiterima": {
+      "total": 75,
+      "byWarehouse": {
+        "Bogor": 4,
+        "Depok": 15,
+        "Kediri": 56
+      }
+    },
+    "tolerance": {
+      "reason": "Selisih kecil dari sync, scan, dan import bukan regresi hosting. Batas memakai max(abs, pembulatan pct kali snapshot) bila mode max.",
+      "productTotal": {
+        "abs": 50
+      },
+      "productActive": {
+        "abs": 50
+      },
+      "warehouseTotal": {
+        "abs": 0
+      },
+      "warehouseActive": {
+        "abs": 0
+      },
+      "pendingReturnBelumDiterima": {
+        "abs": 20,
+        "pct": 0.25,
+        "mode": "max"
+      },
+      "pendingReturnByWarehouse": {
+        "abs": 3,
+        "pct": 0.5,
+        "mode": "max"
+      }
+    }
+  }
+}

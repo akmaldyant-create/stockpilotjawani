@@ -9,6 +9,7 @@
     "lint": "eslint",
     "check:arch": "node scripts/check-arch.mjs",
     "test": "tsx --test \"src/**/*.test.ts\"",
+    "smoke": "tsx scripts/smoke/run.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {
@@ -44,6 +45,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright": "^1.65.1",
     "prisma": "^6.19.2",
     "shadcn": "^4.1.1",
     "tailwindcss": "^4",

@@ -32,9 +32,14 @@ function onCloudflareWorker(): boolean {
   return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 }
 
-/** Klien `pg` untuk Workers. Vercel tetap memakai engine lewat `datasourceUrl`. */
-export function createAdapterDb(connectionString: string): PrismaClient {
-  const adapter = new PrismaPg(createTrackedPool(connectionString));
+/**
+ * Klien `pg` untuk Workers. Vercel tetap memakai engine lewat `datasourceUrl`.
+ * `own` menutup pool lewat `$disconnect` dan tidak memasukkannya ke daftar HTTP.
+ */
+export function createAdapterDb(connectionString: string, own = false): PrismaClient {
+  const adapter = new PrismaPg(createTrackedPool(connectionString, own), {
+    disposeExternalPool: own,
+  });
   return extendClient(new PrismaClient({
     adapter,
     log: prismaLog(),

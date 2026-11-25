@@ -10,14 +10,14 @@ type ClientWithSocket = {
 const endMark = Symbol.for("stockpilot.pg-end");
 
 const state = globalThis as typeof globalThis & {
-  __spPools?: Set<Pool>;
   __spDb?: unknown;
   __spInflight?: number;
+  __spHttpPools?: Set<Pool>;
 };
 
-function pools(): Set<Pool> {
-  state.__spPools ??= new Set();
-  return state.__spPools;
+function httpPools(): Set<Pool> {
+  state.__spHttpPools ??= new Set();
+  return state.__spHttpPools;
 }
 
 /**
@@ -42,11 +42,25 @@ function patchClientEnd(): void {
   };
 }
 
-export function createTrackedPool(connectionString: string): Pool {
+/** `own` = pool workflow/cron. Itu tidak masuk daftar HTTP, dan ditutup pemanggilnya. */
+export function createTrackedPool(connectionString: string, own = false): Pool {
   patchClientEnd();
   const pool = new Pool({ connectionString, max: 5 });
-  pools().add(pool);
+  if (!own) httpPools().add(pool);
   return pool;
+}
+
+export async function releaseHttpPools(): Promise<void> {
+  const current = [...httpPools()];
+  httpPools().clear();
+  state.__spDb = undefined;
+  await Promise.all(current.map(async (pool) => {
+    try {
+      await pool.end();
+    } catch {
+      // Pool sudah ditutup.
+    }
+  }));
 }
 
 export function cloudflareDb(): unknown {
@@ -61,24 +75,18 @@ export function beginWorkerRequest(): void {
   state.__spInflight = (state.__spInflight ?? 0) + 1;
 }
 
-/** Tutup pool yang sedang tidak dipakai request lain. Satu klien request tetap di-disconnect. */
-export async function finishWorkerRequest(db: { $disconnect: () => Promise<unknown> }): Promise<void> {
+/**
+ * Setelah request HTTP terakhir selesai, tutup pool halaman saja.
+ * Pool workflow/cron tidak ada di daftar itu.
+ */
+export async function finishWorkerRequest(requestDb?: { $disconnect: () => Promise<unknown> }): Promise<void> {
   state.__spInflight = Math.max(0, (state.__spInflight ?? 1) - 1);
-  if (state.__spInflight === 0) {
-    const current = [...pools()];
-    pools().clear();
-    state.__spDb = undefined;
-    await Promise.all(current.map(async (pool) => {
-      try {
-        await pool.end();
-      } catch {
-        // Pool sudah ditutup.
-      }
-    }));
-  }
+  if (state.__spInflight !== 0) return;
+  await releaseHttpPools();
+  if (!requestDb) return;
   try {
-    await db.$disconnect();
+    await requestDb.$disconnect();
   } catch {
-    // Klien request ini sudah ikut ditutup, atau ini mock test.
+    // Klien sudah ditutup, atau ini mock test.
   }
 }

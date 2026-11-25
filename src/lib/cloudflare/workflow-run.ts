@@ -29,7 +29,7 @@ export function stepConfigFor(kind: SyncJobKind): WorkflowStepConfig {
 }
 
 async function withDb<T>(env: WorkerEnv, fn: () => Promise<T>): Promise<T> {
-  const db = createAdapterDb(env.HYPERDRIVE.connectionString);
+  const db = createAdapterDb(env.HYPERDRIVE.connectionString, true);
   try {
     return await dbContext.run(db, fn);
   } finally {

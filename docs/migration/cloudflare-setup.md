@@ -195,7 +195,7 @@ npx wrangler versions upload --env production
 
 `wrangler dev` lokal boleh tanpa Hyperdrive remote karena `localConnectionString` dummy. Itu bukan bukti preview hidup.
 
-Fetch worker menjalankan handler di dalam `dbContext`. Body response tidak dikunci. `ctx.waitUntil` (ExecutionContext yang sama dengan `getCloudflareContext().ctx` selama OpenNext berjalan) menutup pool `pg` setelah stream selesai dibaca. `client.end()` di workerd tidak menyelesaikan handshake `stream.end()`, jadi penutup pool memanggil `socket.destroy()` supaya event `close` tetap muncul dan halaman streaming tidak dibatalkan sebagai request yang menggantung. Klien Workers di-cache di `globalThis` karena bundle worker dan bundle server terpisah; cache itu dikosongkan setelah request terakhir selesai, tanpa mengubah singleton Prisma di Vercel.
+Fetch worker tidak mengunci body response. `ctx.waitUntil` menutup pool halaman setelah stream selesai dan tidak ada request HTTP lain. Pool workflow, cron, dan penanda gagal ditutup sendiri lewat `$disconnect`, bukan ikut pool halaman. `client.end()` di workerd tidak menyelesaikan handshake `stream.end()`, jadi penutup memanggil `socket.destroy()` supaya event `close` muncul. Klien Prisma tidak dibagi antar bundle. Singleton Prisma di Vercel tidak berubah.
 
 ## 5. Workers Builds
 

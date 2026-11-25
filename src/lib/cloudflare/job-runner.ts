@@ -9,7 +9,7 @@ import { dbContext } from "@/lib/prisma";
 import { createVercelJobRunner } from "@/lib/jobs/vercel-runner";
 
 async function markFailedOnHyperdrive(env: WorkerEnv, jobId: string, error: unknown): Promise<void> {
-  const db = createAdapterDb(env.HYPERDRIVE.connectionString);
+  const db = createAdapterDb(env.HYPERDRIVE.connectionString, true);
   try {
     await dbContext.run(db, () => markJobFailed(jobId, error));
   } finally {

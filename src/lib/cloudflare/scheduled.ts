@@ -22,7 +22,7 @@ export async function handleWorkerScheduled(
   const kind = CRON_TO_KIND[event.cron as keyof typeof CRON_TO_KIND];
   if (!kind) return;
 
-  const openDb = deps?.openDb ?? createAdapterDb;
+  const openDb = deps?.openDb ?? ((url: string) => createAdapterDb(url, true));
   const begin = deps?.startJob ?? ((input: StartJobInput) => defaultStartJob(input));
   const db = openDb(env.HYPERDRIVE.connectionString);
   try {

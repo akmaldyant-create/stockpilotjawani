@@ -1,6 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { createAdapterDb } from "@/lib/cloudflare/db";
 import { beginWorkerRequest, finishWorkerRequest } from "@/lib/cloudflare/pg-pools";
 import type { WaitUntilCtx } from "@/lib/cloudflare/types";
 import { dbContext } from "@/lib/prisma";
@@ -44,13 +43,18 @@ export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionS
   openNext: (request: Request, env: TEnv, ctx: WaitUntilCtx) => Promise<Response>;
   openDb?: (connectionString: string) => DbClient;
 }): Promise<Response> {
-  const openDb = args.openDb ?? createAdapterDb;
-  const db = openDb(args.env.HYPERDRIVE.connectionString);
   process.env.DATABASE_URL = args.env.HYPERDRIVE.connectionString;
   process.env.STOCKPILOT_RUNTIME = "cloudflare";
+  // Jangan menaruh PrismaClient buatan bundle worker ke globalThis. Bundle
+  // server punya salinan Prisma sendiri; Prisma.sql hanya tersambung kalau
+  // klien dibuat di bundle yang sama. Server menyimpan kliennya di globalThis.
+  // Klien di sini hanya untuk ALS saat pemanggil mengisi openDb (tes).
+  const db = args.openDb?.(args.env.HYPERDRIVE.connectionString);
   beginWorkerRequest();
   try {
-    const response = await dbContext.run(db as PrismaClient, () => args.openNext(args.request, args.env, args.ctx));
+    const response = db
+      ? await dbContext.run(db as PrismaClient, () => args.openNext(args.request, args.env, args.ctx))
+      : await args.openNext(args.request, args.env, args.ctx);
     const watched = watchResponse(response);
     requestContext(args.ctx).waitUntil((async () => {
       try {

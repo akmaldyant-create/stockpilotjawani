@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
+import { beginWorkerRequest, finishWorkerRequest } from "@/lib/cloudflare/pg-pools";
 import { createCloudflareJobRunner, isCloudflareWorker } from "@/lib/cloudflare/job-runner";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
 import { startCloudflareWorkflow } from "@/lib/cloudflare/start-workflow";
@@ -336,4 +337,19 @@ test("anggaran chunk RTS yang habis menutup job, bukan FAILED", async () => {
   assert.equal(names.at(-1), "rts-chunk-final");
   assert.equal(names.length, 101);
   assert.equal(names.some((name) => name === "rts-chunk-overflow"), false);
+});
+
+test("klien HTTP tidak ditutup selagi request lain masih jalan", async () => {
+  let disconnected = false;
+  const db = {
+    $disconnect: async () => {
+      disconnected = true;
+    },
+  };
+  beginWorkerRequest();
+  beginWorkerRequest();
+  await finishWorkerRequest(db);
+  assert.equal(disconnected, false);
+  await finishWorkerRequest(db);
+  assert.equal(disconnected, true);
 });

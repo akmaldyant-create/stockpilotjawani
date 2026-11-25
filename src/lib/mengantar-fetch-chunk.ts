@@ -24,6 +24,8 @@ export interface MengantarChunkOpts extends MengantarFetchOpts {
   seenCursors?: Set<string>;
   /** Batas halaman mode cursor. Mode window tetap mengikuti maxPages. */
   pageLimit: number;
+  /** Nomor request yang sudah terpakai di chunk sebelumnya. 4xx non-auth hanya fatal di request pertama seluruh run. */
+  requestOrdinal?: number;
   onPage?: () => void | Promise<void>;
 }
 
@@ -32,6 +34,7 @@ export interface MengantarChunkResult<T> extends MengantarFetchResult<T> {
   nextCursor: string | null;
   seen: Set<string>;
   seenCursors: Set<string>;
+  requestOrdinal: number;
 }
 
 function rememberCursor(seenCursors: Set<string>, cursor: string): boolean {
@@ -51,7 +54,7 @@ export async function fetchMengantarChunk<T extends { _id?: string }>(
     fetchedRows: 0,
     pages: 0,
     stoppedBy: "empty",
-    requestOrdinal: 0,
+    requestOrdinal: opts.requestOrdinal ?? 0,
     t0: Date.now(),
     deadlineMs: opts.deadlineMs ?? 240_000,
     maxPages: opts.maxPages ?? 1000,
@@ -112,6 +115,7 @@ export async function fetchMengantarChunk<T extends { _id?: string }>(
     nextCursor: paused ? nextCursor : null,
     seen,
     seenCursors,
+    requestOrdinal: state.requestOrdinal,
     fetchComplete: !paused && state.stoppedBy === "empty",
     stats: {
       pages: state.pages,

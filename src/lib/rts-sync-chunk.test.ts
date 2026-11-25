@@ -225,3 +225,30 @@ test("P2002 pada satu baris di chunk tidak menggagalkan baris lain", async () =>
     assert.equal(result.fetchComplete, true);
   });
 });
+
+test("4xx non-auth di chunk berikutnya menyimpan parsial, request pertama tetap fatal", async () => {
+  const created: string[] = [];
+  await withFetch((url) => {
+    if (url.searchParams.get("cursor")) {
+      return new Response("page x size", { status: 400 });
+    }
+    return jsonResponse({
+      success: true,
+      data: [order({ _id: "a", cnote_no: "RESIA" })],
+      nextCursor: "c1",
+    });
+  }, async () => {
+    const result = await doSync({
+      db: quietDb({ onCreate: (data) => created.push(String(data.resi)) }),
+      pagesPerChunk: 1,
+    });
+    assert.deepEqual(created, ["RESIA"]);
+    assert.equal(result.fetchComplete, false);
+    assert.equal(result.stoppedBy, "error");
+    assert.equal(result.created, 1);
+  });
+
+  await withFetch(() => new Response("bad config", { status: 400 }), async () => {
+    await assert.rejects(() => doSync({ db: quietDb(), pagesPerChunk: 1 }));
+  });
+});

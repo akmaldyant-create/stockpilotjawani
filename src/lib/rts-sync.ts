@@ -101,6 +101,7 @@ export async function doSync(opts: SyncOpts = {}) {
   const warehouseByName = new Map(warehouses.map((row) => [row.name, row.id]));
 
   let cursor: string | undefined;
+  let requestOrdinal = 0;
   let pages = 0;
   let kept = 0;
   let stoppedBy: FetchStoppedBy = "empty";
@@ -122,8 +123,10 @@ export async function doSync(opts: SyncOpts = {}) {
       cursor,
       seen,
       seenCursors,
+      requestOrdinal,
       onPage: opts.onHeartbeat,
     });
+    requestOrdinal = chunk.requestOrdinal;
     pages += chunk.stats.pages;
     kept += chunk.orders.length;
     strategy = chunk.stats.strategy;

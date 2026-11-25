@@ -113,6 +113,13 @@ export function SyncJobProgressView({
   );
 }
 
+/** HTTP gagal atau body kosong bukan akhir job. Hanya status terminal dari server yang menghentikan poll. */
+export function pollDecision(input: { ok: boolean; status?: string | null }): "retry" | "continue" | "done" {
+  if (!input.ok || !input.status) return "retry";
+  if (input.status === "SUCCEEDED" || input.status === "FAILED") return "done";
+  return "continue";
+}
+
 export function SyncJobProgress({
   jobId,
   onDone,
@@ -136,23 +143,13 @@ export function SyncJobProgress({
         const res = await fetch(`/api/sync-jobs/${jobId}`);
         const data = await res.json().catch(() => null) as { job?: SyncJobClient; error?: unknown } | null;
         if (cancelled) return;
-        if (!res.ok || !data?.job) {
-          const failed: SyncJobClient = {
-            id: jobId,
-            status: "FAILED",
-            progress: null,
-            result: null,
-            error: typeof data?.error === "string" ? data.error : "Sync RTS gagal",
-          };
-          setJob(failed);
-          if (!done.current) {
-            done.current = true;
-            onDoneRef.current(failed);
-          }
+        const decision = pollDecision({ ok: res.ok && !!data?.job, status: data?.job?.status });
+        if (decision === "retry") {
+          timer = setTimeout(() => { void tick(); }, 2000);
           return;
         }
-        setJob(data.job);
-        if (data.job.status === "SUCCEEDED" || data.job.status === "FAILED") {
+        if (data?.job) setJob(data.job);
+        if (decision === "done" && data?.job) {
           if (!done.current) {
             done.current = true;
             onDoneRef.current(data.job);

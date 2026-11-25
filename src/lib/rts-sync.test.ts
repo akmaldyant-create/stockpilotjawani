@@ -142,6 +142,46 @@ test("ringkasan skip spx masuk ke marker sync tanpa membuat PendingReturn", asyn
   });
 });
 
+test("spx 6003 RTS dibuat dan 4001 DELIVERED tetap di ringkasan skip", async () => {
+  const created: string[] = [];
+  const orders = [
+    {
+      _id: "spx-ok",
+      cnote_no: "SPXOK",
+      courier: "spx",
+      pod_code: "6003",
+      status: "RTS",
+      SHIPPER_NAME: "HAVANA STORE (KEDIRI)",
+      GOODS_DESC: "TENNA (1 Pcs)",
+      lastStatusChange: new Date().toISOString(),
+    },
+    {
+      _id: "spx-no",
+      cnote_no: "SPXNO",
+      courier: "spx",
+      pod_code: "4001",
+      status: "DELIVERED",
+      SHIPPER_NAME: "HAVANA STORE (KEDIRI)",
+      GOODS_DESC: "TENNA (1 Pcs)",
+    },
+  ];
+  await withFetch(() => jsonResponse({ success: true, data: orders, nextCursor: "" }), async () => {
+    const result = await doSync({
+      db: quietDb({
+        mappings: [{ itemName: "TENNA", qtyPerOrder: 1, product: { id: "p1", sku: "TNA" } }],
+        warehouses: [{ id: "wh-kediri", name: "Kediri" }],
+        onCreate: (data) => created.push(String(data.resi)),
+      }),
+    });
+    assert.deepEqual(created, ["SPXOK"]);
+    assert.equal(result.created, 1);
+    assert.equal(result.skippedNotArrived, 1);
+    assert.deepEqual(result.skippedPodSummary.buckets, [
+      { courier: "spx", podCode: "4001", status: "DELIVERED", count: 1 },
+    ]);
+  });
+});
+
 test("create yang bentrok resi unik tidak menggagalkan sync", async () => {
   const order = {
     _id: "jne-race",

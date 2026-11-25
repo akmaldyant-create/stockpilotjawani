@@ -40,7 +40,7 @@ test("ringkasan skip memuat top-N dan tetap menyimpan spx serta Sap", () => {
     { courier: "JT", podCode: "401", status: "DELIVERY RETURN", count: 3 },
   ]);
   assert.deepEqual(
-    summary.buckets.filter((bucket) => bucket.courier === "spx" || bucket.courier === "Sap"),
+    summary.buckets.filter((bucket) => bucket.courier.toLowerCase() === "spx" || bucket.courier.toLowerCase() === "sap"),
     [
       { courier: "Sap", podCode: "POD", status: "RTS", count: 1 },
       { courier: "spx", podCode: "RTS", status: "RTS", count: 1 },
@@ -50,14 +50,25 @@ test("ringkasan skip memuat top-N dan tetap menyimpan spx serta Sap", () => {
   assert.equal(summary.buckets.some((bucket) => bucket.courier === "(none)"), false);
 });
 
-test("spx dan Sap belum dikunci sebelum audit pod_code", () => {
-  for (const courier of ["spx", "Sap", "SPX"]) {
-    for (const pod_code of ["R10", "RTS", "POD", "402", "RETURN TO SHIPPER", "Return POD Scan", "Returned to Sender"]) {
-      assert.equal(
-        isReturnAtWarehouse({ courier, pod_code, status: "RTS" }),
-        false,
-        `${courier} ${pod_code} tidak boleh lolos tanpa kode hasil audit`,
-      );
-    }
-  }
+test("ringkasan skip tetap menyimpan SPX huruf besar di luar top-N", () => {
+  const summary = summarizeSkippedPodCodes([
+    ...Array.from({ length: 3 }, () => ({ courier: "JNE", pod_code: "CR1", status: "active" })),
+    { courier: "SPX", pod_code: "4001", status: "DELIVERED" },
+  ], 1);
+  assert.deepEqual(summary.buckets, [
+    { courier: "JNE", podCode: "CR1", status: "active", count: 3 },
+    { courier: "SPX", podCode: "4001", status: "DELIVERED", count: 1 },
+  ]);
+  assert.equal(summary.truncated, 0);
+});
+
+test("spx lolos hanya pada pod 6003 dan status RTS", () => {
+  assert.equal(isReturnAtWarehouse({ courier: "spx", pod_code: "6003", status: "RTS" }), true);
+  assert.equal(isReturnAtWarehouse({ courier: "spx", pod_code: "4001", status: "DELIVERED" }), false);
+  assert.equal(isReturnAtWarehouse({ courier: "spx", pod_code: "6001", status: "RETURN IN PROGRESS" }), false);
+  assert.equal(isReturnAtWarehouse({ courier: "spx", pod_code: "6003", status: "ON TRANSIT" }), false);
+  assert.equal(isReturnAtWarehouse({ courier: "spx", pod_code: "RTS", status: "RTS" }), false);
+  assert.equal(isReturnAtWarehouse({ courier: "SPX", pod_code: "6003", status: "RTS" }), false);
+  assert.equal(isReturnAtWarehouse({ courier: "Sap", pod_code: "6003", status: "RTS" }), false);
+  assert.equal(isReturnAtWarehouse({ courier: "sap", pod_code: "6003", status: "RTS" }), false);
 });

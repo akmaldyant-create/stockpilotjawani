@@ -321,12 +321,13 @@ export async function resolveReturnLookup(args: {
       return { status: 409, body: { error: "Resi ini sudah pernah di-scan retur sebelumnya." } };
     }
     if (live.type === "forbidden") return { status: 404, body: { error: "Resi tidak ditemukan" } };
-    if (live.type === "empty" && order?.channel === "mengantar") {
+    const knownMengantar = order?.channel === "mengantar" || inputMengantar != null;
+    if (live.type === "empty" && knownMengantar) {
       return { status: 409, body: { error: "Resi ini tidak ditemukan di Mengantar. Jangan catat sebagai Shopee." } };
     }
     if (live.type === "unreachable") {
-      // 409 kalau order Mengantar sudah dikenal, supaya UI scan tidak jatuh ke form manual Shopee.
-      if (order) {
+      // 409 kalau resi sudah dikenal sebagai Mengantar, supaya UI tidak jatuh ke form manual Shopee.
+      if (knownMengantar) {
         return {
           status: 409,
           body: { error: "Mengantar tidak bisa dihubungi, coba lagi." },

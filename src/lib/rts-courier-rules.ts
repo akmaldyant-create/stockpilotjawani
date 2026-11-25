@@ -11,8 +11,9 @@ import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
 //
 // Yang di-skip: CR1, POD (DELIVERED ke buyer), 401 (DELIVERY RETURN gateway), dst.
 //
-// spx dan Sap sengaja belum punya cabang. Audit pod_code live tidak dijalankan
-// (kredensial API Mengantar tidak ada di lingkungan ini). Jangan menebak kodenya.
+// spx: hanya pod_code "6003" + status "RTS" (audit 10.000 RTS, history
+// "Pesanan dikembalikan ke Pengirim"). 4001 DELIVERED dan kode masih jalan
+// (6001, 2001, 2006, 1001) ditolak. Huruf kurir persis "spx". Sap tetap ditolak.
 export interface SkippedPodBucket {
   courier: string;
   podCode: string;
@@ -21,7 +22,11 @@ export interface SkippedPodBucket {
 }
 
 const SKIPPED_POD_LABEL_MAX = 80;
-const PINNED_SKIP_COURIERS = new Set(["spx", "Sap", "SPX"]);
+
+function isPinnedSkipCourier(courier: string): boolean {
+  const folded = courier.toLowerCase();
+  return folded === "spx" || folded === "sap";
+}
 
 function skippedPodLabel(value: string | undefined): string {
   const trimmed = (value ?? "").trim();
@@ -53,7 +58,7 @@ export function summarizeSkippedPodCodes(
   const top = sorted.slice(0, cap);
   const included = new Set(top.map((bucket) => `${bucket.courier}\0${bucket.podCode}\0${bucket.status}`));
   const pinned = sorted
-    .filter((bucket) => PINNED_SKIP_COURIERS.has(bucket.courier) && !included.has(`${bucket.courier}\0${bucket.podCode}\0${bucket.status}`))
+    .filter((bucket) => isPinnedSkipCourier(bucket.courier) && !included.has(`${bucket.courier}\0${bucket.podCode}\0${bucket.status}`))
     .slice(0, cap);
   const buckets = [...top, ...pinned];
   return { buckets, truncated: sorted.length - buckets.length };
@@ -69,6 +74,7 @@ export function isReturnAtWarehouse(o: { courier?: string; pod_code?: string; st
   if (c === "Ninja" && p === "Returned to Sender") return true;
   if (c === "JNE" && p === "R10") return true;
   if (c === "lion" && p === "POD" && s === "RTS") return true;
+  if (c === "spx" && p === "6003" && s === "RTS") return true;
   return false;
 }
 

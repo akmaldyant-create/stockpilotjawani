@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { SyncJobClient } from "@/features/packing-scan/sync-job-progress";
+import { formatRtsSyncToastDetail, type SyncJobClient } from "@/features/packing-scan/sync-job-progress";
 
 const START_TIMEOUT_MS = 30_000;
 
@@ -45,8 +45,7 @@ export function useRtsSyncJob(fetchStats: () => Promise<void> | void) {
       void fetchStats();
       return;
     }
-    const detail = `${result?.upserted ?? 0} di-upsert, ${result?.deleted ?? 0} dihapus, ${result?.fetched ?? 0} dari API`;
-    toast.success(`Sync RTS Mengantar selesai — ${detail}`);
+    toast.success(`Sync RTS Mengantar selesai — ${formatRtsSyncToastDetail(result)}`);
     void fetchStats();
   }, [fetchStats]);
 

@@ -197,7 +197,9 @@ export async function doSync(opts: SyncOpts = {}) {
       wouldTouch: would.touch,
       wouldDelete: would.delete,
       wouldDeleteResis: would.deleteResis,
+      wouldDeleteResiScopes: would.deleteResiScopes,
       toCreateResis: would.createResis,
+      toCreateResiScopes: would.createResiScopes,
     };
   }
 

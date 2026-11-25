@@ -53,8 +53,10 @@ export interface RtsWould {
   claimUpdate: number;
   touch: number;
   createResis: string[];
+  createResiScopes: { resi: string; warehouseId: string }[];
   delete: number;
   deleteResis: string[];
+  deleteResiScopes: { resi: string; warehouseId: string }[];
 }
 
 type MappingLookup = Map<string, { id: string; qtyPerOrder: number }[]>;
@@ -86,7 +88,17 @@ export function emptyRtsStats(mode: string, freshHours: number): RtsRunStats {
 }
 
 export function emptyWould(): RtsWould {
-  return { create: 0, fullUpdate: 0, claimUpdate: 0, touch: 0, createResis: [], delete: 0, deleteResis: [] };
+  return {
+    create: 0,
+    fullUpdate: 0,
+    claimUpdate: 0,
+    touch: 0,
+    createResis: [],
+    createResiScopes: [],
+    delete: 0,
+    deleteResis: [],
+    deleteResiScopes: [],
+  };
 }
 
 export async function absorbRtsOrders(args: {
@@ -212,7 +224,10 @@ export async function absorbRtsOrders(args: {
   args.would.fullUpdate += toFullUpdate.length;
   args.would.claimUpdate += claimOnFull + toClaimUpdate.length;
   args.would.touch += toTouchIds.length;
-  for (const entry of toCreate) args.would.createResis.push(entry.draft.resi);
+  for (const entry of toCreate) {
+    args.would.createResis.push(entry.draft.resi);
+    args.would.createResiScopes.push({ resi: entry.draft.resi, warehouseId: entry.draft.warehouseId });
+  }
 
   if (args.dryRun) return;
 
@@ -319,7 +334,7 @@ export async function finalizeRtsDeletes(args: {
       receivedAt: null,
       arrivedAt: { gte: args.rtsAgeCutoff },
     },
-    select: { id: true, resi: true },
+    select: { id: true, resi: true, warehouseId: true },
   });
   const toDelete = existingInRange.filter((row) => !args.draftResis.has(row.resi));
   const deleteAllowed = shouldDeleteMissingReturns(args.fetchComplete, args.isBackfill);
@@ -328,6 +343,9 @@ export async function finalizeRtsDeletes(args: {
   }
   args.would.delete = deleteAllowed ? toDelete.length : 0;
   args.would.deleteResis = deleteAllowed ? toDelete.map((row) => row.resi).slice(0, 100) : [];
+  args.would.deleteResiScopes = deleteAllowed
+    ? toDelete.slice(0, 100).map((row) => ({ resi: row.resi, warehouseId: row.warehouseId }))
+    : [];
   if (args.dryRun) return;
   if (deleteAllowed && toDelete.length > 0) {
     await args.db.pendingReturn.deleteMany({

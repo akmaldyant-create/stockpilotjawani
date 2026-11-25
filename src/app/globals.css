@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-plus-jakarta);
-  --font-mono: var(--font-jetbrains-mono);
-  --font-heading: var(--font-plus-jakarta);
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -71,88 +71,118 @@
   --color-indigo-solid: var(--indigo-solid);
   --color-orange-solid: var(--orange-solid);
   --color-neutral-solid: var(--neutral-solid);
-  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
-  --shadow-md: 0 2px 8px -2px rgb(16 24 40 / 0.10), 0 4px 14px -6px rgb(16 24 40 / 0.08);
-  --shadow-lg: 0 8px 28px -8px rgb(16 24 40 / 0.18), 0 4px 10px -6px rgb(16 24 40 / 0.10);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-xs: var(--bos-shadow-sm);
+  --shadow-sm: var(--bos-shadow-sm);
+  --shadow-md: var(--bos-shadow-md);
+  --shadow-lg: 0 8px 28px -8px rgba(17, 19, 24, 0.14), 0 4px 10px -6px rgba(17, 19, 24, 0.08);
+  --radius-sm: var(--bos-radius-sm);
+  --radius-md: var(--bos-radius-btn);
+  --radius-lg: var(--bos-radius-btn);
+  --radius-xl: var(--bos-radius-card);
+  --radius-2xl: var(--bos-radius-card);
+  --radius-3xl: 20px;
+  --radius-4xl: var(--bos-radius-pill);
 }
 
 :root {
-  --background: oklch(0.984 0.004 264);
-  --foreground: oklch(0.235 0.035 264);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.3 0.018 264);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.3 0.018 264);
-  --primary: oklch(0.52 0.18 264);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.96 0.006 264);
-  --secondary-foreground: oklch(0.3 0.018 264);
-  --muted: oklch(0.975 0.004 264);
-  --muted-foreground: oklch(0.53 0.015 264);
-  --accent: oklch(0.955 0.025 264);
-  --accent-foreground: oklch(0.43 0.18 264);
-  --destructive: oklch(0.58 0.2 22);
-  --border: oklch(0.915 0.008 264);
-  --input: oklch(0.915 0.008 264);
-  --ring: oklch(0.52 0.18 264);
-  --chart-1: oklch(0.52 0.18 264);
-  --chart-2: oklch(0.6 0.12 245);
-  --chart-3: oklch(0.6 0.14 155);
-  --chart-4: oklch(0.72 0.14 70);
-  --chart-5: oklch(0.55 0.16 300);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.235 0.035 264);
-  --sidebar-foreground: oklch(1 0 0 / 62%);
-  --sidebar-primary: oklch(0.52 0.18 264);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(1 0 0 / 7%);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.52 0.18 264);
+  /* Bosbot Unified Design System Tokens */
+  --bos-bg: #F6F7F9;
+  --bos-surface: #FFFFFF;
+  --bos-surface-sub: #F1F3F5;
+  --bos-border: rgba(17, 19, 24, 0.08);
+  --bos-border-strong: rgba(17, 19, 24, 0.16);
+  --bos-ink: #111318;
+  --bos-ink-2: #4B5563;
+  --bos-ink-muted: #71717A;
+  --bos-ok: #65A30D;
+  --bos-ok-bg: #ECFCCB;
+  --bos-ok-ink: #365314;
+  --bos-danger: #DC2626;
+  --bos-danger-bg: #FEF2F2;
+  --bos-danger-border: rgba(220, 38, 38, 0.2);
+  --bos-accent: #0284C7;
+  --bos-accent-bg: #F0F9FF;
+  --bos-accent-border: rgba(2, 132, 199, 0.22);
+  --bos-radius-sm: 8px;
+  --bos-radius-btn: 10px;
+  --bos-radius-card: 16px;
+  --bos-radius-pill: 999px;
+  --bos-shadow-sm: 0 1px 2px rgba(17, 19, 24, 0.04);
+  --bos-shadow-md: 0 6px 20px rgba(17, 19, 24, 0.06);
 
-  /* Semantic stock-status tokens (sistem indigo):
-     -solid = warna mentah (dot, accent bar, chart) · base = teks/ikon di atas -muted
-     -muted = bg lembut · -border = garis */
-  --success-solid: oklch(0.6 0.14 155);
-  --success: color-mix(in oklch, var(--success-solid) 70%, black);
-  --success-muted: color-mix(in oklch, var(--success-solid) 14%, white);
-  --success-border: color-mix(in oklch, var(--success-solid) 32%, white);
-  --warning-solid: oklch(0.72 0.14 70);
-  --warning: color-mix(in oklch, var(--warning-solid) 60%, black);
-  --warning-muted: color-mix(in oklch, var(--warning-solid) 16%, white);
-  --warning-border: color-mix(in oklch, var(--warning-solid) 36%, white);
-  --danger-solid: oklch(0.58 0.2 22);
-  --danger: color-mix(in oklch, var(--danger-solid) 72%, black);
-  --danger-muted: color-mix(in oklch, var(--danger-solid) 14%, white);
-  --danger-border: color-mix(in oklch, var(--danger-solid) 32%, white);
-  --info-solid: oklch(0.6 0.12 245);
-  --info: color-mix(in oklch, var(--info-solid) 70%, black);
-  --info-muted: color-mix(in oklch, var(--info-solid) 14%, white);
-  --info-border: color-mix(in oklch, var(--info-solid) 32%, white);
+  /* Shadcn / Tailwind mappings */
+  --background: var(--bos-bg);
+  --foreground: var(--bos-ink);
+  --card: var(--bos-surface);
+  --card-foreground: var(--bos-ink);
+  --popover: var(--bos-surface);
+  --popover-foreground: var(--bos-ink);
+  --primary: var(--bos-ink);
+  --primary-foreground: #FFFFFF;
+  --secondary: var(--bos-surface-sub);
+  --secondary-foreground: var(--bos-ink);
+  --muted: var(--bos-surface-sub);
+  --muted-foreground: var(--bos-ink-muted);
+  --accent: var(--bos-accent-bg);
+  --accent-foreground: var(--bos-accent);
+  --destructive: var(--bos-danger);
+  --border: var(--bos-border);
+  --input: var(--bos-border);
+  --ring: var(--bos-ink);
+  --chart-1: #0284C7;
+  --chart-2: #65A30D;
+  --chart-3: #D97706;
+  --chart-4: #4B5563;
+  --chart-5: #71717A;
+  --radius: 0.625rem;
+  --sidebar: var(--bos-surface);
+  --sidebar-foreground: var(--bos-ink-2);
+  --sidebar-primary: var(--bos-surface-sub);
+  --sidebar-primary-foreground: var(--bos-ink);
+  --sidebar-accent: var(--bos-surface-sub);
+  --sidebar-accent-foreground: var(--bos-ink);
+  --sidebar-border: var(--bos-border);
+  --sidebar-ring: var(--bos-ink);
+
+  /* Semantic stock-status tokens */
+  --success-solid: #65A30D;
+  --success: #365314;
+  --success-muted: #ECFCCB;
+  --success-border: rgba(101, 163, 13, 0.28);
+  --warning-solid: #D97706;
+  --warning: #92400E;
+  --warning-muted: #FFFBEB;
+  --warning-border: rgba(217, 119, 6, 0.25);
+  --danger-solid: #DC2626;
+  --danger: #DC2626;
+  --danger-muted: #FEF2F2;
+  --danger-border: rgba(220, 38, 38, 0.2);
+  --info-solid: #0284C7;
+  --info: #0369A1;
+  --info-muted: #F0F9FF;
+  --info-border: rgba(2, 132, 199, 0.22);
   --violet-solid: oklch(0.55 0.16 300);
   --violet: color-mix(in oklch, var(--violet-solid) 70%, black);
   --violet-muted: color-mix(in oklch, var(--violet-solid) 14%, white);
   --violet-border: color-mix(in oklch, var(--violet-solid) 32%, white);
-  --indigo-solid: oklch(0.52 0.18 264);
-  --indigo: color-mix(in oklch, var(--indigo-solid) 75%, black);
-  --indigo-muted: color-mix(in oklch, var(--indigo-solid) 12%, white);
-  --indigo-border: color-mix(in oklch, var(--indigo-solid) 30%, white);
+  --indigo-solid: #0284C7;
+  --indigo: #0369A1;
+  --indigo-muted: #F0F9FF;
+  --indigo-border: rgba(2, 132, 199, 0.22);
   --orange-solid: oklch(0.68 0.16 48);
   --orange: color-mix(in oklch, var(--orange-solid) 55%, black);
   --orange-muted: color-mix(in oklch, var(--orange-solid) 16%, white);
   --orange-border: color-mix(in oklch, var(--orange-solid) 36%, white);
-  --neutral-solid: oklch(0.65 0.012 264);
-  --neutral: color-mix(in oklch, var(--neutral-solid) 70%, black);
-  --neutral-muted: color-mix(in oklch, var(--neutral-solid) 14%, white);
-  --neutral-border: color-mix(in oklch, var(--neutral-solid) 32%, white);
+  --neutral-solid: #71717A;
+  --neutral: #4B5563;
+  --neutral-muted: #F1F3F5;
+  --neutral-border: rgba(17, 19, 24, 0.1);
+}
+
+[data-app="stokin"] {
+  --bos-accent: #0284C7;
+  --bos-accent-bg: #F0F9FF;
+  --bos-accent-border: rgba(2, 132, 199, 0.22);
 }
 
 .dark {
@@ -220,7 +250,8 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   html {
     @apply font-sans;

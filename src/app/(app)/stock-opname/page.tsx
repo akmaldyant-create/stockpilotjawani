@@ -165,12 +165,12 @@ export default function StockOpnamePage() {
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Tanggal</TableHead>
-                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
-                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
-                  <TableHead className="text-center text-[10px] font-bold uppercase tracking-wider">Progress</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-bold uppercase tracking-wider">Selisih (Rp)</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Produk Beda</TableHead>
+                  <TableHead className="whitespace-nowrap">Tanggal</TableHead>
+                  <TableHead>Gudang</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-center">Progress</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right">Selisih (Rp)</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right whitespace-nowrap">Produk Beda</TableHead>
                   <TableHead className="w-10"></TableHead>
                 </TableRow>
               </TableHeader>

@@ -762,7 +762,7 @@ export default function QuickUploadPage() {
                       <div key={i} className="font-mono text-danger">{sku}</div>
                     ))}
                   </div>
-                  <p className="text-xs text-muted-foreground mt-2">SKU di atas tidak ter-update stoknya. Pastikan SKU di file sesuai dengan SKU di StockPilot.</p>
+                  <p className="text-xs text-muted-foreground mt-2">SKU di atas tidak ter-update stoknya. Pastikan SKU di file sesuai dengan SKU di Stokin.</p>
                 </div>
               )}
 

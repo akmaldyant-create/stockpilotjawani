@@ -236,7 +236,7 @@ export default function MutasiPage() {
 </div>
 
 <div class="footer">
-  <span>StockPilot — stockpilot.my.id</span>
+  <span>Stokin — stokin.bosbot.id</span>
   <span>Picking List ${warehouseName} | ${dateFrom}</span>
 </div>
 
@@ -366,13 +366,13 @@ export default function MutasiPage() {
             <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">Tanggal</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">SKU</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right text-[10px] font-bold uppercase tracking-wider">Masuk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right text-[10px] font-bold uppercase tracking-wider">Keluar</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right text-[10px] font-bold uppercase tracking-wider">Net</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Tanggal</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Gudang</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Masuk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Keluar</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Net</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

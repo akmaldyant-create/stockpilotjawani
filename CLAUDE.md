@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# StockPilot - Inventory Management System
+# Stokin - Inventory Management System
 
 ## Stack
 - Next.js 16, React 19, TypeScript
@@ -16,28 +16,25 @@
 
 ## Deploy
 - Hosting: Vercel (project: inventory-app)
-- Domain: stockpilot.my.id
+- Domain: stokin.bosbot.id
 - Deploy command: `npx vercel --prod --yes`
 - Selalu type-check dulu: `npx tsc --noEmit`
 
 ## UI/UX
 - Semua label UI dalam Bahasa Indonesia
-- Sidebar gelap "ink" (`bg-sidebar` = oklch(0.235 0.035 264)), light content area
+- Quiet Chrome: Sidebar kiri `244px` putih (`#FFFFFF`) + border hairline, header atas `64px` putih, kanvas `#F6F7F9`
 - Toast notifications via Sonner
 
-## Design System (Juni 2026 — "Indigo Refresh 2.0" dari Claude Design)
-- Brand indigo: primary `oklch(0.52 0.18 264)` (hex `#315fcf`), neutral dingin hue 264, bg `oklch(0.984 0.004 264)`
-- Font: **Plus Jakarta Sans** (`--font-sans`); angka/SKU/qty pakai JetBrains Mono (`font-mono`) biar kolom rata
-- Sidebar ink: item aktif = `bg-sidebar-primary text-white font-semibold`; hover = `bg-sidebar-accent`
-- Radius dasar 0.625rem (button `rounded-lg` 10px, card `rounded-xl` 14px); card = `ring-1 ring-border shadow-xs` (elevasi halus, bukan flat)
+## Design System (Bosbot Unified Design System — Stokin)
+- Kanvas `--bos-bg: #F6F7F9`, permukaan kartu/sidebar `--bos-surface: #FFFFFF`, permukaan sekunder `--bos-surface-sub: #F1F3F5`, border `rgba(17, 19, 24, 0.08)`
+- Primary CTA & teks utama `--bos-ink: #111318`; aksen brand Stokin (`[data-app="stokin"]`) `--bos-accent: #0284C7`, soft tint `#F0F9FF`, border `rgba(2, 132, 199, 0.22)`
+- Font: **Inter** (`--font-sans`, weights `400`, `500`, `600`); angka/SKU/qty pakai **JetBrains Mono** (`font-mono`)
+- Radius & ukuran: tombol `36px` (`rounded-[10px]`), small `30px` (`rounded-lg`), kartu `rounded-2xl` (`16px`) dengan `border border-border shadow-sm`, input/select `40px` (`rounded-[10px]`)
+- Grid 4px & Sentence Case: tidak ada *ALL CAPS* dengan tracking lebar, tidak ada gradasi/glow dekoratif
 - DILARANG pakai palette Tailwind langsung (`bg-amber-100`, `text-red-600`, dll)
-- Token semantik dari `globals.css`: `success`, `warning`, `danger`, `info`, `violet`, `indigo`, `orange`, `neutral` — varian:
-  - base = warna teks/ikon (di atas `-muted`), `-muted` = bg lembut, `-border` = garis, `-solid` = warna mentah (dot status, accent bar, chart, bg solid + text-white)
-  - Contoh badge soft: `bg-warning-muted text-warning border-warning-border` + dot `bg-warning-solid`
-  - Contoh solid: `bg-danger-solid text-white`
+- Token semantik dari `globals.css`: `success`, `warning`, `danger`, `info`, `violet`, `indigo`, `orange`, `neutral`
 - Badge component punya variant semantik: `success | warning | danger | info | violet | orange | neutral`
 - Status PO (warna + label): PENDING_APPROVAL=violet "Menunggu Approval" → APPROVED=indigo "Siap Diorder" → ORDERED=info "Belum Bayar" → PAID=warning "Sudah Bayar" → RECEIVED=success "Diterima"; CANCELLED=neutral
-- Pola halaman: stat tile (accent bar kiri 3px `-solid`, angka mono besar), tab underline (`border-b-2 border-primary` saat aktif), table header uppercase 10px tracking-wider bg-muted
 
 ## Warehouses
 Kediri, Bogor, Depok

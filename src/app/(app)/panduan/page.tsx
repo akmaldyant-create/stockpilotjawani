@@ -17,7 +17,7 @@ interface GuideSection {
 }
 
 const sections: GuideSection[] = [
-  { id: "implementasi", icon: BookOpen, title: "Alur Implementasi", subtitle: "Langkah-langkah memulai StockPilot" },
+  { id: "implementasi", icon: BookOpen, title: "Alur Implementasi", subtitle: "Langkah-langkah memulai Stokin" },
   { id: "upload", icon: Upload, title: "Upload Data", subtitle: "Sales, stok gudang, barang keluar" },
   { id: "dashboard", icon: BarChart3, title: "Dashboard", subtitle: "Cara baca data dan status produk" },
   { id: "pembelian", icon: ShoppingCart, title: "Pembelian (PO)", subtitle: "Buat PO, bayar, terima barang" },
@@ -111,7 +111,7 @@ export default function PanduanPage() {
         {/* ===== IMPLEMENTASI ===== */}
         {active === "implementasi" && (
           <div className="space-y-4">
-            <p className="text-sm">Ikuti langkah-langkah berikut untuk memulai StockPilot di tim kamu.</p>
+            <p className="text-sm">Ikuti langkah-langkah berikut untuk memulai Stokin di tim kamu.</p>
 
             {/* Phase 1 */}
             <Card className="border-border/60">
@@ -122,7 +122,7 @@ export default function PanduanPage() {
               {expanded.has("phase1") && (
                 <CardContent className="pt-0">
                   <Step no={1}><strong>SO seluruh gudang</strong> — Hitung stok fisik real di Kediri, Bogor, dan Depok. Catat dalam format Excel (SKU + Gudang + Stock Sekarang).</Step>
-                  <Step no={2}><strong>Upload stok ke StockPilot</strong> — Buka Quick Upload &gt; tab Stok Gudang. Upload file hasil SO. Ini jadi titik nol stok.</Step>
+                  <Step no={2}><strong>Upload stok ke Stokin</strong> — Buka Quick Upload &gt; tab Stok Gudang. Upload file hasil SO. Ini jadi titik nol stok.</Step>
                   <Step no={3}><strong>Mapping produk</strong> — Buka Mapping. Pastikan semua produk Scalev dan Mengantar sudah terhubung ke SKU. Produk yang belum mapping tidak akan tercatat.</Step>
                   <Step no={4}><strong>Input supplier</strong> — Buka Pembelian &gt; tab Supplier. Tambahkan supplier yang sering dipakai beserta link Shopee-nya.</Step>
                   <Step no={5}><strong>Test upload 1 hari</strong> — Upload 1 file data sales Scalev + 1 file data mengantar. Cek angka di Dashboard dan Sales apakah masuk akal.</Step>
@@ -201,10 +201,10 @@ export default function PanduanPage() {
               </button>
               {expanded.has("phase3") && (
                 <CardContent className="pt-0">
-                  <Step no={1}>Jalankan StockPilot <strong>bersamaan</strong> dengan spreadsheet lama selama 1-2 minggu.</Step>
+                  <Step no={1}>Jalankan Stokin <strong>bersamaan</strong> dengan spreadsheet lama selama 1-2 minggu.</Step>
                   <Step no={2}>Bandingkan angka stok, sales, dan mutasi antara keduanya.</Step>
                   <Step no={3}>Kalau data <strong>cocok dan konsisten</strong> selama 1 minggu &gt; matikan spreadsheet.</Step>
-                  <Warning>Jangan matikan spreadsheet sebelum yakin data StockPilot akurat. Lebih baik paralel lebih lama daripada kehilangan data.</Warning>
+                  <Warning>Jangan matikan spreadsheet sebelum yakin data Stokin akurat. Lebih baik paralel lebih lama daripada kehilangan data.</Warning>
                 </CardContent>
               )}
             </Card>
@@ -390,7 +390,7 @@ export default function PanduanPage() {
           <div className="space-y-4">
             <Card className="border-border/60"><CardContent className="py-4">
               <h3 className="font-semibold mb-3">Mapping Produk</h3>
-              <p className="text-sm text-muted-foreground mb-2">Nama produk di Scalev/Mengantar/Shopee berbeda dari SKU di StockPilot. Mapping menghubungkan keduanya.</p>
+              <p className="text-sm text-muted-foreground mb-2">Nama produk di Scalev/Mengantar/Shopee berbeda dari SKU di Stokin. Mapping menghubungkan keduanya.</p>
               <p className="text-sm mb-3">Ada 3 tab: <strong>Scalev</strong>, <strong>Mengantar</strong>, <strong>Shopee</strong>.</p>
               <h4 className="font-semibold mb-2">Scalev & Mengantar</h4>
               <p className="text-sm text-muted-foreground mb-2">Nama produk sama. Mapping shared — sekali mapping berlaku untuk keduanya.</p>
@@ -408,7 +408,7 @@ export default function PanduanPage() {
           <div className="space-y-3">
             {[
               ["Kenapa stok bisa minus?", "Stok berkurang dari upload barang keluar. Jika belum upload stok gudang terbaru (SO), stok bisa minus. Solusi: upload snapshot stok gudang untuk reset ke angka real."],
-              ["Kenapa ada produk 'Belum Mapping'?", "Nama produk di file Scalev/Mengantar/Shopee belum dihubungkan ke SKU di StockPilot. Buka halaman Mapping untuk menyelesaikan."],
+              ["Kenapa ada produk 'Belum Mapping'?", "Nama produk di file Scalev/Mengantar/Shopee belum dihubungkan ke SKU di Stokin. Buka halaman Mapping untuk menyelesaikan."],
               ["Apa bedanya upload di tab Data Sales vs Barang Keluar?", "Data Sales hanya simpan data penjualan (untuk analisa demand). Barang Keluar mengurangi stok gudang (untuk tracking inventory). File bisa sama, tapi efeknya berbeda."],
               ["Kalau upload ulang file yang sama, apa yang terjadi?", "Data lama di periode yang sama dihapus dan diganti data baru. Tidak akan double-counting."],
               ["Kapan harus SO gudang?", "Minimal 1x seminggu. SO memastikan stok di sistem sesuai stok fisik. Semakin sering, semakin akurat."],

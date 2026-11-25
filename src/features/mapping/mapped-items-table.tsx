@@ -73,7 +73,7 @@ export function MappedItemsTable({
                 <TableHeader>
                   <TableRow className="hover:bg-transparent bg-muted/30">
                     <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Gudang</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU StockPilot</TableHead>
+                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Stokin</TableHead>
                     <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
                     <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>
                   </TableRow>

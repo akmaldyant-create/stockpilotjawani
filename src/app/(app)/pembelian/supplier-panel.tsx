@@ -201,10 +201,10 @@ export function SupplierPanel({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-border shadow-xs">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="border-b bg-muted text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b bg-muted text-left text-xs font-medium text-muted-foreground">
               {([
                 ["name", "Supplier"],
                 ["received", "PO diterima"],
@@ -213,13 +213,13 @@ export function SupplierPanel({
                 ["poGap", "PO tidak utuh"],
                 ["qtyGap", "Selisih qty"],
               ] as [SortKey, string][]).map(([key, label]) => (
-                <th key={key} className="bg-muted px-3 py-2">
-                  <button type="button" className="font-bold" onClick={() => toggleSort(key)}>
+                <th key={key} className="bg-muted px-3 py-2.5">
+                  <button type="button" className="font-medium" onClick={() => toggleSort(key)}>
                     {label}{sortMark(key)}
                   </button>
                 </th>
               ))}
-              <th className="bg-muted px-3 py-2" />
+              <th className="bg-muted px-3 py-2.5" />
             </tr>
           </thead>
           <tbody>
@@ -243,7 +243,7 @@ export function SupplierPanel({
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold text-foreground">{row.name}</div>
                           {!row.reliable && (
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-warning">Sampel kecil</span>
+                            <span className="text-[11px] font-medium text-warning">Sampel kecil</span>
                           )}
                         </div>
                       </div>
@@ -300,7 +300,7 @@ function SupplierDetail({ row }: { row: SupplierRow }) {
       )}
       {row.reliable && row.monthly.length > 0 ? (
         <div>
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Lead time per bulan</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Lead time per bulan</p>
           <div className="max-w-xl space-y-1">
             {row.monthly.map((month) => (
               <div key={month.month} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2">
@@ -326,12 +326,12 @@ function SupplierDetail({ row }: { row: SupplierRow }) {
         <p className="text-[12px] text-muted-foreground">Tidak ada PO yang qty-nya tidak utuh.</p>
       ) : (
         <div>
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">
             PO tidak utuh ({row.gapPos.length})
           </p>
           <table className="w-full text-[12px]">
             <thead>
-              <tr className="border-b text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b text-left text-xs font-medium text-muted-foreground">
                 <th className="py-1 font-medium">PO</th>
                 <th className="py-1 font-medium">Order</th>
                 <th className="py-1 font-medium">Diterima</th>

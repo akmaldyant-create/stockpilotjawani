@@ -266,7 +266,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
   <div class="sign-box"><div class="sign-line">Dihitung oleh</div></div>
   <div class="sign-box"><div class="sign-line">Diverifikasi oleh</div></div>
 </div>
-<div class="footer"><span>StockPilot — stockpilot.my.id</span><span>Lembar Stock Opname ${wh} | ${tgl}</span></div>
+<div class="footer"><span>Stokin — stokin.bosbot.id</span><span>Lembar Stock Opname ${wh} | ${tgl}</span></div>
 <script>window.onload = function () { window.print(); }</script>
 </body></html>`);
     printWindow.document.close();

@@ -53,7 +53,7 @@ export function ShopeeMappedTable({
                   <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Induk</TableHead>
                   <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Variasi</TableHead>
                   <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Gudang</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU StockPilot</TableHead>
+                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Stokin</TableHead>
                   <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
                   <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-center">Qty</TableHead>
                   <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>

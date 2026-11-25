@@ -10,7 +10,7 @@ import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-i
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 
 const NAV_FOCUS =
-  "outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white";
+  "outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 function resolveAlertCount(
   item: ResolvedNavItem,
@@ -53,17 +53,17 @@ export function Sidebar() {
         href={item.href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex items-center gap-2.5 rounded-[9px] px-[11px] py-2 text-[12.5px] font-medium transition-colors",
+          "flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium transition-colors",
           NAV_FOCUS,
           active
             ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
             : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         )}
       >
-        <item.icon className="h-[15px] w-[15px] shrink-0" />
+        <item.icon className={cn("h-[17px] w-[17px] shrink-0", active && "text-[var(--bos-accent)]")} />
         <span className="truncate">{item.label}</span>
         {alertCount > 0 && (
-          <span className="ml-auto flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-destructive px-1.5 font-mono text-[10px] font-semibold text-white">
+          <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger-muted border border-danger-border px-1.5 font-mono text-[10px] font-semibold text-danger">
             {alertCount}
           </span>
         )}
@@ -72,16 +72,19 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="hidden md:flex md:w-[224px] md:flex-col md:fixed md:inset-y-0 z-40 bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-2.5 px-[18px] pt-4 pb-3">
-        <LogoMark className="h-7 w-7 rounded-lg" />
-        <span className="font-extrabold text-[16px] tracking-tight text-white">StockPilot</span>
+    <aside className="hidden md:flex md:w-[244px] md:flex-col md:fixed md:inset-y-0 z-40 border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      <div className="flex items-center gap-2.5 mx-4 pt-5 pb-4 mb-2 border-b border-sidebar-border">
+        <LogoMark className="h-8 w-8 shrink-0 rounded-[9px]" />
+        <div className="min-w-0 leading-tight">
+          <div className="font-semibold text-[16px] tracking-tight text-foreground">Stokin</div>
+          <div className="text-[11px] text-muted-foreground">Inventory</div>
+        </div>
       </div>
 
-      <nav aria-label="Navigasi utama" className="flex-1 overflow-auto overscroll-contain px-2.5 pb-2.5">
+      <nav aria-label="Navigasi utama" className="flex-1 overflow-auto overscroll-contain px-4 pb-3">
         {sections.map((section, idx) => (
-          <div key={section.title} className={idx > 0 ? "mt-3.5" : "mt-1"}>
-            <div className="px-[11px] pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-white/40">
+          <div key={section.title} className={idx > 0 ? "mt-3" : ""}>
+            <div className="px-2 pt-2 pb-1.5 text-[12px] font-medium text-muted-foreground">
               {section.title}
             </div>
             <div className="space-y-0.5">
@@ -92,23 +95,26 @@ export function Sidebar() {
       </nav>
 
       {footerItems.length > 0 && (
-        <div className="border-t border-sidebar-border px-2.5 py-2 space-y-0.5">
+        <div className="border-t border-sidebar-border px-4 py-2 space-y-0.5">
           {footerItems.map(renderLink)}
         </div>
       )}
 
-      <div className="flex items-center gap-2.5 border-t border-sidebar-border px-3 py-[11px]">
-        <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--primary)_55%,white)] text-[12px] font-bold text-sidebar">
+      <div className="flex items-center gap-2.5 border-t border-sidebar-border mx-4 py-3">
+        <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-[12px] font-semibold text-foreground">
           {(session?.user?.name ?? "U").charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-[12px] font-semibold text-white">{session?.user?.name ?? ""}</div>
-          <div className="text-[10.5px] text-white/50">{roleLabel(session?.user?.role)}</div>
+          <div className="truncate text-[13px] font-medium text-foreground">{session?.user?.name ?? ""}</div>
+          <div className="text-[11.5px] text-muted-foreground">{roleLabel(session?.user?.role)}</div>
         </div>
         <button
           type="button"
           onClick={() => signOut({ callbackUrl: "/login" })}
-          className="rounded-md p-1.5 text-white/40 transition-colors hover:bg-sidebar-accent hover:text-white"
+          className={cn(
+            "rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground",
+            NAV_FOCUS
+          )}
           title="Keluar"
           aria-label="Keluar"
         >

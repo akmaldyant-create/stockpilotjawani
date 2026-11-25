@@ -370,7 +370,7 @@ export function PayPoDialog({ po, onClose, onSuccess }: PayPoDialogProps) {
 
         {po.source === "wa" ? (
           <div className="space-y-1.5 mb-4">
-            <Label className="text-xs">Bukti Bayar ke StockPilot (wajib utk WA) *</Label>
+            <Label className="text-xs">Bukti Bayar ke Stokin (wajib utk WA) *</Label>
             <Input
               type="file"
               accept="image/png,image/jpeg,image/jpg,image/webp"

@@ -6,6 +6,7 @@ import { isStockGateOn } from "@/lib/stock-gate";
 import { markInputMengantarAllocationPacked } from "@/lib/input-mengantar-cycle";
 import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
 import { packingListWarehouseWhere, resolveScanWarehouse } from "@/lib/packing-scan-warehouse";
+import { resolvePackerName } from "@/domains/packing/packer-name";
 
 type Shortage = { productId: string; required: number; available: number };
 class ShortStockError extends Error {
@@ -38,14 +39,14 @@ export async function POST(request: NextRequest) {
       swaps?: { itemId: string; newProductId: string }[];
     };
     const cleanResi = (resi ?? "").replace(/^'/, "").trim();
-    const cleanPacker = (packedByName ?? "").trim() || null;
+    const cleanPacker = resolvePackerName(packedByName, access.userName);
     const swapList = Array.isArray(swaps) ? swaps.filter((s) => s?.itemId && s?.newProductId) : [];
 
     if (!cleanResi) {
       return NextResponse.json({ error: "Resi tidak boleh kosong" }, { status: 400 });
     }
     if (!cleanPacker) {
-      return NextResponse.json({ error: "Pilih nama packer dulu" }, { status: 400 });
+      return NextResponse.json({ error: "Nama akun packer belum diatur" }, { status: 400 });
     }
 
     const order = await prisma.outboundOrder.findUnique({

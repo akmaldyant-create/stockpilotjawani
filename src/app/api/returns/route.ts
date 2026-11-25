@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
 import { getHppAsOfResolver } from "@/lib/hpp";
+import { resolvePackerName } from "@/domains/packing/packer-name";
 import {
   getMengantarClaimStatusLabel,
   getMengantarClaimStatusSortRank,
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
 
     let resi = normalizeResi(body.resi ?? "");
     const condition = body.condition;
-    const packedByName = (body.packedByName ?? "").trim() || null;
+    const packedByName = resolvePackerName(body.packedByName, access.userName);
     const notes = (body.notes ?? "").trim() || null;
     const items = Array.isArray(body.items) ? body.items.filter((i) => i.productId && i.quantity > 0) : [];
     let warehouseId = body.warehouseId;

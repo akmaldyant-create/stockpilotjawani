@@ -318,5 +318,5 @@ export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
 
   if (pathname === "/panduan") return { items: [{ label: "Panduan" }] };
 
-  return { items: [{ label: "StockPilot" }] };
+  return { items: [{ label: "Stokin" }] };
 }

@@ -259,7 +259,7 @@ export default function InputMengantarPage() {
                   <CardContent className="py-3 px-3.5">
                     <Icon className={`h-4 w-4 ${meta.tone} mb-0.5`} />
                     <p className="text-[22px] font-semibold tabular-nums leading-tight">{counts?.[key] ?? 0}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{meta.label}</p>
+                    <p className="text-xs font-medium text-muted-foreground">{meta.label}</p>
                   </CardContent>
                 </Card>
               </button>

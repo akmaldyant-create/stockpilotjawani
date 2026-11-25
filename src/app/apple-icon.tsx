@@ -10,22 +10,22 @@ export default function AppleIcon() {
         style={{
           width: "100%",
           height: "100%",
-          background: "#315fcf",
+          background: "#0F172A",
           borderRadius: 38,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <svg width="180" height="180" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg">
-          <path
-            d="M16 32 L32 32 L32 40 L78 40 L78 80 L16 80 L16 64 L62 64 L62 56 L16 56 Z"
-            fill="#ffffff"
-          />
-          <path
-            d="M16 16 L78 16 L92 24 L78 32 L16 32 Z"
-            fill="#a5bdf0"
-          />
+        <svg width="148" height="148" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+          <g fill="#ffffff">
+            <path d="M 56 32 L 119 32 L 119 72 L 34 72 L 34 54 Q 34 32 56 32 Z" />
+            <path d="M 137 32 L 200 32 Q 222 32 222 54 L 222 72 L 137 72 Z" />
+            <path
+              fillRule="evenodd"
+              d="M 34 86 L 222 86 L 222 200 Q 222 224 198 224 L 58 224 Q 34 224 34 200 Z M 102 108 L 168 108 L 168 128 L 110 128 L 110 144 L 154 144 Q 170 144 170 160 L 170 186 Q 170 202 154 202 L 88 202 L 88 182 L 146 182 L 146 164 L 102 164 Q 86 164 86 148 L 86 124 Q 86 108 102 108 Z"
+            />
+          </g>
         </svg>
       </div>
     ),

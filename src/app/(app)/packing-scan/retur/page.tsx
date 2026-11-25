@@ -405,14 +405,14 @@ export default function ReturScanPage() {
                 <p className="text-xs mb-1">Sistem otomatis tampilin produk + gudang + channel. Ada 2 sumber:</p>
                 <ul className="text-xs list-disc list-inside pl-2 space-y-0.5">
                   <li><b>RTS Mengantar</b> (badge "RTS Mengantar") — resi terdeteksi return-to-sender dari API Mengantar. Tarik datanya pakai tombol <b>Sync RTS</b> di pojok kanan atas.</li>
-                  <li><b>Outbound</b> (badge channel) — resi pernah di-pack/scan di StockPilot (Shopee/Scalev/TikTok).</li>
+                  <li><b>Outbound</b> (badge channel) — resi pernah di-pack/scan di Stokin (Shopee/Scalev/TikTok).</li>
                 </ul>
               </div>
 
               <div className="rounded-md bg-warning-muted/60 p-2 border border-warning-border">
                 <p className="font-semibold mb-1">🟡 Kartu KUNING — resi tidak terdata (isi manual)</p>
                 <p className="text-xs mb-1">
-                  Muncul kalau resi-nya belum ada di sistem — biasanya resi lama (sebelum pakai StockPilot) atau order dari channel yang belum kita upload.
+                  Muncul kalau resi-nya belum ada di sistem — biasanya resi lama (sebelum pakai Stokin) atau order dari channel yang belum kita upload.
                 </p>
                 <p className="text-xs">Kamu harus isi manual:</p>
                 <ul className="text-xs list-disc list-inside pl-2 mt-0.5">

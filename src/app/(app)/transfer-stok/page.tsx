@@ -314,12 +314,12 @@ export default function TransferStokPage() {
               <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">No. Transfer</TableHead>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Tanggal</TableHead>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Rute</TableHead>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-wider">Barang</TableHead>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
-                    <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">Aksi</TableHead>
+                    <TableHead className="whitespace-nowrap">No. Transfer</TableHead>
+                    <TableHead className="whitespace-nowrap">Tanggal</TableHead>
+                    <TableHead className="whitespace-nowrap">Rute</TableHead>
+                    <TableHead>Barang</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

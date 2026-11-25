@@ -104,6 +104,6 @@ export const CHANNEL_LABELS: Record<MappingChannel, string> = {
 export const CHANNEL_DESCRIPTIONS: Record<MappingChannel, string> = {
   scalev: "Hubungkan item Scalev (variant ID + nama) ke SKU produk",
   mengantar: "Hubungkan nama produk dari data mengantar ke SKU produk",
-  gudang: "Hubungkan SKU dari file gudang ke SKU di StockPilot",
+  gudang: "Hubungkan SKU dari file gudang ke SKU di Stokin",
   shopee: "Hubungkan SKU Induk + Variasi dari Shopee ke SKU produk",
 };

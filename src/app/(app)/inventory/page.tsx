@@ -385,7 +385,7 @@ export default function InventoryPage() {
                   >
                     <button
                       type="button"
-                      className={`w-full min-w-0 max-w-full bg-transparent text-[10px] font-bold uppercase leading-tight tracking-normal whitespace-normal md:tracking-wider md:whitespace-nowrap ${col.align}`}
+                      className={`w-full min-w-0 max-w-full bg-transparent text-xs font-medium leading-tight whitespace-normal md:whitespace-nowrap ${col.align}`}
                       onClick={() => toggleSort(col.key)}
                     >
                       {col.label}

@@ -252,7 +252,7 @@ type StokKurangGroup = {
 
 const STOCK_ISSUE_META: Record<string, { label: string; description: string }> = {
   insufficient_stock: { label: "Stok tidak cukup", description: "stok habis atau kalah urutan prioritas" },
-  unmapped_item: { label: "Produk belum dipetakan", description: "produk belum terhubung ke SKU StockPilot" },
+  unmapped_item: { label: "Produk belum dipetakan", description: "produk belum terhubung ke SKU Stokin" },
   gudang_mismatch: { label: "Gudang perlu dipindahkan", description: "stok tersedia di gudang lain" },
   origin_unrecognized: { label: "Gudang asal tidak dikenali", description: "nama gudang Scalev perlu dipilih manual" },
   legacy_unresolvable: { label: "Data order lama tidak lengkap", description: "rincian barang belum dapat diperiksa" },
@@ -887,7 +887,7 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
         </div>
       ) : (
         <div className="max-h-[calc(100vh-360px)] min-h-[220px] overflow-auto [&>[data-slot=table-container]]:overflow-visible">
-          <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider">
+          <Table className="[&_th]:h-10 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th]:text-xs [&_th]:font-medium">
             <TableHeader className="sticky top-0 z-10 shadow-sm">
               <TableRow className="bg-muted/90 hover:bg-muted/90">
                 {selectable && (

@@ -400,7 +400,7 @@ export default function DashboardPage() {
           <div className="grid gap-2.5 grid-cols-2 md:grid-cols-4">
             <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
               <div className="absolute left-0 top-0 h-full w-[3px] bg-neutral-solid" />
-              <p className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+              <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
                 Deadstock
                 <InfoTip label="Penjelasan Deadstock">Produk yang punya stok tapi WMA = 0 (tidak ada penjualan) — stok mengendap tanpa pergerakan.</InfoTip>
               </p>
@@ -420,7 +420,7 @@ export default function DashboardPage() {
             </div>
             <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
               <div className="absolute left-0 top-0 h-full w-[3px] bg-danger-solid" />
-              <p className={`flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] ${alertCount > 0 ? "text-danger" : "text-muted-foreground"}`}>
+              <p className={`flex items-center gap-1 text-xs font-medium ${alertCount > 0 ? "text-danger" : "text-muted-foreground"}`}>
                 Perlu Beli
                 <InfoTip label="Penjelasan Perlu Beli">Produk yang Order Qty &gt; 0 — stok tidak cukup untuk memenuhi target hari.</InfoTip>
               </p>
@@ -440,7 +440,7 @@ export default function DashboardPage() {
             </div>
             <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
               <div className="absolute left-0 top-0 h-full w-[3px] bg-warning-solid" />
-              <p className={`flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] ${slowMovingCount > 0 ? "text-warning" : "text-muted-foreground"}`}>
+              <p className={`flex items-center gap-1 text-xs font-medium ${slowMovingCount > 0 ? "text-warning" : "text-muted-foreground"}`}>
                 Lambat laku
                 <InfoTip label="Penjelasan Lambat laku">Permintaan turun dan stok cukup untuk lebih dari 20 hari, atau stok lebih dari 30 hari.</InfoTip>
               </p>
@@ -460,7 +460,7 @@ export default function DashboardPage() {
             </div>
             <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
               <div className="absolute left-0 top-0 h-full w-[3px] bg-success-solid" />
-              <p className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+              <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
                 Aman
                 <InfoTip label="Info Aman">tidak perlu aksi</InfoTip>
               </p>

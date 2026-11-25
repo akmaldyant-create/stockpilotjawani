@@ -55,16 +55,26 @@ export default function LoginPage() {
   const invalid = error ? true : undefined;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-card px-4">
-      <div className="w-full max-w-sm space-y-8">
-        <div className="text-center">
-          <LogoMark className="mx-auto mb-4 h-14 w-14" />
-          <h1 className="text-2xl font-bold text-foreground">StockPilot</h1>
+    <div className="min-h-screen flex items-center justify-center bg-background px-6 py-6">
+      <div className="w-full max-w-[400px] rounded-[20px] border border-border bg-card p-8 shadow-md">
+        <div className="mb-6 flex items-center gap-3">
+          <LogoMark className="h-10 w-10 shrink-0 rounded-[10px]" />
+          <div>
+            <div className="text-[17px] font-semibold tracking-tight text-foreground">Stokin</div>
+            <div className="text-[12.5px] text-muted-foreground">Inventory Control</div>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">Masuk ke workspace</h1>
+        <p className="mt-1 mb-6 text-[13.5px] text-muted-foreground">
+          Kelola stok gudang, pengiriman, dan retur
+        </p>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="email" className="text-[12.5px] font-medium text-[var(--bos-ink-2)]">
+              Email
+            </Label>
             <Input
               id="email"
               name="email"
@@ -72,33 +82,41 @@ export default function LoginPage() {
               autoComplete="username"
               spellCheck={false}
               autoCapitalize="none"
-              placeholder="admin@inventory.app"
-              className="h-11"
+              placeholder="nama@email.com"
+              className="h-10"
               required
               aria-invalid={invalid}
               aria-describedby={error ? LOGIN_ERROR_ID : undefined}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="password" className="text-[12.5px] font-medium text-[var(--bos-ink-2)]">
+              Password
+            </Label>
             <Input
               id="password"
               name="password"
               type="password"
               autoComplete="current-password"
-              placeholder="••••••••"
-              className="h-11"
+              placeholder="Masukkan password"
+              className="h-10"
               required
               aria-invalid={invalid}
               aria-describedby={error ? LOGIN_ERROR_ID : undefined}
             />
           </div>
           {error && (
-            <p id={LOGIN_ERROR_ID} role="alert" className="text-sm text-destructive">{error}</p>
+            <p
+              id={LOGIN_ERROR_ID}
+              role="alert"
+              className="rounded-[10px] border border-danger-border bg-danger-muted px-3 py-2.5 text-[13px] text-danger"
+            >
+              {error}
+            </p>
           )}
           <Button
             type="submit"
-            className="w-full h-11 text-sm font-semibold aria-disabled:opacity-70"
+            className="w-full h-10 text-sm font-medium aria-disabled:opacity-70"
             aria-disabled={loading || undefined}
             aria-busy={loading || undefined}
           >

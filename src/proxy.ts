@@ -21,6 +21,11 @@ import {
 
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
+// Next.js 16 menjalankan file ini di runtime Node. Isinya hanya Web API
+// (Request, URL, crypto.subtle). `runtime` tidak boleh di-set di proxy: Next
+// melempar error. Kalau OpenNext tidak menjalankan proxy Node di preview,
+// fallback yang dipakai adalah edge (A). Fallback B tidak dipilih di S4.
+
 export async function proxy(req: NextRequest) {
   // Bypass server-to-server dibatasi per method + path. Route tujuan tetap
   // melakukan pemeriksaan token sendiri sebelum membaca data atau menjalankan cron.

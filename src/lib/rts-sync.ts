@@ -17,7 +17,7 @@ export { RTS_RANGE_DAYS, shouldDeleteMissingReturns } from "@/lib/rts-sync-polic
 
 export const RTS_PAGES_PER_CHUNK = 20;
 const RTS_FETCH_DEADLINE_MS = 270_000;
-const RTS_MAX_PAGES = 2000;
+export const RTS_MAX_PAGES = 2000;
 
 // Sync harian: category=rts tanpa dateRange (cursor, size 100), 20 halaman per chunk.
 // Backfill mengirim startDate = backfillCutoff sampai sekarang, tanpa dipotong 30 hari.

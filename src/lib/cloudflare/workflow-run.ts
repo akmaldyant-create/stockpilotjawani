@@ -1,0 +1,144 @@
+import { createAdapterDb } from "@/lib/cloudflare/db";
+import { runRtsChunk, type RtsChunkOutput } from "@/lib/cloudflare/rts-chunk";
+import type { WorkerEnv } from "@/lib/cloudflare/types";
+import { pullInputMengantar } from "@/lib/input-mengantar-pull";
+import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/retries";
+import { markJobFailed, markJobSucceeded, readJob, updateProgress } from "@/lib/jobs/sync-job";
+import { sanitizeJobError, type SyncJobKind } from "@/lib/jobs/types";
+import { syncMengantarPickup } from "@/lib/mengantar-pickup-sync";
+import { dbContext } from "@/lib/prisma";
+import { syncScalevDay } from "@/lib/scalev-sync-run";
+import { RTS_MAX_PAGES, RTS_PAGES_PER_CHUNK } from "@/lib/rts-sync";
+
+export interface WorkflowStepConfig {
+  retries: { limit: number; delay: string; backoff: "constant" };
+  timeout: string;
+}
+
+export interface WorkflowStepLike {
+  do<T>(name: string, config: WorkflowStepConfig, callback: () => Promise<T>): Promise<T>;
+}
+
+/** Retries mengikuti S3: tarik Input Mengantar, Scalev, pickup, dan RTS semuanya 0. */
+export function stepConfigFor(kind: SyncJobKind): WorkflowStepConfig {
+  const limit = kind === "INPUT_MENGANTAR_PULL" ? INPUT_MENGANTAR_PULL_RETRIES : 0;
+  return {
+    retries: { limit, delay: "1 second", backoff: "constant" },
+    timeout: "15 minutes",
+  };
+}
+
+async function withDb<T>(env: WorkerEnv, fn: () => Promise<T>): Promise<T> {
+  const db = createAdapterDb(env.HYPERDRIVE.connectionString);
+  try {
+    return await dbContext.run(db, fn);
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+export async function runInputMengantarWorkflow(
+  step: WorkflowStepLike,
+  env: WorkerEnv,
+  jobId: string,
+): Promise<void> {
+  await step.do("input-mengantar-pull", stepConfigFor("INPUT_MENGANTAR_PULL"), async () => {
+    await withDb(env, async () => {
+      try {
+        const result = await pullInputMengantar({
+          onProgress: async (snapshot) => {
+            await updateProgress(jobId, snapshot);
+          },
+        });
+        await markJobSucceeded(jobId, result);
+      } catch (error) {
+        console.error("Input Mengantar pull error:", sanitizeJobError(error));
+        await markJobFailed(jobId, error);
+        throw error;
+      }
+    });
+  });
+}
+
+export async function runScalevWorkflow(
+  step: WorkflowStepLike,
+  env: WorkerEnv,
+  jobId: string,
+): Promise<void> {
+  await step.do("scalev-sync", stepConfigFor("SCALEV_SYNC"), async () => {
+    await withDb(env, async () => {
+      try {
+        const job = await readJob(jobId);
+        const date = typeof job?.progress.wibDate === "string" ? job.progress.wibDate : null;
+        const result = await syncScalevDay(date, {
+          onProgress: async (snapshot) => {
+            await updateProgress(jobId, snapshot);
+          },
+        });
+        await markJobSucceeded(jobId, result);
+      } catch (error) {
+        console.error("Scalev sync error:", sanitizeJobError(error));
+        await markJobFailed(jobId, error);
+        throw error;
+      }
+    });
+  });
+}
+
+export async function runMengantarPickupWorkflow(
+  step: WorkflowStepLike,
+  env: WorkerEnv,
+  jobId: string,
+): Promise<void> {
+  await step.do("mengantar-pickup-sync", stepConfigFor("MENGANTAR_PICKUP_SYNC"), async () => {
+    await withDb(env, async () => {
+      try {
+        const result = await syncMengantarPickup({
+          onProgress: async (snapshot) => {
+            await updateProgress(jobId, snapshot);
+          },
+        });
+        await markJobSucceeded(jobId, result);
+      } catch (error) {
+        console.error("Mengantar sync error:", sanitizeJobError(error));
+        await markJobFailed(jobId, error);
+        throw error;
+      }
+    });
+  });
+}
+
+const RTS_MAX_CHUNKS = Math.ceil(RTS_MAX_PAGES / RTS_PAGES_PER_CHUNK);
+
+export async function runRtsWorkflow(
+  step: WorkflowStepLike,
+  env: WorkerEnv,
+  jobId: string,
+): Promise<void> {
+  const config = stepConfigFor("RTS_SYNC");
+  let cursor: string | null = null;
+  let done = false;
+  for (let index = 1; index <= RTS_MAX_CHUNKS && !done; index += 1) {
+    const output: RtsChunkOutput = await step.do(`rts-chunk-${index}`, config, async () => {
+      return withDb(env, async () => {
+        try {
+          return await runRtsChunk({ jobId, cursor });
+        } catch (error) {
+          console.error("Mengantar RTS sync error:", sanitizeJobError(error));
+          await markJobFailed(jobId, error);
+          throw error;
+        }
+      });
+    });
+    cursor = output.cursor;
+    done = output.done;
+  }
+  if (!done) {
+    await step.do("rts-chunk-overflow", config, async () => {
+      await withDb(env, async () => {
+        await markJobFailed(jobId, new Error("Sync RTS melewati batas chunk"));
+      });
+      throw new Error("Sync RTS melewati batas chunk");
+    });
+  }
+}

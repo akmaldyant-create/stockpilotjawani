@@ -11,17 +11,26 @@ let localClient: PrismaClient | undefined;
 /** Worker Cloudflare nanti: `dbContext.run(createDb(url), handler)`. */
 export const dbContext = new AsyncLocalStorage<PrismaClient>();
 
-export function createDb(connectionString: string | undefined): PrismaClient {
-  return new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["query"] : ["error"],
-    datasourceUrl: connectionString,
-  }).$extends({
+function prismaLog(): ("query" | "error")[] {
+  return process.env.NODE_ENV === "development" ? ["query"] : ["error"];
+}
+
+/** Retry koneksi yang sama untuk klien engine (Vercel) dan adapter (Workers). */
+export function extendClient(client: PrismaClient): PrismaClient {
+  return client.$extends({
     query: {
       $allOperations({ args, query }) {
         return withConnectionRetry(() => query(args));
       },
     },
   }) as unknown as PrismaClient;
+}
+
+export function createDb(connectionString: string | undefined): PrismaClient {
+  return extendClient(new PrismaClient({
+    log: prismaLog(),
+    datasourceUrl: connectionString,
+  }));
 }
 
 function singleton(): PrismaClient {

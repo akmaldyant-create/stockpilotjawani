@@ -1,5 +1,6 @@
 import type { AccessSession } from "@/lib/access";
 import { canAccessWarehouse } from "@/lib/access";
+import { INTERNAL_JOB_PROGRESS_KEY } from "@/lib/jobs/internal-progress";
 import type { SyncJobRecord } from "@/lib/jobs/types";
 
 const RESI_LIST_TO_SCOPE = {
@@ -30,6 +31,7 @@ export function redactSyncJobRecord(
   access: Pick<AccessSession, "role" | "warehouseId">,
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...record };
+  delete next[INTERNAL_JOB_PROGRESS_KEY];
   for (const [listKey, scopeKey] of Object.entries(RESI_LIST_TO_SCOPE)) {
     const scopes = readScopes(next[scopeKey]);
     delete next[scopeKey];

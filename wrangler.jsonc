@@ -1,0 +1,130 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stockpilot",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "limits": { "cpu_ms": 300000 },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+  },
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "<HYPERDRIVE_ID_PRODUCTION>",
+      "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+  ],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+  "workflows": [
+    { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
+    { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+    { "binding": "ScalevSyncWorkflow", "name": "stockpilot-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+    { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+  ],
+  "triggers": { "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *"] },
+  "vars": { "NEXTAUTH_URL": "https://stockpilot.my.id" },
+  "env": {
+    "preview": {
+      "name": "stockpilot-preview",
+      "workers_dev": true,
+      "limits": { "cpu_ms": 300000 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+      },
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "<HYPERDRIVE_ID_PREVIEW>",
+          "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview" }
+      ],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot-preview" }],
+      "workflows": [
+        { "binding": "RtsSyncWorkflow", "name": "stockpilot-preview-rts-sync", "class_name": "RtsSyncWorkflow" },
+        { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-preview-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+        { "binding": "ScalevSyncWorkflow", "name": "stockpilot-preview-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+        { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-preview-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+      ],
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+      ],
+      "triggers": { "crons": [] },
+      "vars": {
+        "NEXTAUTH_URL": "https://<PREVIEW_WORKERS_DEV_HOST>",
+        "INPUT_MENGANTAR_SEND_ENABLED": "0",
+        "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
+      }
+    },
+    "production": {
+      "name": "stockpilot",
+      "workers_dev": false,
+      "limits": { "cpu_ms": 300000 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+      },
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "<HYPERDRIVE_ID_PRODUCTION>",
+          "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+      ],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+      "workflows": [
+        { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
+        { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+        { "binding": "ScalevSyncWorkflow", "name": "stockpilot-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+        { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+      ],
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+      ],
+      "triggers": { "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *"] },
+      "vars": { "NEXTAUTH_URL": "https://stockpilot.my.id" }
+    }
+  }
+}

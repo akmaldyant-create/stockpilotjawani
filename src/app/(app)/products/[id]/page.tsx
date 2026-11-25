@@ -110,7 +110,7 @@ export default function ProductDetailPage({
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1">
-          <h1 className="text-[22px] font-extrabold tracking-tight">{product.name}</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">{product.name}</h1>
           <p className="text-sm text-muted-foreground font-mono">{product.sku}</p>
         </div>
         <Link href={`/products/${id}/edit`}>
@@ -264,7 +264,7 @@ export default function ProductDetailPage({
                 {product.inventory.map((inv) => (
                   <TableRow key={inv.warehouse.name}>
                     <TableCell>{inv.warehouse.name}</TableCell>
-                    <TableCell className="text-right font-medium">{inv.quantity.toLocaleString()}</TableCell>
+                    <TableCell className="text-right font-mono font-medium tabular-nums">{inv.quantity.toLocaleString()}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -304,9 +304,9 @@ export default function ProductDetailPage({
                       <TableCell>
                         <Badge variant="secondary" className="text-xs capitalize">{h.source}</Badge>
                       </TableCell>
-                      <TableCell className="text-right">{h.quantity}</TableCell>
-                      <TableCell className="text-right">Rp {formatRp(h.buyPrice)}</TableCell>
-                      <TableCell className="text-right font-semibold">
+                      <TableCell className="text-right font-mono tabular-nums">{h.quantity}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">Rp {formatRp(h.buyPrice)}</TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">
                         {h.adjustedPrice ? `Rp ${formatRp(h.adjustedPrice)}` : "-"}
                       </TableCell>
                       <TableCell>

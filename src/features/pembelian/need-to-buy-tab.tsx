@@ -43,7 +43,7 @@ export function NeedToBuyTab({
           const groupTotalQty = group.items.reduce((s, i) => s + i.orderQty, 0);
           const groupAllSelected = group.items.every((i) => selected.has(i.productId));
           return (
-            <div key={groupKey} className="shrink-0 overflow-hidden rounded-xl bg-card ring-1 ring-border shadow-xs">
+            <div key={groupKey} className="shrink-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
               <div
                 className="flex cursor-pointer items-center gap-2.5 border-b border-border/60 bg-muted px-4 py-2.5"
                 onClick={() => onToggleSelectGroup(group.items)}
@@ -55,7 +55,7 @@ export function NeedToBuyTab({
                 >
                   {groupAllSelected ? "✓" : ""}
                 </span>
-                <span className={`whitespace-nowrap text-[13px] font-bold ${group.supplierId ? "text-foreground" : "italic text-muted-foreground"}`}>
+                <span className={`whitespace-nowrap text-[13px] font-semibold ${group.supplierId ? "text-foreground" : "text-muted-foreground"}`}>
                   {group.supplierName}
                 </span>
                 <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-muted-foreground">

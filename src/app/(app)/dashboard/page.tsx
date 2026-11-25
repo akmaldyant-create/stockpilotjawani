@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Table,
   TableBody,
@@ -17,23 +17,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Upload,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  Search,
-  ArrowRight,
-  Pause,
-  Play,
-  Loader2,
+  Upload, ArrowUpDown, ArrowUp, ArrowDown, ShoppingBag,
+  Pause, Play, Loader2, AlertTriangle, TrendingUp, Bell, Lightbulb,
 } from "lucide-react";
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
-import { formatRp } from "@/lib/format";
 import { effectiveFeatures } from "@/lib/features";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 import { InfoTip } from "@/components/info-tip";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { useLiveStatus } from "@/lib/live-status";
+import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
+import { DashboardOverview, type DashboardFilterTab } from "@/features/dashboard/dashboard-overview";
 
 interface RopItem {
   productId: string;
@@ -78,7 +73,7 @@ function whBreakdown(stockByWarehouse: { warehouseName: string; quantity: number
 
 type SortKey = "sku" | "name" | "totalStock" | "smartAvg" | "rop" | "orderQty" | "status";
 type SortDir = "asc" | "desc";
-type FilterTab = "deadstock" | "alert" | "ok" | "slow" | "paused" | "spike" | "resume";
+type FilterTab = DashboardFilterTab;
 const PAGE_SIZE = 50;
 
 const STATUS_ORDER: Record<string, number> = {
@@ -94,7 +89,13 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
 
 export default function DashboardPage() {
   const { data: session } = useSession();
-  const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
+  const userFeatures = useMemo(
+    () => effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures),
+    [session?.user?.role, session?.user?.allowedFeatures]
+  );
+  const canUpload = userFeatures.includes("upload");
+  const canPembelian = userFeatures.includes("pembelian");
+  const sidebarAlerts = useSidebarAlerts(Boolean(session?.user) && session?.user?.role !== "STOCK_VIEWER");
   const [ropData, setRopData] = useState<RopItem[]>([]);
   const [hppMap, setHppMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -367,20 +368,36 @@ export default function DashboardPage() {
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3">
       <div role="status" className="sr-only">{liveStatus}</div>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Dashboard</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Dashboard</h1>
         </div>
-        <Link
-          href="/upload"
-          className={cn(
-            buttonVariants({ className: "h-9 px-4 text-[13px] font-semibold" }),
-            "focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        <div className="flex items-center gap-2">
+          {canPembelian && (
+            <Link
+              href="/pembelian"
+              className={cn(
+                buttonVariants({ variant: "outline", className: "h-9 px-3.5 text-[13px] font-medium" }),
+                "focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              )}
+            >
+              <ShoppingBag className="mr-1.5 h-4 w-4" />
+              Pembelian
+            </Link>
           )}
-        >
-          <Upload className="mr-1 h-4 w-4" />
-          Upload
-        </Link>
+          {canUpload && (
+            <Link
+              href="/upload"
+              className={cn(
+                buttonVariants({ className: "h-9 px-4 text-[13px] font-semibold" }),
+                "focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              )}
+            >
+              <Upload className="mr-1 h-4 w-4" />
+              Upload
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="flex min-w-0 max-w-full flex-col gap-3" aria-busy={loading || undefined}>
@@ -396,135 +413,26 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
-          {/* Stat tiles — accent bar kiri + angka mono */}
-          <div className="grid gap-2.5 grid-cols-2 md:grid-cols-4">
-            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
-              <div className="absolute left-0 top-0 h-full w-[3px] bg-neutral-solid" />
-              <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                Deadstock
-                <InfoTip label="Penjelasan Deadstock">Produk yang punya stok tapi WMA = 0 (tidak ada penjualan) — stok mengendap tanpa pergerakan.</InfoTip>
-              </p>
-              <p className="mt-1 font-mono text-[25px] font-semibold leading-none text-foreground">{deadstockCount}</p>
-              {deadstockCount > 0 && (
-                <p className="mt-1.5 flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground">
-                  Est. Rp {formatRp(deadstockValue)}
-                  <InfoTip label="Penjelasan estimasi Deadstock">Total HPP × stok semua SKU deadstock.</InfoTip>
-                </p>
-              )}
-              {deadstockNoHpp > 0 && (
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-warning">
-                  {deadstockNoHpp} SKU belum ada HPP
-                  <InfoTip label="Penjelasan HPP Deadstock">SKU ini punya stok tapi HPP belum diisi. Belum dihitung di Est. Nilai.</InfoTip>
-                </p>
-              )}
-            </div>
-            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
-              <div className="absolute left-0 top-0 h-full w-[3px] bg-danger-solid" />
-              <p className={`flex items-center gap-1 text-xs font-medium ${alertCount > 0 ? "text-danger" : "text-muted-foreground"}`}>
-                Perlu Beli
-                <InfoTip label="Penjelasan Perlu Beli">Produk yang Order Qty &gt; 0 — stok tidak cukup untuk memenuhi target hari.</InfoTip>
-              </p>
-              <p className={`mt-1 font-mono text-[25px] font-semibold leading-none ${alertCount > 0 ? "text-danger" : "text-foreground"}`}>{alertCount}</p>
-              {alertCount > 0 && (
-                <p className="mt-1.5 flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground">
-                  Est. modal Rp {formatRp(alertValue)}
-                  <InfoTip label="Penjelasan estimasi Perlu Beli">Total Order Qty × HPP — estimasi modal yang harus disiapkan.</InfoTip>
-                </p>
-              )}
-              {alertNoHpp > 0 && (
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-warning">
-                  {alertNoHpp} SKU belum ada HPP
-                  <InfoTip label="Penjelasan HPP Perlu Beli">SKU ini perlu dibeli tapi HPP belum diisi. Belum dihitung di Est. Nilai.</InfoTip>
-                </p>
-              )}
-            </div>
-            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
-              <div className="absolute left-0 top-0 h-full w-[3px] bg-warning-solid" />
-              <p className={`flex items-center gap-1 text-xs font-medium ${slowMovingCount > 0 ? "text-warning" : "text-muted-foreground"}`}>
-                Lambat laku
-                <InfoTip label="Penjelasan Lambat laku">Permintaan turun dan stok cukup untuk lebih dari 20 hari, atau stok lebih dari 30 hari.</InfoTip>
-              </p>
-              <p className={`mt-1 font-mono text-[25px] font-semibold leading-none ${slowMovingCount > 0 ? "text-warning" : "text-foreground"}`}>{slowMovingCount}</p>
-              {slowMovingCount > 0 && (
-                <p className="mt-1.5 flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground">
-                  Est. Rp {formatRp(slowValue)}
-                  <InfoTip label="Penjelasan estimasi Lambat laku">Total HPP × stok semua SKU lambat laku dan overstock.</InfoTip>
-                </p>
-              )}
-              {slowNoHpp > 0 && (
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-warning">
-                  {slowNoHpp} SKU belum ada HPP
-                  <InfoTip label="Penjelasan HPP Lambat laku">SKU ini lambat laku tapi HPP belum diisi. Belum dihitung di Est. Nilai.</InfoTip>
-                </p>
-              )}
-            </div>
-            <div className="relative overflow-hidden rounded-xl bg-card px-4 py-3.5 ring-1 ring-border shadow-xs">
-              <div className="absolute left-0 top-0 h-full w-[3px] bg-success-solid" />
-              <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                Aman
-                <InfoTip label="Info Aman">tidak perlu aksi</InfoTip>
-              </p>
-              <p className="mt-1 font-mono text-[25px] font-semibold leading-none text-success">{okCount}</p>
-            </div>
-          </div>
-
-          {/* Alert banners */}
-          {unmappedCount > 0 && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-warning-border bg-warning-muted px-3.5 py-2.5">
-              <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-warning-solid/20 text-[12px]">⚠</span>
-              <p className="min-w-0 text-[12.5px] leading-snug text-warning">
-                <strong>{unmappedCount} produk</strong> Scalev belum termapping
-              </p>
-              <Link
-                href="/mapping"
-                className={cn(
-                  buttonVariants({
-                    size: "sm",
-                    variant: "outline",
-                    className: "ml-auto h-7 shrink-0 border-warning-border bg-transparent px-2.5 text-[11.5px] font-semibold text-warning hover:bg-warning-muted",
-                  }),
-                  "focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                )}
-              >
-                Mapping
-                <ArrowRight className="ml-0.5 h-3 w-3" />
-              </Link>
-            </div>
-          )}
-          {velocitySpikeCount > 0 && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-orange-border bg-orange-muted px-3.5 py-2.5">
-              <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-orange-solid/20 text-[11px]">🚀</span>
-              <p className="min-w-0 text-[12.5px] leading-snug text-orange">
-                <strong>{formatId.format(velocitySpikeCount)} produk</strong> lonjakan penjualan — 3 hari terakhir di atas rata-rata
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                className="ml-auto h-7 shrink-0 border-orange-border bg-transparent px-2.5 text-[11.5px] font-semibold text-orange hover:bg-orange-muted"
-                onClick={() => { setSearch(""); setFilterTab("spike"); setPage(1); }}
-              >
-                Cek
-                <ArrowRight className="ml-0.5 h-3 w-3" />
-              </Button>
-            </div>
-          )}
-          {resumeHintCount > 0 && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-violet-border bg-violet-muted px-3.5 py-2.5">
-              <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-violet-solid/20 text-[11px]">🔔</span>
-              <p className="min-w-0 text-[12.5px] leading-snug text-violet">
-                <strong>{formatId.format(resumeHintCount)} dijeda</strong> mendadak ada penjualan — iklan dinyalakan lagi?
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                className="ml-auto h-7 shrink-0 border-violet-border bg-transparent px-2.5 text-[11.5px] font-semibold text-violet hover:bg-violet-muted"
-                onClick={() => { setSearch(""); setFilterTab("resume"); setPage(1); }}
-              >
-                Cek
-                <ArrowRight className="ml-0.5 h-3 w-3" />
-              </Button>
-            </div>
-          )}
+          <DashboardOverview
+            activeTab={filterTab}
+            onSelectTab={(tab) => { setSearch(""); setFilterTab(tab); setPage(1); }}
+            features={userFeatures}
+            alerts={sidebarAlerts}
+            unmappedScalevCount={unmappedCount}
+            alertCount={alertCount}
+            alertValue={alertValue}
+            alertNoHpp={alertNoHpp}
+            deadstockCount={deadstockCount}
+            deadstockValue={deadstockValue}
+            deadstockNoHpp={deadstockNoHpp}
+            slowMovingCount={slowMovingCount}
+            slowValue={slowValue}
+            slowNoHpp={slowNoHpp}
+            okCount={okCount}
+            pausedCount={pausedCount}
+            resumeHintCount={resumeHintCount}
+            velocitySpikeCount={velocitySpikeCount}
+          />
 
           {/* Filter segmented control + Search */}
           <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -555,36 +463,33 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => { setFilterTab("alert"); setPage(1); }}
-                className="rounded-lg border border-orange-border bg-orange-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-orange"
+                className="inline-flex items-center gap-1 rounded-lg border border-orange-border bg-orange-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-orange"
                 aria-label={`Lonjakan penjualan (${formatId.format(velocitySpikeCount)}), hapus filter`}
               >
-                <span aria-hidden="true">🚀</span> Lonjakan penjualan ({formatId.format(velocitySpikeCount)}) <span aria-hidden="true">×</span>
+                <TrendingUp className="size-3" aria-hidden="true" /> Lonjakan penjualan ({formatId.format(velocitySpikeCount)}) <span aria-hidden="true">×</span>
               </button>
             )}
             {filterTab === "resume" && (
               <button
                 type="button"
                 onClick={() => { setFilterTab("alert"); setPage(1); }}
-                className="rounded-lg border border-violet-border bg-violet-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-violet"
+                className="inline-flex items-center gap-1 rounded-lg border border-info-border bg-info-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-info"
                 aria-label={`Dijeda + ada penjualan (${formatId.format(resumeHintCount)}), hapus filter`}
               >
-                <span aria-hidden="true">🔔</span> Dijeda + ada penjualan ({formatId.format(resumeHintCount)}) <span aria-hidden="true">×</span>
+                <Bell className="size-3" aria-hidden="true" /> Dijeda + ada penjualan ({formatId.format(resumeHintCount)}) <span aria-hidden="true">×</span>
               </button>
             )}
-            <div className="relative flex-1 min-w-[140px] max-w-xs">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-              <Input
-                aria-label="Cari SKU atau nama produk"
-                placeholder="Cari SKU / nama…"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="pl-7 h-8 md:text-[12px] rounded-lg bg-card"
-              />
-            </div>
+            <SearchInput
+              containerClassName="flex-1 min-w-[140px] max-w-xs"
+              aria-label="Cari SKU atau nama produk"
+              placeholder="Cari SKU atau nama"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              onClear={() => { setSearch(""); setPage(1); }}
+            />
             <span className="font-mono text-[11.5px] text-muted-foreground">
               {filteredAndSorted.length} produk
             </span>
-            {search && <button onClick={() => { setSearch(""); setPage(1); }} className="text-[11px] text-muted-foreground hover:text-foreground underline">Reset</button>}
           </div>
 
           {/* Unified table */}
@@ -609,14 +514,14 @@ export default function DashboardPage() {
                           {col.key ? (
                             <button
                               type="button"
-                              className="inline-flex items-center bg-transparent uppercase"
+                              className="inline-flex items-center bg-transparent"
                               onClick={() => toggleSort(col.key as SortKey)}
                             >
                               {col.label}
                               <SortIcon active={sortKey === col.key} dir={sortDir} />
                             </button>
                           ) : (
-                            <span className="inline-flex items-center uppercase">
+                            <span className="inline-flex items-center">
                               {col.label}
                             </span>
                           )}
@@ -672,7 +577,7 @@ export default function DashboardPage() {
                               </span>
                             ) : item.totalStock > 0 ? (
                               <span className="inline-flex items-center gap-0.5 text-warning text-[12px]">
-                                <span aria-hidden="true">⚠</span>
+                                <AlertTriangle className="size-3.5" aria-hidden="true" />
                                 <span className="sr-only">Tidak ada penjualan, stok mengendap</span>
                                 <InfoTip label="Penjelasan stok mengendap">Tidak ada penjualan, stok mengendap.</InfoTip>
                               </span>
@@ -704,21 +609,21 @@ export default function DashboardPage() {
                               </Badge>
                               {item.velocitySpikeHint && (
                                 <Badge className="overflow-visible bg-orange-muted text-orange hover:bg-orange-muted border-orange-border text-[9px] px-1 py-0 h-4">
-                                  <span aria-hidden="true">🚀</span>
+                                  <TrendingUp className="size-2.5" aria-hidden="true" />
                                   <span className="sr-only">Lonjakan penjualan</span>
                                   <InfoTip label="Penjelasan lonjakan penjualan">Lonjakan penjualan — rata-rata 3 hari jauh di atas WMA.</InfoTip>
                                 </Badge>
                               )}
                               {item.adOffHint && (
                                 <Badge className="overflow-visible bg-warning-muted text-warning hover:bg-warning-muted border-warning-border text-[9px] px-1 py-0 h-4">
-                                  <span aria-hidden="true">💡</span>
+                                  <Lightbulb className="size-2.5" aria-hidden="true" />
                                   <span className="sr-only">Kemungkinan iklan mati</span>
                                   <InfoTip label="Penjelasan iklan mati">3 hari terakhir tidak ada penjualan tapi stok masih ada — kemungkinan iklan mati.</InfoTip>
                                 </Badge>
                               )}
                               {item.resumeHint && (
                                 <Badge className="overflow-visible bg-violet-muted text-violet hover:bg-violet-muted border-violet-border text-[9px] px-1 py-0 h-4">
-                                  <span aria-hidden="true">🔔</span>
+                                  <Bell className="size-2.5" aria-hidden="true" />
                                   <span className="sr-only">Dijeda tapi ada penjualan</span>
                                   <InfoTip label="Penjelasan dijeda dengan penjualan">Produk dijeda tapi mendadak ada penjualan.</InfoTip>
                                 </Badge>
@@ -769,59 +674,20 @@ export default function DashboardPage() {
                 </TableBody>
               </Table>
             </CardContent>
+            <PaginationControls
+              page={page}
+              totalPages={Math.ceil(filteredAndSorted.length / PAGE_SIZE)}
+              total={filteredAndSorted.length}
+              limit={PAGE_SIZE}
+              itemLabel="produk"
+              onPageChange={setPage}
+            />
           </Card>
 
-          {/* Footer / Pagination */}
+          {/* Footer */}
           {filteredAndSorted.length <= PAGE_SIZE && (
-            <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground">
-              <span>Menampilkan {filteredAndSorted.length} dari {ropData.length} produk</span>
-              <span className="hidden md:inline">WMA · ROP dihitung dengan Weighted Moving Average</span>
-            </div>
-          )}
-          {filteredAndSorted.length > PAGE_SIZE && (
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filteredAndSorted.length)} dari {filteredAndSorted.length}
-              </span>
-              <div className="flex gap-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-[11px]"
-                  disabled={page === 1}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  Sebelumnya
-                </Button>
-                {Array.from({ length: Math.ceil(filteredAndSorted.length / PAGE_SIZE) }, (_, i) => i + 1)
-                  .filter((p) => p === 1 || p === Math.ceil(filteredAndSorted.length / PAGE_SIZE) || Math.abs(p - page) <= 2)
-                  .map((p, idx, arr) => {
-                    const prev = arr[idx - 1];
-                    const showEllipsis = prev != null && p - prev > 1;
-                    return (
-                      <span key={p} className="flex items-center">
-                        {showEllipsis && <span className="px-1 text-[11px] text-muted-foreground">…</span>}
-                        <Button
-                          variant={p === page ? "default" : "outline"}
-                          size="sm"
-                          className="h-7 min-w-[28px] px-0 text-[11px]"
-                          onClick={() => setPage(p)}
-                        >
-                          {p}
-                        </Button>
-                      </span>
-                    );
-                  })}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-[11px]"
-                  disabled={page >= Math.ceil(filteredAndSorted.length / PAGE_SIZE)}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Berikutnya
-                </Button>
-              </div>
+            <div className="hidden md:flex justify-end font-mono text-[11px] text-muted-foreground">
+              <span>WMA · ROP dihitung dengan Weighted Moving Average</span>
             </div>
           )}
         </>

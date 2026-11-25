@@ -3,13 +3,13 @@
 import { useState, useEffect, use, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Search, Printer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { ArrowLeft, Printer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { toast } from "sonner";
 import { useDebounce } from "@/hooks/use-debounce";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -414,7 +414,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
             {isEditable && (
               <>
                 <div className="w-full bg-muted rounded-full h-2 mt-2">
-                  <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${totalItems > 0 ? (filledCount / totalItems) * 100 : 0}%` }} />
+                  <div className="bg-primary h-2 rounded-full transition-[width]" style={{ width: `${totalItems > 0 ? (filledCount / totalItems) * 100 : 0}%` }} />
                 </div>
                 <p className={`text-[11px] mt-1.5 ${missingCount > 0 ? "text-warning" : "text-success"}`}>
                   {missingCount > 0 ? `${missingCount} produk masih wajib diisi` : "Semua produk sudah terisi"}
@@ -435,10 +435,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
       </div>
 
       {/* Search */}
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-        <Input placeholder="Cari SKU / nama..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="pl-8 h-9 text-sm" />
-      </div>
+      <SearchInput size="default" containerClassName="max-w-sm" aria-label="Cari SKU atau nama produk" placeholder="Cari SKU atau nama" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} onClear={() => { setSearch(""); setPage(1); }} />
 
       {/* Table */}
       <Card className="border-border/60 overflow-hidden py-0">
@@ -479,7 +476,7 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                       <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{((opname.pagination?.page ?? 1) - 1) * (opname.pagination?.limit ?? 50) + idx + 1}</TableCell>
                       <TableCell className="font-mono text-xs text-primary whitespace-nowrap">{item.product.sku}</TableCell>
                       <TableCell className="text-sm">{item.product.name}</TableCell>
-                      <TableCell className="text-right font-medium">{item.systemQty}</TableCell>
+                      <TableCell className="text-right font-mono font-medium tabular-nums">{item.systemQty}</TableCell>
                       <TableCell className="text-right">
                         {isEditable ? (
                           <input
@@ -489,19 +486,19 @@ export default function StockOpnameDetailPage({ params }: { params: Promise<{ id
                             value={localVal}
                             onChange={(e) => setDirtyQtys((prev) => ({ ...prev, [item.id]: e.target.value }))}
                             placeholder="-"
-                            className={`w-20 h-8 text-right text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-warning bg-warning-muted font-semibold" : localVal !== "" ? "border-success bg-success-muted" : "border-input"}`}
+                            className={`w-20 h-8 text-right font-mono tabular-nums text-sm rounded border px-2 ml-auto block ${hasDiff ? "border-warning bg-warning-muted font-semibold" : localVal !== "" ? "border-success bg-success-muted" : "border-input"}`}
                           />
                         ) : (
-                          <span className="font-medium">{item.physicalQty ?? "-"}</span>
+                          <span className="font-mono font-medium tabular-nums">{item.physicalQty ?? "-"}</span>
                         )}
                         {/* Selisih inline (mobile only; kolom Selisih disembunyikan di < md) */}
                         {diff !== null && diff !== 0 && (
-                          <span className={`md:hidden block text-right text-[10px] font-semibold mt-0.5 ${diff < 0 ? "text-danger" : "text-warning"}`}>
+                          <span className={`md:hidden block text-right font-mono tabular-nums text-[10px] font-semibold mt-0.5 ${diff < 0 ? "text-danger" : "text-warning"}`}>
                             selisih {(diff > 0 ? "+" : "") + diff}
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="hidden md:table-cell text-right">
+                      <TableCell className="hidden md:table-cell text-right font-mono tabular-nums">
                         {diff !== null ? (
                           <span className={`font-semibold ${diff < 0 ? "text-danger" : diff > 0 ? "text-warning" : "text-success"}`}>
                             {diff === 0 ? "0" : (diff > 0 ? "+" : "") + diff}

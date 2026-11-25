@@ -4,6 +4,7 @@ import React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -104,16 +105,19 @@ export function PoListTab({
               </button>
             );
           })}
-          <select
-            className="ml-auto h-7 rounded-lg border border-input bg-card px-2 text-xs"
-            value={warehouseFilter}
-            onChange={(e) => onWarehouseFilterChange(e.target.value)}
-          >
-            <option value="">Semua Gudang</option>
-            {warehouses.map((wh) => (
-              <option key={wh.id} value={wh.id}>{wh.name}</option>
-            ))}
-          </select>
+          <Select value={warehouseFilter || "all"} onValueChange={(v) => onWarehouseFilterChange(!v || v === "all" ? "" : v)}>
+            <SelectTrigger size="sm" aria-label="Gudang" className="ml-auto w-[150px] text-[12.5px]">
+              <SelectValue placeholder="Semua gudang">
+                {(v: string | null) => !v || v === "all" ? "Semua gudang" : warehouses.find((wh) => wh.id === v)?.name ?? "Gudang"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua gudang</SelectItem>
+              {warehouses.map((wh) => (
+                <SelectItem key={wh.id} value={wh.id}>{wh.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
 

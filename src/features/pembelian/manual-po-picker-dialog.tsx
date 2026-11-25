@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckSquare, Search, ShoppingCart, Square, X } from "lucide-react";
+import { CheckSquare, ShoppingCart, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -58,16 +59,16 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
         <h3 className="text-lg font-bold mb-1">Manual PO</h3>
         <p className="text-sm text-muted-foreground mb-3">Pilih produk yang ingin dibeli manual</p>
 
-        <div className="relative mb-3">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            autoFocus
-            placeholder="Cari SKU atau nama produk..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 h-9"
-          />
-        </div>
+        <SearchInput
+          size="default"
+          containerClassName="mb-3"
+          autoFocus
+          aria-label="Cari SKU atau nama produk"
+          placeholder="Cari SKU atau nama produk"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch("")}
+        />
 
         {selected.size > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-3">
@@ -92,12 +93,12 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
         <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-1.5">
             <TableHeader>
-              <TableRow className="hover:bg-transparent bg-muted/30">
-                <TableHead className="sticky top-0 bg-muted/80 text-xs w-8"></TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 text-xs">SKU</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 text-xs">Nama</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 text-xs text-right">Stok</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 text-xs text-right w-20">Qty</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-8"></TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Stok</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-20">Qty</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

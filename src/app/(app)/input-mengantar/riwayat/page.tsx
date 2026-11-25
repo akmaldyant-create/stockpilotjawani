@@ -38,7 +38,7 @@ export default function InputMengantarRiwayatPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-2">
+          <h1 className="text-[22px] font-semibold tracking-tight flex items-center gap-2">
             <History className="h-5 w-5 text-primary" /> Riwayat Input Mengantar
           </h1>
         </div>
@@ -55,7 +55,7 @@ export default function InputMengantarRiwayatPage() {
                 <CardContent className="py-3 px-3.5">
                   <Icon className={`h-4 w-4 ${meta.tone} mb-0.5`} />
                   <p className="text-[22px] font-semibold tabular-nums leading-tight">{counts?.[key] ?? 0}</p>
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{meta.label}</p>
+                  <p className="text-[11px] font-medium text-muted-foreground">{meta.label}</p>
                 </CardContent>
               </Card>
             </button>

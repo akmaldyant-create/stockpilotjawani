@@ -90,13 +90,13 @@ export function ReceivePoDialog({ po, warehouses, onClose, onSuccess }: ReceiveP
         <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-4">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/30 text-xs text-muted-foreground">
-                <th className="text-left py-2 px-3 font-medium sticky top-0 bg-muted/80">SKU</th>
-                <th className="text-left py-2 px-3 font-medium sticky top-0 bg-muted/80">Nama</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80">Pesan</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-20">Bagus</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-20">Rusak</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80">Kurang</th>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th className="text-left py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">SKU</th>
+                <th className="text-left py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">Nama</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">Pesan</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b w-20">Bagus</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b w-20">Rusak</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">Kurang</th>
               </tr>
             </thead>
             <tbody>
@@ -245,10 +245,10 @@ export function OrderDetailsDialog({ po, onClose, onSuccess }: OrderDetailsDialo
         <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-3">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/30 text-xs text-muted-foreground">
-                <th className="text-left py-2 px-3 font-medium sticky top-0 bg-muted/80">SKU</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80">Qty</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 bg-muted/80 w-32">Harga Beli</th>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th className="text-left py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">SKU</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">Qty</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b w-32">Harga Beli</th>
               </tr>
             </thead>
             <tbody>

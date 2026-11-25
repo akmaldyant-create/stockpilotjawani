@@ -70,10 +70,14 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {
+  const hasZeroX = /\b(p-0|px-0)\b/.test(className ?? "");
   return (
     <div
       data-slot="card-content"
-      className={cn("px-5 md:px-6 group-data-[size=sm]/card:px-4", className)}
+      className={cn(
+        hasZeroX ? "" : "px-5 md:px-6 group-data-[size=sm]/card:px-4",
+        className
+      )}
       {...props}
     />
   )

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -119,28 +120,6 @@ export default function StockOpnamePage() {
         </Button>
       </div>
 
-      {/* Summary */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-3">
-        <Card className="border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <p className="text-xs text-muted-foreground">Total SO</p>
-            <p className="text-[22px] font-semibold tracking-tight mt-1">{summary.total}</p>
-          </CardContent>
-        </Card>
-        <Card className={`${draftCount > 0 ? "border-warning-border bg-warning-muted/50" : "border-border/60"}`}>
-          <CardContent className="py-3 px-3.5">
-            <p className={`text-xs ${draftCount > 0 ? "text-warning" : "text-muted-foreground"}`}>Draft (Belum Selesai)</p>
-            <p className={`text-[22px] font-semibold tracking-tight mt-1 ${draftCount > 0 ? "text-warning" : ""}`}>{draftCount}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <p className="text-xs text-muted-foreground">Selesai</p>
-            <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{summary.completed}</p>
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Table */}
       {loadError ? (
         <Card className="border-danger/40">
@@ -236,14 +215,20 @@ export default function StockOpnamePage() {
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowCreate(false)}>
           <div className="bg-card rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-bold mb-4">Mulai Stock Opname</h3>
+            <h3 className="text-lg font-semibold mb-4">Mulai Stock Opname</h3>
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-medium text-muted-foreground">Pilih Gudang *</label>
-                <select className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={selectedWarehouse} onChange={(e) => setSelectedWarehouse(e.target.value)}>
-                  <option value="">Pilih gudang</option>
-                  {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
-                </select>
+                <Select value={selectedWarehouse} onValueChange={(v) => setSelectedWarehouse(v ?? "")}>
+                  <SelectTrigger aria-label="Pilih Gudang" className="mt-1 w-full">
+                    <SelectValue placeholder="Pilih gudang">
+                      {(v: string | null) => warehouses.find((wh) => wh.id === v)?.name ?? "Pilih gudang"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {warehouses.map((wh) => <SelectItem key={wh.id} value={wh.id}>{wh.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex gap-2">
                 <Button onClick={handleCreate} disabled={creating || !selectedWarehouse} className="flex-1">

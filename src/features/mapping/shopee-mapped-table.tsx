@@ -36,27 +36,22 @@ export function ShopeeMappedTable({
   }
 
   return (
-    <Card className="border-border/60">
-      <CardHeader>
-        <CardTitle className="text-base">
-          Shopee Mapping Tersimpan ({total.toLocaleString("id-ID")} grup)
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <Card className="border-border/60 overflow-hidden py-0">
+      <CardContent className="p-0">
         {mappings.length === 0 ? (
           <div className="py-8 text-center text-muted-foreground">Belum ada mapping Shopee</div>
         ) : (
-          <div className="max-h-[600px] overflow-auto rounded-md border border-border/40">
-            <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+          <div className="max-h-[600px] overflow-auto">
+            <Table>
               <TableHeader>
-                <TableRow className="hover:bg-transparent bg-muted/30">
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Induk</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Variasi</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Gudang</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Stokin</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-center">Qty</TableHead>
-                  <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Induk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Variasi</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Gudang</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Stokin</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-center">Qty</TableHead>
+                  <TableHead className="sticky top-0 z-10 bg-muted border-b w-16">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

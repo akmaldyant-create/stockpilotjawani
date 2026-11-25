@@ -397,7 +397,7 @@ export default function QuickUploadPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Upload Data</h1>
+      <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Upload Data</h1>
       <PageTabs
         ariaLabel="Pilih jenis upload data"
         items={tabConfig.map((t) => ({
@@ -609,10 +609,10 @@ export default function QuickUploadPage() {
                   <div className="max-h-40 overflow-auto rounded-md border border-border/40">
                     <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                       <TableHeader>
-                        <TableRow className="bg-muted/30">
-                          <TableHead className="text-xs sticky top-0 bg-muted/80">SKU</TableHead>
-                          <TableHead className="text-xs sticky top-0 bg-muted/80">Nama</TableHead>
-                          <TableHead className="text-xs text-right sticky top-0 bg-muted/80">Qty</TableHead>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                          <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama</TableHead>
+                          <TableHead className="text-right sticky top-0 z-10 bg-muted border-b">Qty</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -786,11 +786,11 @@ export default function QuickUploadPage() {
                 <div className="max-h-[400px] overflow-auto rounded-md border border-border/40">
                   <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
                     <TableHeader>
-                      <TableRow className="bg-muted/30">
-                        <TableHead className="sticky top-0 bg-muted/80 text-xs">No</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 text-xs">SKU</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 text-xs">Nama Produk (Scalev)</TableHead>
-                        <TableHead className="sticky top-0 bg-muted/80 text-xs text-right">Total Qty</TableHead>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="sticky top-0 z-10 bg-muted border-b">No</TableHead>
+                        <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                        <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk (Scalev)</TableHead>
+                        <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Total Qty</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

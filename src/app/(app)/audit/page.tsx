@@ -90,7 +90,7 @@ export default function AuditPage() {
 
       {/* Verdict */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Putusan</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Putusan</h2>
         <Card className="border-border/60">
           <CardContent className="py-4 px-4 space-y-2.5 text-[13px] leading-relaxed text-foreground/90">
             {report.verdict.map((p, i) => <p key={i}>{p}</p>)}
@@ -100,7 +100,7 @@ export default function AuditPage() {
 
       {/* Flow */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Alur stok end-to-end</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Alur stok end-to-end</h2>
         <Card className="border-border/60">
           <CardContent className="py-4 px-4 space-y-3">
             <pre className="text-[10px] md:text-[11px] leading-tight overflow-x-auto bg-muted/50 rounded-lg p-3 font-mono">{report.flowDiagram}</pre>
@@ -119,7 +119,7 @@ export default function AuditPage() {
       {/* Findings */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Temuan terverifikasi</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">Temuan terverifikasi</h2>
           <div className="flex flex-wrap gap-1.5">
             <button
               onClick={() => setFilter("all")}
@@ -145,7 +145,7 @@ export default function AuditPage() {
 
       {/* Opname assessment */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Stock Opname — penilaian proses</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Stock Opname — penilaian proses</h2>
         <Card className="border-border/60">
           <CardContent className="py-4 px-4 space-y-3">
             {report.opnameAssessment.map((n, i) => (
@@ -160,7 +160,7 @@ export default function AuditPage() {
 
       {/* Recommendations */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+        <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
           <ArrowDownRight className="h-4 w-4" /> Rekomendasi proses (ranked by ROI)
         </h2>
         <div className="space-y-2.5">

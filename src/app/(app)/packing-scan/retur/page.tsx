@@ -344,7 +344,7 @@ export default function ReturScanPage() {
     <div className="space-y-3 max-w-2xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight flex items-center gap-1.5">
+          <h1 className="text-[22px] font-semibold tracking-tight flex items-center gap-1.5">
             <Undo2 className="h-5 w-5" />
             Scan Retur
           </h1>
@@ -380,12 +380,12 @@ export default function ReturScanPage() {
           {guideOpen && (
             <div className="mt-2.5 space-y-2.5 text-[12px] text-foreground">
               <div>
-                <p className="font-semibold mb-1">🎯 Kapan pakai halaman ini?</p>
-                <p className="text-xs">Setiap ada paket balik (retur) dari kurir. Tujuan: mencatat resi retur + memastikan stok barang yang bagus kembali ke gudang.</p>
+                <p className="font-semibold mb-1">Kapan pakai halaman ini?</p>
+                <p className="text-xs">Setiap ada paket balik (retur) dari kurir. Tujuan: mencatat resi retur dan memastikan stok barang yang bagus kembali ke gudang.</p>
               </div>
 
               <div>
-                <p className="font-semibold mb-1">📋 Langkah-langkah:</p>
+                <p className="font-semibold mb-1">Langkah-langkah:</p>
                 <ol className="text-xs space-y-1 list-decimal list-inside pl-1">
                   <li>Pilih mode <b>Kamera</b> (scan pakai HP) atau <b>Ketik Manual</b> (kalau barcode rusak)</li>
                   <li>Scan/ketik nomor resi yang retur</li>
@@ -403,7 +403,10 @@ export default function ReturScanPage() {
               </div>
 
               <div className="rounded-md bg-info-muted/60 p-2 border border-info-border">
-                <p className="font-semibold mb-1">🔵 Kartu BIRU — resi terdata</p>
+                <p className="font-semibold mb-1 flex items-center gap-1.5">
+                  <span className="inline-block size-2 rounded-full bg-info-solid" aria-hidden="true" />
+                  Kartu biru — resi terdata
+                </p>
                 <p className="text-xs mb-1">Sistem otomatis tampilin produk + gudang + channel. Ada 2 sumber:</p>
                 <ul className="text-xs list-disc list-inside pl-2 space-y-0.5">
                   <li><b>RTS Mengantar</b> (badge "RTS Mengantar") — resi terdeteksi return-to-sender dari API Mengantar. Tarik datanya pakai tombol <b>Sync RTS</b> di pojok kanan atas.</li>
@@ -412,7 +415,10 @@ export default function ReturScanPage() {
               </div>
 
               <div className="rounded-md bg-warning-muted/60 p-2 border border-warning-border">
-                <p className="font-semibold mb-1">🟡 Kartu KUNING — resi tidak terdata (isi manual)</p>
+                <p className="font-semibold mb-1 flex items-center gap-1.5">
+                  <span className="inline-block size-2 rounded-full bg-warning-solid" aria-hidden="true" />
+                  Kartu kuning — resi tidak terdata (isi manual)
+                </p>
                 <p className="text-xs mb-1">
                   Muncul kalau resi-nya belum ada di sistem — biasanya resi lama (sebelum pakai Stokin) atau order dari channel yang belum kita upload.
                 </p>
@@ -426,7 +432,7 @@ export default function ReturScanPage() {
               </div>
 
               <div>
-                <p className="font-semibold mb-1">⚠️ Hal penting:</p>
+                <p className="font-semibold mb-1">Hal penting:</p>
                 <ul className="text-xs list-disc list-inside pl-1 space-y-0.5">
                   <li>Pastikan <b>kondisi</b> benar sebelum simpan — salah pilih "Baik" padahal rusak bikin stok sistem salah</li>
                   <li>Kalau ragu atau barang nggak bisa diidentifikasi, tanya admin dulu</li>

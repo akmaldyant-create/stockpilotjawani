@@ -178,12 +178,12 @@ export function BulkBuyDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
       <div className="bg-card rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold mb-1">Buat Purchase Order</h3>
+        <h3 className="text-lg font-semibold mb-1">Buat Purchase Order</h3>
         <p className="text-sm text-muted-foreground mb-4">{items.length} produk</p>
 
         {flagged.length > 0 && (
           <div className="mb-4 rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-sm text-warning">
-            <p className="font-semibold">⚠️ {flagged.length} SKU sudah punya PO menunggu approval</p>
+            <p className="font-semibold">{flagged.length} SKU sudah punya PO menunggu approval</p>
             <p className="mt-0.5 text-warning">{flagged.map((i) => i.sku).join(", ")}</p>
             <p className="mt-0.5 text-xs text-warning">Cek dulu sebelum ajukan biar nggak dobel beli.</p>
           </div>
@@ -293,14 +293,14 @@ export function BulkBuyDialog({
         <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-4">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
-              <TableRow className="hover:bg-transparent bg-muted/30">
-                <TableHead className="sticky top-0 bg-muted/80 text-[11px]">Nama</TableHead>
-                <TableHead className="hidden sm:table-cell sticky top-0 bg-muted/80 text-[11px] text-right">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama</TableHead>
+                <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-muted border-b text-right">
                   {buyWarehouseId ? `Stok ${warehouses.find((w) => w.id === buyWarehouseId)?.name ?? ""}` : "Stok Total"}
                 </TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-16">Qty</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 text-[11px] text-right w-24">Harga Beli <span className="text-danger">*</span></TableHead>
-                <TableHead className="hidden sm:table-cell sticky top-0 bg-muted/80 text-[11px] text-right w-24">Subtotal</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-16">Qty</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-24">Harga Beli <span className="text-danger">*</span></TableHead>
+                <TableHead className="hidden sm:table-cell sticky top-0 z-10 bg-muted border-b text-right w-24">Subtotal</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,7 +12,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Search, Replace } from "lucide-react";
+import { Replace, SlidersHorizontal, X } from "lucide-react";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { toast } from "sonner";
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -54,6 +56,7 @@ export default function RiwayatPackingPage() {
   const [packedByName, setPackedByName] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [swapOnly, setSwapOnly] = useState(false);
 
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
@@ -99,99 +102,146 @@ export default function RiwayatPackingPage() {
     return "bg-violet-muted text-violet";
   };
 
+  const activeFilterCount = [
+    channel && channel !== "all",
+    warehouseId && warehouseId !== "all",
+    packedByName && packedByName !== "all",
+    Boolean(dateFrom),
+    Boolean(dateTo),
+  ].filter(Boolean).length;
+
+  const resetFilters = () => {
+    setChannel("");
+    setWarehouseId("");
+    setPackedByName("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight">Riwayat Packing</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Packing</h1>
           <p className="text-[12px] text-muted-foreground tabular-nums">{total} resi ter-scan</p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-[140px] max-w-sm">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-          <Input
-            placeholder="Cari resi..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            className="pl-7 h-8 text-[12px] rounded-lg"
-          />
-        </div>
-        <Select value={channel} onValueChange={(v) => { setChannel(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Channel">
-              {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua channel</SelectItem>
-            <SelectItem value="mengantar">Mengantar</SelectItem>
-            <SelectItem value="shopee">Shopee</SelectItem>
-            <SelectItem value="tiktok">TikTok</SelectItem>
-            <SelectItem value="scalev">Scalev</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Gudang">
-              {(v: string | null) =>
-                !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua gudang</SelectItem>
-            {warehouses.map((w) => (
-              <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={packedByName} onValueChange={(v) => { setPackedByName(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Packer" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua packer</SelectItem>
-            {packers.map((p) => (
-              <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-          className="w-[130px] h-8 text-[12px] rounded-lg"
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput
+          containerClassName="flex-1 min-w-[180px] max-w-sm"
+          aria-label="Cari resi"
+          placeholder="Cari resi"
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          onClear={() => { setSearch(""); setPage(1); }}
         />
-        <Input
-          type="date"
-          value={dateTo}
-          onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-          className="w-[130px] h-8 text-[12px] rounded-lg"
-        />
+        <Button
+          type="button"
+          variant={filterOpen || activeFilterCount > 0 ? "secondary" : "outline"}
+          size="sm"
+          className="h-8 gap-1.5 px-3 text-[12.5px]"
+          aria-expanded={filterOpen}
+          onClick={() => setFilterOpen((o) => !o)}
+        >
+          <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+          <span>Filter</span>
+          {activeFilterCount > 0 && (
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground">
+              {activeFilterCount}
+            </span>
+          )}
+        </Button>
         <Button
           variant={swapOnly ? "default" : "outline"}
           size="sm"
           onClick={() => { setSwapOnly(!swapOnly); setPage(1); }}
-          className="h-8 px-2.5 text-[11px]"
+          className="h-8 gap-1.5 px-3 text-[12.5px]"
         >
-          <Replace className="mr-1 h-3 w-3" />
+          <Replace className="size-3.5" aria-hidden="true" />
           Ganti produk
         </Button>
+        {activeFilterCount > 0 && (
+          <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2 text-[12px] text-muted-foreground" onClick={resetFilters}>
+            <X className="size-3.5" aria-hidden="true" />
+            Reset
+          </Button>
+        )}
       </div>
+
+      {filterOpen && (
+        <Card className="border-border/60 py-0">
+          <CardContent className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3 lg:grid-cols-5">
+            <Select value={channel} onValueChange={(v) => { setChannel(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Channel">
+                  {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua channel</SelectItem>
+                <SelectItem value="mengantar">Mengantar</SelectItem>
+                <SelectItem value="shopee">Shopee</SelectItem>
+                <SelectItem value="tiktok">TikTok</SelectItem>
+                <SelectItem value="scalev">Scalev</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Gudang">
+                  {(v: string | null) =>
+                    !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua gudang</SelectItem>
+                {warehouses.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={packedByName} onValueChange={(v) => { setPackedByName(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Packer" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua packer</SelectItem>
+                {packers.map((p) => (
+                  <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="date"
+              aria-label="Dari tanggal"
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              className="h-8 py-1 text-[12.5px] rounded-lg"
+            />
+            <Input
+              type="date"
+              aria-label="Sampai tanggal"
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+              className="h-8 py-1 text-[12.5px] rounded-lg"
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
-          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+          <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Scan time</TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
-                <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
-                <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
-                <TableHead className="hidden lg:table-cell text-[10px] font-bold uppercase tracking-wider">Packer</TableHead>
+                <TableHead>Waktu scan</TableHead>
+                <TableHead>Resi</TableHead>
+                <TableHead className="hidden md:table-cell">Channel</TableHead>
+                <TableHead className="hidden md:table-cell">Gudang</TableHead>
+                <TableHead>Produk</TableHead>
+                <TableHead className="hidden lg:table-cell">Packer</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -238,19 +288,16 @@ export default function RiwayatPackingPage() {
             </TableBody>
           </Table>
         </CardContent>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={totalPages * 50}
+          limit={50}
+          itemLabel="riwayat"
+          disabled={loading}
+          onPageChange={setPage}
+        />
       </Card>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-1.5">
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </Button>
-          <span className="text-[11px] text-muted-foreground tabular-nums">{page} / {totalPages}</span>
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

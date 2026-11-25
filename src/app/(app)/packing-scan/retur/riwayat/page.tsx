@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,10 +12,12 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Search, ArrowUp, ArrowDown, ArrowUpDown, AlertTriangle } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowUpDown, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
 import { getMengantarClaimStatusLabel } from "@/lib/mengantar-claim-status";
+import { InfoTip } from "@/components/info-tip";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 const SLA_DAYS = 7;
 
@@ -124,6 +127,7 @@ export default function RiwayatReturPage() {
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -187,113 +191,133 @@ export default function RiwayatReturPage() {
     return "bg-violet-muted text-violet";
   };
 
+  const activeFilterCount = [
+    status && status !== "all",
+    condition && condition !== "all",
+    channel && channel !== "all",
+    warehouseId && warehouseId !== "all",
+    Boolean(dateFrom),
+    Boolean(dateTo),
+  ].filter(Boolean).length;
+
+  const resetFilters = () => {
+    setStatus("");
+    setCondition("");
+    setChannel("");
+    setWarehouseId("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight">Riwayat Retur</h1>
-          <p className="text-[12px] text-muted-foreground tabular-nums">
-            {total} total · {receivedCount} diterima · {pendingCount} belum diterima · Rp {formatRp(totalHpp)} HPP
-          </p>
-          {missingHppCount > 0 && (
-            <p
-              className="text-[11px] text-warning flex items-center gap-1 mt-0.5"
-              title={missingHppSkus.join(", ") + (missingHppCount > missingHppSkus.length ? `, +${missingHppCount - missingHppSkus.length} lainnya` : "")}
-            >
-              <AlertTriangle className="h-3 w-3 shrink-0" />
-              {missingHppCount} SKU tanpa HPP — total HPP di atas understated
-            </p>
-          )}
-          {estimatedHppCount > 0 && (
-            <p
-              className="text-[11px] text-info flex items-center gap-1 mt-0.5"
-              title={estimatedHppSkus.join(", ") + (estimatedHppCount > estimatedHppSkus.length ? `, +${estimatedHppCount - estimatedHppSkus.length} lainnya` : "")}
-            >
-              <AlertTriangle className="h-3 w-3 shrink-0" />
-              {estimatedHppCount} SKU pakai HPP estimasi (PO belum diterima)
-            </p>
-          )}
+          <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Retur</h1>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
+            <span>
+              {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima · Rp {formatRp(totalHpp)} HPP
+            </span>
+            {(missingHppCount > 0 || estimatedHppCount > 0) && (
+              <InfoTip label="Catatan akurasi HPP">
+                <div className="space-y-1 text-[11px]">
+                  {missingHppCount > 0 && (
+                    <p>{missingHppCount} SKU tanpa HPP (total HPP understated): {missingHppSkus.join(", ")}{missingHppCount > missingHppSkus.length ? `, +${missingHppCount - missingHppSkus.length} lainnya` : ""}</p>
+                  )}
+                  {estimatedHppCount > 0 && (
+                    <p>{estimatedHppCount} SKU pakai HPP estimasi (PO belum diterima): {estimatedHppSkus.join(", ")}{estimatedHppCount > estimatedHppSkus.length ? `, +${estimatedHppCount - estimatedHppSkus.length} lainnya` : ""}</p>
+                  )}
+                </div>
+              </InfoTip>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-[140px] max-w-sm">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-          <Input
-            placeholder="Cari resi..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            className="pl-7 h-8 text-[12px] rounded-lg"
-          />
-        </div>
-        <Select value={status} onValueChange={(v) => { setStatus(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[140px] h-8 text-[12px]">
-            <SelectValue placeholder="Status">
-              {(v: string | null) => STATUS_LABELS[v ?? ""] ?? "Status"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua status</SelectItem>
-            <SelectItem value="received">Diterima</SelectItem>
-            <SelectItem value="pending">Belum diterima</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={condition} onValueChange={(v) => { setCondition(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Kondisi">
-              {(v: string | null) => CONDITION_LABELS[v ?? ""] ?? "Kondisi"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua kondisi</SelectItem>
-            <SelectItem value="GOOD">Baik</SelectItem>
-            <SelectItem value="DAMAGED">Rusak</SelectItem>
-            <SelectItem value="DIFFERENT">Beda</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={channel} onValueChange={(v) => { setChannel(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Channel">
-              {(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua channel</SelectItem>
-            <SelectItem value="mengantar">Mengantar</SelectItem>
-            <SelectItem value="shopee">Shopee</SelectItem>
-            <SelectItem value="tiktok">TikTok</SelectItem>
-            <SelectItem value="scalev">Scalev</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v ?? ""); setPage(1); }}>
-          <SelectTrigger className="w-[120px] h-8 text-[12px]">
-            <SelectValue placeholder="Gudang">
-              {(v: string | null) => {
-                if (!v || v === "all") return "Semua gudang";
-                return warehouses.find((w) => w.id === v)?.name ?? "Gudang";
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua gudang</SelectItem>
-            {warehouses.map((w) => (
-              <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-          className="w-[130px] h-8 text-[12px] rounded-lg"
+      <div className="flex items-center gap-2">
+        <SearchInput
+          containerClassName="flex-1 min-w-[180px] max-w-sm"
+          aria-label="Cari resi"
+          placeholder="Cari resi"
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          onClear={() => { setSearch(""); setPage(1); }}
         />
-        <Input
-          type="date"
-          value={dateTo}
-          onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-          className="w-[130px] h-8 text-[12px] rounded-lg"
-        />
+        <Button
+          type="button"
+          variant={filterOpen || activeFilterCount > 0 ? "secondary" : "outline"}
+          size="sm"
+          className="h-8 gap-1.5 px-3 text-[12.5px]"
+          aria-expanded={filterOpen}
+          onClick={() => setFilterOpen((o) => !o)}
+        >
+          <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+          <span>Filter</span>
+          {activeFilterCount > 0 && (
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground">
+              {activeFilterCount}
+            </span>
+          )}
+        </Button>
+        {activeFilterCount > 0 && (
+          <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2 text-[12px] text-muted-foreground" onClick={resetFilters}>
+            <X className="size-3.5" aria-hidden="true" />
+            Reset
+          </Button>
+        )}
       </div>
+
+      {filterOpen && (
+        <Card className="border-border/60 py-0">
+          <CardContent className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Select value={status} onValueChange={(v) => { setStatus(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Status">{(v: string | null) => STATUS_LABELS[v ?? ""] ?? "Status"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua status</SelectItem>
+                <SelectItem value="received">Diterima</SelectItem>
+                <SelectItem value="pending">Belum diterima</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={condition} onValueChange={(v) => { setCondition(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Kondisi">{(v: string | null) => CONDITION_LABELS[v ?? ""] ?? "Kondisi"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua kondisi</SelectItem>
+                <SelectItem value="GOOD">Baik</SelectItem>
+                <SelectItem value="DAMAGED">Rusak</SelectItem>
+                <SelectItem value="DIFFERENT">Beda</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={channel} onValueChange={(v) => { setChannel(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Channel">{(v: string | null) => CHANNEL_LABELS[v ?? ""] ?? "Channel"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua channel</SelectItem>
+                <SelectItem value="mengantar">Mengantar</SelectItem>
+                <SelectItem value="shopee">Shopee</SelectItem>
+                <SelectItem value="tiktok">TikTok</SelectItem>
+                <SelectItem value="scalev">Scalev</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v ?? ""); setPage(1); }}>
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Gudang">{(v: string | null) => !v || v === "all" ? "Semua gudang" : warehouses.find((w) => w.id === v)?.name ?? "Gudang"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua gudang</SelectItem>
+                {warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Input type="date" aria-label="Dari tanggal" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="h-8 py-1 text-[12.5px] rounded-lg" />
+            <Input type="date" aria-label="Sampai tanggal" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="h-8 py-1 text-[12.5px] rounded-lg" />
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
@@ -301,31 +325,31 @@ export default function RiwayatReturPage() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead
-                  className="text-[10px] font-bold uppercase tracking-wider cursor-pointer select-none"
+                  className="cursor-pointer select-none"
                   onClick={() => changeSort("date")}
                 >
                   Tanggal<SortIcon active={sortKey === "date"} dir={sortDir} />
                 </TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
-                <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
+                <TableHead>Resi</TableHead>
+                <TableHead className="hidden md:table-cell">Channel</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead
-                  className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer select-none"
+                  className="whitespace-nowrap cursor-pointer select-none"
                   onClick={() => changeSort("claimStatus")}
                 >
                   Status Klaim<SortIcon active={sortKey === "claimStatus"} dir={sortDir} />
                 </TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Kondisi</TableHead>
-                <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
+                <TableHead>Kondisi</TableHead>
+                <TableHead className="hidden md:table-cell">Gudang</TableHead>
                 <TableHead
-                  className="text-[10px] font-bold uppercase tracking-wider cursor-pointer select-none whitespace-nowrap"
+                  className="cursor-pointer select-none whitespace-nowrap"
                   onClick={() => changeSort("date")}
                 >
                   SLA<SortIcon active={sortKey === "date"} dir={sortDir} />
                 </TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
-                <TableHead className="hidden lg:table-cell text-[10px] font-bold uppercase tracking-wider">Packer</TableHead>
-                <TableHead className="hidden lg:table-cell text-[10px] font-bold uppercase tracking-wider">Catatan</TableHead>
+                <TableHead>Produk</TableHead>
+                <TableHead className="hidden lg:table-cell">Packer</TableHead>
+                <TableHead className="hidden lg:table-cell">Catatan</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -377,19 +401,16 @@ export default function RiwayatReturPage() {
             </TableBody>
           </Table>
         </CardContent>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={50}
+          itemLabel="retur"
+          disabled={loading}
+          onPageChange={setPage}
+        />
       </Card>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-1.5">
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </Button>
-          <span className="text-[11px] text-muted-foreground tabular-nums">{page} / {totalPages}</span>
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

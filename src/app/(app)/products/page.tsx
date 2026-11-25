@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -22,7 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Plus, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { ProdukTabs } from "@/components/layout/section-tabs";
 import { useDebounce } from "@/hooks/use-debounce";
 import { formatRp } from "@/lib/format";
@@ -102,7 +103,7 @@ export default function ProductsPage() {
       <ProdukTabs />
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Produk</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Produk</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5 tabular-nums">{total.toLocaleString()} produk terdaftar</p>
         </div>
         <Link href="/products/new">
@@ -114,15 +115,14 @@ export default function ProductsPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-[140px] max-w-sm">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-          <Input
-            placeholder="Cari SKU atau nama produk..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-7 h-8 text-[12px] rounded-lg"
-          />
-        </div>
+        <SearchInput
+          containerClassName="flex-1 min-w-[140px] max-w-sm"
+          aria-label="Cari SKU atau nama produk"
+          placeholder="Cari SKU atau nama produk"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch("")}
+        />
         <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
           <SelectTrigger className="w-[150px] h-8 text-[12px]">
             <SelectValue placeholder="Kategori" />
@@ -138,16 +138,16 @@ export default function ProductsPage() {
 
       <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
         <CardContent className="p-0">
-          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+          <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("sku")}>SKU<SortIcon col="sku" /></TableHead>
-                <TableHead className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("name")}>Nama<SortIcon col="name" /></TableHead>
-                <TableHead className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("category")}>Kategori<SortIcon col="category" /></TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Satuan</TableHead>
-                <TableHead className="text-right cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("hpp")}>HPP<SortIcon col="hpp" /></TableHead>
-                <TableHead className="text-right cursor-pointer select-none text-[10px] font-bold uppercase tracking-wider" onClick={() => toggleSort("totalStock")}>Stok<SortIcon col="totalStock" /></TableHead>
-                <TableHead className="text-[10px] font-bold uppercase tracking-wider">Status</TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("sku")}>SKU<SortIcon col="sku" /></TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("name")}>Nama<SortIcon col="name" /></TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("category")}>Kategori<SortIcon col="category" /></TableHead>
+                <TableHead>Satuan</TableHead>
+                <TableHead className="text-right cursor-pointer select-none" onClick={() => toggleSort("hpp")}>HPP<SortIcon col="hpp" /></TableHead>
+                <TableHead className="text-right cursor-pointer select-none" onClick={() => toggleSort("totalStock")}>Stok<SortIcon col="totalStock" /></TableHead>
+                <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -199,54 +199,16 @@ export default function ProductsPage() {
             </TableBody>
           </Table>
         </CardContent>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={PAGE_SIZE}
+          itemLabel="produk"
+          disabled={loading}
+          onPageChange={setPage}
+        />
       </Card>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] text-muted-foreground tabular-nums">
-            {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} dari {total} produk
-          </span>
-          <div className="flex gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-[11px]"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Sebelumnya
-            </Button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1)
-              .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 2)
-              .map((p, idx, arr) => {
-                const prev = arr[idx - 1];
-                const showEllipsis = prev != null && p - prev > 1;
-                return (
-                  <span key={p} className="flex items-center">
-                    {showEllipsis && <span className="px-1 text-[11px] text-muted-foreground">…</span>}
-                    <Button
-                      variant={p === page ? "default" : "outline"}
-                      size="sm"
-                      className="h-7 min-w-[28px] px-0 text-[11px]"
-                      onClick={() => setPage(p)}
-                    >
-                      {p}
-                    </Button>
-                  </span>
-                );
-              })}
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-[11px]"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Berikutnya
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

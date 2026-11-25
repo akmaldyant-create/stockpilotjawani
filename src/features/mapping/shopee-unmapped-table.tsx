@@ -86,23 +86,18 @@ export function ShopeeUnmappedTable({
   }
 
   return (
-    <Card className="border-border/60">
-      <CardHeader>
-        <CardTitle className="text-base">
-          Item Shopee Belum Mapping ({total.toLocaleString("id-ID")})
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="max-h-[600px] min-h-[360px] overflow-auto rounded-md border border-border/40">
-          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+    <Card className="border-border/60 overflow-hidden py-0">
+      <CardContent className="p-0">
+        <div className="max-h-[600px] min-h-[360px] overflow-auto">
+          <Table>
             <TableHeader>
-              <TableRow className="hover:bg-transparent bg-muted/30">
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Induk</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Variasi</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Pilih Produk</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-28">Gudang <span className="text-danger">*</span></TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-20">Qty</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-12">Aksi</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Induk</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Variasi</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">Pilih Produk</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-28">Gudang <span className="text-danger">*</span></TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-20">Qty</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-12">Aksi</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

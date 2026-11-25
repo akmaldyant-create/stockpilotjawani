@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -15,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  ScanBarcode, Package, CheckCircle, AlertCircle, Search,
+  ScanBarcode, Package, CheckCircle, AlertCircle,
   ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -584,7 +585,7 @@ export default function PackingScanPage() {
         {liveRegion}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-[22px] font-extrabold tracking-tight">Antrian Packing</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight">Antrian Packing</h1>
             {pendingError ? (
               <div className="mt-1 flex flex-wrap items-center gap-2" role="alert">
                 <p className="text-[12px] text-danger">Antrian belum bisa dimuat. Periksa koneksi lalu tekan Coba lagi.</p>
@@ -603,19 +604,17 @@ export default function PackingScanPage() {
         </div>
 
         <div className="flex min-w-0 max-w-full flex-wrap gap-2">
-          <div className="relative flex-1 min-w-[140px] max-w-sm">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-            <Input
-              aria-label="Cari resi"
-              placeholder="Cari resi…"
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="characters"
-              value={pendingSearch}
-              onChange={(e) => { setPendingSearch(e.target.value); setPendingPage(1); }}
-              className="pl-7 h-8 md:text-[12px] rounded-lg"
-            />
-          </div>
+          <SearchInput
+            containerClassName="flex-1 min-w-[140px] max-w-sm"
+            aria-label="Cari resi"
+            placeholder="Cari resi"
+            spellCheck={false}
+            autoComplete="off"
+            autoCapitalize="characters"
+            value={pendingSearch}
+            onChange={(e) => { setPendingSearch(e.target.value); setPendingPage(1); }}
+            onClear={() => { setPendingSearch(""); setPendingPage(1); }}
+          />
           <Select value={pendingChannel} onValueChange={(v) => { setPendingChannel(v ?? ""); setPendingPage(1); }}>
             <SelectTrigger className="w-[120px] h-8 text-base md:text-[12px]">
               <SelectValue placeholder="Channel">
@@ -666,11 +665,11 @@ export default function PackingScanPage() {
             <Table className="w-full min-w-full max-md:table-fixed [&_th]:h-auto [&_th]:min-h-8 [&_th]:px-2 [&_th]:py-1.5 [&_td]:px-2 [&_td]:py-2">
               <TableHeader>
                 <TableRow className="bg-muted hover:bg-muted">
-                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Resi</TableHead>
-                  <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Channel</TableHead>
-                  <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
-                  <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
-                  <TableHead className="hidden md:table-cell text-[10px] font-bold uppercase tracking-wider">Tanggal</TableHead>
+                  <TableHead>Resi</TableHead>
+                  <TableHead className="hidden md:table-cell">Channel</TableHead>
+                  <TableHead className="hidden md:table-cell">Gudang</TableHead>
+                  <TableHead>Produk</TableHead>
+                  <TableHead className="hidden md:table-cell">Tanggal</TableHead>
                   <TableHead className="w-[40px]"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -756,7 +755,7 @@ export default function PackingScanPage() {
       {liveRegion}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight">Scan Packing</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">Scan Packing</h1>
         </div>
         <div className="flex gap-1.5">
           <SyncMengantarButton syncing={syncing} onConfirm={() => { void syncMengantar(); }} />
@@ -821,7 +820,7 @@ export default function PackingScanPage() {
           <CardContent className="py-3 px-3.5 text-center">
             <Package className="h-4 w-4 mx-auto text-warning mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.pending ?? 0}</p>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">Belum di-scan</p>
+            <p className="text-[11px] font-medium text-muted-foreground mt-1">Belum di-scan</p>
           </CardContent>
         </Card>
         </button>
@@ -829,7 +828,7 @@ export default function PackingScanPage() {
           <CardContent className="py-3 px-3.5 text-center">
             <CheckCircle className="h-4 w-4 mx-auto text-success mb-0.5" />
             <p className="text-[22px] font-semibold tabular-nums leading-none">{stats?.scannedToday ?? 0}</p>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-1">Scan hari ini</p>
+            <p className="text-[11px] font-medium text-muted-foreground mt-1">Scan hari ini</p>
           </CardContent>
         </Card>
       </div>

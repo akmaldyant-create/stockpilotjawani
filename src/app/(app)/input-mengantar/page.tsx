@@ -193,7 +193,7 @@ export default function InputMengantarPage() {
       <div className="flex items-start justify-between gap-6">
         <div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="min-w-0 text-[22px] font-extrabold tracking-tight flex items-center gap-2">
+            <h1 className="min-w-0 text-[22px] font-semibold tracking-tight flex items-center gap-2">
               <Truck className="h-5 w-5 shrink-0 text-primary" /> Input Mengantar
             </h1>
             <InfoTip label="Info Input Mengantar">
@@ -206,7 +206,7 @@ export default function InputMengantarPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
-            <ArrowDownUp className={`h-4 w-4 ${reprioritizing ? "animate-pulse" : ""}`} />
+            <ArrowDownUp className="h-4 w-4" />
             {reprioritizing ? "Mengisi slot..." : "Isi Slot Stok Kosong"}
           </Button>
           <Button onClick={handlePull} disabled={pulling}>

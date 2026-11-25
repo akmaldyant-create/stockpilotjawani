@@ -176,8 +176,8 @@ export function PORow({
                     </button>
                   </span>
                 )}
-                {po.invoiceImageUrl && <span className="text-info">📎 Invoice terlampir</span>}
-                {po.paymentProofUrl && <span className="text-success">✓ Bukti bayar terlampir</span>}
+                {po.invoiceImageUrl && <span className="text-info">Invoice terlampir</span>}
+                {po.paymentProofUrl && <span className="text-success">Bukti bayar terlampir</span>}
                 {po.note && <span>Catatan: {po.note}</span>}
               </div>
               <table className="w-full text-sm">

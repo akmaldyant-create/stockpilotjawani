@@ -206,14 +206,14 @@ export function SupplierPanel({
           <thead>
             <tr className="border-b bg-muted text-left text-xs font-medium text-muted-foreground">
               {([
-                ["name", "Supplier"],
-                ["received", "PO diterima"],
-                ["median", "Median"],
-                ["mean", "Rata-rata"],
-                ["poGap", "PO tidak utuh"],
-                ["qtyGap", "Selisih qty"],
-              ] as [SortKey, string][]).map(([key, label]) => (
-                <th key={key} className="bg-muted px-3 py-2.5">
+                ["name", "Supplier", "text-left"],
+                ["received", "PO diterima", "text-right"],
+                ["median", "Median", "text-right"],
+                ["mean", "Rata-rata", "text-right"],
+                ["poGap", "PO tidak utuh", "text-right"],
+                ["qtyGap", "Selisih qty", "text-right"],
+              ] as [SortKey, string, string][]).map(([key, label, align]) => (
+                <th key={key} className={`bg-muted px-3 py-2.5 ${align}`}>
                   <button type="button" className="font-medium" onClick={() => toggleSort(key)}>
                     {label}{sortMark(key)}
                   </button>
@@ -248,13 +248,13 @@ export function SupplierPanel({
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2 font-mono text-[12px]">{row.receivedCount}</td>
-                    <td className="px-3 py-2 font-mono text-[12px] font-semibold">{hari(row.medianLeadDays)}</td>
-                    <td className="px-3 py-2 font-mono text-[12px] text-muted-foreground">{hari(row.meanLeadDays)}</td>
-                    <td className="px-3 py-2 font-mono text-[12px]" title={`${row.posWithGap} dari ${row.receivedCount} PO`}>
+                    <td className="px-3 py-2 text-right font-mono text-[12px] tabular-nums">{row.receivedCount}</td>
+                    <td className="px-3 py-2 text-right font-mono text-[12px] font-semibold tabular-nums">{hari(row.medianLeadDays)}</td>
+                    <td className="px-3 py-2 text-right font-mono text-[12px] text-muted-foreground tabular-nums">{hari(row.meanLeadDays)}</td>
+                    <td className="px-3 py-2 text-right font-mono text-[12px] tabular-nums" title={`${row.posWithGap} dari ${row.receivedCount} PO`}>
                       {persen(row.posWithGapPct)}
                     </td>
-                    <td className="px-3 py-2 font-mono text-[12px]" title={`${row.gapQty.toLocaleString("id-ID")} dari ${row.orderedQty.toLocaleString("id-ID")} pcs`}>
+                    <td className="px-3 py-2 text-right font-mono text-[12px] tabular-nums" title={`${row.gapQty.toLocaleString("id-ID")} dari ${row.orderedQty.toLocaleString("id-ID")} pcs`}>
                       {persen(row.gapPct)}
                     </td>
                     <td className="px-3 py-2 text-right">

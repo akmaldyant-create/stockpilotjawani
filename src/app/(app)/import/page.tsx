@@ -99,7 +99,7 @@ export default function ImportPage() {
     <div className="space-y-4">
       <ProdukTabs />
       <div>
-        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Import Produk</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Import Produk</h1>
       </div>
 
       {step === "upload" && (

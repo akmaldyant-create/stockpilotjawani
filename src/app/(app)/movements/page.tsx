@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -91,7 +92,7 @@ export default function MovementsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Riwayat Pergerakan Stok</h1>
       </div>
 
       <div className="flex gap-3">
@@ -129,67 +130,69 @@ export default function MovementsPage() {
         </Select>
       </div>
 
-      <div className="rounded-md border">
-        <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Waktu</TableHead>
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Tipe</TableHead>
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">SKU</TableHead>
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Produk</TableHead>
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Gudang</TableHead>
-              <TableHead className="text-right text-[10px] font-bold uppercase tracking-wider">Qty</TableHead>
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">Catatan</TableHead>
-              <TableHead className="text-[10px] font-bold uppercase tracking-wider">User</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                  Memuat data...
-                </TableCell>
+      <Card className="overflow-hidden py-0">
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Waktu</TableHead>
+                <TableHead>Tipe</TableHead>
+                <TableHead>SKU</TableHead>
+                <TableHead>Produk</TableHead>
+                <TableHead>Gudang</TableHead>
+                <TableHead className="text-right">Qty</TableHead>
+                <TableHead>Catatan</TableHead>
+                <TableHead>User</TableHead>
               </TableRow>
-            ) : movements.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                  Belum ada riwayat
-                </TableCell>
-              </TableRow>
-            ) : (
-              movements.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="text-[12px]">
-                    {format(new Date(m.createdAt), "dd MMM yyyy HH:mm", {
-                      locale: localeId,
-                    })}
-                  </TableCell>
-                  <TableCell>
-                    <Badge className={typeColors[m.type] ?? ""}>
-                      {typeLabels[m.type] ?? m.type}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-mono text-[11px]">
-                    {m.product.sku}
-                  </TableCell>
-                  <TableCell>{m.product.name}</TableCell>
-                  <TableCell>{m.warehouse.name}</TableCell>
-                  <TableCell className="text-right font-medium">
-                    {m.type === "OUT" ? "-" : "+"}
-                    {m.quantity.toLocaleString()}
-                  </TableCell>
-                  <TableCell className="text-[12px] text-muted-foreground">
-                    {m.note || "-"}
-                  </TableCell>
-                  <TableCell className="text-[12px]">
-                    {m.user?.name || "-"}
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    Memuat data...
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              ) : movements.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    Belum ada riwayat
+                  </TableCell>
+                </TableRow>
+              ) : (
+                movements.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell className="text-[12px] tabular-nums">
+                      {format(new Date(m.createdAt), "dd MMM yyyy HH:mm", {
+                        locale: localeId,
+                      })}
+                    </TableCell>
+                    <TableCell>
+                      <Badge className={typeColors[m.type] ?? ""}>
+                        {typeLabels[m.type] ?? m.type}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-[11px]">
+                      {m.product.sku}
+                    </TableCell>
+                    <TableCell>{m.product.name}</TableCell>
+                    <TableCell>{m.warehouse.name}</TableCell>
+                    <TableCell className="text-right font-mono font-medium tabular-nums">
+                      {m.type === "OUT" ? "-" : "+"}
+                      {m.quantity.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="text-[12px] text-muted-foreground">
+                      {m.note || "-"}
+                    </TableCell>
+                    <TableCell className="text-[12px]">
+                      {m.user?.name || "-"}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {totalPages > 1 && (
         <div className="flex items-center justify-between">

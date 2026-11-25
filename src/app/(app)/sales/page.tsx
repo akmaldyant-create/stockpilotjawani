@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Table,
   TableBody,
@@ -18,7 +18,6 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
-  Search,
   ShoppingCart,
   BarChart3,
   ChevronDown,
@@ -28,6 +27,7 @@ import {
 } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
+import { SalesChart, type DailyTotal } from "@/features/sales/sales-chart";
 import { toast } from "sonner";
 
 interface DailyData {
@@ -63,62 +63,6 @@ interface SalesOverall {
   avg7d: number;
   avg14d: number;
   productCount: number;
-}
-
-interface DailyTotal {
-  date: string;
-  quantity: number;
-}
-
-function SalesChart({ data }: { data: DailyTotal[] }) {
-  const max = Math.max(...data.map((d) => d.quantity), 1);
-  return (
-    <Card className="rounded-2xl border border-border/60">
-      <CardHeader className="pb-2 pt-3 px-3.5">
-        <CardTitle className="text-[13px] font-semibold flex items-center gap-1.5">
-          <BarChart3 className="h-3.5 w-3.5 text-primary" />
-          Trend Sales 14 Hari
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-3.5 pb-3">
-        <div className="flex items-end gap-1 sm:gap-1.5 h-[140px]">
-          {data.map((d) => {
-            const h = (d.quantity / max) * 100;
-            return (
-              <div
-                key={d.date}
-                className="group relative flex-1 flex flex-col items-end justify-end h-full"
-              >
-                <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none bg-foreground text-background text-[10px] font-medium px-1.5 py-0.5 rounded whitespace-nowrap z-10">
-                  {formatDate(d.date, false)}: {d.quantity.toLocaleString()}
-                </div>
-                <div
-                  className={`w-full rounded-t transition-colors ${
-                    d.quantity === 0
-                      ? "bg-muted border-t border-dashed border-border/60"
-                      : "bg-primary/70 group-hover:bg-primary"
-                  }`}
-                  style={{
-                    height: d.quantity === 0 ? "2px" : `${Math.max(h, 4)}%`,
-                  }}
-                />
-              </div>
-            );
-          })}
-        </div>
-        <div className="flex gap-1 sm:gap-1.5 mt-1.5">
-          {data.map((d) => (
-            <div
-              key={d.date}
-              className="flex-1 text-center text-[9px] text-muted-foreground tabular-nums"
-            >
-              {d.date.slice(8, 10)}/{d.date.slice(5, 7)}
-            </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
 }
 
 function TrendBadge({ percent }: { percent: number }) {
@@ -221,7 +165,7 @@ export default function SalesPage() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Penjualan</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Penjualan</h1>
             <InfoTip label="Info Penjualan">Data penjualan 14 hari terakhir</InfoTip>
           </div>
         </div>
@@ -360,38 +304,37 @@ export default function SalesPage() {
           )}
 
           {/* Search */}
-          <div className="relative max-w-sm">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-            <Input
-              placeholder="Cari SKU atau nama produk..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-7 h-8 text-[12px] rounded-lg"
-            />
-          </div>
+          <SearchInput
+            containerClassName="max-w-sm"
+            aria-label="Cari SKU atau nama produk"
+            placeholder="Cari SKU atau nama produk"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch("")}
+          />
 
           {/* Product Sales Table */}
-          <Card className="rounded-2xl border border-border/60">
-            <CardHeader className="pb-2 pt-3 px-3.5">
+          <Card className="rounded-2xl border border-border/60 overflow-hidden py-0">
+            <CardHeader className="pb-2 pt-3 px-4 border-b border-border/60">
               <CardTitle className="text-[13px] font-semibold">
                 Sales per Produk ({filteredProducts.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="px-2 pb-2">
-              <div className="max-h-[600px] overflow-auto rounded-md border border-border/40">
-                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+            <CardContent className="p-0">
+              <div className="max-h-[600px] overflow-auto">
+                <Table>
                   <TableHeader>
-                    <TableRow className="hover:bg-transparent bg-muted/30">
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-6"></TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Kategori</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right">Scalev</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right">Shopee</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right">14d</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right">Avg 7d</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-right">Avg 14d</TableHead>
-                      <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Trend</TableHead>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b w-6"></TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Kategori</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Scalev</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Shopee</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">14d</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Avg 7d</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Avg 14d</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted border-b">Trend</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

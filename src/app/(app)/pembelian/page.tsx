@@ -2,10 +2,10 @@
 
 import React, { useState, useCallback, useEffect } from "react";
 import { useSession } from "next-auth/react";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { PageTabs, type PageTabItem } from "@/components/layout/page-tabs";
 import { effectiveFeatures } from "@/lib/features";
 import { SupplierPanel } from "./supplier-panel";
@@ -196,7 +196,7 @@ export default function PembelianPage() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Pembelian</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Pembelian</h1>
         </div>
         {!isFinance && (
           <Button onClick={() => setManualPicker(true)} className="ml-auto h-9 px-4 text-[13px] font-semibold">
@@ -210,15 +210,14 @@ export default function PembelianPage() {
         <PageTabs items={pembelianTabs} ariaLabel="Navigasi Pembelian" />
 
         <div className="flex gap-2 items-center flex-wrap border-b border-border py-2">
-          <div className="relative flex-1 min-w-[140px] max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-            <Input
-              placeholder="Cari SKU / nama / PO..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-7 h-8 text-[12px] rounded-lg bg-card"
-            />
-          </div>
+          <SearchInput
+            containerClassName="flex-1 min-w-[140px] max-w-xs"
+            aria-label="Cari SKU, nama produk, atau nomor PO"
+            placeholder="Cari SKU, nama, atau PO"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch("")}
+          />
           {tab === "perlu-beli" && (
             <div className="ml-auto flex items-center gap-2.5">
               <span className="font-mono text-[11.5px] text-muted-foreground">{selected.size} dipilih</span>

@@ -4,6 +4,7 @@ import { Fragment, useState, useMemo } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Table,
   TableBody,
@@ -20,7 +21,6 @@ import {
   MapPinOff,
   PackageCheck,
   PackageX,
-  Search,
   Trash2,
   Undo2,
   X,
@@ -784,16 +784,14 @@ export function BucketTable({ bucket, rows, onFixed }: { bucket: Bucket; rows: R
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-3 py-2">
-        <div className="relative min-w-[260px] max-w-sm flex-1">
-          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari Order ID, penerima, SKU, atau tujuan..."
-            aria-label="Cari order Input Mengantar"
-            className="h-8 pl-8 text-[12px]"
-          />
-        </div>
+        <SearchInput
+          containerClassName="min-w-[260px] max-w-sm flex-1"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={() => setSearch("")}
+          placeholder="Cari Order ID, penerima, SKU, atau tujuan"
+          aria-label="Cari order Input Mengantar"
+        />
 
         {showIssueFilter && (
           <Select value={issueFilter} onValueChange={(value) => setIssueFilter(value ?? "all")}>

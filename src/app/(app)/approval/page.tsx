@@ -136,7 +136,7 @@ export default function ApprovalPage() {
         </div>
         <div>
           <div className="flex items-center gap-1.5">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Approval Pembelian</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Approval Pembelian</h1>
             <InfoTip label="Info Approval Pembelian">
               Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar.
             </InfoTip>

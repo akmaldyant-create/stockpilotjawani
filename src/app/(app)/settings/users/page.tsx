@@ -43,7 +43,7 @@ const ROLE_BADGE: Record<Role, string> = {
   WAREHOUSE_STAFF: "bg-info-muted text-info border-info-border",
   HEAD_ADVERTISER: "bg-violet-muted text-violet border-violet-border",
   FINANCE: "bg-primary/10 text-primary border-primary/20",
-  STOCK_VIEWER: "bg-sky-100 text-sky-700 border-sky-200",
+  STOCK_VIEWER: "bg-info-muted text-info border-info-border",
 };
 
 export default function UsersPage() {
@@ -213,7 +213,7 @@ export default function UsersPage() {
             <UsersIcon className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-[22px] font-extrabold tracking-tight">Pengguna</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight">Pengguna</h1>
           </div>
         </div>
         <div className="flex items-center gap-2">

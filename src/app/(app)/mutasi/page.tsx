@@ -4,12 +4,14 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
-import { Search, ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus, Coins, AlertTriangle } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus, Coins, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate, formatRp, todayStr } from "@/lib/format";
 
@@ -248,7 +250,7 @@ export default function MutasiPage() {
   return (
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
       <div>
-        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Mutasi Stok</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Mutasi Stok</h1>
       </div>
 
       {/* Summary cards */}
@@ -339,14 +341,11 @@ export default function MutasiPage() {
           <label className="text-xs text-muted-foreground">Sampai</label>
           <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-8 w-36 text-sm" />
         </div>
-        <select className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm" value={filterWarehouse} onChange={(e) => setFilterWarehouse(e.target.value)}>
-          <option value="">Semua gudang</option>
-          {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
-        </select>
-        <div className="relative flex-1 max-w-[220px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input placeholder="Cari SKU / nama..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-8 text-sm" />
-        </div>
+        <Select value={filterWarehouse || "all"} onValueChange={(v) => setFilterWarehouse(!v || v === "all" ? "" : v)}>
+          <SelectTrigger size="sm" aria-label="Gudang" className="w-[150px] text-[12.5px]"><SelectValue placeholder="Semua gudang">{(v: string | null) => !v || v === "all" ? "Semua gudang" : warehouses.find((wh) => wh.id === v)?.name ?? "Gudang"}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="all">Semua gudang</SelectItem>{warehouses.map((wh) => <SelectItem key={wh.id} value={wh.id}>{wh.name}</SelectItem>)}</SelectContent>
+        </Select>
+        <SearchInput containerClassName="flex-1 min-w-[160px] max-w-[240px]" aria-label="Cari SKU atau nama produk" placeholder="Cari SKU atau nama" value={search} onChange={(e) => setSearch(e.target.value)} onClear={() => setSearch("")} />
         <span className="text-xs text-muted-foreground">{filtered.length} record</span>
         <Button size="sm" variant="outline" onClick={downloadPickingList} disabled={filtered.filter(m => m.outQty > 0).length === 0}>
           <Download className="h-3.5 w-3.5 mr-1.5" />
@@ -393,13 +392,13 @@ export default function MutasiPage() {
                         <TableCell>
                           <Badge variant="secondary" className="text-xs">{m.warehouse.name}</Badge>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right font-mono tabular-nums">
                           {m.inQty > 0 ? <span className="text-success font-semibold">+{m.inQty}</span> : <span className="text-muted-foreground">-</span>}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right font-mono tabular-nums">
                           {m.outQty > 0 ? <span className="text-danger font-semibold">-{m.outQty}</span> : <span className="text-muted-foreground">-</span>}
                         </TableCell>
-                        <TableCell className="text-right font-semibold">
+                        <TableCell className="text-right font-mono font-semibold tabular-nums">
                           <span className={net > 0 ? "text-success" : net < 0 ? "text-danger" : "text-muted-foreground"}>
                             {net > 0 ? "+" : ""}{net}
                           </span>

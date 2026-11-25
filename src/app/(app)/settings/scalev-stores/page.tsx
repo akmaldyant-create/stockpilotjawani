@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { RefreshCw, Search, Store as StoreIcon } from "lucide-react";
+import { SearchInput } from "@/components/ui/search-input";
+import { RefreshCw, Store as StoreIcon } from "lucide-react";
 import { toast } from "sonner";
 import { InfoTip } from "@/components/info-tip";
 
@@ -102,7 +102,7 @@ export default function ScalevStoresSettingsPage() {
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <h1 className="text-[22px] font-extrabold tracking-tight">Toko Scalev</h1>
+              <h1 className="text-[22px] font-semibold tracking-tight">Toko Scalev</h1>
               <InfoTip label="Info Toko Scalev">
                 Toko yang aktif ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
               </InfoTip>
@@ -116,15 +116,15 @@ export default function ScalevStoresSettingsPage() {
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
-        <div className="relative flex-1 min-w-[160px] max-w-xs">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            placeholder="Cari toko / domain..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 h-9 text-[13px] rounded-lg"
-          />
-        </div>
+        <SearchInput
+          size="default"
+          containerClassName="flex-1 min-w-[160px] max-w-xs"
+          aria-label="Cari toko atau domain"
+          placeholder="Cari toko atau domain"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch("")}
+        />
         <div className="flex items-center gap-1.5 ml-auto text-[12px]">
           <Badge variant="outline" className="font-normal">{stores.length} toko</Badge>
           <Badge className="bg-success-muted text-success border-success-border font-normal">{totalOn} aktif</Badge>

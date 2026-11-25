@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { ArrowLeftRight, Plus, X, Trash2, PackageCheck, Search } from "lucide-react";
+import { SearchInput } from "@/components/ui/search-input";
+import { ArrowLeftRight, Plus, X, Trash2, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
@@ -275,28 +276,6 @@ export default function TransferStokPage() {
         </Button>
       </div>
 
-      {/* Summary */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-3">
-        <Card className={inTransit > 0 ? "border-info-border bg-info-muted/40" : "border-border/60"}>
-          <CardContent className="py-3 px-3.5">
-            <p className={`text-xs ${inTransit > 0 ? "text-info" : "text-muted-foreground"}`}>Dalam Perjalanan</p>
-            <p className={`text-[22px] font-semibold font-mono tracking-tight mt-1 ${inTransit > 0 ? "text-info" : ""}`}>{inTransit}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <p className="text-xs text-muted-foreground">Diterima</p>
-            <p className="text-[22px] font-semibold font-mono tracking-tight mt-1 text-success">{receivedCount}</p>
-          </CardContent>
-        </Card>
-        <Card className={discrepancyCount > 0 ? "border-orange-border bg-orange-muted/40" : "border-border/60"}>
-          <CardContent className="py-3 px-3.5">
-            <p className={`text-xs ${discrepancyCount > 0 ? "text-orange" : "text-muted-foreground"}`}>Ada Selisih</p>
-            <p className={`text-[22px] font-semibold font-mono tracking-tight mt-1 ${discrepancyCount > 0 ? "text-orange" : ""}`}>{discrepancyCount}</p>
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Table */}
       {loading ? (
         <div className="text-muted-foreground py-8 text-center">Memuat data...</div>
@@ -437,15 +416,14 @@ export default function TransferStokPage() {
                   <p className="text-[12px] text-muted-foreground mt-1">Pilih gudang asal dulu untuk melihat stok.</p>
                 ) : (
                   <div className="mt-1 relative">
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                      <input
-                        className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm"
-                        placeholder={loadingStock ? "Memuat stok..." : "Cari SKU / nama barang..."}
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                      />
-                    </div>
+                    <SearchInput
+                      size="default"
+                      aria-label="Cari SKU atau nama barang"
+                      placeholder={loadingStock ? "Memuat stok" : "Cari SKU atau nama barang"}
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      onClear={() => setProductSearch("")}
+                    />
                     {productSearch && stockMatches.length > 0 && (
                       <div className="absolute z-10 mt-1 w-full rounded-lg border border-border bg-card shadow-lg max-h-52 overflow-y-auto">
                         {stockMatches.map((r) => (

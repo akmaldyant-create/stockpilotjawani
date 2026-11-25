@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Loader2 } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Loader2, AlertTriangle } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
@@ -270,7 +271,7 @@ export default function InventoryPage() {
       <div role="status" className="sr-only">{liveStatus}</div>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok</h1>
         </div>
         {session?.user && !isStockViewer && <div className="flex items-center gap-2">
           <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>
@@ -301,20 +302,18 @@ export default function InventoryPage() {
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
-        <div className="relative flex-1 min-w-[140px] max-w-sm">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-          <Input
-            aria-label="Cari SKU atau nama produk"
-            placeholder="Cari SKU atau nama…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-7 h-8 md:text-[12px] rounded-lg"
-          />
-        </div>
-        <select aria-label="Gudang" className="h-8 rounded-lg border border-input bg-background px-2 text-base md:text-[12px]" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-          <option value="all">Semua gudang</option>
-          {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
-        </select>
+        <SearchInput
+          containerClassName="flex-1 min-w-[140px] max-w-sm"
+          aria-label="Cari SKU atau nama produk"
+          placeholder="Cari SKU atau nama"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch("")}
+        />
+        <Select value={warehouseId} onValueChange={(v) => setWarehouseId(v ?? "all")}>
+          <SelectTrigger size="sm" aria-label="Gudang" className="w-[150px] text-[12.5px]"><SelectValue placeholder="Semua gudang">{(v: string | null) => !v || v === "all" ? "Semua gudang" : warehouses.find((wh) => wh.id === v)?.name ?? "Gudang"}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="all">Semua gudang</SelectItem>{warehouses.map((wh) => <SelectItem key={wh.id} value={wh.id}>{wh.name}</SelectItem>)}</SelectContent>
+        </Select>
         <div className="basis-full h-0 sm:hidden" aria-hidden="true" />
         <Tooltip>
           <TooltipTrigger
@@ -363,7 +362,7 @@ export default function InventoryPage() {
 
       {negativeCount > 0 && (
         <div className="bg-danger-muted border border-danger-border rounded-2xl px-3 py-2.5 flex flex-col gap-0.5">
-          <span className="text-danger text-[12px] font-medium">⚠ {negativeCount} produk memiliki stok minus</span>
+          <span className="flex items-center gap-1.5 text-danger text-[12px] font-medium"><AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />{negativeCount} produk memiliki stok minus</span>
           <span className="text-[11px] text-danger">Lakukan SO atau upload stok gudang terbaru untuk koreksi.</span>
         </div>
       )}
@@ -385,10 +384,10 @@ export default function InventoryPage() {
                   >
                     <button
                       type="button"
-                      className={`w-full min-w-0 max-w-full bg-transparent text-xs font-medium leading-tight whitespace-normal md:whitespace-nowrap ${col.align}`}
+                      className={`inline-flex w-full min-w-0 items-center gap-1 bg-transparent text-xs font-medium leading-tight whitespace-nowrap ${col.align === "text-right" ? "justify-end" : "justify-start"}`}
                       onClick={() => toggleSort(col.key)}
                     >
-                      {col.label}
+                      <span>{col.label}</span>
                       <SortIcon active={sortKey === col.key} dir={sortDir} />
                     </button>
                   </TableHead>

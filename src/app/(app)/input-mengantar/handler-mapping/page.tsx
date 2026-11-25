@@ -154,7 +154,7 @@ export default function HandlerMappingPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-extrabold tracking-tight">
+            <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-semibold tracking-tight">
               <Link2 className="h-5 w-5 shrink-0 text-primary" /> Mapping Handler
             </h1>
             <InfoTip label="Info Mapping Handler">

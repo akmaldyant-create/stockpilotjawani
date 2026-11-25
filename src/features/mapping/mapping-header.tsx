@@ -4,13 +4,12 @@ import {
   FileSpreadsheet,
   Link2,
   RefreshCw,
-  Search,
   Upload,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { InfoTip } from "@/components/info-tip";
 import { PageTabs } from "@/components/layout/page-tabs";
 import {
@@ -70,7 +69,7 @@ export function MappingHeader({
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">
+            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
               {CHANNEL_LABELS[channel]} Mapping
             </h1>
             <InfoTip label={`Info ${CHANNEL_LABELS[channel]} Mapping`}>
@@ -106,58 +105,52 @@ export function MappingHeader({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-border/60">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Sudah Mapping</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1">{mappedTotal.toLocaleString("id-ID")}</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
-                <Link2 className="h-5 w-5 text-primary" />
-              </div>
+      <div className="grid gap-3 grid-cols-3">
+        <Card className="border-border/60 py-0">
+          <CardContent className="flex items-center justify-between px-4 py-3.5">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Sudah Mapping</p>
+              <p className="text-[22px] font-semibold tabular-nums mt-0.5 leading-tight">{mappedTotal.toLocaleString("id-ID")}</p>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-muted text-info">
+              <Link2 className="h-4 w-4" />
             </div>
           </CardContent>
         </Card>
-        <Card className="border-border/60">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Belum Mapping</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1 text-danger">{unmappedTotal.toLocaleString("id-ID")}</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted">
-                <X className="h-5 w-5 text-danger" />
-              </div>
+        <Card className="border-border/60 py-0">
+          <CardContent className="flex items-center justify-between px-4 py-3.5">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Belum Mapping</p>
+              <p className="text-[22px] font-semibold tabular-nums mt-0.5 leading-tight text-danger">{unmappedTotal.toLocaleString("id-ID")}</p>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-danger-muted text-danger">
+              <X className="h-4 w-4" />
             </div>
           </CardContent>
         </Card>
-        <Card className="border-border/60">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Total Produk</p>
-                <p className="text-[22px] font-semibold tabular-nums mt-1">{(summary?.products ?? 0).toLocaleString("id-ID")}</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
-                <FileSpreadsheet className="h-5 w-5 text-primary" />
-              </div>
+        <Card className="border-border/60 py-0">
+          <CardContent className="flex items-center justify-between px-4 py-3.5">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Produk</p>
+              <p className="text-[22px] font-semibold tabular-nums mt-0.5 leading-tight">{(summary?.products ?? 0).toLocaleString("id-ID")}</p>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-muted text-info">
+              <FileSpreadsheet className="h-4 w-4" />
             </div>
           </CardContent>
         </Card>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Cari item name atau SKU..."
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-9 h-10"
-          />
-        </div>
+        <SearchInput
+          size="default"
+          containerClassName="flex-1 min-w-[200px] max-w-sm"
+          aria-label="Cari item name atau SKU"
+          placeholder="Cari item name atau SKU"
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          onClear={() => onSearchChange("")}
+        />
         <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
           <button
             onClick={() => onTabChange("unmapped")}

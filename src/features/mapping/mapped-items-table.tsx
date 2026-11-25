@@ -57,25 +57,20 @@ export function MappedItemsTable({
   const someSelected = !allSelected && visibleItemNames.some((n) => selectedItemNames.has(n));
 
   return (
-    <Card className="border-border/60">
-      <CardHeader>
-        <CardTitle className="text-base">
-          Mapping Tersimpan ({total.toLocaleString("id-ID")} grup)
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <Card className="border-border/60 overflow-hidden py-0">
+      <CardContent className="p-0">
         {channel === "gudang" ? (
           gudangMappings.length === 0 ? (
             <div className="py-8 text-center text-muted-foreground">Belum ada mapping gudang</div>
           ) : (
-            <div className="max-h-[600px] overflow-auto rounded-md border border-border/40">
-              <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+            <div className="max-h-[600px] overflow-auto">
+              <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent bg-muted/30">
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Gudang</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU Stokin</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Gudang</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Stokin</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b w-16">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -124,11 +119,11 @@ export function MappedItemsTable({
                 </Button>
               </div>
             )}
-            <div className="max-h-[600px] overflow-auto rounded-md border border-border/40">
-              <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+            <div className="max-h-[600px] overflow-auto">
+              <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent bg-muted/30">
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-10">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b w-10">
                       <input
                         type="checkbox"
                         aria-label="Pilih semua item terlihat"
@@ -138,11 +133,11 @@ export function MappedItemsTable({
                         className="h-4 w-4 cursor-pointer accent-primary"
                       />
                     </TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Item Name (Scalev)</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">SKU</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm">Nama Produk</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm text-center">Qty/Order</TableHead>
-                    <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-16">Aksi</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b">Item Name (Scalev)</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b text-center">Qty/Order</TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-muted border-b w-16">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

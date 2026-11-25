@@ -78,23 +78,18 @@ export function UnmappedItemsTable({
   }
 
   return (
-    <Card className="border-border/60">
-      <CardHeader>
-        <CardTitle className="text-base">
-          Item Belum Mapping ({total.toLocaleString("id-ID")})
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="max-h-[600px] min-h-[360px] overflow-auto rounded-md border border-border/40">
-          <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
+    <Card className="border-border/60 overflow-hidden py-0">
+      <CardContent className="p-0">
+        <div className="max-h-[600px] min-h-[360px] overflow-auto">
+          <Table>
             <TableHeader>
-              <TableRow className="hover:bg-transparent bg-muted/30">
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-[40%]">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-[40%]">
                   {channel === "gudang" ? "SKU Gudang" : "Item Name (Scalev)"}
                 </TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-[40%]">Pilih Produk</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-[12%]">Qty/Order</TableHead>
-                <TableHead className="sticky top-0 bg-muted/80 backdrop-blur-sm w-[8%]">Aksi</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-[40%]">Pilih Produk</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-[12%]">Qty/Order</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b w-[8%]">Aksi</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -130,7 +125,7 @@ export function UnmappedItemsTable({
                             className="bg-info-muted text-info hover:bg-info-muted border-info-border text-[10px]"
                             title={`${pending.rows} row sales pending — akan auto-import (total ${pending.totalQty} qty raw) saat item ini di-mapping`}
                           >
-                            📦 {pending.rows} pending
+                            {pending.rows} pending
                           </Badge>
                         )}
                       </div>

@@ -40,13 +40,35 @@ export function getDb(): PrismaClient {
   return dbContext.getStore() ?? singleton();
 }
 
-export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
-  get(_target, property) {
+let prismaProxy: PrismaClient | null = null;
+
+function clientReceiver(client: PrismaClient, receiver: unknown): object {
+  // `prisma.x = …` mengirim proxy sebagai receiver. Setter harus jalan di client,
+  // kalau tidak properti menempel di proxy kosong.
+  if (receiver == null || receiver === prismaProxy) return client;
+  return receiver as object;
+}
+
+export const prisma: PrismaClient = prismaProxy = new Proxy({} as PrismaClient, {
+  get(_target, property, receiver) {
     const client = getDb();
-    const value = Reflect.get(client, property, client);
+    const value = Reflect.get(client, property, clientReceiver(client, receiver));
     return typeof value === "function" ? value.bind(client) : value;
   },
-  set(_target, property, value) {
-    return Reflect.set(getDb(), property, value);
+  set(_target, property, value, receiver) {
+    const client = getDb();
+    return Reflect.set(client, property, value, clientReceiver(client, receiver));
+  },
+  has(_target, property) {
+    return Reflect.has(getDb(), property);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getDb());
+  },
+  getOwnPropertyDescriptor(_target, property) {
+    const descriptor = Reflect.getOwnPropertyDescriptor(getDb(), property);
+    if (!descriptor) return undefined;
+    // Target proxy adalah objek kosong. Deskriptor non-configurable melanggar invariant.
+    return { ...descriptor, configurable: true };
   },
 });

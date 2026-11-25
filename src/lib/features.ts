@@ -45,7 +45,7 @@ const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
 export const FEATURES: Feature[] = [
   { key: "dashboard", label: "Dashboard", pagePrefixes: ["/dashboard"], apiGetPrefixes: ["/api/rop", "/api/inventory", "/api/sales", "/api/stock-movements", "/api/unmapped-items", "/api/purchase-orders"] },
-  { key: "packing-scan", label: "Scan Packing & Scan Retur", pagePrefixes: ["/packing-scan"], apiWritePrefixes: ["/api/packing-scan", "/api/returns", "/api/packers", "/api/outbound-orders"] },
+  { key: "packing-scan", label: "Scan Packing & Scan Retur", pagePrefixes: ["/packing-scan"], apiWritePrefixes: ["/api/packing-scan", "/api/returns", "/api/packers", "/api/outbound-orders"], apiGetPrefixes: ["/api/sync-jobs"] },
   { key: "input-mengantar", label: "Input Mengantar", pagePrefixes: ["/input-mengantar"], apiWritePrefixes: ["/api/input-mengantar"] },
   { key: "upload", label: "Quick Upload", pagePrefixes: ["/upload"], apiWritePrefixes: ["/api/upload"] },
   { key: "inventory", label: "Stok", pagePrefixes: ["/inventory"], apiWritePrefixes: ["/api/inventory"], apiGetPrefixes: ["/api/stock-movements", "/api/stock-mutations"] },
@@ -58,7 +58,7 @@ export const FEATURES: Feature[] = [
   { key: "approval", label: "Approval", pagePrefixes: ["/approval"], apiGetPrefixes: ["/api/purchase-orders"], apiPostMatchers: [/^\/api\/purchase-orders\/[^/]+\/approve$/] },
   { key: "mapping", label: "Mapping", pagePrefixes: ["/mapping"], apiWritePrefixes: ["/api/scalev-mapping", "/api/shopee-mapping", "/api/gudang-mapping", "/api/scalev/sync"], apiGetPrefixes: ["/api/mapping", "/api/unmapped-items", "/api/unmapped-shopee-items", "/api/pending-shopee-orders", "/api/pending-scalev-sales"] },
   { key: "scalev-stores", label: "Toko Scalev", pagePrefixes: ["/settings/scalev-stores"], apiWritePrefixes: ["/api/scalev-stores", "/api/scalev"] },
-  { key: "import", label: "Import Data", pagePrefixes: ["/import"], apiWritePrefixes: ["/api/import", "/api/mengantar", "/api/reset"] },
+  { key: "import", label: "Import Data", pagePrefixes: ["/import"], apiWritePrefixes: ["/api/import", "/api/mengantar", "/api/reset"], apiGetPrefixes: ["/api/sync-jobs"] },
   { key: "panduan", label: "Panduan", pagePrefixes: ["/panduan"] },
   { key: "audit", label: "Audit Warehouse", pagePrefixes: ["/audit"] },
   { key: "user-management", label: "Manajemen Pengguna", pagePrefixes: ["/settings/users"], apiWritePrefixes: ["/api/users"] },

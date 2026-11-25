@@ -20,3 +20,13 @@ test("tanpa fitur mapping, POST sync Scalev ditolak", () => {
   assert.equal(canAccessPath(["sales"], "/api/scalev/sync", "POST"), false);
   assert.equal(canAccessPath(["dashboard"], "/api/scalev/sync", "POST"), false);
 });
+
+test("progres sync RTS boleh dibaca pemakai scan dan import", () => {
+  assert.equal(canAccessPath(["packing-scan"], "/api/sync-jobs", "GET"), true);
+  assert.equal(canAccessPath(["packing-scan"], "/api/sync-jobs/job-1", "GET"), true);
+  assert.equal(canAccessPath(["packing-scan"], "/api/sync-jobs", "POST"), false);
+  assert.equal(canAccessPath(["import"], "/api/sync-jobs", "GET"), true);
+  assert.equal(canAccessPath(["import"], "/api/mengantar/returns/sync", "POST"), true);
+  assert.equal(canAccessPath(["sales"], "/api/sync-jobs", "GET"), false);
+  assert.equal(canAccessPath(["packing-scan"], "/api/mengantar/returns/sync", "POST"), false);
+});

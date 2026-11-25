@@ -1,22 +1,101 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { signIn, getSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/logo";
+import {
+  BOSBOT_HQ_URL,
+  buildBosbotHqLoginUrl,
+  isBosbotDomain,
+  sanitizeCallbackPath,
+} from "@/lib/bosbot-sso";
 
 const LOGIN_ERROR_ID = "login-error";
 const LOGIN_ERROR = "Email atau password salah. Periksa email dan password, lalu coba lagi.";
+
+type SsoViewState = "checking" | "syncing" | "forbidden" | "sync_error" | "redirecting" | "credentials";
+
+function homePathForRole(role?: string): string {
+  if (role === "HEAD_ADVERTISER") return "/approval";
+  if (role === "FINANCE") return "/pembelian";
+  if (role === "STOCK_VIEWER") return "/inventory";
+  return "/dashboard";
+}
 
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [ssoState, setSsoState] = useState<SsoViewState>("checking");
   const loadingRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkBosbotSso() {
+      const params = new URLSearchParams(window.location.search);
+      const callbackPath = sanitizeCallbackPath(params.get("callbackUrl"));
+      const errorParam = params.get("error");
+
+      if (errorParam === "forbidden") {
+        setSsoState("forbidden");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/auth/bosbot-sso", { cache: "no-store" });
+        const data = (await res.json()) as { enabled?: boolean; status?: string };
+        if (cancelled) return;
+
+        if (!data.enabled) {
+          setSsoState("credentials");
+          return;
+        }
+
+        if (data.status === "forbidden") {
+          setSsoState("forbidden");
+          return;
+        }
+
+        if (data.status === "ok") {
+          setSsoState("syncing");
+          const result = await signIn("bosbot-sso", { redirect: false });
+          if (cancelled) return;
+          if (!result?.ok || result?.error) {
+            setSsoState("sync_error");
+            return;
+          }
+          const session = await getSession();
+          router.replace(callbackPath ?? homePathForRole(session?.user?.role));
+          router.refresh();
+          return;
+        }
+
+        if (isBosbotDomain(window.location.hostname)) {
+          setSsoState("redirecting");
+          const nextUrl = callbackPath
+            ? new URL(callbackPath, window.location.origin).toString()
+            : window.location.origin + "/";
+          window.location.href = buildBosbotHqLoginUrl(nextUrl);
+          return;
+        }
+
+        setSsoState("credentials");
+      } catch {
+        if (!cancelled) setSsoState("credentials");
+      }
+    }
+
+    void checkBosbotSso();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -37,17 +116,10 @@ export default function LoginPage() {
       loadingRef.current = false;
       setLoading(false);
     } else {
+      const params = new URLSearchParams(window.location.search);
+      const callbackPath = sanitizeCallbackPath(params.get("callbackUrl"));
       const session = await getSession();
-      const role = session?.user?.role;
-      router.push(
-        role === "HEAD_ADVERTISER"
-          ? "/approval"
-          : role === "FINANCE"
-            ? "/pembelian"
-            : role === "STOCK_VIEWER"
-              ? "/inventory"
-              : "/dashboard"
-      );
+      router.push(callbackPath ?? homePathForRole(session?.user?.role));
       router.refresh();
     }
   }
@@ -65,65 +137,110 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">Masuk ke workspace</h1>
-        <p className="mt-1 mb-6 text-[13.5px] text-muted-foreground">
-          Kelola stok gudang, pengiriman, dan retur
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="email" className="text-[12.5px] font-medium text-[var(--bos-ink-2)]">
-              Email
-            </Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              spellCheck={false}
-              autoCapitalize="none"
-              placeholder="nama@email.com"
-              className="h-10"
-              required
-              aria-invalid={invalid}
-              aria-describedby={error ? LOGIN_ERROR_ID : undefined}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="password" className="text-[12.5px] font-medium text-[var(--bos-ink-2)]">
-              Password
-            </Label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Masukkan password"
-              className="h-10"
-              required
-              aria-invalid={invalid}
-              aria-describedby={error ? LOGIN_ERROR_ID : undefined}
-            />
-          </div>
-          {error && (
-            <p
-              id={LOGIN_ERROR_ID}
-              role="alert"
-              className="rounded-[10px] border border-danger-border bg-danger-muted px-3 py-2.5 text-[13px] text-danger"
-            >
-              {error}
+        {ssoState === "checking" || ssoState === "syncing" || ssoState === "redirecting" ? (
+          <div className="py-6 text-center space-y-3">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" />
+            <p className="text-[13.5px] text-muted-foreground">
+              {ssoState === "syncing"
+                ? "Menyambungkan sesi Bosbot HQ…"
+                : ssoState === "redirecting"
+                  ? "Mengarahkan ke Bosbot HQ…"
+                  : "Memeriksa sesi…"}
             </p>
-          )}
-          <Button
-            type="submit"
-            className="w-full h-10 text-sm font-medium aria-disabled:opacity-70"
-            aria-disabled={loading || undefined}
-            aria-busy={loading || undefined}
-          >
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-            {loading ? "Memproses…" : "Masuk"}
-          </Button>
-        </form>
+          </div>
+        ) : ssoState === "forbidden" || ssoState === "sync_error" ? (
+          <div className="space-y-4">
+            <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">
+              {ssoState === "forbidden" ? "Akses Stokin belum aktif" : "Gagal menyambungkan sesi"}
+            </h1>
+            <p className="rounded-[10px] border border-danger-border bg-danger-muted px-3 py-2.5 text-[13px] text-danger">
+              {ssoState === "forbidden"
+                ? "Akun Bosbot HQ Anda belum memiliki izin akses ke Stokin. Hubungi admin untuk mengaktifkan akses."
+                : "Sesi Bosbot HQ tidak dapat disambungkan ke Stokin. Bisa jadi akun Stokin Anda dinonaktifkan atau terjadi gangguan sementara."}
+            </p>
+            <div className="space-y-2">
+              {ssoState === "sync_error" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-10 text-sm font-medium"
+                  onClick={() => window.location.reload()}
+                >
+                  Coba lagi
+                </Button>
+              )}
+              <a
+                href={`${BOSBOT_HQ_URL}/`}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Kembali ke Bosbot HQ
+              </a>
+            </div>
+          </div>
+        ) : (
+          <>
+            <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">Masuk ke workspace</h1>
+            <p className="mt-1 mb-6 text-[13.5px] text-muted-foreground">
+              Kelola stok gudang, pengiriman, dan retur
+            </p>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="text-[12.5px] font-medium text-[var(--bos-ink-2)]">
+                  Email
+                </Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  placeholder="nama@email.com"
+                  className="h-10"
+                  required
+                  aria-invalid={invalid}
+                  aria-describedby={error ? LOGIN_ERROR_ID : undefined}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="password" className="text-[12.5px] font-medium text-[var(--bos-ink-2)]">
+                  Password
+                </Label>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Masukkan password"
+                  className="h-10"
+                  required
+                  aria-invalid={invalid}
+                  aria-describedby={error ? LOGIN_ERROR_ID : undefined}
+                />
+              </div>
+              {error && (
+                <p
+                  id={LOGIN_ERROR_ID}
+                  role="alert"
+                  className="rounded-[10px] border border-danger-border bg-danger-muted px-3 py-2.5 text-[13px] text-danger"
+                >
+                  {error}
+                </p>
+              )}
+              <Button
+                type="submit"
+                className="w-full h-10 text-sm font-medium aria-disabled:opacity-70"
+                aria-disabled={loading || undefined}
+                aria-busy={loading || undefined}
+              >
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                {loading ? "Memproses…" : "Masuk"}
+              </Button>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 import { MobileNav } from "./mobile-nav";
 import { getBreadcrumbForPath } from "@/lib/nav-items";
+import { BOSBOT_HQ_URL } from "@/lib/bosbot-sso";
 
 export function Header() {
   const pathname = usePathname();
@@ -75,6 +76,13 @@ export function Header() {
       </nav>
 
       <div className="flex-1" />
+
+      <a
+        href={`${BOSBOT_HQ_URL}/`}
+        className="hidden md:inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+      >
+        ← Bosbot HQ
+      </a>
 
       {/* Mobile only: avatar singkat karena sidebar tersembunyi di mobile */}
       {session?.user && (

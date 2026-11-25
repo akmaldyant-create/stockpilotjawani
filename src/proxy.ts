@@ -8,6 +8,16 @@ import {
   isJdmProductProvisioningRequest,
   isStockpilotReadOnlyRequest,
 } from "@/lib/server-api-auth";
+import {
+  buildBosbotHqLoginUrl,
+  buildPublicRequestUrl,
+  getBosbotSsoSecret,
+  getRequestHostname,
+  isBosbotDomain,
+  readBosbotCookieFromHeader,
+  verifyBosbotSsoToken,
+  type StokinRole,
+} from "@/lib/bosbot-sso";
 
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
@@ -22,15 +32,50 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
+  const isPublic = PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+  const ssoSecret = getBosbotSsoSecret();
+  const requestHost = getRequestHostname(req.headers, req.nextUrl.hostname);
+  const enforceBosbotSso = Boolean(ssoSecret) && isBosbotDomain(requestHost);
 
-  if (!token) {
-    if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) {
+  let ssoEmail: string | null = null;
+  let ssoRole: StokinRole | null = null;
+  if (enforceBosbotSso && !isPublic) {
+    const ssoToken = readBosbotCookieFromHeader(req.headers.get("cookie"));
+    const sso = await verifyBosbotSsoToken(ssoToken, ssoSecret, "stokin");
+    if (sso.status === "missing" || sso.status === "invalid") {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Belum login di Bosbot HQ" }, { status: 401 });
+      }
+      const nextPublicUrl = buildPublicRequestUrl(req.headers, req.nextUrl.hostname, `${pathname}${search}`);
+      return NextResponse.redirect(buildBosbotHqLoginUrl(nextPublicUrl));
+    }
+    if (sso.status === "forbidden") {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Akun belum punya akses ke Stokin" }, { status: 403 });
+      }
+      const forbiddenUrl = new URL("/login", req.url);
+      forbiddenUrl.searchParams.set("error", "forbidden");
+      return NextResponse.redirect(forbiddenUrl);
+    }
+    ssoEmail = sso.payload.email.trim().toLowerCase();
+    ssoRole = sso.role;
+  }
+
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+  const ssoSessionStale =
+    Boolean(ssoEmail && String(token?.email ?? "").trim().toLowerCase() !== ssoEmail)
+    || Boolean(ssoRole && token?.role !== ssoRole);
+
+  if (!token || ssoSessionStale) {
+    if (isPublic) {
       return NextResponse.next();
     }
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 

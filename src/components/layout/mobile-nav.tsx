@@ -8,6 +8,7 @@ import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
+import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
 
 const NAV_FOCUS =
   "outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -93,10 +94,25 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
 
-      <div className="border-t border-sidebar-border p-3">
+      <div className="border-t border-sidebar-border p-3 space-y-1">
+        <a
+          href={`${BOSBOT_HQ_URL}/`}
+          className={cn(
+            "flex w-full h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors",
+            NAV_FOCUS
+          )}
+        >
+          ← Bosbot HQ
+        </a>
         <button
           type="button"
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={async () => {
+            await fetch("/api/auth/bosbot-sso", { method: "DELETE" }).catch(() => {});
+            await signOut({ redirect: false });
+            window.location.href = isBosbotDomain(window.location.hostname)
+              ? `${BOSBOT_HQ_URL}/`
+              : "/login";
+          }}
           className={cn(
             "flex w-full h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors",
             NAV_FOCUS

@@ -1,0 +1,211 @@
+export const BOSBOT_SSO_COOKIE = "bosbot_sso";
+export const BOSBOT_HQ_URL = "https://app.bosbot.id";
+export const BOSBOT_APP_ID = "stokin";
+
+export const VALID_STOKIN_ROLES = [
+  "OWNER",
+  "WAREHOUSE_STAFF",
+  "HEAD_ADVERTISER",
+  "FINANCE",
+  "STOCK_VIEWER",
+] as const;
+
+export type StokinRole = (typeof VALID_STOKIN_ROLES)[number];
+
+export type BosbotSsoPayload = {
+  sub: string;
+  email: string;
+  name?: string;
+  role?: "admin" | "member";
+  apps?: string[];
+  app_roles?: Record<string, string>;
+  iss?: string;
+  iat?: number;
+  exp: number;
+};
+
+export type BosbotSsoResult =
+  | { status: "ok"; payload: BosbotSsoPayload; role: StokinRole }
+  | { status: "missing" }
+  | { status: "invalid" }
+  | { status: "forbidden"; payload: BosbotSsoPayload };
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+export function getBosbotSsoSecret(): string | null {
+  const secret = process.env.BOSBOT_SSO_SECRET?.trim();
+  return secret ? secret : null;
+}
+
+export function isBosbotSsoEnabled(): boolean {
+  return getBosbotSsoSecret() !== null;
+}
+
+export function isBosbotDomain(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "bosbot.id" || host.endsWith(".bosbot.id");
+}
+
+function stripPort(hostHeader: string): string {
+  const first = hostHeader.split(",")[0]?.trim() ?? "";
+  if (!first) return "";
+  if (first.startsWith("[")) {
+    const end = first.indexOf("]");
+    return end > 0 ? first.slice(0, end + 1) : first;
+  }
+  const colon = first.indexOf(":");
+  return colon > 0 ? first.slice(0, colon) : first;
+}
+
+export function getRequestHostname(headers: Headers, fallbackHostname: string): string {
+  const forwarded = headers.get("x-forwarded-host");
+  if (forwarded) {
+    const parsed = stripPort(forwarded);
+    if (parsed) return parsed.toLowerCase();
+  }
+  const host = headers.get("host");
+  if (host) {
+    const parsed = stripPort(host);
+    if (parsed) return parsed.toLowerCase();
+  }
+  return fallbackHostname.toLowerCase();
+}
+
+export function buildPublicRequestUrl(
+  headers: Headers,
+  fallbackHostname: string,
+  pathnameAndSearch: string
+): string {
+  const rawProto = headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const proto = rawProto === "http" || rawProto === "https" ? rawProto : "https";
+  const hostname = getRequestHostname(headers, fallbackHostname);
+  return `${proto}://${hostname}${pathnameAndSearch}`;
+}
+
+function fromBase64Url(str: string): Uint8Array {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function readBosbotCookieFromHeader(cookieHeader: string | null | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf("=");
+    if (eq > 0 && trimmed.slice(0, eq) === BOSBOT_SSO_COOKIE) {
+      const value = trimmed.slice(eq + 1).trim();
+      return value || null;
+    }
+  }
+  return null;
+}
+
+export function resolveStokinRole(payload: BosbotSsoPayload): StokinRole {
+  const candidate = payload.app_roles?.stokin;
+  if (candidate && (VALID_STOKIN_ROLES as readonly string[]).includes(candidate)) {
+    return candidate as StokinRole;
+  }
+  return payload.role === "admin" ? "OWNER" : "STOCK_VIEWER";
+}
+
+export async function verifyBosbotSsoToken(
+  token: string | null | undefined,
+  secret: string | null | undefined,
+  requiredApp = BOSBOT_APP_ID,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): Promise<BosbotSsoResult> {
+  if (!secret || !token) return { status: "missing" };
+
+  const parts = token.split(".");
+  if (parts.length !== 3) return { status: "invalid" };
+
+  try {
+    const header = JSON.parse(dec.decode(fromBase64Url(parts[0]))) as { alg?: unknown };
+    if (header?.alg !== "HS256") return { status: "invalid" };
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const sig = fromBase64Url(parts[2]);
+    const data = enc.encode(`${parts[0]}.${parts[1]}`);
+    const ok = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sig.buffer.slice(sig.byteOffset, sig.byteOffset + sig.byteLength) as ArrayBuffer,
+      data
+    );
+    if (!ok) return { status: "invalid" };
+
+    const payload = JSON.parse(dec.decode(fromBase64Url(parts[1]))) as BosbotSsoPayload;
+    if (!Number.isFinite(payload.exp) || payload.exp < nowSeconds) {
+      return { status: "invalid" };
+    }
+    if (payload.iss !== BOSBOT_HQ_URL) {
+      return { status: "invalid" };
+    }
+    if (!payload.sub || typeof payload.sub !== "string" || !payload.sub.trim()) {
+      return { status: "invalid" };
+    }
+    if (!payload.email || typeof payload.email !== "string" || !payload.email.trim()) {
+      return { status: "invalid" };
+    }
+
+    const apps = Array.isArray(payload.apps) ? payload.apps : [];
+    if (!apps.includes(requiredApp)) {
+      return { status: "forbidden", payload };
+    }
+
+    return {
+      status: "ok",
+      payload,
+      role: resolveStokinRole(payload),
+    };
+  } catch {
+    return { status: "invalid" };
+  }
+}
+
+export async function verifyBosbotSsoRequest(
+  request: Request,
+  requiredApp = BOSBOT_APP_ID
+): Promise<BosbotSsoResult> {
+  const secret = getBosbotSsoSecret();
+  if (!secret) return { status: "missing" };
+  const token = readBosbotCookieFromHeader(request.headers.get("cookie"));
+  if (!token) return { status: "missing" };
+  return verifyBosbotSsoToken(token, secret, requiredApp);
+}
+
+export function buildBosbotHqLoginUrl(nextUrl?: string | null): string {
+  if (!nextUrl) return `${BOSBOT_HQ_URL}/login`;
+  return `${BOSBOT_HQ_URL}/login?next=${encodeURIComponent(nextUrl)}`;
+}
+
+export function buildClearBosbotCookieHeader(hostname: string): string {
+  const domainPart = isBosbotDomain(hostname) ? "; Domain=.bosbot.id" : "";
+  return `${BOSBOT_SSO_COOKIE}=${domainPart}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+}
+
+export function sanitizeCallbackPath(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed, "https://stokin.invalid");
+    if (parsed.origin !== "https://stokin.invalid") return null;
+    if (parsed.pathname === "/login" || parsed.pathname.startsWith("/login/")) return null;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}

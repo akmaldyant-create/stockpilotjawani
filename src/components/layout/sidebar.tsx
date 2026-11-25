@@ -8,6 +8,7 @@ import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
+import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
 
 const NAV_FOCUS =
   "outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -110,7 +111,13 @@ export function Sidebar() {
         </div>
         <button
           type="button"
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={async () => {
+            await fetch("/api/auth/bosbot-sso", { method: "DELETE" }).catch(() => {});
+            await signOut({ redirect: false });
+            window.location.href = isBosbotDomain(window.location.hostname)
+              ? `${BOSBOT_HQ_URL}/`
+              : "/login";
+          }}
           className={cn(
             "rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground",
             NAV_FOCUS

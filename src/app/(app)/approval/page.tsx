@@ -13,6 +13,8 @@ import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { formatRp } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
+import { PageTabs } from "@/components/layout/page-tabs";
+import { effectiveFeatures } from "@/lib/features";
 
 interface POItem {
   id: string;
@@ -101,8 +103,33 @@ export default function ApprovalPage() {
     setSubmitting(null);
   }
 
+  const hasPembelian = effectiveFeatures(
+    session?.user?.role,
+    session?.user?.allowedFeatures
+  ).includes("pembelian");
+
   return (
-    <div className="space-y-4 max-w-4xl">
+    <div className="space-y-4">
+      {hasPembelian && (
+        <PageTabs
+          ariaLabel="Navigasi Pembelian"
+          items={[
+            { key: "perlu-beli", label: "Perlu Beli", href: "/pembelian?tab=perlu-beli", active: false },
+            {
+              key: "approval",
+              label: "Perlu Approval",
+              href: "/approval",
+              active: true,
+              count: orders.length > 0 ? orders.length : null,
+              badgeTone: "danger",
+            },
+            { key: "sudah-beli", label: "PO Aktif", href: "/pembelian?tab=sudah-beli", active: false },
+            { key: "diterima", label: "Diterima", href: "/pembelian?tab=diterima", active: false },
+            { key: "supplier", label: "Supplier", href: "/pembelian?tab=supplier", active: false },
+          ]}
+        />
+      )}
+      <div className="space-y-4 max-w-4xl">
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-muted shrink-0">
           <ShieldCheck className="h-5 w-5 text-violet" />
@@ -240,6 +267,7 @@ export default function ApprovalPage() {
           );
         })
       )}
+      </div>
     </div>
   );
 }

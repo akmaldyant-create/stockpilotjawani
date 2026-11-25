@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageTabs, type PageTabItem } from "@/components/layout/page-tabs";
+import { effectiveFeatures } from "@/lib/features";
 import { SupplierPanel } from "./supplier-panel";
 import {
   PurchaseOrder,
@@ -38,6 +40,7 @@ export default function PembelianPage() {
   const role = session?.user?.role;
   const isOwner = role === "OWNER";
   const isFinance = role === "FINANCE";
+  const canViewApproval = effectiveFeatures(role, session?.user?.allowedFeatures).includes("approval");
 
   const {
     tab, setTab,
@@ -135,6 +138,60 @@ export default function PembelianPage() {
     setBuyLinksCount((prev) => ({ ...prev, [productId]: count }));
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const requested = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    if (requested && ["perlu-beli", "sudah-beli", "diterima", "supplier"].includes(requested)) {
+      if (!isFinance || requested === "sudah-beli" || requested === "diterima") {
+        setTab(requested);
+      }
+    }
+  }, [isFinance, setTab]);
+
+  const pembelianTabs: PageTabItem[] = [
+    ...(!isFinance
+      ? [{
+          key: "perlu-beli",
+          label: "Perlu Beli",
+          active: tab === "perlu-beli",
+          count: ropData.filter((r) => r.orderQty > 0).length,
+          onClick: () => setTab("perlu-beli"),
+        }]
+      : []),
+    ...(canViewApproval
+      ? [{
+          key: "approval",
+          label: "Perlu Approval",
+          href: "/approval",
+          active: false,
+          count: poStats.pendingApproval > 0 ? poStats.pendingApproval : null,
+          badgeTone: "danger" as const,
+        }]
+      : []),
+    {
+      key: "sudah-beli",
+      label: "PO Aktif",
+      active: tab === "sudah-beli",
+      count: poStats.pendingApproval + poStats.approved + poStats.active,
+      onClick: () => setTab("sudah-beli"),
+    },
+    {
+      key: "diterima",
+      label: "Diterima",
+      active: tab === "diterima",
+      onClick: () => setTab("diterima"),
+    },
+    ...(!isFinance
+      ? [{
+          key: "supplier",
+          label: "Supplier",
+          active: tab === "supplier",
+          count: suppliers.length,
+          onClick: () => setTab("supplier"),
+        }]
+      : []),
+  ];
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -150,26 +207,7 @@ export default function PembelianPage() {
       </div>
 
       <div className="sticky -top-4 z-20 -mx-4 bg-background px-4 md:-top-6 md:-mx-6 md:px-6">
-        <div className="flex items-center gap-1.5 border-b border-border overflow-x-auto overflow-y-hidden">
-          {([
-            ["perlu-beli", "Perlu Beli", ropData.filter((r) => r.orderQty > 0).length],
-            ["sudah-beli", "PO Aktif", poStats.pendingApproval + poStats.approved + poStats.active],
-            ["diterima", "Diterima", null],
-            ["supplier", "Supplier", suppliers.length],
-          ] as [Tab, string, number | null][])
-            .filter(([key]) => !isFinance || key === "sudah-beli" || key === "diterima")
-            .map(([key, label, count]) => (
-              <button
-                key={key}
-                onClick={() => setTab(key)}
-                className={`-mb-px h-[38px] shrink-0 border-b-2 px-3.5 text-[13px] font-semibold transition-colors ${
-                  tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}{count != null ? <span className="ml-1.5 font-mono text-[11px]">{count}</span> : null}
-              </button>
-            ))}
-        </div>
+        <PageTabs items={pembelianTabs} ariaLabel="Navigasi Pembelian" />
 
         <div className="flex gap-2 items-center flex-wrap border-b border-border py-2">
           <div className="relative flex-1 min-w-[140px] max-w-xs">

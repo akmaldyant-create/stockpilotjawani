@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +11,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Search, ArrowLeft, Replace } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Replace } from "lucide-react";
 import { toast } from "sonner";
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -107,12 +106,6 @@ export default function RiwayatPackingPage() {
           <h1 className="text-[22px] font-extrabold tracking-tight">Riwayat Packing</h1>
           <p className="text-[12px] text-muted-foreground tabular-nums">{total} resi ter-scan</p>
         </div>
-        <Link href="/packing-scan">
-          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px]">
-            <ArrowLeft className="mr-1 h-3.5 w-3.5" />
-            Kembali
-          </Button>
-        </Link>
       </div>
 
       <div className="flex flex-wrap gap-2">

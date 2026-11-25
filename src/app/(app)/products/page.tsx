@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus, Search, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { ProdukTabs } from "@/components/layout/section-tabs";
 import { useDebounce } from "@/hooks/use-debounce";
 import { formatRp } from "@/lib/format";
 
@@ -98,6 +99,7 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-3">
+      <ProdukTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Produk</h1>

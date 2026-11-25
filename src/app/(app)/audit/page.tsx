@@ -60,7 +60,7 @@ export default function AuditPage() {
           <ShieldAlert className="h-5 w-5" />
         </div>
         <div className="min-w-0">
-          <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Audit Warehouse — {report.title}</h1>
+          <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Audit Stok — {report.title}</h1>
           <p className="text-[12px] text-muted-foreground mt-0.5">
             {formatDate(report.date)} • {report.method}
           </p>

@@ -13,6 +13,7 @@ import { Upload, CheckCircle, AlertCircle, ShoppingCart, Warehouse, ArrowUpCircl
 import { toast } from "sonner";
 import { parseFile, type ParseResult } from "@/lib/import-parser";
 import { InfoTip } from "@/components/info-tip";
+import { PageTabs } from "@/components/layout/page-tabs";
 
 type UploadTab = "sales" | "stok" | "outflow";
 type UploadStep = "upload" | "preview" | "mapping" | "result";
@@ -389,32 +390,24 @@ export default function QuickUploadPage() {
   }
 
   const tabConfig = [
-    { key: "sales" as UploadTab, label: "Data Sales", icon: ShoppingCart, color: "text-primary", desc: "Upload data penjualan dari Scalev atau Shopee" },
-    { key: "stok" as UploadTab, label: "Stok Gudang", icon: Warehouse, color: "text-info", desc: "Upload snapshot stok terkini per gudang" },
-    { key: "outflow" as UploadTab, label: "Barang Keluar", icon: ArrowUpCircle, color: "text-danger", desc: "Upload data shipped untuk mutasi barang keluar" },
+    { key: "sales" as UploadTab, label: "Sales", icon: ShoppingCart, desc: "Upload data penjualan dari Scalev atau Shopee" },
+    { key: "stok" as UploadTab, label: "Stok", icon: Warehouse, desc: "Upload snapshot stok terkini per gudang" },
+    { key: "outflow" as UploadTab, label: "Mutasi Keluar", icon: ArrowUpCircle, desc: "Upload data shipped untuk mutasi barang keluar" },
   ];
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Quick Upload</h1>
-      </div>
-
-      {/* Tab selector */}
-      <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
-        {tabConfig.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => switchTab(t.key)}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-              activeTab === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <t.icon className={`h-4 w-4 ${activeTab === t.key ? t.color : ""}`} />
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Upload Data</h1>
+      <PageTabs
+        ariaLabel="Pilih jenis upload data"
+        items={tabConfig.map((t) => ({
+          key: t.key,
+          label: t.label,
+          icon: t.icon,
+          active: activeTab === t.key,
+          onClick: () => switchTab(t.key),
+        }))}
+      />
 
       {step === "upload" && (
         <div className="grid gap-4 md:grid-cols-2">

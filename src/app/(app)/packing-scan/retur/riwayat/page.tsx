@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +11,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Search, ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown, AlertTriangle } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, ArrowUp, ArrowDown, ArrowUpDown, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatRp } from "@/lib/format";
 import { getMengantarClaimStatusLabel } from "@/lib/mengantar-claim-status";
@@ -215,12 +214,6 @@ export default function RiwayatReturPage() {
             </p>
           )}
         </div>
-        <Link href="/packing-scan/retur">
-          <Button variant="outline" size="sm" className="h-8 px-2.5 text-[11px]">
-            <ArrowLeft className="mr-1 h-3.5 w-3.5" />
-            Kembali
-          </Button>
-        </Link>
       </div>
 
       <div className="flex flex-wrap gap-2">

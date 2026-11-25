@@ -1,11 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { History, ArrowLeft } from "lucide-react";
+import { History } from "lucide-react";
 import { toast } from "sonner";
-import Link from "next/link";
 import { BucketTable, TAB_META, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
 
 const HISTORY_TABS: Bucket[] = ["sent", "failed", "excluded"];
@@ -44,9 +42,6 @@ export default function InputMengantarRiwayatPage() {
             <History className="h-5 w-5 text-primary" /> Riwayat Input Mengantar
           </h1>
         </div>
-        <Link href="/input-mengantar" className={buttonVariants({ variant: "outline" })}>
-          <ArrowLeft className="h-4 w-4" /> Kembali ke Antrian Kerja
-        </Link>
       </div>
 
       <div className="grid grid-cols-3 gap-2">

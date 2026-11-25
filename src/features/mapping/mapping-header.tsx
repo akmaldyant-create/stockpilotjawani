@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
+import { PageTabs } from "@/components/layout/page-tabs";
 import {
   CHANNEL_DESCRIPTIONS,
   CHANNEL_LABELS,
@@ -51,22 +52,20 @@ export function MappingHeader({
 
   return (
     <>
-      <div className="flex max-w-full flex-wrap gap-2 rounded-lg bg-muted p-1">
-        {(["scalev", "mengantar", "gudang", "shopee"] as const).map((item) => {
+      <PageTabs
+        ariaLabel="Pilih channel mapping"
+        items={(["scalev", "mengantar", "gudang", "shopee"] as const).map((item) => {
           const count = summary?.channels[item].unmappedGroups ?? 0;
-          return (
-            <button
-              key={item}
-              onClick={() => onChannelChange(item)}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-                channel === item ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
-              }`}
-            >
-              {CHANNEL_LABELS[item]}{count > 0 ? ` (${count.toLocaleString("id-ID")})` : ""}
-            </button>
-          );
+          return {
+            key: item,
+            label: CHANNEL_LABELS[item],
+            active: channel === item,
+            count: count > 0 ? count : null,
+            badgeTone: "danger" as const,
+            onClick: () => onChannelChange(item),
+          };
         })}
-      </div>
+      />
 
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

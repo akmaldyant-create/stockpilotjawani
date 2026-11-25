@@ -221,8 +221,8 @@ export default function SalesPage() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Sales</h1>
-            <InfoTip label="Info Sales">Data penjualan 14 hari terakhir</InfoTip>
+            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Penjualan</h1>
+            <InfoTip label="Info Penjualan">Data penjualan 14 hari terakhir</InfoTip>
           </div>
         </div>
         <Button

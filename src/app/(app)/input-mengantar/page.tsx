@@ -9,14 +9,12 @@ import {
   Send,
   AlertTriangle,
   ChevronRight,
-  History,
   ArrowDownUp,
   PackageCheck,
   Warehouse,
   Banknote,
   Clock3,
   UserRound,
-  Link2,
 } from "lucide-react";
 import {
   Sheet,
@@ -207,12 +205,6 @@ export default function InputMengantarPage() {
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/input-mengantar/handler-mapping" className={buttonVariants({ variant: "outline" })}>
-            <Link2 className="h-4 w-4" /> Mapping Handler
-          </Link>
-          <Link href="/input-mengantar/riwayat" className={buttonVariants({ variant: "outline" })}>
-            <History className="h-4 w-4" /> Riwayat
-          </Link>
           <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
             <ArrowDownUp className={`h-4 w-4 ${reprioritizing ? "animate-pulse" : ""}`} />
             {reprioritizing ? "Mengisi slot..." : "Isi Slot Stok Kosong"}

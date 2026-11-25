@@ -270,7 +270,7 @@ export default function InventoryPage() {
       <div role="status" className="sr-only">{liveStatus}</div>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok Inventory</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Stok</h1>
         </div>
         {session?.user && !isStockViewer && <div className="flex items-center gap-2">
           <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>

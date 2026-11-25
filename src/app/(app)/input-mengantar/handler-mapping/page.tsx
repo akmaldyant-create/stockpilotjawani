@@ -153,9 +153,6 @@ export default function HandlerMappingPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <Link href="/input-mengantar" className="mb-2 inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Input Mengantar
-          </Link>
           <div className="flex min-w-0 items-center gap-1.5">
             <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-extrabold tracking-tight">
               <Link2 className="h-5 w-5 shrink-0 text-primary" /> Mapping Handler

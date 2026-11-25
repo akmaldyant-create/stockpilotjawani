@@ -2,8 +2,7 @@
 
 import { useState, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw, History,
+  Undo2, Keyboard, Camera, CheckCircle, AlertCircle, Plus, Trash2, Info, ChevronDown, ChevronUp, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -349,13 +348,6 @@ export default function ReturScanPage() {
           </h1>
         </div>
         <div className="flex gap-1.5">
-          <Link
-            href="/packing-scan/retur/riwayat"
-            className={buttonVariants({ variant: "outline", size: "sm", className: "h-8 px-2.5 text-[11px]" })}
-          >
-            <History className="mr-1 h-3.5 w-3.5" />
-            Riwayat
-          </Link>
           <Button
             size="sm"
             className="h-8 px-2.5 text-[11px]"

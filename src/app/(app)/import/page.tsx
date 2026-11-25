@@ -15,6 +15,7 @@ import {
 import { Upload, FileSpreadsheet, CheckCircle, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { parseFile, type ParseResult } from "@/lib/import-parser";
+import { ProdukTabs } from "@/components/layout/section-tabs";
 
 type ImportStep = "upload" | "preview" | "result";
 
@@ -96,6 +97,7 @@ export default function ImportPage() {
 
   return (
     <div className="space-y-4">
+      <ProdukTabs />
       <div>
         <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Import Produk</h1>
       </div>

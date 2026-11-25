@@ -5,118 +5,318 @@ import {
   ShoppingCart,
   ShoppingBag,
   Upload,
-  FileUp,
   Link2,
-  Activity,
   ClipboardCheck,
   BookOpen,
   ScanBarcode,
   ArrowLeftRight,
   Truck,
-  Undo2,
-  Store,
-  ShieldAlert,
   ShieldCheck,
-  Users,
   Settings,
   LucideIcon,
 } from "lucide-react";
 import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, type FeatureKey } from "@/lib/features";
 
-export type NavLink = { href: string; label: string; icon: LucideIcon; feature: FeatureKey };
-export type NavItem =
-  | NavLink
-  | { group: string; icon: LucideIcon; children: NavLink[] }
-  | { divider: true };
+export type NavAlertKey = "pembelian" | "approval" | "inventory" | "mapping";
 
-export const navItems: NavItem[] = [
-  // Operasional harian
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, feature: "dashboard" },
-  { href: "/packing-scan", label: "Scan Packing", icon: ScanBarcode, feature: "packing-scan" },
-  { href: "/packing-scan/retur", label: "Scan Retur", icon: Undo2, feature: "packing-scan" },
-  { href: "/upload", label: "Quick Upload", icon: Upload, feature: "upload" },
-  { href: "/input-mengantar", label: "Input Mengantar", icon: Truck, feature: "input-mengantar" },
+export interface NavRouteOption {
+  href: string;
+  feature: FeatureKey;
+  labelOverride?: string;
+}
 
-  { divider: true },
+export interface NavEntry {
+  id: string;
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** Daftar fitur/route yang digabung dalam item ini. Urutan menentukan tujuan default. */
+  routes: NavRouteOption[];
+  /** Prefix path yang membuat item ini aktif (default: semua href di routes). */
+  matchPaths?: string[];
+  /** Kunci badge alert di sidebar, jika ada. */
+  alertKey?: NavAlertKey;
+}
 
-  // Data inventaris
-  { href: "/inventory", label: "Stok", icon: Warehouse, feature: "inventory" },
-  { href: "/products", label: "Produk", icon: Package, feature: "products" },
-  { href: "/mutasi", label: "Mutasi Stok", icon: Activity, feature: "mutasi" },
-  { href: "/transfer-stok", label: "Transfer Stok", icon: ArrowLeftRight, feature: "stock-transfer" },
-  { href: "/stock-opname", label: "Stock Opname", icon: ClipboardCheck, feature: "stock-opname" },
+export interface NavSection {
+  title: string;
+  items: NavEntry[];
+}
 
-  { divider: true },
+export interface ResolvedNavItem {
+  id: string;
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  matchPaths: string[];
+  alertKey?: NavAlertKey;
+  activeFeatures: FeatureKey[];
+}
 
-  // Penjualan & pembelian
-  { href: "/sales", label: "Sales", icon: ShoppingCart, feature: "sales" },
-  { href: "/pembelian", label: "Pembelian", icon: ShoppingBag, feature: "pembelian" },
-  { href: "/approval", label: "Approval", icon: ShieldCheck, feature: "approval" },
+export interface ResolvedNavSection {
+  title: string;
+  items: ResolvedNavItem[];
+}
 
-  { divider: true },
-
-  // Konfigurasi
-  { href: "/mapping", label: "Mapping", icon: Link2, feature: "mapping" },
+export const navSections: NavSection[] = [
   {
-    group: "Pengaturan",
-    icon: Settings,
-    children: [
-      { href: "/settings/scalev-stores", label: "Toko Scalev", icon: Store, feature: "scalev-stores" },
-      { href: "/settings/users", label: "Pengguna", icon: Users, feature: "user-management" },
-      { href: "/import", label: "Import Data", icon: FileUp, feature: "import" },
-      { href: "/panduan", label: "Panduan", icon: BookOpen, feature: "panduan" },
-      { href: "/audit", label: "Audit Warehouse", icon: ShieldAlert, feature: "audit" },
+    title: "Operasional",
+    items: [
+      {
+        id: "dashboard",
+        href: "/dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+        routes: [{ href: "/dashboard", feature: "dashboard" }],
+      },
+      {
+        id: "packing-retur",
+        href: "/packing-scan",
+        label: "Packing & Retur",
+        icon: ScanBarcode,
+        routes: [{ href: "/packing-scan", feature: "packing-scan" }],
+        matchPaths: ["/packing-scan"],
+      },
+      {
+        id: "input-mengantar",
+        href: "/input-mengantar",
+        label: "Input Mengantar",
+        icon: Truck,
+        routes: [{ href: "/input-mengantar", feature: "input-mengantar" }],
+        matchPaths: ["/input-mengantar"],
+      },
+    ],
+  },
+  {
+    title: "Inventaris",
+    items: [
+      {
+        id: "stok",
+        href: "/inventory",
+        label: "Stok",
+        icon: Warehouse,
+        routes: [
+          { href: "/inventory", feature: "inventory" },
+          { href: "/mutasi", feature: "mutasi", labelOverride: "Mutasi Stok" },
+          { href: "/audit", feature: "audit", labelOverride: "Audit Stok" },
+        ],
+        matchPaths: ["/inventory", "/mutasi", "/movements", "/audit"],
+        alertKey: "inventory",
+      },
+      {
+        id: "produk",
+        href: "/products",
+        label: "Produk",
+        icon: Package,
+        routes: [
+          { href: "/products", feature: "products" },
+          { href: "/import", feature: "import", labelOverride: "Import Produk" },
+        ],
+        matchPaths: ["/products", "/import"],
+      },
+      {
+        id: "transfer-stok",
+        href: "/transfer-stok",
+        label: "Transfer Stok",
+        icon: ArrowLeftRight,
+        routes: [{ href: "/transfer-stok", feature: "stock-transfer" }],
+      },
+      {
+        id: "stock-opname",
+        href: "/stock-opname",
+        label: "Stock Opname",
+        icon: ClipboardCheck,
+        routes: [{ href: "/stock-opname", feature: "stock-opname" }],
+      },
+    ],
+  },
+  {
+    title: "Transaksi",
+    items: [
+      {
+        id: "penjualan",
+        href: "/sales",
+        label: "Penjualan",
+        icon: ShoppingCart,
+        routes: [{ href: "/sales", feature: "sales" }],
+      },
+      {
+        id: "pembelian",
+        href: "/pembelian",
+        label: "Pembelian",
+        icon: ShoppingBag,
+        routes: [
+          { href: "/pembelian", feature: "pembelian" },
+          { href: "/approval", feature: "approval", labelOverride: "Approval" },
+        ],
+        matchPaths: ["/pembelian", "/approval"],
+        alertKey: "pembelian",
+      },
+    ],
+  },
+  {
+    title: "Integrasi & Sistem",
+    items: [
+      {
+        id: "mapping",
+        href: "/mapping",
+        label: "Mapping",
+        icon: Link2,
+        routes: [{ href: "/mapping", feature: "mapping" }],
+        alertKey: "mapping",
+      },
+      {
+        id: "upload-data",
+        href: "/upload",
+        label: "Upload Data",
+        icon: Upload,
+        routes: [{ href: "/upload", feature: "upload" }],
+      },
+      {
+        id: "pengaturan",
+        href: "/settings/scalev-stores",
+        label: "Pengaturan",
+        icon: Settings,
+        routes: [
+          { href: "/settings/scalev-stores", feature: "scalev-stores" },
+          { href: "/settings/users", feature: "user-management" },
+        ],
+        matchPaths: ["/settings"],
+      },
     ],
   },
 ];
 
-/** Kumpulkan semua href dari nav items (flat, termasuk children group). */
-export function navHrefs(items: NavItem[]): string[] {
-  const out: string[] = [];
-  for (const it of items) {
-    if ("divider" in it) continue;
-    if ("group" in it) out.push(...it.children.map((c) => c.href));
-    else out.push(it.href);
-  }
-  return out;
+export const footerNavEntries: NavEntry[] = [
+  {
+    id: "panduan",
+    href: "/panduan",
+    label: "Panduan",
+    icon: BookOpen,
+    routes: [{ href: "/panduan", feature: "panduan" }],
+  },
+];
+
+function resolveEntry(entry: NavEntry, features: FeatureKey[]): ResolvedNavItem | null {
+  const allowedRoutes = entry.routes.filter((r) => features.includes(r.feature));
+  if (allowedRoutes.length === 0) return null;
+
+  const primary = allowedRoutes[0];
+  const isOnlyApproval = entry.id === "pembelian" && allowedRoutes.length === 1 && primary.feature === "approval";
+
+  return {
+    id: entry.id,
+    href: primary.href,
+    label: allowedRoutes.length === 1 && primary.labelOverride ? primary.labelOverride : entry.label,
+    icon: isOnlyApproval ? ShieldCheck : entry.icon,
+    matchPaths: entry.matchPaths ?? allowedRoutes.map((r) => r.href),
+    alertKey: isOnlyApproval ? "approval" : entry.alertKey,
+    activeFeatures: allowedRoutes.map((r) => r.feature),
+  };
 }
 
 /**
- * Active-state nav: prefix match, tapi longest-prefix-wins — kalau ada item
- * lain yang lebih spesifik match pathname, item ini tidak aktif. Tanpa ini,
- * halaman Scan Retur ikut menyalakan menu Scan Packing.
- */
-export function isNavActive(pathname: string, href: string, allHrefs: string[]): boolean {
-  const matches = (h: string) => pathname === h || pathname.startsWith(h + "/");
-  if (!matches(href)) return false;
-  return !allHrefs.some((h) => h !== href && h.length > href.length && matches(h));
-}
-
-/**
- * Filter nav items by effective features (role default + override per-user).
- * Removes divider runs (consecutive/leading/trailing) after filtering.
+ * Filter dan resolve seluruh seksi navigasi sesuai role + override fitur user.
+ * Seksi yang kosong setelah difilter otomatis dihilangkan.
  */
 export function filterNavForRole(
-  items: NavItem[],
   role: UserRole | undefined,
   allowedFeatures: string[] | undefined
-): NavItem[] {
+): { sections: ResolvedNavSection[]; footerItems: ResolvedNavItem[] } {
   const features = effectiveFeatures(role, allowedFeatures);
-  const out: NavItem[] = [];
-  for (const it of items) {
-    if ("divider" in it) {
-      if (out.length === 0) continue;
-      const last = out[out.length - 1];
-      if ("divider" in last) continue;
-      out.push(it);
-    } else if ("group" in it) {
-      const kids = it.children.filter((c) => features.includes(c.feature));
-      if (kids.length > 0) out.push({ ...it, children: kids });
-    } else if (features.includes(it.feature)) {
-      out.push(it);
+  const sections: ResolvedNavSection[] = [];
+
+  for (const section of navSections) {
+    const items = section.items
+      .map((entry) => resolveEntry(entry, features))
+      .filter((item): item is ResolvedNavItem => item !== null);
+    if (items.length > 0) {
+      sections.push({ title: section.title, items });
     }
   }
-  while (out.length && "divider" in out[out.length - 1]) out.pop();
-  return out;
+
+  const footerItems = footerNavEntries
+    .map((entry) => resolveEntry(entry, features))
+    .filter((item): item is ResolvedNavItem => item !== null);
+
+  return { sections, footerItems };
+}
+
+function matchesPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+/**
+ * Active-state nav: cek semua matchPaths item dan pilih longest-prefix-wins
+ * lintas seluruh item aktif agar tidak ada dua item menyala bersamaan.
+ */
+export function isNavActive(
+  pathname: string,
+  item: ResolvedNavItem,
+  allItems: ResolvedNavItem[]
+): boolean {
+  const ownMatches = item.matchPaths.filter((p) => matchesPrefix(pathname, p));
+  if (ownMatches.length === 0) return false;
+  const bestOwn = Math.max(...ownMatches.map((p) => p.length));
+
+  for (const other of allItems) {
+    if (other.id === item.id) continue;
+    for (const p of other.matchPaths) {
+      if (matchesPrefix(pathname, p) && p.length > bestOwn) return false;
+    }
+  }
+  return true;
+}
+
+export interface BreadcrumbItem {
+  label: string;
+  href?: string;
+}
+
+export interface BreadcrumbTrail {
+  section?: string;
+  items: BreadcrumbItem[];
+}
+
+/** Peta breadcrumb header desktop berdasarkan pathname aktif. */
+export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
+  if (pathname === "/dashboard") return { section: "Operasional", items: [{ label: "Dashboard" }] };
+
+  if (pathname === "/packing-scan") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Scan Packing" }] };
+  if (pathname === "/packing-scan/retur") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Scan Retur" }] };
+  if (pathname === "/packing-scan/riwayat") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Riwayat Packing" }] };
+  if (pathname === "/packing-scan/retur/riwayat") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Riwayat Retur" }] };
+
+  if (pathname === "/input-mengantar") return { section: "Operasional", items: [{ label: "Input Mengantar", href: "/input-mengantar" }, { label: "Antrian Order" }] };
+  if (pathname === "/input-mengantar/handler-mapping") return { section: "Operasional", items: [{ label: "Input Mengantar", href: "/input-mengantar" }, { label: "Mapping Handler" }] };
+  if (pathname === "/input-mengantar/riwayat") return { section: "Operasional", items: [{ label: "Input Mengantar", href: "/input-mengantar" }, { label: "Riwayat" }] };
+
+  if (pathname === "/inventory") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Stok Gudang" }] };
+  if (pathname === "/mutasi") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Mutasi Stok" }] };
+  if (pathname === "/movements") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Riwayat Pergerakan" }] };
+  if (pathname === "/audit") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Audit Stok" }] };
+
+  if (pathname === "/products") return { section: "Inventaris", items: [{ label: "Produk" }] };
+  if (pathname === "/products/new") return { section: "Inventaris", items: [{ label: "Produk", href: "/products" }, { label: "Tambah Produk" }] };
+  if (pathname.startsWith("/products/") && pathname.endsWith("/edit")) return { section: "Inventaris", items: [{ label: "Produk", href: "/products" }, { label: "Edit Produk" }] };
+  if (pathname.startsWith("/products/")) return { section: "Inventaris", items: [{ label: "Produk", href: "/products" }, { label: "Detail Produk" }] };
+  if (pathname === "/import") return { section: "Inventaris", items: [{ label: "Produk", href: "/products" }, { label: "Import Produk" }] };
+
+  if (pathname === "/transfer-stok") return { section: "Inventaris", items: [{ label: "Transfer Stok" }] };
+  if (pathname === "/stock-opname") return { section: "Inventaris", items: [{ label: "Stock Opname" }] };
+  if (pathname.startsWith("/stock-opname/")) return { section: "Inventaris", items: [{ label: "Stock Opname", href: "/stock-opname" }, { label: "Detail Opname" }] };
+
+  if (pathname === "/sales") return { section: "Transaksi", items: [{ label: "Penjualan" }] };
+  if (pathname === "/pembelian") return { section: "Transaksi", items: [{ label: "Pembelian" }] };
+  if (pathname === "/approval") return { section: "Transaksi", items: [{ label: "Pembelian", href: "/pembelian" }, { label: "Perlu Approval" }] };
+
+  if (pathname === "/mapping") return { section: "Integrasi & Sistem", items: [{ label: "Mapping" }] };
+  if (pathname === "/upload") return { section: "Integrasi & Sistem", items: [{ label: "Upload Data" }] };
+  if (pathname === "/settings/scalev-stores") return { section: "Integrasi & Sistem", items: [{ label: "Pengaturan", href: "/settings/scalev-stores" }, { label: "Toko Scalev" }] };
+  if (pathname === "/settings/users") return { section: "Integrasi & Sistem", items: [{ label: "Pengaturan", href: "/settings/scalev-stores" }, { label: "Pengguna" }] };
+
+  if (pathname === "/panduan") return { items: [{ label: "Panduan" }] };
+
+  return { items: [{ label: "StockPilot" }] };
 }

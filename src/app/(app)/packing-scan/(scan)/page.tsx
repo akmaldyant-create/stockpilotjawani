@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import {
   ScanBarcode, Package, CheckCircle, AlertCircle, Search,
-  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, History, Loader2,
+  ChevronLeft, ChevronRight, Keyboard, Camera, UserCircle2, Trash2, Replace, RefreshCw, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
@@ -759,13 +759,6 @@ export default function PackingScanPage() {
           <h1 className="text-[22px] font-extrabold tracking-tight">Scan Packing</h1>
         </div>
         <div className="flex gap-1.5">
-          <Link
-            href="/packing-scan/riwayat"
-            className={buttonVariants({ variant: "outline", size: "sm", className: "h-8 px-2.5 text-[11px]" })}
-          >
-            <History className="mr-1 h-3.5 w-3.5" />
-            Riwayat
-          </Link>
           <SyncMengantarButton syncing={syncing} onConfirm={() => { void syncMengantar(); }} />
         </div>
       </div>

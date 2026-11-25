@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isReturnAtWarehouse, normalizeResi, summarizeSkippedPodCodes } from "./rts-courier-rules";
+import {
+  escapeResiForIlike,
+  isReturnAtWarehouse,
+  normalizeResi,
+  summarizeSkippedPodCodes,
+  warehouseForKnownResi,
+} from "./rts-courier-rules";
 
 test("resi scanner dibersihkan dari kutip dan diseragamkan huruf besar", () => {
   assert.equal(normalizeResi("'SPXID0590123456 "), "SPXID0590123456");
@@ -60,6 +66,22 @@ test("ringkasan skip tetap menyimpan SPX huruf besar di luar top-N", () => {
     { courier: "SPX", podCode: "4001", status: "DELIVERED", count: 1 },
   ]);
   assert.equal(summary.truncated, 0);
+});
+
+test("pola ILIKE di resi tidak ikut terbuka", () => {
+  assert.equal(escapeResiForIlike("SPX%ID_1\\A"), "SPX\\%ID\\_1\\\\A");
+  assert.equal(escapeResiForIlike("SPXID1"), "SPXID1");
+});
+
+test("PendingReturn yang ketemu mengunci gudang dan channel", () => {
+  assert.deepEqual(
+    warehouseForKnownResi("wh-bogor", "shopee", { warehouseId: "wh-kediri", channel: "mengantar" }),
+    { warehouseId: "wh-kediri", channel: "mengantar" },
+  );
+  assert.deepEqual(
+    warehouseForKnownResi("wh-bogor", "shopee", null),
+    { warehouseId: "wh-bogor", channel: "shopee" },
+  );
 });
 
 test("spx lolos hanya pada pod 6003 dan status RTS", () => {

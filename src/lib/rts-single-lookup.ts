@@ -6,6 +6,7 @@ import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import {
   buildRtsDraft,
   findStoredResi,
+  foldedResiEquals,
   indexScalevMappings,
   isReturnAtWarehouse,
   normalizeResi,
@@ -124,7 +125,7 @@ async function findPending(db: ReturnLookupDb, resi: string): Promise<PendingLoo
     resi,
     () => db.pendingReturn.findUnique({ where: { resi }, include: PENDING_INCLUDE }),
     () => db.pendingReturn.findFirst?.({
-      where: { resi: { equals: resi, mode: "insensitive" } },
+      where: { resi: foldedResiEquals(resi) },
       include: PENDING_INCLUDE,
     }) ?? Promise.resolve(null),
   );
@@ -271,7 +272,7 @@ export async function resolveReturnLookup(args: {
     resi,
     () => db.returnLog.findUnique({ where: { resi }, select: { id: true } }),
     () => db.returnLog.findFirst?.({
-      where: { resi: { equals: resi, mode: "insensitive" } },
+      where: { resi: foldedResiEquals(resi) },
       select: { id: true },
     }) ?? Promise.resolve(null),
   );
@@ -294,7 +295,7 @@ export async function resolveReturnLookup(args: {
     resi,
     () => db.outboundOrder.findUnique({ where: { resi }, include: PENDING_INCLUDE }),
     () => db.outboundOrder.findFirst?.({
-      where: { resi: { equals: resi, mode: "insensitive" } },
+      where: { resi: foldedResiEquals(resi) },
       include: PENDING_INCLUDE,
     }) ?? Promise.resolve(null),
   );
@@ -309,7 +310,7 @@ export async function resolveReturnLookup(args: {
       resi,
       () => db.inputMengantarOrder.findFirst({ where: { resi }, select: { id: true } }),
       () => db.inputMengantarOrder.findFirst({
-        where: { resi: { equals: resi, mode: "insensitive" } },
+        where: { resi: foldedResiEquals(resi) },
         select: { id: true },
       }),
     );

@@ -88,6 +88,28 @@ export function resiNeedsCaseFallback(resi: string): boolean {
   return /[A-Za-z]/.test(resi);
 }
 
+/**
+ * PostgreSQL menerjemahkan `equals` + `mode: insensitive` menjadi ILIKE.
+ * `%`, `_`, dan `\` di resi harus lolos sebagai huruf biasa, bukan pola.
+ */
+export function escapeResiForIlike(resi: string): string {
+  return resi.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+export function foldedResiEquals(resi: string): { equals: string; mode: "insensitive" } {
+  return { equals: escapeResiForIlike(resi), mode: "insensitive" };
+}
+
+/** Resi yang sudah terikat PendingReturn tidak boleh dicatat ke gudang yang dikirim klien. */
+export function warehouseForKnownResi<T extends { warehouseId: string; channel: string }>(
+  requestedWarehouseId: string | undefined,
+  requestedChannel: string | undefined,
+  pending: T | null,
+): { warehouseId: string | undefined; channel: string | undefined } {
+  if (pending) return { warehouseId: pending.warehouseId, channel: pending.channel };
+  return { warehouseId: requestedWarehouseId, channel: requestedChannel };
+}
+
 export async function findStoredResi<T>(
   resi: string,
   exact: () => Promise<T | null>,

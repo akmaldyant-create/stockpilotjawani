@@ -7,7 +7,7 @@ import {
   getMengantarClaimStatusLabel,
   getMengantarClaimStatusSortRank,
 } from "@/lib/mengantar-claim-status";
-import { findStoredResi, normalizeResi } from "@/lib/rts-courier-rules";
+import { findStoredResi, foldedResiEquals, normalizeResi, warehouseForKnownResi } from "@/lib/rts-courier-rules";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       resi,
       () => prisma.returnLog.findUnique({ where: { resi }, select: { id: true } }),
       () => prisma.returnLog.findFirst({
-        where: { resi: { equals: resi, mode: "insensitive" } },
+        where: { resi: foldedResiEquals(resi) },
         select: { id: true },
       }),
     );
@@ -76,11 +76,17 @@ export async function POST(request: NextRequest) {
         select: { id: true, resi: true, warehouseId: true, channel: true, receivedAt: true },
       }),
       () => prisma.pendingReturn.findFirst({
-        where: { resi: { equals: resi, mode: "insensitive" } },
+        where: { resi: foldedResiEquals(resi) },
         select: { id: true, resi: true, warehouseId: true, channel: true, receivedAt: true },
       }),
     );
-    if (pending) resi = pending.resi;
+    if (pending) {
+      if (!canAccessWarehouse(access, pending.warehouseId)) {
+        return NextResponse.json({ error: "Resi tidak ditemukan" }, { status: 404 });
+      }
+      resi = pending.resi;
+    }
+    ({ warehouseId, channel } = warehouseForKnownResi(warehouseId, channel, pending));
     if (!warehouseId || !channel) {
       if (pending) {
         warehouseId = warehouseId ?? pending.warehouseId;
@@ -93,7 +99,7 @@ export async function POST(request: NextRequest) {
             select: { resi: true, warehouseId: true, channel: true },
           }),
           () => prisma.outboundOrder.findFirst({
-            where: { resi: { equals: resi, mode: "insensitive" } },
+            where: { resi: foldedResiEquals(resi) },
             select: { resi: true, warehouseId: true, channel: true },
           }),
         );

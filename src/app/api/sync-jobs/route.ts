@@ -12,5 +12,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Jenis job tidak dikenal" }, { status: 400 });
   }
   const job = await readLatestJob(kind);
-  return NextResponse.json({ job: job ? toSyncJobDto(job) : null });
+  return NextResponse.json({ job: job ? toSyncJobDto(job, access) : null });
 }

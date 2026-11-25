@@ -269,7 +269,7 @@ async function fetchOrderPage(
   throw lastError;
 }
 
-function dedupeOrders(orders: ScalevOrderRaw[]): ScalevOrderRaw[] {
+export function dedupeScalevOrdersByExternalId(orders: ScalevOrderRaw[]): ScalevOrderRaw[] {
   const byId = new Map<string, ScalevOrderRaw>();
   for (const order of orders) {
     const key = order.id != null ? String(order.id) : order.order_id;
@@ -391,7 +391,7 @@ export async function listOrdersWithMeta(opts: ListOrdersOptions): Promise<ListO
   // yang boleh mengaktifkan fallback; auth/parameter error harus tetap terlihat.
   const tracker: FetchTracker = { apiRequests: 0, fallbackPages: 0, retries: 0 };
   try {
-    const orders = dedupeOrders(await fetchOrdersByCursor(opts, tracker));
+    const orders = dedupeScalevOrdersByExternalId(await fetchOrdersByCursor(opts, tracker));
     return { orders, strategy: "cursor", ...tracker };
   } catch (error) {
     const startMs = opts.confirmed_time_since ? Date.parse(opts.confirmed_time_since) : NaN;
@@ -402,7 +402,7 @@ export async function listOrdersWithMeta(opts: ListOrdersOptions): Promise<ListO
 
     console.warn(`[scalev] cursor /orders gagal (${error.status ?? "unknown"}); aktifkan fallback terverifikasi`);
     const expectedCount = await fetchExpectedOrderCount(opts, startMs, endMs, tracker);
-    const orders = dedupeOrders(
+    const orders = dedupeScalevOrdersByExternalId(
       await fetchOrdersByVerifiedUnfilteredCursor(opts, startMs, endMs, expectedCount, tracker)
     );
     return { orders, strategy: "verified_unfiltered_cursor_fallback", ...tracker };

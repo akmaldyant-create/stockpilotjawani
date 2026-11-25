@@ -28,6 +28,13 @@ import {
 import { formatDate } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
 import { SalesChart, type DailyTotal } from "@/features/sales/sales-chart";
+import {
+  SCALEV_SYNC_PROFILE,
+  SyncJobProgressSlot,
+  type SyncJobClient,
+} from "@/features/packing-scan/sync-job-progress";
+import { formatScalevSyncToast } from "@/features/sync-job/sync-toasts";
+import { useSyncJobController } from "@/features/sync-job/use-sync-job";
 import { toast } from "sonner";
 
 interface DailyData {
@@ -96,7 +103,11 @@ export default function SalesPage() {
     dailyTotals?: DailyTotal[];
   } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const scalev = useSyncJobController({
+    kind: "SCALEV_SYNC",
+    endpoint: "/api/scalev/sync",
+    body: "{}",
+  });
   const [search, setSearch] = useState("");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
@@ -114,30 +125,23 @@ export default function SalesPage() {
     fetchSales();
   }, [fetchSales]);
 
-  // Manual trigger Scalev sync. Tarik data Scalev kemarin WIB (default), ingest ke
-  // DailySales, lalu refresh tampilan. Endpoint sama yang dipanggil cron harian jam 03 WIB.
-  const handleSyncNow = useCallback(async () => {
-    setSyncing(true);
-    try {
-      const res = await fetch("/api/scalev/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload?.error ?? "Sync gagal");
-      const salesCount = typeof payload.processed === "number" ? payload.processed : 0;
-      const dateLabel = typeof payload.wibDate === "string" ? ` (${payload.wibDate})` : "";
-      const fallbackLabel =
-        payload.fetchStrategy === "verified_unfiltered_cursor_fallback" ? " • fallback terverifikasi" : "";
-      toast.success(`Sync berhasil${dateLabel} — ${salesCount} record${fallbackLabel}`);
-      fetchSales();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Sync gagal");
-    } finally {
-      setSyncing(false);
+  const beginScalevSync = useCallback(async () => {
+    const result = await scalev.start();
+    if (result.ok) return;
+    if (result.error === "timeout") toast.error("Sync terlalu lama dan dihentikan. Coba lagi.");
+    else if (result.error === "network") toast.error("Sync gagal");
+    else toast.error(result.error);
+  }, [scalev]);
+
+  const finishScalevSync = useCallback((job: SyncJobClient) => {
+    scalev.finish();
+    if (job.status === "FAILED") {
+      toast.error(job.error ? `Sync gagal: ${job.error}` : "Sync gagal");
+      return;
     }
-  }, [fetchSales]);
+    toast.success(formatScalevSyncToast(job.result ?? {}));
+    fetchSales();
+  }, [fetchSales, scalev]);
 
   function toggleRow(productId: string) {
     setExpandedRows((prev) => {
@@ -172,14 +176,16 @@ export default function SalesPage() {
         <Button
           size="sm"
           className="h-8 px-2.5 text-[11px]"
-          disabled={syncing}
-          onClick={handleSyncNow}
+          disabled={scalev.syncing}
+          onClick={() => { void beginScalevSync(); }}
           title="Tarik data Scalev kemarin (WIB) sekarang. Cron otomatis juga jalan tiap hari jam 03:00 WIB."
         >
-          <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-          {syncing ? "Syncing..." : "Sync Scalev"}
+          <RefreshCw className={`mr-1 h-3.5 w-3.5 ${scalev.syncing ? "animate-spin" : ""}`} />
+          {scalev.syncing ? "Syncing..." : "Sync Scalev"}
         </Button>
       </div>
+
+      <SyncJobProgressSlot starting={scalev.starting} jobId={scalev.jobId} profile={SCALEV_SYNC_PROFILE} onDone={finishScalevSync} />
 
       {/* Missing days alert */}
       {data?.missingDates && data.missingDates.length > 0 && (

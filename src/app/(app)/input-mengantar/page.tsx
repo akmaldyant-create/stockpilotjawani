@@ -28,6 +28,13 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
+import {
+  INPUT_MENGANTAR_PULL_PROFILE,
+  SyncJobProgressSlot,
+  type SyncJobClient,
+} from "@/features/packing-scan/sync-job-progress";
+import { formatInputMengantarPullToast } from "@/features/sync-job/sync-toasts";
+import { useSyncJobController } from "@/features/sync-job/use-sync-job";
 
 // Urutan tahap kerja yang sebenarnya (lihat pull/route.ts): stok/gudang dicek dulu, baru
 // kodepos, notes, lalu mapping CS — order berhenti di tahap pertama yang gagal. Ditampilkan sebagai
@@ -37,7 +44,7 @@ const ACTIVE_STAGES: Bucket[] = ["stok_kurang", "bad_kodepos", "needs_review", "
 export default function InputMengantarPage() {
   const [data, setData] = useState<ListResp | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pulling, setPulling] = useState(false);
+  const pull = useSyncJobController({ kind: "INPUT_MENGANTAR_PULL", endpoint: "/api/input-mengantar/pull" });
   const [sending, setSending] = useState(false);
   const [reprioritizing, setReprioritizing] = useState(false);
   const [sendReviewOpen, setSendReviewOpen] = useState(false);
@@ -89,23 +96,23 @@ export default function InputMengantarPage() {
     })();
   }, [load, reprioritizeThenLoad]);
 
-  async function handlePull() {
-    setPulling(true);
-    try {
-      const res = await fetch("/api/input-mengantar/pull", { method: "POST" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Gagal menarik order");
-      const c = json.counts ?? {};
-      toast.success(
-        `Ditarik ${json.pulled} order — Masalah stok ${c.stok_kurang ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Siap ${c.ready ?? 0}`,
-      );
-      await load();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menarik order");
-    } finally {
-      setPulling(false);
+  const beginPull = useCallback(async () => {
+    const result = await pull.start();
+    if (result.ok) return;
+    if (result.error === "timeout") toast.error("Tarik order terlalu lama dan dihentikan. Coba lagi.");
+    else if (result.error === "network") toast.error("Gagal menarik order");
+    else toast.error(result.error);
+  }, [pull]);
+
+  const finishPull = useCallback((job: SyncJobClient) => {
+    pull.finish();
+    if (job.status === "FAILED") {
+      toast.error(job.error ? `Tarik order gagal: ${job.error}` : "Gagal menarik order");
+      return;
     }
-  }
+    toast.success(formatInputMengantarPullToast(job.result ?? {}));
+    void load();
+  }, [load, pull]);
 
   async function handleSendAll(dryRun = false) {
     const ready = data?.buckets.ready ?? [];
@@ -151,7 +158,7 @@ export default function InputMengantarPage() {
       } else if (json.cycleClosed) {
         // Kirim sukses menutup run aktif. Tarik ulang langsung membuka siklus baru dengan
         // stok fisik dikurangi alokasi resi yang masih menunggu Packing.
-        await handlePull();
+        await beginPull();
       } else {
         // Gagal sebagian/timeout: jangan reset atau tarik ulang secara buta.
         await load();
@@ -205,16 +212,18 @@ export default function InputMengantarPage() {
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
+          <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pull.syncing} variant="outline">
             <ArrowDownUp className="h-4 w-4" />
             {reprioritizing ? "Mengisi slot..." : "Isi Slot Stok Kosong"}
           </Button>
-          <Button onClick={handlePull} disabled={pulling}>
-            <RefreshCw className={`h-4 w-4 ${pulling ? "animate-spin" : ""}`} />
-            {pulling ? "Menarik..." : "Tarik Order dari Scalev"}
+          <Button onClick={() => { void beginPull(); }} disabled={pull.syncing}>
+            <RefreshCw className={`h-4 w-4 ${pull.syncing ? "animate-spin" : ""}`} />
+            {pull.syncing ? "Menarik..." : "Tarik Order dari Scalev"}
           </Button>
         </div>
       </div>
+
+      <SyncJobProgressSlot starting={pull.starting} jobId={pull.jobId} profile={INPUT_MENGANTAR_PULL_PROFILE} onDone={finishPull} />
 
       {/* Banner: produk belum dipetakan — tampil di tab manapun, gak cuma pas buka "Perlu Dicek" */}
       {unmappedCount > 0 && (

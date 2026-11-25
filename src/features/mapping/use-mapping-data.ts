@@ -2,6 +2,11 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
+import {
+  type SyncJobClient,
+} from "@/features/packing-scan/sync-job-progress";
+import { formatScalevClosingToast } from "@/features/sync-job/sync-toasts";
+import { useSyncJobController } from "@/features/sync-job/use-sync-job";
 import { parseFile } from "@/lib/import-parser";
 import { useDebounce } from "@/hooks/use-debounce";
 import {
@@ -42,7 +47,11 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
   const [warehousesList, setWarehousesList] = useState<WarehouseOption[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<string, PendingCount>>({});
   const [pendingShopeeCounts, setPendingShopeeCounts] = useState<Record<string, PendingCount>>({});
-  const [pullingToday, setPullingToday] = useState(false);
+  const closing = useSyncJobController({
+    kind: "SCALEV_SYNC",
+    endpoint: "/api/scalev/sync",
+    body: JSON.stringify({ date: "today" }),
+  });
 
   const activeProductQuery = useDebounce(activeDropdown ? (productSearch[activeDropdown] ?? "") : "", 250);
 
@@ -163,37 +172,25 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
   }, [activeDropdown, activeProductQuery]);
 
   async function handlePullToday() {
-    if (pullingToday) return;
-    setPullingToday(true);
-    try {
-      const res = await fetch("/api/scalev/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: "today" }),
-      });
-      const payload = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        wibDate?: string;
-        fetched?: number;
-        unmapped?: string[];
-      };
-      if (!res.ok) throw new Error(payload.error ?? "Gagal menarik closing hari ini");
-      const unmappedCount = Array.isArray(payload.unmapped) ? payload.unmapped.length : 0;
-      const fetched = typeof payload.fetched === "number" ? payload.fetched : 0;
-      const dateLabel = payload.wibDate ? ` ${payload.wibDate}` : "";
-      toast.success(
-        `Closing hari ini${dateLabel} ditarik — ${fetched} order, ${unmappedCount} item belum mapping`,
-      );
-      if (uploadedUnmatched) {
-        setUploadedUnmatched(null);
-        await fetchSummary();
-      } else {
-        await refreshData();
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menarik closing hari ini");
-    } finally {
-      setPullingToday(false);
+    const result = await closing.start();
+    if (result.ok) return;
+    if (result.error === "timeout") toast.error("Tarikan terlalu lama dan dihentikan. Coba lagi.");
+    else if (result.error === "network") toast.error("Gagal menarik closing hari ini");
+    else toast.error(result.error);
+  }
+
+  function finishClosing(job: SyncJobClient) {
+    closing.finish();
+    if (job.status === "FAILED") {
+      toast.error(job.error ? `Sync gagal: ${job.error}` : "Gagal menarik closing hari ini");
+      return;
+    }
+    toast.success(formatScalevClosingToast(job.result ?? {}));
+    if (uploadedUnmatched) {
+      setUploadedUnmatched(null);
+      void fetchSummary();
+    } else {
+      void refreshData();
     }
   }
 
@@ -251,7 +248,10 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
     tab, setTab,
     channel, setChannel,
     page, setPage, pageMeta,
-    summary, pullingToday,
+    summary, pullingToday: closing.syncing,
+    pullJobId: closing.jobId,
+    pullStarting: closing.starting,
+    finishClosing,
     activeUnmatchedItems,
     fetchSummary, refreshData,
     handlePullToday, handleFileUpload,

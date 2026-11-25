@@ -12,5 +12,5 @@ export async function GET(
   const { id } = await params;
   const job = await readJob(id);
   if (!job) return NextResponse.json({ error: "Job tidak ditemukan" }, { status: 404 });
-  return NextResponse.json({ job: toSyncJobDto(job) });
+  return NextResponse.json({ job: toSyncJobDto(job, access) });
 }

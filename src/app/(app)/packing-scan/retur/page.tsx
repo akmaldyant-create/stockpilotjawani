@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Undo2, Keyboard, Camera, CheckCircle, Package, Info, RefreshCw, Loader2, Volume2, VolumeX,
+  Undo2, Keyboard, Camera, CheckCircle, Package, RefreshCw, Loader2, Volume2, VolumeX,
 } from "lucide-react";
 import { PendingReturView } from "@/features/packing-scan/pending-retur-view";
 import { ReturPreviewCard } from "@/features/packing-scan/retur-preview-card";
@@ -25,7 +25,6 @@ export default function ReturScanPage() {
 
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
-  const [guideOpen, setGuideOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [showPendingRts, setShowPendingRts] = useState(false);
 
@@ -65,18 +64,6 @@ export default function ReturScanPage() {
             variant="outline"
             size="sm"
             className="h-8 w-8 p-0"
-            aria-label={guideOpen ? "Tutup panduan" : "Buka panduan"}
-            aria-expanded={guideOpen}
-            title="Cara pakai"
-            onClick={() => setGuideOpen((prev) => !prev)}
-          >
-            <Info className={`h-3.5 w-3.5 ${guideOpen ? "text-info" : ""}`} />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
             aria-label={soundOn ? "Matikan suara scan" : "Nyalakan suara scan"}
             title={soundOn ? "Suara aktif" : "Suara mati"}
             onClick={() => setSoundOn((prev) => !prev)}
@@ -96,20 +83,6 @@ export default function ReturScanPage() {
           </Button>
         </div>
       </div>
-
-      {/* Panduan ringkas (hanya muncul saat ikon ? diklik) */}
-      {guideOpen && (
-        <Card className="rounded-xl border-info-border bg-info-muted/50">
-          <CardContent className="py-2.5 px-3 space-y-1.5 text-[11px] text-foreground">
-            <p className="font-semibold text-info">Cara pakai Scan Retur</p>
-            <ol className="list-decimal list-inside space-y-0.5">
-              <li>Scan/ketik nomor resi paket retur (atau pilih dari <b>Belum di-scan (RTS)</b>).</li>
-              <li>Pilih kondisi: <b>Baik (+stok)</b> untuk barang layak jual, <b>Rusak (log saja)</b> jika rusak, atau <b>Beda (input SKU)</b> jika isi paket berbeda dari resi.</li>
-              <li>Cek jumlah per SKU, lalu klik <b>Simpan Retur</b>.</li>
-            </ol>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Ringkasan antrian RTS & progres hari ini */}
       <div className="grid grid-cols-2 gap-2">

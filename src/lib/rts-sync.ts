@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
@@ -249,26 +249,33 @@ export async function doSync(opts: SyncOpts = {}) {
     const CHUNK = 10;
     for (let i = 0; i < toCreate.length; i += CHUNK) {
       const chunk = toCreate.slice(i, i + CHUNK);
-      await Promise.all(
-        chunk.map(({ draft, markReceivedFrom }) =>
-          db.pendingReturn.create({
-            data: {
-              resi: draft.resi,
-              channel: "mengantar",
-              warehouseId: draft.warehouseId,
-              rawItemName: draft.rawItemName || null,
-              claimStatus: draft.claimStatus,
-              arrivedAt: draft.arrivedAt,
-              ...(markReceivedFrom
-                ? { receivedAt: markReceivedFrom.createdAt, receivedReturnLogId: markReceivedFrom.id }
-                : {}),
-              items: { create: draft.items },
-            },
-          })
-        )
+      const inserted = await Promise.all(
+        chunk.map(async ({ draft, markReceivedFrom }) => {
+          try {
+            await db.pendingReturn.create({
+              data: {
+                resi: draft.resi,
+                channel: "mengantar",
+                warehouseId: draft.warehouseId,
+                rawItemName: draft.rawItemName || null,
+                claimStatus: draft.claimStatus,
+                arrivedAt: draft.arrivedAt,
+                ...(markReceivedFrom
+                  ? { receivedAt: markReceivedFrom.createdAt, receivedReturnLogId: markReceivedFrom.id }
+                  : {}),
+                items: { create: draft.items },
+              },
+            });
+            return 1;
+          } catch (error) {
+            // Scan live bisa membuat resi yang sama di antara find dan create.
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return 0;
+            throw error;
+          }
+        })
       );
+      stats.created += inserted.reduce<number>((sum, count) => sum + count, 0);
     }
-    stats.created = toCreate.length;
   }
 
   if (toFullUpdate.length > 0) {

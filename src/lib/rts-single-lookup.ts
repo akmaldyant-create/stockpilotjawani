@@ -5,6 +5,7 @@ import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import {
   buildRtsDraft,
+  findStoredResi,
   indexScalevMappings,
   isReturnAtWarehouse,
   normalizeResi,
@@ -50,10 +51,15 @@ interface MengantarTrackedOrder {
 export interface ReturnLookupDb {
   returnLog: {
     findUnique: (args: { where: { resi: string }; select: { id: true } }) => Promise<{ id: string } | null>;
+    findFirst?: (args: { where: { resi: { equals: string; mode: "insensitive" } }; select: { id: true } }) => Promise<{ id: string } | null>;
   };
   pendingReturn: {
     findUnique: (args: {
       where: { resi: string };
+      include: typeof PENDING_INCLUDE;
+    }) => Promise<PendingLookupRow | null>;
+    findFirst?: (args: {
+      where: { resi: { equals: string; mode: "insensitive" } };
       include: typeof PENDING_INCLUDE;
     }) => Promise<PendingLookupRow | null>;
     create: (args: unknown) => Promise<PendingLookupRow>;
@@ -61,6 +67,10 @@ export interface ReturnLookupDb {
   outboundOrder: {
     findUnique: (args: {
       where: { resi: string };
+      include: typeof PENDING_INCLUDE;
+    }) => Promise<OutboundLookupRow | null>;
+    findFirst?: (args: {
+      where: { resi: { equals: string; mode: "insensitive" } };
       include: typeof PENDING_INCLUDE;
     }) => Promise<OutboundLookupRow | null>;
   };
@@ -107,7 +117,14 @@ function isUniqueResi(error: unknown): boolean {
 }
 
 async function findPending(db: ReturnLookupDb, resi: string): Promise<PendingLookupRow | null> {
-  return db.pendingReturn.findUnique({ where: { resi }, include: PENDING_INCLUDE });
+  return findStoredResi(
+    resi,
+    () => db.pendingReturn.findUnique({ where: { resi }, include: PENDING_INCLUDE }),
+    () => db.pendingReturn.findFirst?.({
+      where: { resi: { equals: resi, mode: "insensitive" } },
+      include: PENDING_INCLUDE,
+    }) ?? Promise.resolve(null),
+  );
 }
 
 function outboundResult(order: OutboundLookupRow, access: AccessSession): LookupResult {
@@ -247,7 +264,14 @@ export async function resolveReturnLookup(args: {
   const resi = normalizeResi(args.resiRaw);
   if (!resi) return { status: 400, body: { error: "Resi kosong" } };
 
-  const existingLog = await db.returnLog.findUnique({ where: { resi }, select: { id: true } });
+  const existingLog = await findStoredResi(
+    resi,
+    () => db.returnLog.findUnique({ where: { resi }, select: { id: true } }),
+    () => db.returnLog.findFirst?.({
+      where: { resi: { equals: resi, mode: "insensitive" } },
+      select: { id: true },
+    }) ?? Promise.resolve(null),
+  );
   if (existingLog) {
     return { status: 409, body: { error: "Resi ini sudah pernah di-scan retur sebelumnya." } };
   }
@@ -263,7 +287,14 @@ export async function resolveReturnLookup(args: {
     return { status: 409, body: { error: "Resi ini sudah pernah di-scan retur sebelumnya." } };
   }
 
-  const order = await db.outboundOrder.findUnique({ where: { resi }, include: PENDING_INCLUDE });
+  const order = await findStoredResi(
+    resi,
+    () => db.outboundOrder.findUnique({ where: { resi }, include: PENDING_INCLUDE }),
+    () => db.outboundOrder.findFirst?.({
+      where: { resi: { equals: resi, mode: "insensitive" } },
+      include: PENDING_INCLUDE,
+    }) ?? Promise.resolve(null),
+  );
   if (order && order.channel !== "mengantar") return outboundResult(order, args.access);
   if (order?.channel === "mengantar" && (!order.warehouseId || !canAccessWarehouse(args.access, order.warehouseId))) {
     return { status: 404, body: { error: "Resi tidak ditemukan" } };
@@ -290,6 +321,9 @@ export async function resolveReturnLookup(args: {
       return { status: 409, body: { error: "Resi ini sudah pernah di-scan retur sebelumnya." } };
     }
     if (live.type === "forbidden") return { status: 404, body: { error: "Resi tidak ditemukan" } };
+    if (live.type === "empty" && order?.channel === "mengantar") {
+      return { status: 409, body: { error: "Resi ini tidak ditemukan di Mengantar. Jangan catat sebagai Shopee." } };
+    }
     if (live.type === "unreachable") {
       // 409 kalau order Mengantar sudah dikenal, supaya UI scan tidak jatuh ke form manual Shopee.
       if (order) {

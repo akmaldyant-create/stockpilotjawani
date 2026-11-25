@@ -77,6 +77,21 @@ export function normalizeResi(raw: string): string {
   return raw.replace(/^'+/, "").trim().toUpperCase();
 }
 
+/** Resi berhuruf bisa tersimpan dengan kapital berbeda. Angka murni tidak perlu fallback. */
+export function resiNeedsCaseFallback(resi: string): boolean {
+  return /[A-Za-z]/.test(resi);
+}
+
+export async function findStoredResi<T>(
+  resi: string,
+  exact: () => Promise<T | null>,
+  folded: () => Promise<T | null>,
+): Promise<T | null> {
+  const row = await exact();
+  if (row || !resiNeedsCaseFallback(resi)) return row;
+  return folded();
+}
+
 // Mengantar menandai waktu dengan "Z" padahal nilainya WIB. Geser -7 jam supaya
 // Date benar-benar UTC dan tampilan id-ID cocok dengan dashboard Mengantar.
 const MENGANTAR_WIB_SHIFT_MS = 7 * 3600 * 1000;

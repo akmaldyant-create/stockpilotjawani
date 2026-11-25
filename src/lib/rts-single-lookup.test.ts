@@ -173,6 +173,64 @@ test("gudang lain tidak melihat status Mengantar dan tidak memicu lookup", async
   assert.equal(JSON.stringify(probed.body).includes("CR1"), false);
 });
 
+test("resi berhuruf yang tersimpan beda kapital tetap ketemu tanpa panggil Mengantar", async () => {
+  let called = 0;
+  const result = await resolveReturnLookup({
+    resiRaw: "shopee123",
+    access: owner,
+    env: { apiKey: SECRET, baseUrl: BASE },
+    db: {
+      ...lookupDb(),
+      outboundOrder: {
+        findUnique: async () => null,
+        findFirst: async () => ({
+          resi: "Shopee123",
+          channel: "shopee",
+          status: "SCANNED",
+          warehouseId: "wh-kediri",
+          scannedAt: null,
+          warehouse: { name: "Kediri" },
+          items: [{ productId: "p1", quantity: 1, product: { sku: "TNA", name: "TENNA" } }],
+        }),
+      },
+    },
+    fetchImpl: async () => {
+      called += 1;
+      return fetchJson({ data: [] });
+    },
+  });
+
+  assert.equal(called, 0);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.source, "outbound");
+  assert.equal(result.body.resi, "Shopee123");
+  assert.equal(result.body.channel, "shopee");
+});
+
+test("resi Mengantar yang kosong di API tidak jatuh ke preview outbound", async () => {
+  const result = await resolveReturnLookup({
+    resiRaw: "3572082600154611",
+    access: owner,
+    env: { apiKey: SECRET, baseUrl: BASE },
+    db: lookupDb({
+      order: {
+        resi: "3572082600154611",
+        channel: "mengantar",
+        status: "SCANNED",
+        warehouseId: "wh-kediri",
+        scannedAt: null,
+        warehouse: { name: "Kediri" },
+        items: [],
+      },
+    }),
+    fetchImpl: async () => fetchJson({ success: true, data: [] }),
+  });
+
+  assert.equal(result.status, 409);
+  assert.equal(result.body.source, undefined);
+  assert.match(String(result.body.error), /tidak ditemukan di Mengantar/);
+});
+
 test("resi Shopee tidak memanggil API Mengantar", async () => {
   let called = 0;
   const result = await resolveReturnLookup({

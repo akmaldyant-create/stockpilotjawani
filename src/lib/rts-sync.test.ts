@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { doSync } from "./rts-sync";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -139,6 +139,32 @@ test("ringkasan skip spx masuk ke marker sync tanpa membuat PendingReturn", asyn
     assert.deepEqual(marker.skippedPodSummary, result.skippedPodSummary);
     assert.equal(stored.includes("http"), false);
     assert.equal(stored.includes("api/public"), false);
+  });
+});
+
+test("create yang bentrok resi unik tidak menggagalkan sync", async () => {
+  const order = {
+    _id: "jne-race",
+    cnote_no: "3572000000000001",
+    GOODS_DESC: "TENNA (1 Pcs)",
+    SHIPPER_NAME: "HAVANA STORE (KEDIRI)",
+    courier: "JNE",
+    pod_code: "R10",
+    status: "RTS",
+    lastStatusChange: new Date().toISOString(),
+  };
+  await withFetch(() => jsonResponse({ success: true, data: [order], nextCursor: "" }), async () => {
+    const result = await doSync({
+      db: quietDb({
+        mappings: [{ itemName: "TENNA", qtyPerOrder: 1, product: { id: "p1", sku: "TNA" } }],
+        warehouses: [{ id: "wh-kediri", name: "Kediri" }],
+        onCreate: () => {
+          throw new Prisma.PrismaClientKnownRequestError("Unique", { code: "P2002", clientVersion: "test" });
+        },
+      }),
+    });
+    assert.equal(result.created, 0);
+    assert.equal(result.skippedNotArrived, 0);
   });
 });
 

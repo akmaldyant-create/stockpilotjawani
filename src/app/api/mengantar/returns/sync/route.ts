@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { doSync, type SyncOpts } from "@/lib/rts-sync";
+import { getAccess } from "@/lib/access";
+import { enqueueRtsSync } from "@/lib/jobs/run-rts-job";
+import { sanitizeJobError } from "@/lib/jobs/types";
+import type { SyncOpts } from "@/lib/rts-sync";
 
 export const maxDuration = 300;
 
-// Bearer auth untuk cron dari Vercel (CRON_SECRET). Manual trigger UI pakai POST tanpa auth check.
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return true;
@@ -16,48 +18,57 @@ function parseSyncOpts(req: NextRequest): SyncOpts {
   const backfill = searchParams.get("backfill") === "1";
   const dryRun = searchParams.get("dryRun") === "1";
   const freshHoursRaw = searchParams.get("freshHours");
-  const freshHours = freshHoursRaw ? Math.max(1, parseInt(freshHoursRaw)) : undefined;
+  const freshHours = freshHoursRaw ? Math.max(1, parseInt(freshHoursRaw, 10)) : undefined;
   return { backfill, freshHours, dryRun };
 }
 
-// Dead-man's-switch: ping HEALTHCHECK_RETURNS_URL cuma kalau run beneran LENGKAP
-// (bukan dryRun/parsial). External monitor (healthchecks.io dll) alert kalau ping ga
-// datang dalam window — nangkep silent-500 & cron-ga-fire yang bypass alert in-process.
-async function pingHealthcheck(stats: Awaited<ReturnType<typeof doSync>>): Promise<void> {
-  const url = process.env.HEALTHCHECK_RETURNS_URL;
-  if (url && !("dryRun" in stats) && stats.fetchComplete) {
-    await fetch(url).catch(() => {});
-  }
+function missingEnvResponse(): NextResponse | null {
+  if (process.env.MENGANTAR_API_KEY && process.env.MENGANTAR_BASE_URL) return null;
+  return NextResponse.json(
+    { error: "Sync gagal: Mengantar API key/base URL belum di-set di env" },
+    { status: 500 },
+  );
 }
 
 export async function POST(request: NextRequest) {
+  const blocked = missingEnvResponse();
+  if (blocked) return blocked;
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const stats = await doSync(parseSyncOpts(request));
-    await pingHealthcheck(stats);
-    return NextResponse.json({ success: true, ...stats });
+    const job = await enqueueRtsSync({
+      trigger: "MANUAL",
+      triggeredById: access.userId,
+      opts: parseSyncOpts(request),
+    });
+    return NextResponse.json({ jobId: job.id }, { status: 202 });
   } catch (error) {
-    console.error("Mengantar RTS sync error:", error);
+    console.error("Mengantar RTS sync error:", sanitizeJobError(error));
     return NextResponse.json(
-      { error: "Sync gagal: " + (error instanceof Error ? error.message : "Unknown") },
-      { status: 500 }
+      { error: "Sync gagal: " + sanitizeJobError(error) },
+      { status: 500 },
     );
   }
 }
 
-// GET handler dipakai sama Vercel Cron (default trigger pake GET). Auth via CRON_SECRET.
 export async function GET(request: NextRequest) {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const blocked = missingEnvResponse();
+  if (blocked) return blocked;
   try {
-    const stats = await doSync(parseSyncOpts(request));
-    await pingHealthcheck(stats);
-    return NextResponse.json({ success: true, ...stats });
+    const job = await enqueueRtsSync({
+      trigger: "CRON",
+      triggeredById: null,
+      opts: parseSyncOpts(request),
+    });
+    return NextResponse.json({ jobId: job.id }, { status: 202 });
   } catch (error) {
-    console.error("Mengantar RTS sync error:", error);
+    console.error("Mengantar RTS sync error:", sanitizeJobError(error));
     return NextResponse.json(
-      { error: "Sync gagal: " + (error instanceof Error ? error.message : "Unknown") },
-      { status: 500 }
+      { error: "Sync gagal: " + sanitizeJobError(error) },
+      { status: 500 },
     );
   }
 }

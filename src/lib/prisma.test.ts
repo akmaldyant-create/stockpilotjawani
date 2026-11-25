@@ -77,3 +77,50 @@ test("getDb", { concurrency: false }, async (t) => {
     assert.equal(getDb(), singleton);
   });
 });
+
+test("proxy prisma: operator in, method, transaksi interaktif, dan set", async () => {
+  assert.equal("user" in prisma, true);
+  assert.equal("$transaction" in prisma, true);
+  assert.equal("bukanModel" in prisma, false);
+
+  const txRows = ["dari-tx"];
+  const stub = {
+    marker: "client",
+    user: {
+      async findMany() {
+        return ["dari-user"];
+      },
+    },
+    async $transaction(this: { marker: string }, fn: (tx: { user: { findMany: () => Promise<string[]> } }) => Promise<unknown>) {
+      assert.equal(this.marker, "client");
+      return fn({
+        user: {
+          async findMany() {
+            return txRows;
+          },
+        },
+      });
+    },
+  };
+
+  await dbContext.run(stub as unknown as import("@prisma/client").PrismaClient, async () => {
+    const client = prisma as unknown as {
+      user: { findMany: () => Promise<string[]> };
+      $transaction: (fn: (tx: { user: { findMany: () => Promise<string[]> } }) => Promise<unknown>) => Promise<unknown>;
+      note?: string;
+    };
+    assert.equal("user" in prisma, true);
+    assert.equal("$transaction" in prisma, true);
+    assert.equal(Object.hasOwn(prisma, "user"), true);
+    assert.deepEqual(await client.user.findMany(), ["dari-user"]);
+    const seen: string[] = [];
+    await client.$transaction(async (tx) => {
+      const rows = await tx.user.findMany();
+      seen.push(...rows);
+    });
+    assert.deepEqual(seen, txRows);
+    client.note = "di-client";
+    assert.equal((stub as { note?: string }).note, "di-client");
+    assert.equal(client.note, "di-client");
+  });
+});

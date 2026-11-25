@@ -12,6 +12,7 @@ import {
 import { PendingReturView } from "@/features/packing-scan/pending-retur-view";
 import { ReturPreviewCard } from "@/features/packing-scan/retur-preview-card";
 import { ScanFeedbackCard } from "@/features/packing-scan/scan-feedback-card";
+import { SyncJobProgress, SyncJobProgressView, syncJobViewModel } from "@/features/packing-scan/sync-job-progress";
 import { useReturScan } from "@/features/packing-scan/use-retur-scan";
 
 const BarcodeScanner = dynamic(
@@ -83,6 +84,13 @@ export default function ReturScanPage() {
           </Button>
         </div>
       </div>
+
+      {retur.syncStarting && !retur.syncJobId ? (
+        <SyncJobProgressView phase="loading" model={syncJobViewModel(null, null)} />
+      ) : null}
+      {retur.syncJobId ? (
+        <SyncJobProgress jobId={retur.syncJobId} onDone={retur.finishSyncJob} />
+      ) : null}
 
       {/* Ringkasan antrian RTS & progres hari ini */}
       <div className="grid grid-cols-2 gap-2">

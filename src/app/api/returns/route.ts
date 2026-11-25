@@ -7,6 +7,7 @@ import {
   getMengantarClaimStatusLabel,
   getMengantarClaimStatusSortRank,
 } from "@/lib/mengantar-claim-status";
+import { normalizeResi } from "@/lib/rts-courier-rules";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       channel?: string;
     };
 
-    const resi = (body.resi ?? "").trim();
+    const resi = normalizeResi(body.resi ?? "");
     const condition = body.condition;
     const packedByName = (body.packedByName ?? "").trim() || null;
     const notes = (body.notes ?? "").trim() || null;

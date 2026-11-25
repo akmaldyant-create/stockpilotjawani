@@ -1,0 +1,148 @@
+import { normalizeMengantarClaimStatus } from "@/lib/mengantar-claim-status";
+
+// Filter "sampai gudang shipper" per ekspedisi — hasil verifikasi via tracking_id.history:
+//
+//   J&T:        pod_code "402"                      — last event "[RTS] Package returned to seller"
+//   SiCepat:    pod_code "RETURN TO SHIPPER"        — last event "Paket di kembalikan di [gudang]"
+//   iDexpress:  pod_code "Return POD Scan"          — last event "Return package has been received by HAVANA STORE"
+//   Ninja:      pod_code "Returned to Sender"       — last event "[RTS] Returned to Sender"
+//   JNE:        pod_code "R10"                      — masih di pipeline retur, dianggap = bakal sampai (per keputusan user)
+//   Lion:       pod_code "POD" AND status "RTS"     — last event "Paketmu telah sampai di tujuan & diterima oleh [Nama] (KAR)"
+//
+// Yang di-skip: CR1, POD (DELIVERED ke buyer), 401 (DELIVERY RETURN gateway), dst.
+//
+// spx dan Sap sengaja belum punya cabang. Audit pod_code live tidak dijalankan
+// (kredensial API Mengantar tidak ada di lingkungan ini). Jangan menebak kodenya.
+export function isReturnAtWarehouse(o: { courier?: string; pod_code?: string; status?: string }): boolean {
+  const c = o.courier ?? "";
+  const p = o.pod_code ?? "";
+  const s = o.status ?? "";
+  if (c === "JT" && p === "402") return true;
+  if (c === "SiCepat" && p === "RETURN TO SHIPPER") return true;
+  if (c === "iDexpress" && p === "Return POD Scan") return true;
+  if (c === "Ninja" && p === "Returned to Sender") return true;
+  if (c === "JNE" && p === "R10") return true;
+  if (c === "lion" && p === "POD" && s === "RTS") return true;
+  return false;
+}
+
+/** Strip kutip scanner, rapikan spasi, dan samakan huruf besar. */
+export function normalizeResi(raw: string): string {
+  return raw.replace(/^'+/, "").trim().toUpperCase();
+}
+
+// Mengantar menandai waktu dengan "Z" padahal nilainya WIB. Geser -7 jam supaya
+// Date benar-benar UTC dan tampilan id-ID cocok dengan dashboard Mengantar.
+const MENGANTAR_WIB_SHIFT_MS = 7 * 3600 * 1000;
+
+export function parseMengantarArrivedAt(lastStatusChange?: string | null): Date | null {
+  if (!lastStatusChange) return null;
+  const raw = new Date(lastStatusChange);
+  if (Number.isNaN(raw.getTime())) return null;
+  return new Date(raw.getTime() - MENGANTAR_WIB_SHIFT_MS);
+}
+
+export function parseSingleProduct(desc: string): { name: string; qty: number } {
+  const match = desc.match(/\((\d+)\s*Pcs\)\s*$/i);
+  if (match) {
+    const name = desc.slice(0, match.index!).trim();
+    return { name, qty: parseInt(match[1]) };
+  }
+  return { name: desc.trim(), qty: 1 };
+}
+
+export function parseGoodsDescription(desc: string): { name: string; qty: number }[] {
+  if (!desc.trim()) return [];
+  const segments: string[] = [];
+  let remaining = desc;
+  while (remaining.length > 0) {
+    const match = remaining.match(/\(\d+\s*Pcs\)\s*,\s*/i);
+    if (match && match.index !== undefined) {
+      const endIdx = match.index + match[0].length;
+      const segment = remaining.slice(0, match.index + match[0].trimEnd().length).replace(/,\s*$/, "").trim();
+      segments.push(segment);
+      remaining = remaining.slice(endIdx).trim();
+    } else {
+      segments.push(remaining.trim());
+      break;
+    }
+  }
+  return segments.filter(Boolean).map(parseSingleProduct);
+}
+
+export function indexScalevMappings(
+  rows: { itemName: string; qtyPerOrder: number; product: { id: string } }[],
+): Map<string, { id: string; qtyPerOrder: number }[]> {
+  const mappingLookup = new Map<string, { id: string; qtyPerOrder: number }[]>();
+  for (const row of rows) {
+    const key = row.itemName.toLowerCase().trim();
+    const entry = { id: row.product.id, qtyPerOrder: row.qtyPerOrder };
+    const existing = mappingLookup.get(key);
+    if (existing) existing.push(entry);
+    else mappingLookup.set(key, [entry]);
+  }
+  return mappingLookup;
+}
+
+export function buildDraftItemsFromGoodsDesc(
+  goodsDesc: string,
+  mappingLookup: Map<string, { id: string; qtyPerOrder: number }[]>,
+): { items: { productId: string; quantity: number }[]; unmappedNames: string[] } {
+  const items: { productId: string; quantity: number }[] = [];
+  const unmappedNames: string[] = [];
+  const seen = new Set<string>();
+  for (const { name: productName, qty } of goodsDesc ? parseGoodsDescription(goodsDesc) : []) {
+    if (!productName) continue;
+    const products = mappingLookup.get(productName.toLowerCase().trim());
+    if (!products) {
+      if (!seen.has(productName)) {
+        seen.add(productName);
+        unmappedNames.push(productName);
+      }
+      continue;
+    }
+    for (const product of products) {
+      const actualQty = qty * product.qtyPerOrder;
+      const existingItem = items.find((item) => item.productId === product.id);
+      if (existingItem) existingItem.quantity += actualQty;
+      else items.push({ productId: product.id, quantity: actualQty });
+    }
+  }
+  return { items, unmappedNames };
+}
+
+export interface RtsDraft {
+  resi: string;
+  warehouseId: string;
+  rawItemName: string;
+  claimStatus: string | null;
+  arrivedAt: Date | null;
+  items: { productId: string; quantity: number }[];
+}
+
+export function buildRtsDraft(
+  order: {
+    cnote_no?: string;
+    GOODS_DESC?: string;
+    lastStatusChange?: string | null;
+    claimStatus?: unknown;
+  },
+  warehouseId: string,
+  mappingLookup: Map<string, { id: string; qtyPerOrder: number }[]>,
+): { draft: RtsDraft; unmappedNames: string[] } | null {
+  const resi = normalizeResi(order.cnote_no ?? "");
+  if (!resi) return null;
+  const rawItemName = (order.GOODS_DESC ?? "").trim();
+  const built = buildDraftItemsFromGoodsDesc(rawItemName, mappingLookup);
+  return {
+    draft: {
+      resi,
+      warehouseId,
+      rawItemName,
+      claimStatus: normalizeMengantarClaimStatus(order.claimStatus),
+      arrivedAt: parseMengantarArrivedAt(order.lastStatusChange),
+      items: built.items,
+    },
+    unmappedNames: built.unmappedNames,
+  };
+}

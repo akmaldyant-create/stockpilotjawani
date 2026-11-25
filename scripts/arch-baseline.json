@@ -13,7 +13,6 @@
     "src/app/(app)/mutasi/page.tsx": 503,
     "src/app/(app)/sales/page.tsx": 497,
     "src/lib/scalev-client.ts": 495,
-    "src/lib/rts-sync.ts": 475,
     "src/lib/mengantar-create.ts": 462,
     "src/app/api/input-mengantar/send/route.ts": 459
   }

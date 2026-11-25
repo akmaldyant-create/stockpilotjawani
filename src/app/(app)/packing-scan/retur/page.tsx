@@ -245,8 +245,10 @@ export default function ReturScanPage() {
       const data = await res.json().catch(() => null) as {
         error?: unknown;
         fetchComplete?: boolean;
-        upserted?: number;
-        deleted?: number;
+        created?: number;
+        fullUpdated?: number;
+        claimUpdated?: number;
+        touched?: number;
         fetched?: number;
       } | null;
       if (!res.ok) {
@@ -257,7 +259,7 @@ export default function ReturScanPage() {
         toast.warning("Sync RTS belum lengkap. Data yang sudah terambil tetap disimpan; retur yang tidak muncul tidak ditutup.");
         return;
       }
-      const detail = `${data?.upserted ?? 0} di-upsert, ${data?.deleted ?? 0} dihapus, ${data?.fetched ?? 0} dari API`;
+      const detail = `${data?.created ?? 0} baru, ${data?.fullUpdated ?? 0} diperbarui, ${data?.fetched ?? 0} dari API`;
       toast.success(`Sync RTS Mengantar selesai — ${detail}`);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {

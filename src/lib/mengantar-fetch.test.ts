@@ -205,6 +205,70 @@ test("auth failure after the first page stays fatal", async () => {
   });
 });
 
+test("tanpa startDate dan endDate tidak mengirim dateRange dan mengikuti cursor sampai habis", async () => {
+  const urls: URL[] = [];
+  await withMockedFetch((url) => {
+    urls.push(url);
+    const cursor = url.searchParams.get("cursor");
+    if (cursor == null) {
+      return jsonResponse({ success: true, data: [{ _id: "a" }, { _id: "b" }], nextCursor: "next" });
+    }
+    return jsonResponse({ success: true, data: [{ _id: "c" }], nextCursor: "" });
+  }, async () => {
+    const result = await fetchAllMengantarPages<{ _id: string }>({
+      baseUrl: baseOpts.baseUrl,
+      apiKey: baseOpts.apiKey,
+      category: "rts",
+      size: 100,
+    });
+    assert.equal(result.fetchComplete, true);
+    assert.equal(result.stats.stoppedBy, "empty");
+    assert.equal(result.stats.strategy, "cursor");
+    assert.equal(result.stats.pages, 2);
+    assert.deepEqual(result.orders.map((order) => order._id), ["a", "b", "c"]);
+    assert.equal(urls.length, 2);
+    assert.equal(urls[1].searchParams.get("cursor"), "next");
+    for (const url of urls) {
+      assert.equal(url.searchParams.has("dateRange"), false);
+      assert.equal(url.searchParams.get("category"), "rts");
+      assert.equal(url.searchParams.get("size"), "100");
+    }
+  });
+});
+
+test("nextCursor hilang tanpa rentang tanggal jatuh ke pecahan 180 hari", async () => {
+  const urls: URL[] = [];
+  const fullPage = Array.from({ length: 100 }, (_, index) => ({ _id: `seed-${index}` }));
+  await withMockedFetch((url) => {
+    urls.push(url);
+    if (!url.searchParams.has("dateRange")) {
+      return jsonResponse({ success: true, data: fullPage });
+    }
+    return jsonResponse({ success: true, data: [{ _id: "tail" }] });
+  }, async () => {
+    const result = await fetchAllMengantarPages<{ _id: string }>({
+      baseUrl: baseOpts.baseUrl,
+      apiKey: baseOpts.apiKey,
+      category: "rts",
+      size: 100,
+    });
+    assert.equal(result.fetchComplete, true);
+    assert.equal(result.stats.stoppedBy, "empty");
+    assert.equal(result.stats.strategy, "window");
+    assert.equal(urls[0].searchParams.has("dateRange"), false);
+    const ranged = urls.filter((url) => url.searchParams.has("dateRange"));
+    assert.ok(ranged.length >= 1);
+    const range = JSON.parse(ranged[0].searchParams.get("dateRange") ?? "{}") as {
+      startDate: string;
+      endDate: string;
+    };
+    const span = Date.parse(range.endDate) - Date.parse(range.startDate);
+    assert.equal(span, 180 * 24 * 60 * 60 * 1000);
+    assert.ok(Math.abs(Date.parse(range.endDate) - Date.now()) < 5_000);
+    assert.equal(result.orders.some((order) => order._id === "tail"), true);
+  });
+});
+
 test("without nextCursor, date windows stay under 15 pages and dedupe by _id", async () => {
   const start = baseOpts.startDate;
   const end = baseOpts.endDate;

@@ -114,7 +114,12 @@ async function pingHealthcheck(stats: RtsRunStats & { dryRun?: boolean }): Promi
  * Satu chunk 20 halaman. Output step hanya cursor + done (jauh di bawah 1 MiB).
  * Daftar resi lintas chunk disimpan di progress internal, bukan di hasil step.
  */
-export async function runRtsChunk(args: { jobId: string; cursor: string | null }): Promise<RtsChunkOutput> {
+export async function runRtsChunk(args: {
+  jobId: string;
+  cursor: string | null;
+  /** Tutup job dengan data yang sudah terkumpul. Dipakai saat anggaran step habis. */
+  finish?: boolean;
+}): Promise<RtsChunkOutput> {
   const job = await readJob(args.jobId);
   if (!job || job.status !== "RUNNING") return toRtsStepOutput(null, true);
 
@@ -152,8 +157,8 @@ export async function runRtsChunk(args: { jobId: string; cursor: string | null }
   let closed = false;
   let nextCursor: string | null = null;
 
-  if (pages >= RTS_MAX_PAGES) {
-    stoppedBy = "maxpages";
+  if (pages >= RTS_MAX_PAGES || args.finish) {
+    if (pages >= RTS_MAX_PAGES) stoppedBy = "maxpages";
   } else {
     const remainingPages = RTS_MAX_PAGES - pages;
     const chunk = await fetchMengantarChunk<RtsOrder>({

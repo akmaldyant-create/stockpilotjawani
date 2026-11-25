@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { cloudflareDb, createTrackedPool, rememberCloudflareDb } from "@/lib/cloudflare/pg-pools";
 import { withConnectionRetry } from "@/lib/prisma-retry";
 
 const globalForPrisma = globalThis as unknown as {
@@ -26,7 +28,23 @@ export function extendClient(client: PrismaClient): PrismaClient {
   }) as unknown as PrismaClient;
 }
 
+function onCloudflareWorker(): boolean {
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+}
+
+/** Klien `pg` untuk Workers. Vercel tetap memakai engine lewat `datasourceUrl`. */
+export function createAdapterDb(connectionString: string): PrismaClient {
+  const adapter = new PrismaPg(createTrackedPool(connectionString));
+  return extendClient(new PrismaClient({
+    adapter,
+    log: prismaLog(),
+  }));
+}
+
 export function createDb(connectionString: string | undefined): PrismaClient {
+  if ((onCloudflareWorker() || process.env.STOCKPILOT_RUNTIME === "cloudflare") && connectionString) {
+    return createAdapterDb(connectionString);
+  }
   return extendClient(new PrismaClient({
     log: prismaLog(),
     datasourceUrl: connectionString,
@@ -34,6 +52,16 @@ export function createDb(connectionString: string | undefined): PrismaClient {
 }
 
 function singleton(): PrismaClient {
+  // Worker dan server OpenNext adalah bundle terpisah. Cache klien Workers
+  // ada di globalThis supaya keduanya memakai objek yang sama, dan supaya
+  // dilepas setelah response tanpa menyentuh singleton Vercel.
+  if (onCloudflareWorker() || process.env.STOCKPILOT_RUNTIME === "cloudflare") {
+    const cached = cloudflareDb();
+    if (cached) return cached as PrismaClient;
+    const created = createDb(process.env.DATABASE_URL);
+    rememberCloudflareDb(created);
+    return created;
+  }
   if (localClient) return localClient;
   if (globalForPrisma.prisma) {
     localClient = globalForPrisma.prisma;

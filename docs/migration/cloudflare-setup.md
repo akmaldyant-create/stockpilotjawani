@@ -25,18 +25,22 @@ Ulangi dengan `--env production` dan file sementara yang lain. Hapus file itu ju
 
 ### Preview (`--env preview`)
 
+Semua secret preview diambil dari **branch Supabase yang dibuat Riz**, bukan dari proyek produksi.
+
 | Nama | Catatan |
 | --- | --- |
-| `NEXTAUTH_SECRET` | Wajib sama dengan produksi Vercel. |
+| `NEXTAUTH_SECRET` | Wajib sama dengan produksi Vercel. Bukan rahasia database. |
 | `BOSBOT_SSO_SECRET` | |
 | `SCALEV_API_KEY` | |
 | `MENGANTAR_API_KEY` | |
 | `CRON_SECRET` | Wajib di-set. Kalau kosong, route cron mengizinkan request tanpa bearer. |
 | `STOCKPILOT_READONLY_TOKEN` | |
 | `STOCKPILOT_JDM_WRITE_TOKEN` | |
-| `SUPABASE_SERVICE_ROLE_KEY` | |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role **branch preview**, bukan service role produksi. |
 
 Jangan set `HEALTHCHECK_RETURNS_URL` di preview. Sync manual akan mem-ping healthcheck produksi kalau nama ini terisi.
+
+Hyperdrive preview memakai connection string branch yang sama, lewat `wrangler hyperdrive create`, bukan `DATABASE_URL` produksi.
 
 ### Production (`--env production`)
 
@@ -48,25 +52,28 @@ Nama yang sama dengan preview, ditambah:
 
 `NEXTAUTH_SECRET` production juga sama dengan Vercel.
 
-### Bukan secret worker
+### Var biasa, sudah di `vars` tiap environment
 
-Sudah tertulis di `wrangler.jsonc`, jangan di-secret-kan dengan nilai lain:
+Wrangler menghapus var dashboard yang tidak ada di config. Supaya `MENGANTAR_BASE_URL` tidak hilang (tanpa itu sync RTS langsung gagal), nama non-secret ditulis di `vars`. Bukan `keep_vars`, karena bring-up pertama belum punya var dashboard.
 
-| Nama | Preview | Production |
+| Nama | Preview | Production dan top-level |
 | --- | --- | --- |
-| `NEXTAUTH_URL` | `https://<PREVIEW_WORKERS_DEV_HOST>` — ganti setelah URL preview ada | `https://stockpilot.my.id` |
-| `INPUT_MENGANTAR_SEND_ENABLED` | `0` (kirim sungguhan hanya kalau persis `1`) | Salin dari Vercel. Jangan dikarang. Tidak di-commit. |
-| `STOCKPILOT_JDM_WRITE_MODE` | `dry-run` (tulis JDM hanya kalau persis `live`) | Salin dari Vercel. Jangan dikarang. Tidak di-commit. |
+| `NEXTAUTH_URL` | `https://stockpilot-preview.jawanimendunia.workers.dev` | `https://stockpilot.my.id` |
+| `SCALEV_API_URL` | `https://api.scalev.com/v3` (default kode, publik) | sama |
+| `MENGANTAR_BASE_URL` | `<MENGANTAR_BASE_URL_PREVIEW>` | `<MENGANTAR_BASE_URL_PRODUCTION>` |
+| `SUPABASE_URL` | `<SUPABASE_URL_BRANCH_PREVIEW>` | `<SUPABASE_URL_PRODUCTION>` |
+| `INPUT_MENGANTAR_SEND_ENABLED` | `0` (bukan `"1"`, jadi tidak kirim order) | `<ISI_OLEH_RIZ_DARI_VERCEL>` |
+| `STOCKPILOT_JDM_WRITE_MODE` | `dry-run` (bukan `"live"`) | `<ISI_OLEH_RIZ_DARI_VERCEL>` |
 
-Var biasa, salin dari Vercel, bukan secret. Belum di-commit karena nilainya milik lingkungan:
+Nama worker preview di config adalah `stockpilot-preview`. Host stabil workers.dev-nya `stockpilot-preview.jawanimendunia.workers.dev`, bukan URL versi yang berubah tiap upload.
 
-| Nama | Lingkungan |
-| --- | --- |
-| `MENGANTAR_BASE_URL` | preview dan production |
-| `SUPABASE_URL` | preview dan production |
-| `SCALEV_API_URL` | opsional. Kode punya default `https://api.scalev.com/v3`. |
+Riz mengganti placeholder `<...>` dengan nilai non-rahasia dari Vercel (produksi) atau dari branch Supabase (preview). Jangan menyalin URL Supabase produksi ke preview.
 
-`STOCK_GATE` jangan di-set. Hanya nilai persis `off` yang mematikan gerbang.
+`STOCK_GATE` sengaja tidak di-set. Hanya nilai persis `off` yang mematikan gerbang.
+
+### Storage preview
+
+Upload lampiran PO memakai `getSupabaseAdmin()` dan bucket `po-attachments` di project yang ditunjuk `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`. Tidak ada nama bucket produksi yang di-hardcode terpisah. Kalau kedua env preview berasal dari branch Supabase Riz, file masuk ke storage branch itu, bukan bucket produksi. Jangan mengisi preview dengan URL atau service role produksi.
 
 `DATABASE_URL` tidak dipakai runtime worker. Koneksi datang dari binding `HYPERDRIVE`. `DIRECT_URL` tidak dibaca `src/`. Keduanya tetap dibutuhkan saat `prisma generate` (lihat variabel build di bawah) dan boleh dummy.
 
@@ -117,7 +124,11 @@ Lalu ganti placeholder di `wrangler.jsonc`:
 | --- | --- |
 | `<HYPERDRIVE_ID_PREVIEW>` | id dari `stockpilot-preview` |
 | `<HYPERDRIVE_ID_PRODUCTION>` | id dari `stockpilot-production` (top-level dan `env.production`) |
-| `<PREVIEW_WORKERS_DEV_HOST>` | host workers.dev preview, setelah version pertama ada |
+| `<MENGANTAR_BASE_URL_PREVIEW>` | base URL Mengantar untuk preview (bukan secret) |
+| `<MENGANTAR_BASE_URL_PRODUCTION>` | base URL Mengantar produksi, salin dari Vercel |
+| `<SUPABASE_URL_BRANCH_PREVIEW>` | URL project branch Supabase Riz, bukan URL produksi |
+| `<SUPABASE_URL_PRODUCTION>` | URL Supabase produksi, salin dari Vercel |
+| `<ISI_OLEH_RIZ_DARI_VERCEL>` | nilai `INPUT_MENGANTAR_SEND_ENABLED` dan `STOCKPILOT_JDM_WRITE_MODE` produksi. Jangan dikarang. `"1"` mengirim order. `"live"` menulis JDM |
 
 `localConnectionString` di binding adalah dummy `127.0.0.1` untuk `wrangler dev` tanpa resource remote. Bukan database sungguhan.
 
@@ -143,7 +154,9 @@ Nama Workflow yang diharapkan config. Jangan buat manual dengan nama lain. Versi
 
 Worker: preview `stockpilot-preview` (`workers_dev: true`, tanpa route). Production `stockpilot` (`workers_dev: false`, tanpa route). `env.production.services[0].service` adalah `stockpilot`. Preview menunjuk `stockpilot-preview`.
 
-Cron production, sama dengan `vercel.json`:
+Cron top-level, `env.preview`, dan `env.production` semuanya `[]` sampai S6. `wrangler deploy` bring-up tidak menyalakan cron, jadi tidak dobel dengan cron Vercel.
+
+Jadwal yang baru diisi pada cutover S6, sama dengan `vercel.json`:
 
 | Cron | Path lama Vercel | Kind |
 | --- | --- | --- |
@@ -151,7 +164,7 @@ Cron production, sama dengan `vercel.json`:
 | `15 20 * * *` | `/api/mengantar/sync` | `MENGANTAR_PICKUP_SYNC` |
 | `0 0 * * *` | `/api/mengantar/returns/sync` | `RTS_SYNC` |
 
-`env.preview.triggers.crons` adalah `[]`. Preview tidak menembak Scalev atau Mengantar sendiri.
+Preview juga kosong. Kalau nanti diisi, cron itu memakai Hyperdrive preview (database branch), bukan produksi. Sampai S6 lebih aman dibiarkan kosong supaya preview tidak memanggil Scalev atau Mengantar sendiri.
 
 ## 4. Perintah build dan upload
 
@@ -164,16 +177,25 @@ npx wrangler deploy --dry-run
 
 `npm run cf:build` dan `npm run cf:dry-run` memanggil perintah yang sama. Dry-run tidak membuat resource.
 
-Upload versi, masih tanpa route, hanya setelah Hyperdrive, R2, dan secret di atas ada:
+`wrangler versions upload` menolak worker yang belum ada dan tidak menjalankan migrasi Durable Object `v1`. Bring-up pertama, setelah Hyperdrive, R2, dan secret ada:
+
+```bash
+npx wrangler deploy --env preview
+npx wrangler deploy --env production
+```
+
+Aman untuk cron: `triggers.crons` preview, production, dan top-level adalah `[]`. Route juga kosong, jadi deploy tidak mengambil domain produksi dan tidak menjadwalkan sync.
+
+Setelah worker itu ada, upload berikutnya:
 
 ```bash
 npx wrangler versions upload --env preview
 npx wrangler versions upload --env production
 ```
 
-Jangan jalankan `npx wrangler deploy`. Perintah itu mengirim traffic. Route tetap kosong sampai S6.
-
 `wrangler dev` lokal boleh tanpa Hyperdrive remote karena `localConnectionString` dummy. Itu bukan bukti preview hidup.
+
+Fetch worker menjalankan handler di dalam `dbContext`. Body response tidak dikunci. `ctx.waitUntil` (ExecutionContext yang sama dengan `getCloudflareContext().ctx` selama OpenNext berjalan) menutup pool `pg` setelah stream selesai dibaca. `client.end()` di workerd tidak menyelesaikan handshake `stream.end()`, jadi penutup pool memanggil `socket.destroy()` supaya event `close` tetap muncul dan halaman streaming tidak dibatalkan sebagai request yang menggantung. Klien Workers di-cache di `globalThis` karena bundle worker dan bundle server terpisah; cache itu dikosongkan setelah request terakhir selesai, tanpa mengubah singleton Prisma di Vercel.
 
 ## 5. Workers Builds
 
@@ -184,10 +206,11 @@ Di dashboard Cloudflare, sambungkan repo `akmaldyant-create/stockpilotjawani`. J
 | Root directory | `/` (root repo) | `/` |
 | Production branch | — | `main` |
 | Build command | `npx opennextjs-cloudflare build` | `npx opennextjs-cloudflare build` |
-| Deploy command | `npx wrangler versions upload --env preview` | `npx wrangler versions upload --env production` |
+| Deploy command, bring-up pertama | `npx wrangler deploy --env preview` | `npx wrangler deploy --env production` |
+| Deploy command, setelah worker ada | `npx wrangler versions upload --env preview` | `npx wrangler versions upload --env production` |
 | Route / domain | tidak ada | tidak ada sampai S6 |
 
-Non-production branch memakai deploy command preview. Hasilnya preview version URL, bukan route produksi.
+Builds yang pertama kali membuat worker harus `wrangler deploy`, bukan `versions upload`. Setelah worker dan migrasi DO `v1` ada, ganti perintah Builds ke `versions upload` supaya push berikutnya tidak mengirim ulang seluruh traffic. Cron tetap kosong sampai S6, jadi `deploy` tidak menyalakan jadwal.
 
 Variabel build (bukan runtime, bukan password produksi). `prisma generate` butuh keduanya terisi:
 
@@ -198,7 +221,7 @@ Variabel build (bukan runtime, bukan password produksi). `prisma generate` butuh
 
 Node 20. Token API Builds: izin Workers Scripts Edit pada akun yang sama. Jangan menaruh token di repo.
 
-Setelah branch non-main ter-upload, salin host preview ke `<PREVIEW_WORKERS_DEV_HOST>` lalu upload ulang supaya `NEXTAUTH_URL` cocok dengan URL yang dibuka browser.
+`NEXTAUTH_URL` preview sudah host stabil `https://stockpilot-preview.jawanimendunia.workers.dev` (nama worker `stockpilot-preview`). Bukan URL versi yang berubah tiap upload.
 
 ## 6. Gerbang sebelum S5
 

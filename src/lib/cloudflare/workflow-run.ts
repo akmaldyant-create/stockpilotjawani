@@ -110,10 +110,13 @@ export async function runMengantarPickupWorkflow(
 
 const RTS_MAX_CHUNKS = Math.ceil(RTS_MAX_PAGES / RTS_PAGES_PER_CHUNK);
 
+type RtsChunkRunner = typeof runRtsChunk;
+
 export async function runRtsWorkflow(
   step: WorkflowStepLike,
   env: WorkerEnv,
   jobId: string,
+  runChunk: RtsChunkRunner = runRtsChunk,
 ): Promise<void> {
   const config = stepConfigFor("RTS_SYNC");
   let cursor: string | null = null;
@@ -122,7 +125,7 @@ export async function runRtsWorkflow(
     const output: RtsChunkOutput = await step.do(`rts-chunk-${index}`, config, async () => {
       return withDb(env, async () => {
         try {
-          return await runRtsChunk({ jobId, cursor });
+          return await runChunk({ jobId, cursor });
         } catch (error) {
           console.error("Mengantar RTS sync error:", sanitizeJobError(error));
           await markJobFailed(jobId, error);
@@ -133,12 +136,20 @@ export async function runRtsWorkflow(
     cursor = output.cursor;
     done = output.done;
   }
+  // Chunk 20 halaman yang kena batas 2000, atau step yang habis karena deadline
+  // 240s, tetap di-finalize (stoppedBy maxpages/deadline). Jalur Vercel tidak
+  // menandai job itu FAILED.
   if (!done) {
-    await step.do("rts-chunk-overflow", config, async () => {
-      await withDb(env, async () => {
-        await markJobFailed(jobId, new Error("Sync RTS melewati batas chunk"));
+    await step.do("rts-chunk-final", config, async () => {
+      return withDb(env, async () => {
+        try {
+          return await runChunk({ jobId, cursor, finish: true });
+        } catch (error) {
+          console.error("Mengantar RTS sync error:", sanitizeJobError(error));
+          await markJobFailed(jobId, error);
+          throw error;
+        }
       });
-      throw new Error("Sync RTS melewati batas chunk");
     });
   }
 }

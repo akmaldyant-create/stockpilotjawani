@@ -6,12 +6,13 @@ import { fileURLToPath } from "node:url";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
 import { createCloudflareJobRunner, isCloudflareWorker } from "@/lib/cloudflare/job-runner";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
+import { startCloudflareWorkflow } from "@/lib/cloudflare/start-workflow";
 import { CRON_TO_KIND, CRON_TO_PATH, WORKFLOW_BINDING } from "@/lib/cloudflare/types";
 import type { WorkerEnv } from "@/lib/cloudflare/types";
 import { toRtsStepOutput } from "@/lib/cloudflare/rts-chunk";
-import { runInputMengantarWorkflow, stepConfigFor } from "@/lib/cloudflare/workflow-run";
+import { runInputMengantarWorkflow, runRtsWorkflow, stepConfigFor } from "@/lib/cloudflare/workflow-run";
 import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/run-heavy-sync";
-import { startJob } from "@/lib/jobs/sync-job";
+import { markJobFailed, startJob } from "@/lib/jobs/sync-job";
 import type { SyncJobKind, SyncJobRecord, SyncJobStore } from "@/lib/jobs/types";
 import { dbContext } from "@/lib/prisma";
 import { resolveScalevSyncDate } from "@/lib/scalev-sync-date";
@@ -85,14 +86,10 @@ function workflowEnv() {
 test("fetch membungkus request di dbContext dan memutus lewat waitUntil", async () => {
   let seen: unknown = "belum";
   let disconnected = false;
-  let releaseDisconnect: () => void = () => {};
-  const disconnectGate = new Promise<void>((resolve) => {
-    releaseDisconnect = resolve;
-  });
   const db = {
-    $disconnect: () => disconnectGate.then(() => {
+    $disconnect: async () => {
       disconnected = true;
-    }),
+    },
   };
   const pending: Promise<unknown>[] = [];
   const response = await handleWorkerFetch({
@@ -108,9 +105,8 @@ test("fetch membungkus request di dbContext dan memutus lewat waitUntil", async 
   assert.equal(response.status, 200);
   assert.equal(seen, db);
   assert.equal(disconnected, false);
-  assert.equal(pending.length, 1);
-  releaseDisconnect();
-  await pending[0];
+  assert.equal(await response.text(), "ok");
+  await Promise.all(pending);
   assert.equal(disconnected, true);
 });
 
@@ -196,21 +192,39 @@ test("output step RTS hanya cursor dan done", () => {
   );
 });
 
-test("wrangler preview tanpa cron, produksi menyalin cron vercel", () => {
+function parseJsonc(text: string): unknown {
+  const withoutBlock = text.replace(/\/\*[\s\S]*?\*\//g, "");
+  const withoutLine = withoutBlock.split("\n").map((line) => {
+    const masked = line.replace(/"(?:\\.|[^"\\])*"/g, (token) => " ".repeat(token.length));
+    const mark = masked.indexOf("//");
+    return mark === -1 ? line : line.slice(0, mark);
+  }).join("\n");
+  return JSON.parse(withoutLine);
+}
+
+test("cron wrangler production dan top-level kosong sampai S6", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-  const wrangler = JSON.parse(fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8")) as {
+  const source = fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
+  const wrangler = parseJsonc(source) as {
     triggers: { crons: string[] };
     hyperdrive: { binding: string; id: string }[];
     observability: { logs: { enabled: boolean }; traces: { enabled: boolean } };
     env: {
-      preview: { triggers: { crons: string[] }; hyperdrive: { binding: string; id: string }[]; workflows: { binding: string; class_name: string }[] };
+      preview: { triggers: { crons: string[] }; hyperdrive: { binding: string; id: string }[]; workflows: { binding: string; class_name: string }[]; vars?: { NEXTAUTH_URL?: string } };
       production: { triggers: { crons: string[] }; routes?: unknown };
     };
     routes?: unknown;
   };
   assert.deepEqual(wrangler.env.preview.triggers.crons, []);
-  assert.deepEqual(wrangler.env.production.triggers.crons, wrangler.triggers.crons);
-  assert.deepEqual(wrangler.triggers.crons, Object.keys(CRON_TO_KIND));
+  assert.deepEqual(wrangler.env.production.triggers.crons, []);
+  assert.deepEqual(wrangler.triggers.crons, []);
+  assert.match(source, /0 20 \* \* \*/);
+  assert.match(source, /15 20 \* \* \*/);
+  assert.match(source, /0 0 \* \* \*/);
+  assert.equal(
+    wrangler.env.preview.vars?.NEXTAUTH_URL,
+    "https://stockpilot-preview.jawanimendunia.workers.dev",
+  );
   assert.equal(wrangler.hyperdrive[0]?.binding, "HYPERDRIVE");
   assert.equal(wrangler.hyperdrive[0]?.id, "<HYPERDRIVE_ID_PRODUCTION>");
   assert.equal(wrangler.env.preview.hyperdrive[0]?.id, "<HYPERDRIVE_ID_PREVIEW>");
@@ -225,4 +239,101 @@ test("wrangler preview tanpa cron, produksi menyalin cron vercel", () => {
     "ScalevSyncWorkflow",
     "MengantarPickupSyncWorkflow",
   ]);
+});
+
+test("scheduled gagal create menandai job FAILED tanpa URL", async () => {
+  const store = new MemorySyncJobStore();
+  const { env } = workflowEnv();
+  env.ScalevSyncWorkflow = {
+    create: async () => {
+      throw new Error("create gagal https://user:secret@mengantar.example/v1");
+    },
+  };
+  await handleWorkerScheduled({ cron: "0 20 * * *" }, env, { waitUntil() { /* tutup */ } }, {
+    openDb: () => ({ $disconnect: async () => undefined }),
+    startJob: (input) => startJob(input, store),
+    markFailed: (id, error) => markJobFailed(id, error, store),
+  });
+  const row = store.rows[0];
+  assert.equal(row?.status, "FAILED");
+  assert.equal(row?.error?.includes("https://"), false);
+  assert.match(row?.error ?? "", /\[url\]/);
+});
+
+test("gagal membuat workflow menandai job FAILED tanpa URL", async () => {
+  const store = new MemorySyncJobStore();
+  const { job } = await startJob({ kind: "RTS_SYNC", trigger: "CRON" }, store);
+  await assert.rejects(() => startCloudflareWorkflow({
+    binding: {
+      create: async () => {
+        throw new Error("create gagal https://user:secret@mengantar.example/v1/orders");
+      },
+    },
+    jobId: job.id,
+    markFailed: (id, error) => markJobFailed(id, error, store),
+  }));
+  const saved = await store.findById(job.id);
+  assert.equal(saved?.status, "FAILED");
+  assert.equal(saved?.error?.includes("https://"), false);
+  assert.match(saved?.error ?? "", /\[url\]/);
+});
+
+test("stream yang dibuat di dalam request tetap melihat dbContext", async () => {
+  let disconnected = false;
+  const db = {
+    $disconnect: async () => {
+      disconnected = true;
+    },
+  };
+  let sawRequestDb = false;
+  let disconnectedDuringPull = false;
+  const encoder = new TextEncoder();
+  let pulls = 0;
+  const pending: Promise<unknown>[] = [];
+  const response = await handleWorkerFetch({
+    request: new Request("https://stockpilot.test/dashboard"),
+    env: { HYPERDRIVE: { connectionString: "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot" } },
+    ctx: { waitUntil(promise) { pending.push(promise); } },
+    openDb: () => db,
+    openNext: async () => new Response(new ReadableStream({
+      async pull(controller) {
+        pulls += 1;
+        if (pulls === 1) {
+          controller.enqueue(encoder.encode("dashboard"));
+          return;
+        }
+        sawRequestDb = dbContext.getStore() === db;
+        disconnectedDuringPull = disconnected;
+        controller.close();
+      },
+    }), { status: 200, headers: { "content-type": "text/html" } }),
+  });
+  assert.equal(disconnected, false);
+  assert.equal(await response.text(), "dashboard");
+  assert.equal(sawRequestDb, true);
+  assert.equal(disconnectedDuringPull, false);
+  await Promise.all(pending);
+  assert.equal(disconnected, true);
+});
+
+test("anggaran chunk RTS yang habis menutup job, bukan FAILED", async () => {
+  const { env } = workflowEnv();
+  const names: string[] = [];
+  let finishCalls = 0;
+  await runRtsWorkflow({
+    async do(_name, _config, callback) {
+      names.push(_name);
+      return callback();
+    },
+  }, env, "job-rts", async (args) => {
+    if (args.finish) {
+      finishCalls += 1;
+      return { cursor: null, done: true };
+    }
+    return { cursor: "next", done: false };
+  });
+  assert.equal(finishCalls, 1);
+  assert.equal(names.at(-1), "rts-chunk-final");
+  assert.equal(names.length, 101);
+  assert.equal(names.some((name) => name === "rts-chunk-overflow"), false);
 });

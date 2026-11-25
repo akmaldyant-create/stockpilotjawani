@@ -7,7 +7,8 @@ import { countDiffs, parseCountSnapshot, type CountSnapshot, type LiveCounts } f
 import { assertReadOnly } from "./http-checks";
 import { CRON_PATHS, READ_APIS, WRITE_SCENARIOS } from "./matrix";
 import { assertOriginBase, isProductionBase } from "./production";
-import { sanitize } from "./report";
+import { formatReport, sanitize } from "./report";
+import type { SmokeReport } from "./types";
 
 const snapshot: CountSnapshot = {
   product: { total: 3838, active: 3740 },
@@ -93,6 +94,39 @@ test("parser snapshot menolak bentuk yang tidak lengkap", () => {
   });
   assert.equal(parsed?.pendingReturnBelumDiterima.byWarehouse.Kediri, 1);
   assert.equal(parseCountSnapshot({ counts: { product: { total: 1 } } }), null);
+});
+
+test("stdout smoke memakai sanitasi yang sama dengan file JSON", () => {
+  const report: SmokeReport = {
+    base: "https://stockpilot.my.id",
+    mode: "readonly",
+    startedAt: "2026-11-26T00:00:00.000Z",
+    finishedAt: "2026-11-26T00:00:00.100Z",
+    creds: "absent",
+    db: "absent",
+    checks: [
+      {
+        id: "contoh",
+        name: "Catatan gagal",
+        status: "fail",
+        httpStatus: 500,
+        ms: 3,
+        detail: "Authorization Bearer abc.def.ghi lihat https://api.mengantar.id/v1/secret?token=rahasia",
+      },
+    ],
+  };
+  const stdout = formatReport(report);
+  const json = JSON.stringify(sanitize(report));
+  assert.equal(stdout.includes("abc.def"), false);
+  assert.equal(stdout.includes("mengantar"), false);
+  assert.equal(stdout.includes("rahasia"), false);
+  assert.match(stdout, /Bearer \(disembunyikan\)/);
+  assert.match(stdout, /\(url disembunyikan\)/);
+  assert.equal(json.includes("abc.def"), false);
+  assert.equal(json.includes("mengantar"), false);
+  assert.equal(formatReport(report), formatReport(sanitize(report) as SmokeReport));
+  const source = fs.readFileSync(new URL("./run.ts", import.meta.url), "utf8");
+  assert.match(source, /console\.log\(formatReport\(report\)\)/);
 });
 
 test("laporan menyembunyikan rahasia dan URL Mengantar", () => {

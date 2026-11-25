@@ -1,3 +1,5 @@
+import { getMengantarConfig } from "@/lib/mengantar-config";
+
 // Client untuk MEMBUAT order di Mengantar (write). Terpisah dari mengantar-fetch.ts
 // (yang read-only poll). Format create mengikuti Mengantar Public API: JSON body
 // berisi courier, pickup, dan orders. 1 panggilan = 1 courier + 1 pickup + N orders.
@@ -13,18 +15,16 @@
 import { normalizeName } from "@/lib/kodepos";
 import type { MengantarAssignee } from "@/lib/mengantar-assignee";
 
-const API_KEY = process.env.MENGANTAR_API_KEY?.replace(/\\n$/, "").trim() ?? "";
-const BASE_URL = process.env.MENGANTAR_BASE_URL?.replace(/\\n$/, "").trim() ?? "";
-
 export class MengantarError extends Error {}
 
 function ensureConfig() {
-  if (!API_KEY || !BASE_URL) throw new MengantarError("MENGANTAR_API_KEY / MENGANTAR_BASE_URL belum di-set");
+  if (!getMengantarConfig().apiKey || !getMengantarConfig().baseUrl) throw new MengantarError("MENGANTAR_API_KEY / MENGANTAR_BASE_URL belum di-set");
 }
 
 function publicUrl(path: string): string {
   // new URL() ikut men-strip whitespace nyasar di env.
-  return new URL(`${BASE_URL}/api/public/${API_KEY}/${path}`).toString();
+  const { apiKey, baseUrl } = getMengantarConfig();
+  return new URL(`${baseUrl}/api/public/${apiKey}/${path}`).toString();
 }
 
 const GET_ATTEMPTS = 2;

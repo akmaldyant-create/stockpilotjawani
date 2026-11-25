@@ -13,10 +13,10 @@ npm run smoke -- --base http://localhost:3000 --write
 
 `--readonly` adalah default. `--json` menulis ringkasan yang sama dengan yang tercetak. Jangan commit file JSON hasil login; isi baseline yang disimpan ada di `docs/migration/baseline-vercel.json`.
 
-Tes satuan skrip (bukan `npm test`):
+Tes satuan skrip ikut `npm test`, jadi ikut terhitung di jumlah pass/fail CI yang menjalankan script itu:
 
 ```bash
-npx tsx --test scripts/smoke/*.test.ts
+npm test
 ```
 
 ## Akun dan database

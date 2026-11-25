@@ -26,23 +26,24 @@ function pad(value: string, width: number): string {
 }
 
 export function formatReport(report: SmokeReport): string {
+  const clean = sanitize(report) as SmokeReport;
   const lines = [
-    `mode: ${report.mode}`,
-    `base: ${report.base}`,
-    `creds: ${report.creds === "present" ? "ada" : "tidak ada"}`,
-    `db: ${report.db === "present" ? "ada" : "tidak ada"}`,
+    `mode: ${clean.mode}`,
+    `base: ${clean.base}`,
+    `creds: ${clean.creds === "present" ? "ada" : "tidak ada"}`,
+    `db: ${clean.db === "present" ? "ada" : "tidak ada"}`,
     "",
     `${pad("cek", 34)} ${pad("status", 6)} ${pad("http", 6)} ${pad("ms", 8)} catatan`,
   ];
-  for (const check of report.checks) {
+  for (const check of clean.checks) {
     const http = check.httpStatus === null ? "-" : String(check.httpStatus);
     lines.push(
       `${pad(check.id, 34)} ${pad(check.status, 6)} ${pad(http, 6)} ${pad(String(check.ms), 8)} ${check.detail}`,
     );
   }
-  const pass = report.checks.filter((item) => item.status === "pass").length;
-  const fail = report.checks.filter((item) => item.status === "fail").length;
-  const skip = report.checks.filter((item) => item.status === "skip").length;
+  const pass = clean.checks.filter((item) => item.status === "pass").length;
+  const fail = clean.checks.filter((item) => item.status === "fail").length;
+  const skip = clean.checks.filter((item) => item.status === "skip").length;
   lines.push("");
   lines.push(`ringkasan: ${pass} pass, ${fail} fail, ${skip} skip`);
   return lines.join("\n");

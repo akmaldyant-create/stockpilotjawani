@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 
 export type AccessSession = {
   userId: string;
+  userName?: string | null;
   role: "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE" | "STOCK_VIEWER";
   warehouseId: string | null;
   allowedFeatures: string[];
@@ -15,6 +16,7 @@ export async function getAccess(): Promise<AccessSession | null> {
   if (!session.user.isActive) return null; // user nonaktif → tolak (semua route null-check → 401)
   return {
     userId: session.user.id,
+    userName: session.user.name ?? null,
     role: session.user.role,
     warehouseId: session.user.warehouseId,
     allowedFeatures: session.user.allowedFeatures ?? [],

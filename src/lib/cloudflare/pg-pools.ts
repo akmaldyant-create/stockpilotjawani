@@ -1,4 +1,4 @@
-import { Client, Pool } from "pg";
+import { Client } from "pg";
 
 type EndFn = (cb?: (err?: Error) => void) => Promise<void> | void;
 
@@ -9,20 +9,9 @@ type ClientWithSocket = {
 
 const endMark = Symbol.for("stockpilot.pg-end");
 
-const state = globalThis as typeof globalThis & {
-  __spDb?: unknown;
-  __spInflight?: number;
-  __spHttpPools?: Set<Pool>;
-};
-
-function httpPools(): Set<Pool> {
-  state.__spHttpPools ??= new Set();
-  return state.__spHttpPools;
-}
-
 /**
  * `client.end()` di workerd menunggu event `close` yang tidak pernah datang
- * setelah `stream.end()`. `destroy()` memicu `close`, jadi pool selesai.
+ * setelah `stream.end()`. `destroy()` memicu `close`, jadi koneksi selesai.
  * Patch ini per-prototype: bundle worker dan bundle server masing-masing
  * punya kelas `Client` sendiri.
  */
@@ -42,51 +31,58 @@ function patchClientEnd(): void {
   };
 }
 
-/** `own` = pool workflow/cron. Itu tidak masuk daftar HTTP, dan ditutup pemanggilnya. */
-export function createTrackedPool(connectionString: string, own = false): Pool {
+/** Dipanggil sebelum adapter membuka koneksi, supaya `end()` selesai di workerd. */
+export function preparePgClient(): void {
   patchClientEnd();
-  const pool = new Pool({ connectionString, max: 5 });
-  if (!own) httpPools().add(pool);
-  return pool;
 }
 
-export async function releaseHttpPools(): Promise<void> {
-  const current = [...httpPools()];
-  httpPools().clear();
-  state.__spDb = undefined;
-  await Promise.all(current.map(async (pool) => {
-    try {
-      await pool.end();
-    } catch {
-      // Pool sudah ditutup.
-    }
-  }));
+const cloudflareContext = Symbol.for("__cloudflare-context__");
+const requestDbKey = Symbol.for("stockpilot.request-db");
+
+type ReleasableDb = { $disconnect: () => Promise<unknown> };
+
+type CfHolder = { ctx?: object };
+
+/**
+ * Konteks request OpenNext. Symbol ini getter AsyncLocalStorage per request,
+ * bukan slot yang ditimpa request lain. Klien menempel di `ctx` request itu.
+ */
+export function currentExecutionContext(): object | undefined {
+  const holder = (globalThis as Record<symbol, CfHolder | undefined>)[cloudflareContext];
+  const ctx = holder?.ctx;
+  if (!ctx || typeof ctx !== "object") return undefined;
+  return ctx;
 }
 
-export function cloudflareDb(): unknown {
-  return state.__spDb;
+export function peekRequestDb<T>(ctx: object): T | undefined {
+  return (ctx as Record<symbol, T | undefined>)[requestDbKey];
 }
 
-export function rememberCloudflareDb(db: unknown): void {
-  state.__spDb = db;
+export function adoptRequestDb<T extends ReleasableDb>(ctx: object, db: T): T {
+  (ctx as Record<symbol, ReleasableDb>)[requestDbKey] = db;
+  return db;
 }
 
-export function beginWorkerRequest(): void {
-  state.__spInflight = (state.__spInflight ?? 0) + 1;
+/** Satu klien untuk `ctx` ini. Request lain mendapat objek lain. */
+export function clientForRequest<T extends ReleasableDb>(ctx: object, create: () => T): T {
+  const existing = peekRequestDb<T>(ctx);
+  if (existing) return existing;
+  return adoptRequestDb(ctx, create());
 }
 
 /**
- * Setelah request HTTP terakhir selesai, tutup pool halaman saja.
- * Pool workflow/cron tidak ada di daftar itu.
+ * Menutup klien yang sekarang ada di slot. Panggil lagi kalau request
+ * membuat klien baru setelah abort. Slot hanya dikosongkan kalau masih
+ * menunjuk klien yang sama.
  */
-export async function finishWorkerRequest(requestDb?: { $disconnect: () => Promise<unknown> }): Promise<void> {
-  state.__spInflight = Math.max(0, (state.__spInflight ?? 1) - 1);
-  if (state.__spInflight !== 0) return;
-  await releaseHttpPools();
-  if (!requestDb) return;
+export async function releaseRequestDb(ctx: object): Promise<void> {
+  const box = ctx as Record<symbol, ReleasableDb | undefined>;
+  const db = box[requestDbKey];
+  if (!db) return;
+  if (box[requestDbKey] === db) delete box[requestDbKey];
   try {
-    await requestDb.$disconnect();
+    await db.$disconnect();
   } catch {
-    // Klien sudah ditutup, atau ini mock test.
+    // Klien sudah ditutup.
   }
 }

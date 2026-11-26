@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { cloudflareDb, createTrackedPool, rememberCloudflareDb } from "@/lib/cloudflare/pg-pools";
+import { clientForRequest, currentExecutionContext, preparePgClient } from "@/lib/cloudflare/pg-pools";
 import { withConnectionRetry } from "@/lib/prisma-retry";
 
 const globalForPrisma = globalThis as unknown as {
@@ -33,16 +33,42 @@ function onCloudflareWorker(): boolean {
 }
 
 /**
+ * Timeout transaksi interaktif hanya untuk klien Workers.
+ * Terima transfer (H2) mengirim BEGIN, 2 query per baris, update header, lalu COMMIT.
+ * 10 baris ≈ 24 round-trip. Setelah placement `aws:ap-southeast-1`, RTT Hyperdrive
+ * ke DB di region yang sama dianggarkan 40 ms, jadi sekitar 1 detik. 8 detik menutup
+ * ekor lambat. Default Prisma 5 detik sudah terlewati dari colo AS (≈ 200 ms × 24).
+ * maxWait 3 detik hanya untuk koneksi baru sebelum BEGIN. Jalur Vercel tidak mengisi
+ * opsi ini, jadi tetap 2 detik / 5 detik.
+ * `beginScalevJob` juga transaksi interaktif lewat `prisma.$transaction` tanpa
+ * timeout sendiri, jadi cron Scalev yang menunggu lock ikut batas ini.
+ */
+export const workersInteractiveTransaction = {
+  maxWait: 3_000,
+  timeout: 8_000,
+} as const;
+
+/**
  * Klien `pg` untuk Workers. Vercel tetap memakai engine lewat `datasourceUrl`.
- * `own` menutup pool lewat `$disconnect` dan tidak memasukkannya ke daftar HTTP.
+ * `own` = workflow/cron yang menutup klien di `finally`-nya. Request HTTP
+ * menyimpan klien di ctx request, bukan di globalThis.
+ * Adapter butuh `pool.connect()` untuk transaksi interaktif, jadi koneksinya
+ * satu (`max: 1`) dan ikut hidup klien ini saja.
  */
 export function createAdapterDb(connectionString: string, own = false): PrismaClient {
-  const adapter = new PrismaPg(createTrackedPool(connectionString, own), {
-    disposeExternalPool: own,
-  });
+  void own;
+  preparePgClient();
+  const adapter = new PrismaPg(
+    { connectionString, max: 1 },
+    { disposeExternalPool: true },
+  );
   return extendClient(new PrismaClient({
     adapter,
     log: prismaLog(),
+    transactionOptions: {
+      maxWait: workersInteractiveTransaction.maxWait,
+      timeout: workersInteractiveTransaction.timeout,
+    },
   }));
 }
 
@@ -57,15 +83,15 @@ export function createDb(connectionString: string | undefined): PrismaClient {
 }
 
 function singleton(): PrismaClient {
-  // Worker dan server OpenNext adalah bundle terpisah. Cache klien Workers
-  // ada di globalThis supaya keduanya memakai objek yang sama, dan supaya
-  // dilepas setelah response tanpa menyentuh singleton Vercel.
+  // Worker dan server OpenNext adalah bundle terpisah. Klien HTTP Workers
+  // menempel di ctx request yang sama, satu objek per request. Singleton
+  // modul di bawah ini hanya jalur Vercel/Node.
   if (onCloudflareWorker() || process.env.STOCKPILOT_RUNTIME === "cloudflare") {
-    const cached = cloudflareDb();
-    if (cached) return cached as PrismaClient;
-    const created = createDb(process.env.DATABASE_URL);
-    rememberCloudflareDb(created);
-    return created;
+    const ctx = currentExecutionContext();
+    if (!ctx) {
+      throw new Error("Klien DB Workers hanya hidup di dalam request");
+    }
+    return clientForRequest(ctx, () => createDb(process.env.DATABASE_URL));
   }
   if (localClient) return localClient;
   if (globalForPrisma.prisma) {

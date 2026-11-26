@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDb, dbContext, getDb, prisma } from "./prisma";
+import { createAdapterDb, createDb, dbContext, getDb, prisma, workersInteractiveTransaction } from "./prisma";
 
 const DUMMY_URL = "postgresql://user:pass@127.0.0.1:1/stockpilot_s1?connect_timeout=1";
 const URL_A = "postgresql://user:pass@127.0.0.1:1/stockpilot_s1_a?connect_timeout=1";
@@ -76,6 +76,20 @@ test("getDb", { concurrency: false }, async (t) => {
     });
     assert.equal(getDb(), singleton);
   });
+});
+
+test("timeout transaksi interaktif hanya naik di jalur Workers", () => {
+  const vercel = track(createDb(DUMMY_URL)) as unknown as {
+    _engineConfig?: { transactionOptions?: { maxWait?: number; timeout?: number } };
+  };
+  const workers = track(createAdapterDb(DUMMY_URL)) as unknown as {
+    _engineConfig?: { transactionOptions?: { maxWait?: number; timeout?: number } };
+  };
+  assert.equal(vercel._engineConfig?.transactionOptions?.maxWait, 2_000);
+  assert.equal(vercel._engineConfig?.transactionOptions?.timeout, 5_000);
+  assert.equal(workers._engineConfig?.transactionOptions?.maxWait, workersInteractiveTransaction.maxWait);
+  assert.equal(workers._engineConfig?.transactionOptions?.timeout, workersInteractiveTransaction.timeout);
+  assert.deepEqual(workersInteractiveTransaction, { maxWait: 3_000, timeout: 8_000 });
 });
 
 test("proxy prisma: operator in, method, transaksi interaktif, dan set", async () => {

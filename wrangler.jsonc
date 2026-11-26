@@ -12,13 +12,25 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "limits": { "cpu_ms": 300000 },
+  // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
+  // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
+  // menerima `region` tanpa mode (format targeted).
+  "placement": { "region": "aws:ap-southeast-1" },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0,
     "logs": { "enabled": true, "head_sampling_rate": 1 },
     "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
   },
-  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // /manifest.json lewat worker dulu supaya proxy Next sama dengan Vercel.
+  // html_handling none diwajibkan OpenNext saat run_worker_first punya pola positif.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/manifest.json"]
+  },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -61,13 +73,25 @@
       "name": "stockpilot-preview",
       "workers_dev": true,
       "limits": { "cpu_ms": 300000 },
+  // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
+  // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
+  // menerima `region` tanpa mode (format targeted).
+  "placement": { "region": "aws:ap-southeast-1" },
       "observability": {
         "enabled": true,
         "head_sampling_rate": 0,
         "logs": { "enabled": true, "head_sampling_rate": 1 },
         "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
       },
-      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      // /manifest.json lewat worker dulu supaya proxy Next sama dengan Vercel.
+  // html_handling none diwajibkan OpenNext saat run_worker_first punya pola positif.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/manifest.json"]
+  },
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
@@ -110,13 +134,25 @@
       "name": "stockpilot",
       "workers_dev": false,
       "limits": { "cpu_ms": 300000 },
+  // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
+  // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
+  // menerima `region` tanpa mode (format targeted).
+  "placement": { "region": "aws:ap-southeast-1" },
       "observability": {
         "enabled": true,
         "head_sampling_rate": 0,
         "logs": { "enabled": true, "head_sampling_rate": 1 },
         "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
       },
-      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      // /manifest.json lewat worker dulu supaya proxy Next sama dengan Vercel.
+  // html_handling none diwajibkan OpenNext saat run_worker_first punya pola positif.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/manifest.json"]
+  },
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",

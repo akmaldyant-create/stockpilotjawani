@@ -73,12 +73,7 @@ export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionS
   const db = args.openDb?.(args.env.HYPERDRIVE.connectionString);
   if (db) adoptRequestDb(args.ctx, db);
 
-  let released = false;
-  const release = async () => {
-    if (released) return;
-    released = true;
-    await releaseRequestDb(args.ctx);
-  };
+  const release = () => releaseRequestDb(args.ctx);
 
   const onAbort = () => {
     requestContext(args.ctx).waitUntil(release());

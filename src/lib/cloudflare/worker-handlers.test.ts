@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
-import { clientForRequest, peekRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
+import { clientForRequest, currentExecutionContext, peekRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
 import { createCloudflareJobRunner, isCloudflareWorker } from "@/lib/cloudflare/job-runner";
 import { launchQueuedScalev } from "@/lib/cloudflare/scalev-follow-up";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
@@ -531,6 +532,74 @@ test("openNext yang melempar tetap menutup klien", async () => {
   }), /handler gagal/);
   assert.equal(disconnected, true);
   await Promise.all(pending);
+});
+
+test("klien yang dibuat setelah abort tetap ditutup", async () => {
+  const pending: Promise<unknown>[] = [];
+  const ctx = {
+    waitUntil(promise: Promise<unknown>) {
+      pending.push(promise);
+    },
+  };
+  const ac = new AbortController();
+  const db = {
+    disconnected: false,
+    async $disconnect() {
+      db.disconnected = true;
+    },
+  };
+  const response = await handleWorkerFetch({
+    request: new Request("https://stockpilot.test/api/inventory", { signal: ac.signal }),
+    env: workerEnv(),
+    ctx,
+    openNext: async () => {
+      ac.abort();
+      await Promise.resolve();
+      clientForRequest(ctx, () => db);
+      return new Response("ok", { status: 200 });
+    },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "ok");
+  await Promise.all(pending);
+  assert.equal(db.disconnected, true);
+  assert.equal(peekRequestDb(ctx), undefined);
+});
+
+test("dua request bersamaan lewat getter konteks tidak berbagi klien", async () => {
+  const als = new AsyncLocalStorage<{ ctx: object }>();
+  const symbol = Symbol.for("__cloudflare-context__");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, symbol);
+  Object.defineProperty(globalThis, symbol, {
+    configurable: true,
+    get() {
+      return als.getStore();
+    },
+  });
+  try {
+    const ctxA = {};
+    const ctxB = {};
+    const [clientA, clientB] = await Promise.all([
+      als.run({ ctx: ctxA }, async () => {
+        await Promise.resolve();
+        const ctx = currentExecutionContext();
+        assert.equal(ctx, ctxA);
+        return clientForRequest(ctx!, () => ({ id: "a", async $disconnect() {} }));
+      }),
+      als.run({ ctx: ctxB }, async () => {
+        await Promise.resolve();
+        const ctx = currentExecutionContext();
+        assert.equal(ctx, ctxB);
+        return clientForRequest(ctx!, () => ({ id: "b", async $disconnect() {} }));
+      }),
+    ]);
+    assert.notEqual(clientA, clientB);
+    assert.equal(peekRequestDb(ctxA), clientA);
+    assert.equal(peekRequestDb(ctxB), clientB);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, symbol, previous);
+    else delete (globalThis as Record<symbol, unknown>)[symbol];
+  }
 });
 
 test("tidak ada pool bersama di globalThis", () => {

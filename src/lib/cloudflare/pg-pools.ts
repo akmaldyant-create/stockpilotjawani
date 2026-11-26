@@ -44,8 +44,8 @@ type ReleasableDb = { $disconnect: () => Promise<unknown> };
 type CfHolder = { ctx?: object };
 
 /**
- * Konteks request OpenNext. Symbol ini milik adapter dan hidup selama request,
- * bukan penyimpanan pool. Klien menempel di `ctx` request, bukan di globalThis.
+ * Konteks request OpenNext. Symbol ini getter AsyncLocalStorage per request,
+ * bukan slot yang ditimpa request lain. Klien menempel di `ctx` request itu.
  */
 export function currentExecutionContext(): object | undefined {
   const holder = (globalThis as Record<symbol, CfHolder | undefined>)[cloudflareContext];
@@ -70,12 +70,16 @@ export function clientForRequest<T extends ReleasableDb>(ctx: object, create: ()
   return adoptRequestDb(ctx, create());
 }
 
-/** Menutup klien request ini dan melepas slotnya. Aman dipanggil dua kali. */
+/**
+ * Menutup klien yang sekarang ada di slot. Panggil lagi kalau request
+ * membuat klien baru setelah abort. Slot hanya dikosongkan kalau masih
+ * menunjuk klien yang sama.
+ */
 export async function releaseRequestDb(ctx: object): Promise<void> {
   const box = ctx as Record<symbol, ReleasableDb | undefined>;
   const db = box[requestDbKey];
-  delete box[requestDbKey];
   if (!db) return;
+  if (box[requestDbKey] === db) delete box[requestDbKey];
   try {
     await db.$disconnect();
   } catch {

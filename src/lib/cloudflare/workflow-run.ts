@@ -1,4 +1,5 @@
 import { createAdapterDb } from "@/lib/cloudflare/db";
+import { launchQueuedScalev } from "@/lib/cloudflare/scalev-follow-up";
 import { runRtsChunk, type RtsChunkOutput } from "@/lib/cloudflare/rts-chunk";
 import type { WorkerEnv } from "@/lib/cloudflare/types";
 import { pullInputMengantar } from "@/lib/input-mengantar-pull";
@@ -80,6 +81,12 @@ export async function runScalevWorkflow(
         console.error("Scalev sync error:", sanitizeJobError(error));
         await markJobFailed(jobId, error);
         throw error;
+      } finally {
+        try {
+          await launchQueuedScalev(env);
+        } catch (error) {
+          console.error("Scalev antrian cron:", sanitizeJobError(error));
+        }
       }
     });
   });

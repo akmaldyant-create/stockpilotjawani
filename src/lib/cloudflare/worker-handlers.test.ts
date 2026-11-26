@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
 import { beginWorkerRequest, finishWorkerRequest } from "@/lib/cloudflare/pg-pools";
 import { createCloudflareJobRunner, isCloudflareWorker } from "@/lib/cloudflare/job-runner";
+import { launchQueuedScalev } from "@/lib/cloudflare/scalev-follow-up";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
+import { claimScalevCron } from "@/lib/jobs/scalev-queue";
 import { startCloudflareWorkflow } from "@/lib/cloudflare/start-workflow";
 import { CRON_TO_KIND, CRON_TO_PATH, WORKFLOW_BINDING } from "@/lib/cloudflare/types";
 import type { WorkerEnv } from "@/lib/cloudflare/types";
@@ -37,6 +39,12 @@ class MemorySyncJobStore implements SyncJobStore {
 
   async findRunning(kind: SyncJobKind): Promise<SyncJobRecord[]> {
     return this.rows.filter((row) => row.kind === kind && row.status === "RUNNING");
+  }
+
+  async findQueued(kind: SyncJobKind): Promise<SyncJobRecord[]> {
+    return this.rows
+      .filter((row) => row.kind === kind && row.status === "QUEUED")
+      .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
   }
 
   async findById(id: string): Promise<SyncJobRecord | null> {
@@ -127,6 +135,7 @@ test("scheduled memetakan cron ke kind dan membuat workflow tanpa HTTP", async (
       await handleWorkerScheduled({ cron }, env, { waitUntil(promise) { disconnects.push(promise); } }, {
         openDb: () => db,
         startJob: (input) => startJob(input, store),
+        claimScalev: (input) => claimScalevCron(input, store),
       });
       const row = store.rows.find((item) => item.kind === kind);
       assert.ok(row, kind);
@@ -142,6 +151,7 @@ test("scheduled memetakan cron ke kind dan membuat workflow tanpa HTTP", async (
     await handleWorkerScheduled({ cron: "0 20 * * *" }, env, { waitUntil(promise) { disconnects.push(promise); } }, {
       openDb: () => db,
       startJob: (input) => startJob(input, store),
+      claimScalev: (input) => claimScalevCron(input, store),
     });
     assert.equal(calls.length, before);
     assert.equal(store.rows.filter((row) => row.kind === "SCALEV_SYNC").length, 1);
@@ -227,8 +237,8 @@ test("cron wrangler production dan top-level kosong sampai S6", () => {
     "https://stockpilot-preview.jawanimendunia.workers.dev",
   );
   assert.equal(wrangler.hyperdrive[0]?.binding, "HYPERDRIVE");
-  assert.equal(wrangler.hyperdrive[0]?.id, "<HYPERDRIVE_ID_PRODUCTION>");
-  assert.equal(wrangler.env.preview.hyperdrive[0]?.id, "<HYPERDRIVE_ID_PREVIEW>");
+  assert.equal(wrangler.hyperdrive[0]?.id, "7897d3422ce44775acb54d00a7cfaf36");
+  assert.equal(wrangler.env.preview.hyperdrive[0]?.id, "37fa2fa9907e47f197de784b91960947");
   assert.equal(wrangler.observability.logs.enabled, true);
   assert.equal(wrangler.observability.traces.enabled, false);
   assert.equal(wrangler.routes, undefined);
@@ -253,6 +263,7 @@ test("scheduled gagal create menandai job FAILED tanpa URL", async () => {
   await handleWorkerScheduled({ cron: "0 20 * * *" }, env, { waitUntil() { /* tutup */ } }, {
     openDb: () => ({ $disconnect: async () => undefined }),
     startJob: (input) => startJob(input, store),
+    claimScalev: (input) => claimScalevCron(input, store),
     markFailed: (id, error) => markJobFailed(id, error, store),
   });
   const row = store.rows[0];
@@ -352,4 +363,95 @@ test("klien HTTP tidak ditutup selagi request lain masih jalan", async () => {
   assert.equal(disconnected, false);
   await finishWorkerRequest(db);
   assert.equal(disconnected, true);
+});
+
+test("wrangler tidak menyisakan placeholder dan preview terpisah dari produksi", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const source = fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
+  assert.equal(/<[^>\n]+>/.test(source), false);
+  const wrangler = parseJsonc(source) as {
+    triggers: { crons: string[] };
+    hyperdrive: { id: string }[];
+    observability: { traces: { enabled: boolean } };
+    vars: {
+      INPUT_MENGANTAR_SEND_ENABLED: string;
+      STOCKPILOT_JDM_WRITE_MODE: string;
+      SUPABASE_URL: string;
+      SCALEV_API_URL: string;
+    };
+    env: {
+      preview: {
+        triggers: { crons: string[] };
+        hyperdrive: { id: string }[];
+        observability: { traces: { enabled: boolean } };
+        vars: {
+          INPUT_MENGANTAR_SEND_ENABLED: string;
+          STOCKPILOT_JDM_WRITE_MODE: string;
+          SUPABASE_URL: string;
+        };
+      };
+      production: {
+        triggers: { crons: string[] };
+        hyperdrive: { id: string }[];
+        vars: { INPUT_MENGANTAR_SEND_ENABLED: string; STOCKPILOT_JDM_WRITE_MODE: string };
+      };
+    };
+  };
+  assert.equal(wrangler.vars.INPUT_MENGANTAR_SEND_ENABLED, "1");
+  assert.equal(wrangler.vars.STOCKPILOT_JDM_WRITE_MODE, "live");
+  assert.equal(wrangler.vars.SCALEV_API_URL, "https://api.scalev.com/v3");
+  assert.equal(wrangler.env.preview.vars.INPUT_MENGANTAR_SEND_ENABLED, "0");
+  assert.equal(wrangler.env.preview.vars.STOCKPILOT_JDM_WRITE_MODE, "dry-run");
+  assert.equal(wrangler.env.production.vars.INPUT_MENGANTAR_SEND_ENABLED, "1");
+  assert.equal(wrangler.env.production.vars.STOCKPILOT_JDM_WRITE_MODE, "live");
+  assert.equal(wrangler.hyperdrive[0]?.id, wrangler.env.production.hyperdrive[0]?.id);
+  assert.notEqual(wrangler.hyperdrive[0]?.id, wrangler.env.preview.hyperdrive[0]?.id);
+  assert.match(wrangler.vars.SUPABASE_URL, /zxwvupdpgiqfkolsdkti/);
+  assert.match(wrangler.env.preview.vars.SUPABASE_URL, /ltouteulrkrmqtrjnkgj/);
+  assert.deepEqual(wrangler.triggers.crons, []);
+  assert.deepEqual(wrangler.env.preview.triggers.crons, []);
+  assert.deepEqual(wrangler.env.production.triggers.crons, []);
+  assert.equal(wrangler.observability.traces.enabled, false);
+  assert.equal(wrangler.env.preview.observability.traces.enabled, false);
+});
+
+test("cron Scalev mengantre saat tanggal lain berjalan, lalu workflow dibuat sekali", async () => {
+  const store = new MemorySyncJobStore();
+  const now = new Date();
+  const running = await store.insert({
+    kind: "SCALEV_SYNC",
+    status: "RUNNING",
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    progress: { wibDate: "1999-01-01" },
+    result: null,
+    error: null,
+    startedAt: now,
+    finishedAt: null,
+    heartbeatAt: now,
+  });
+  const { env, calls } = workflowEnv();
+  const deps = {
+    openDb: () => ({ $disconnect: async () => undefined }),
+    claimScalev: (input: { wibDate: string }) => claimScalevCron(input, store),
+  };
+  await handleWorkerScheduled({ cron: "0 20 * * *" }, env, { waitUntil() { /* tutup */ } }, deps);
+  const queued = store.rows.find((row) => row.status === "QUEUED");
+  assert.ok(queued);
+  assert.equal(queued?.trigger, "CRON");
+  assert.equal(queued?.progress.wibDate, resolveScalevSyncDate(null).wibDateStr);
+  assert.notEqual(queued?.progress.wibDate, "1999-01-01");
+  assert.equal(calls.length, 0);
+
+  await handleWorkerScheduled({ cron: "0 20 * * *" }, env, { waitUntil() { /* tutup */ } }, deps);
+  assert.equal(store.rows.filter((row) => row.status === "QUEUED").length, 1);
+  assert.equal(calls.length, 0);
+
+  await store.update(running.id, { status: "SUCCEEDED", finishedAt: new Date() });
+  await launchQueuedScalev(env, store);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.jobId, queued?.id);
+  assert.equal(store.rows.find((row) => row.id === queued?.id)?.status, "RUNNING");
+  await launchQueuedScalev(env, store);
+  assert.equal(calls.length, 1);
 });

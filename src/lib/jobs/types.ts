@@ -32,6 +32,7 @@ export interface SyncJobRecord {
 export interface SyncJobStore {
   transact<T>(kind: SyncJobKind, fn: (store: SyncJobStore) => Promise<T>): Promise<T>;
   findRunning(kind: SyncJobKind): Promise<SyncJobRecord[]>;
+  findQueued(kind: SyncJobKind): Promise<SyncJobRecord[]>;
   findById(id: string): Promise<SyncJobRecord | null>;
   findLatest(kind: SyncJobKind): Promise<SyncJobRecord | null>;
   insert(input: Omit<SyncJobRecord, "id"> & { id?: string }): Promise<SyncJobRecord>;

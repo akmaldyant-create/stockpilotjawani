@@ -1,17 +1,15 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { fetchMengantarChunk } from "@/lib/mengantar-fetch-chunk";
-import { MENGANTAR_MAX_PAGE_SIZE, type FetchStoppedBy, type MengantarFetchStrategy } from "@/lib/mengantar-fetch";
-import { indexScalevMappings } from "@/lib/rts-courier-rules";
+import { MENGANTAR_MAX_PAGE_SIZE, type FetchStoppedBy } from "@/lib/mengantar-fetch";
 import {
-  absorbRtsOrders,
-  emptyRtsStats,
-  emptyWould,
-  finalizeRtsDeletes,
-  publishSkippedSummary,
-  type RtsOrder,
-  type RtsRunStats,
-} from "@/lib/rts-sync-apply";
+  absorbRtsPass,
+  createRtsPass,
+  finalizeRtsPass,
+  loadRtsLookups,
+  sealRtsPass,
+} from "@/lib/rts-sync-pass";
+import type { RtsOrder, RtsRunStats } from "@/lib/rts-sync-apply";
 
 export { RTS_RANGE_DAYS, shouldDeleteMissingReturns } from "@/lib/rts-sync-policy";
 
@@ -62,6 +60,26 @@ export interface SyncOpts {
 
 export type { RtsRunStats };
 
+export function openRtsWindow(opts: {
+  backfill?: boolean;
+  freshHours?: number;
+  backfillCutoff?: Date;
+  now?: number;
+} = {}) {
+  const now = opts.now ?? Date.now();
+  const freshHours = opts.freshHours ?? DEFAULT_FRESH_HOURS;
+  const backfill = !!opts.backfill;
+  return {
+    backfill,
+    freshHours,
+    freshCutoffMs: backfill ? 0 : now - freshHours * 3600 * 1000,
+    backfillCutoff: opts.backfillCutoff ?? DEFAULT_BACKFILL_CUTOFF,
+    endDate: new Date(now),
+    rtsAgeCutoff: new Date(now - CREATE_MAX_RTS_AGE_DAYS * 86400 * 1000),
+    t0: now,
+  };
+}
+
 function snapshotStats(stats: RtsRunStats): RtsRunStats {
   return JSON.parse(JSON.stringify(stats)) as RtsRunStats;
 }
@@ -74,85 +92,45 @@ export async function doSync(opts: SyncOpts = {}) {
   }
 
   const db = opts.db ?? prisma;
-  const isBackfill = !!opts.backfill;
-  const freshHours = opts.freshHours ?? DEFAULT_FRESH_HOURS;
-  const freshCutoffMs = isBackfill ? 0 : Date.now() - freshHours * 3600 * 1000;
-  const backfillCutoff = opts.backfillCutoff ?? DEFAULT_BACKFILL_CUTOFF;
-  const now = new Date();
+  const window = openRtsWindow(opts);
+  const pass = createRtsPass({ ...window, dryRun: !!opts.dryRun });
+  const lookups = await loadRtsLookups(db);
   const pagesPerChunk = Math.max(1, opts.pagesPerChunk ?? RTS_PAGES_PER_CHUNK);
-  const t0 = Date.now();
-  const deadlineAt = t0 + RTS_FETCH_DEADLINE_MS;
-  const rtsAgeCutoff = new Date(t0 - CREATE_MAX_RTS_AGE_DAYS * 86400 * 1000);
-  const stats = emptyRtsStats(isBackfill ? "backfill" : "incremental", freshHours);
-  const would = emptyWould();
-  const seen = new Set<string>();
-  const seenCursors = new Set<string>();
-  const unmappedNames = new Set<string>();
-  const skippedPodOrders: { courier?: string; pod_code?: string; status?: string }[] = [];
-  const draftResis = new Set<string>();
-
-  const [savedMappings, warehouses] = await Promise.all([
-    db.scalevMapping.findMany({
-      include: { product: { select: { id: true, sku: true } } },
-    }),
-    db.warehouse.findMany({ where: { isActive: true } }),
-  ]);
-  const mappingLookup = indexScalevMappings(savedMappings);
-  const warehouseByName = new Map(warehouses.map((row) => [row.name, row.id]));
+  const deadlineAt = window.t0 + RTS_FETCH_DEADLINE_MS;
 
   let cursor: string | undefined;
-  let requestOrdinal = 0;
-  let pages = 0;
-  let kept = 0;
   let stoppedBy: FetchStoppedBy = "empty";
-  let strategy: MengantarFetchStrategy = "cursor";
+  let strategy = "cursor";
   let fetchComplete = false;
   let closed = false;
 
-  while (pages < RTS_MAX_PAGES && Date.now() < deadlineAt) {
-    const remainingPages = RTS_MAX_PAGES - pages;
+  while (pass.pages < RTS_MAX_PAGES && Date.now() < deadlineAt) {
+    const remainingPages = RTS_MAX_PAGES - pass.pages;
     const chunk = await fetchMengantarChunk<RtsOrder>({
       baseUrl,
       apiKey,
       category: "rts",
-      ...(isBackfill ? { startDate: backfillCutoff, endDate: now } : {}),
+      ...(pass.backfill ? { startDate: pass.backfillCutoff, endDate: pass.endDate } : {}),
       size: MENGANTAR_MAX_PAGE_SIZE,
       deadlineMs: Math.max(1, deadlineAt - Date.now()),
       maxPages: remainingPages,
       pageLimit: Math.min(pagesPerChunk, remainingPages),
       cursor,
-      seen,
-      seenCursors,
-      requestOrdinal,
+      seen: pass.seen,
+      seenCursors: pass.seenCursors,
+      requestOrdinal: pass.requestOrdinal,
       onPage: opts.onHeartbeat,
     });
-    requestOrdinal = chunk.requestOrdinal;
-    pages += chunk.stats.pages;
-    kept += chunk.orders.length;
+    pass.requestOrdinal = chunk.requestOrdinal;
+    pass.pages += chunk.stats.pages;
+    pass.kept += chunk.orders.length;
     strategy = chunk.stats.strategy;
-    stats.pages = pages;
-    stats.fetched = kept;
-    stats.unique = kept;
-    stats.stoppedBy = chunk.stats.stoppedBy;
-    if (chunk.orders.length > 0) {
-      await absorbRtsOrders({
-        orders: chunk.orders,
-        db,
-        stats,
-        mappingLookup,
-        warehouseByName,
-        unmappedNames,
-        skippedPodOrders,
-        draftResis,
-        isBackfill,
-        freshCutoffMs,
-        dryRun: !!opts.dryRun,
-        rtsAgeCutoff,
-        would,
-      });
-    }
-    publishSkippedSummary(stats, skippedPodOrders);
-    if (opts.onProgress) await opts.onProgress(snapshotStats(stats));
+    pass.stats.pages = pass.pages;
+    pass.stats.fetched = pass.kept;
+    pass.stats.unique = pass.kept;
+    pass.stats.stoppedBy = chunk.stats.stoppedBy;
+    await absorbRtsPass(pass, db, chunk.orders, lookups);
+    if (opts.onProgress) await opts.onProgress(snapshotStats(pass.stats));
     if (!chunk.nextCursor) {
       stoppedBy = chunk.stats.stoppedBy;
       fetchComplete = chunk.fetchComplete;
@@ -167,50 +145,16 @@ export async function doSync(opts: SyncOpts = {}) {
     stoppedBy = Date.now() >= deadlineAt ? "deadline" : "maxpages";
   }
 
-  stats.pages = pages;
-  stats.fetched = kept;
-  stats.unique = kept;
-  stats.fetchComplete = fetchComplete;
-  stats.stoppedBy = stoppedBy;
-  publishSkippedSummary(stats, skippedPodOrders);
-  await finalizeRtsDeletes({
-    db,
-    stats,
-    draftResis,
-    fetchComplete,
-    isBackfill,
-    rtsAgeCutoff,
-    dryRun: !!opts.dryRun,
-    would,
-  });
+  sealRtsPass(pass, fetchComplete, stoppedBy);
+  console.log(`[rts-sync] fetched ${pass.kept} unique orders in ${pass.pages} pages (${Date.now() - window.t0}ms, stoppedBy=${stoppedBy}, strategy=${strategy}, complete=${fetchComplete})`);
+  const result = await finalizeRtsPass(pass, db);
 
-  console.log(`[rts-sync] fetched ${kept} unique orders in ${pages} pages (${Date.now() - t0}ms, stoppedBy=${stoppedBy}, strategy=${strategy}, complete=${fetchComplete})`);
-
-  if (opts.dryRun) {
-    console.log(`[rts-sync] DRY RUN (no writes) — complete=${fetchComplete} create=${would.create} fullUpdate=${would.fullUpdate} claimUpdate=${would.claimUpdate} touch=${would.touch} deleteCandidates=${stats.deleteSkipped?.candidates ?? 0} (auto-delete off)`);
-    return {
-      ...stats,
-      dryRun: true as const,
-      wouldCreate: would.create,
-      wouldFullUpdate: would.fullUpdate,
-      wouldClaimUpdate: would.claimUpdate,
-      wouldTouch: would.touch,
-      wouldDelete: would.delete,
-      wouldDeleteResis: would.deleteResis,
-      wouldDeleteResiScopes: would.deleteResiScopes,
-      toCreateResis: would.createResis,
-      toCreateResiScopes: would.createResiScopes,
-    };
+  if (pass.dryRun) {
+    console.log(`[rts-sync] DRY RUN (no writes) — complete=${fetchComplete} create=${pass.would.create} fullUpdate=${pass.would.fullUpdate} claimUpdate=${pass.would.claimUpdate} touch=${pass.would.touch} deleteCandidates=${pass.stats.deleteSkipped?.candidates ?? 0} (auto-delete off)`);
+    return result;
   }
 
-  await db.mengantarSyncState.upsert({
-    where: { key: "returns_sync_last_run" },
-    create: { key: "returns_sync_last_run", value: JSON.stringify(stats) },
-    update: { value: JSON.stringify(stats) },
-  }).catch((error) => console.error("[rts-sync] gagal tulis marker:", error instanceof Error ? error.message : "unknown"));
-
-  if (opts.onProgress) await opts.onProgress(snapshotStats(stats));
-
-  console.log(`[rts-sync] done in ${Date.now() - t0}ms — mode=${stats.mode} complete=${stats.fetchComplete} fetched=${stats.fetched} created=${stats.created} fullUpdated=${stats.fullUpdated} claimUpdated=${stats.claimUpdated} touched=${stats.touched} deleted=${stats.deleted} deleteSkipped=${JSON.stringify(stats.deleteSkipped)} skippedPodSummary=${JSON.stringify(stats.skippedPodSummary)}`);
-  return stats;
+  if (opts.onProgress) await opts.onProgress(snapshotStats(pass.stats));
+  console.log(`[rts-sync] done in ${Date.now() - window.t0}ms — mode=${pass.stats.mode} complete=${pass.stats.fetchComplete} fetched=${pass.stats.fetched} created=${pass.stats.created} fullUpdated=${pass.stats.fullUpdated} claimUpdated=${pass.stats.claimUpdated} touched=${pass.stats.touched} deleted=${pass.stats.deleted} deleteSkipped=${JSON.stringify(pass.stats.deleteSkipped)} skippedPodSummary=${JSON.stringify(pass.stats.skippedPodSummary)}`);
+  return result;
 }

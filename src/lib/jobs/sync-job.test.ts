@@ -33,6 +33,12 @@ class MemorySyncJobStore implements SyncJobStore {
     return this.rows.filter((row) => row.kind === kind && row.status === "RUNNING");
   }
 
+  async findQueued(kind: SyncJobKind): Promise<SyncJobRecord[]> {
+    return this.rows
+      .filter((row) => row.kind === kind && row.status === "QUEUED")
+      .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+  }
+
   async findById(id: string): Promise<SyncJobRecord | null> {
     return this.rows.find((row) => row.id === id) ?? null;
   }

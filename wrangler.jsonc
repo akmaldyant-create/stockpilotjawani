@@ -109,14 +109,17 @@
         { "binding": "ScalevSyncWorkflow", "name": "stockpilot-preview-scalev-sync", "class_name": "ScalevSyncWorkflow" },
         { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-preview-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
       ],
+      // Namespace tag cache baru supaya instance preview dibuat lagi dekat SIN.
+      // v1 tetap: class lama tidak dihapus. Top-level dan production tidak ikut.
       "durable_objects": {
         "bindings": [
           { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
-          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCacheApac" }
         ]
       },
       "migrations": [
-        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] },
+        { "tag": "v2", "new_sqlite_classes": ["DOShardedTagCacheApac"] }
       ],
       "triggers": {
         "crons": []
@@ -127,7 +130,9 @@
         "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
         "SUPABASE_URL": "https://ltouteulrkrmqtrjnkgj.supabase.co",
         "INPUT_MENGANTAR_SEND_ENABLED": "0",
-        "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
+        "STOCKPILOT_JDM_WRITE_MODE": "dry-run",
+        // Sementara, dihapus sebelum S6. Menghidupkan header Server-Timing di preview saja.
+        "SP_TIMING": "1"
       }
     },
     "production": {

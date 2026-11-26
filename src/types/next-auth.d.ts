@@ -22,6 +22,7 @@ declare module "next-auth" {
     warehouseId: string | null;
     allowedFeatures: string[];
     isActive: boolean;
+    bosbotSub?: string;
   }
 }
 
@@ -32,5 +33,6 @@ declare module "next-auth/jwt" {
     warehouseId: string | null;
     allowedFeatures: string[];
     isActive: boolean;
+    bosbotSub?: string;
   }
 }

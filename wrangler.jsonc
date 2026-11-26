@@ -128,9 +128,7 @@
         "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
         "SUPABASE_URL": "https://ltouteulrkrmqtrjnkgj.supabase.co",
         "INPUT_MENGANTAR_SEND_ENABLED": "0",
-        "STOCKPILOT_JDM_WRITE_MODE": "dry-run",
-        // Sementara, dihapus sebelum S6. Kode menolak var ini kalau NEXTAUTH_URL bukan host preview.
-        "SP_TIMING": "1"
+        "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
       }
     },
     "production": {

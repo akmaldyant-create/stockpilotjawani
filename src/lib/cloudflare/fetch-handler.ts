@@ -82,7 +82,7 @@ export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionS
   if (args.request.signal.aborted) onAbort();
   else args.request.signal.addEventListener("abort", onAbort, { once: true });
 
-  // Sementara, dihapus sebelum S6. Tanpa SP_TIMING env asli diteruskan apa adanya.
+  // Sementara, dihapus sebelum S6. Mati kecuali SP_TIMING=1 dan host preview.
   const timed = previewTimingEnabled(args.env);
   const marks = timed ? emptyMarks() : null;
   const env = marks ? instrumentEnv(args.env, marks) : args.env;

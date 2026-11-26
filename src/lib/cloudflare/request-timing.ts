@@ -1,9 +1,14 @@
 /**
  * Sementara, dihapus sebelum S6.
- * Hanya hidup kalau `env.SP_TIMING === "1"` (var itu hanya di `env.preview`).
- * Production dan Vercel tidak memakai var ini, jadi perilaku mereka tidak berubah.
- * Header hanya berisi durasi. Jangan menaruh URL, path, atau secret.
+ * Hidup hanya jika dua syarat terpenuhi: `SP_TIMING === "1"` dan
+ * `NEXTAUTH_URL` persis host worker preview. Var `SP_TIMING` hanya ada di
+ * `env.preview`. Kalau seseorang mengisinya di production atau top-level,
+ * host-nya tetap `stockpilot.my.id`, jadi pengukur tetap mati.
+ * Header hanya berisi durasi. Jangan menaruh URL, path, atau secret, dan jangan log.
  */
+
+/** Host worker preview. Bukan var yang bisa disalin ke production. */
+const PREVIEW_WORKER_HOST = "stockpilot-preview.jawanimendunia.workers.dev";
 
 export type TimingMarks = {
   tagMs: number;
@@ -19,7 +24,26 @@ const TIMED_TAG_METHODS = new Set([
 ]);
 
 export function previewTimingEnabled(env: object): boolean {
-  return (env as { SP_TIMING?: unknown }).SP_TIMING === "1";
+  const row = env as { SP_TIMING?: unknown; NEXTAUTH_URL?: unknown };
+  return row.SP_TIMING === "1" && isPreviewWorkerUrl(row.NEXTAUTH_URL);
+}
+
+function isPreviewWorkerUrl(value: unknown): boolean {
+  if (typeof value !== "string" || value.length === 0 || value.length > 200) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === "https:"
+    && url.hostname === PREVIEW_WORKER_HOST
+    && url.port === ""
+    && (url.pathname === "/" || url.pathname === "")
+    && url.search === ""
+    && url.hash === ""
+    && url.username === ""
+    && url.password === "";
 }
 
 export function emptyMarks(): TimingMarks {

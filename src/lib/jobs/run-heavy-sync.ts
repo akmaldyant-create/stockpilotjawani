@@ -10,9 +10,10 @@ import {
   startJob,
   updateProgress,
 } from "@/lib/jobs/sync-job";
-import { sanitizeJobError, type SyncJobStore, type SyncJobTrigger } from "@/lib/jobs/types";
+import { sanitizeJobError, type SyncJobRecord, type SyncJobStore, type SyncJobTrigger } from "@/lib/jobs/types";
 import { createPlatformJobRunner } from "@/lib/cloudflare/job-runner";
 import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/retries";
+import { beginScalevJob, promoteQueuedScalev } from "@/lib/jobs/scalev-queue";
 
 export { INPUT_MENGANTAR_PULL_RETRIES };
 
@@ -78,37 +79,42 @@ export async function enqueueInputMengantarPull(args: EnqueueBase & { ports?: Pu
   });
 }
 
+function startScalevWork(args: EnqueueBase & {
+  job: SyncJobRecord;
+  ports?: ScalevSyncPorts;
+}): void {
+  const store = args.store ?? prismaSyncJobStore;
+  const runner = args.runner ?? createPlatformJobRunner("SCALEV_SYNC");
+  const dateParam = typeof args.job.progress.wibDate === "string" ? args.job.progress.wibDate : null;
+  runner.start(async () => {
+    try {
+      const result: SyncStats = await syncScalevDay(dateParam, {
+        ...args.ports,
+        onProgress: async (snapshot) => {
+          await updateProgress(args.job.id, snapshot, store);
+        },
+      });
+      await markJobSucceeded(args.job.id, result, store);
+    } catch (error) {
+      console.error("Scalev sync error:", sanitizeJobError(error));
+      await markJobFailed(args.job.id, error, store);
+    }
+    const next = await promoteQueuedScalev(store);
+    if (next) startScalevWork({ ...args, job: next, store, runner });
+  }, { retries: 0, jobId: args.job.id });
+}
+
 export async function enqueueScalevSync(args: EnqueueBase & { dateParam: string | null; ports?: ScalevSyncPorts }): Promise<{ id: string }> {
   const { wibDateStr } = resolveScalevSyncDate(args.dateParam);
   const store = args.store ?? prismaSyncJobStore;
-  const { job, reused } = await startJob({
-    kind: "SCALEV_SYNC",
+  const begun = await beginScalevJob({
+    wibDate: wibDateStr,
     trigger: args.trigger,
     triggeredById: args.triggeredById,
-    progress: { wibDate: wibDateStr },
   }, store);
-  if (reused) {
-    if (job.progress.wibDate !== wibDateStr) throw new ScalevSyncBusyError();
-    return { id: job.id };
-  }
-  const runner = args.runner ?? createPlatformJobRunner("SCALEV_SYNC");
-  runner.start(async () => {
-    const result: SyncStats = await syncScalevDay(args.dateParam, {
-      ...args.ports,
-      onProgress: async (snapshot) => {
-        await updateProgress(job.id, snapshot, store);
-      },
-    });
-    await markJobSucceeded(job.id, result, store);
-  }, {
-    retries: 0,
-    jobId: job.id,
-    onFailure: async (error) => {
-      console.error("Scalev sync error:", sanitizeJobError(error));
-      await markJobFailed(job.id, error, store);
-    },
-  });
-  return { id: job.id };
+  if (begun.busy) throw new ScalevSyncBusyError();
+  if (begun.start) startScalevWork({ ...args, job: begun.job, store });
+  return { id: begun.job.id };
 }
 
 export async function enqueueMengantarPickupSync(args: EnqueueBase & { ports?: MengantarPickupPorts }): Promise<{ id: string }> {

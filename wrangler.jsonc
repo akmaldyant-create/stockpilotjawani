@@ -22,7 +22,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "<HYPERDRIVE_ID_PRODUCTION>",
+      "id": "7897d3422ce44775acb54d00a7cfaf36",
       "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
     }
   ],
@@ -51,10 +51,10 @@
   "vars": {
     "NEXTAUTH_URL": "https://stockpilot.my.id",
     "SCALEV_API_URL": "https://api.scalev.com/v3",
-    "MENGANTAR_BASE_URL": "<MENGANTAR_BASE_URL_PRODUCTION>",
-    "SUPABASE_URL": "<SUPABASE_URL_PRODUCTION>",
-    "INPUT_MENGANTAR_SEND_ENABLED": "<ISI_OLEH_RIZ_DARI_VERCEL>",
-    "STOCKPILOT_JDM_WRITE_MODE": "<ISI_OLEH_RIZ_DARI_VERCEL>"
+    "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
+    "SUPABASE_URL": "https://zxwvupdpgiqfkolsdkti.supabase.co",
+    "INPUT_MENGANTAR_SEND_ENABLED": "1",
+    "STOCKPILOT_JDM_WRITE_MODE": "live"
   },
   "env": {
     "preview": {
@@ -71,7 +71,7 @@
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
-          "id": "<HYPERDRIVE_ID_PREVIEW>",
+          "id": "37fa2fa9907e47f197de784b91960947",
           "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
         }
       ],
@@ -100,8 +100,8 @@
       "vars": {
         "NEXTAUTH_URL": "https://stockpilot-preview.jawanimendunia.workers.dev",
         "SCALEV_API_URL": "https://api.scalev.com/v3",
-        "MENGANTAR_BASE_URL": "<MENGANTAR_BASE_URL_PREVIEW>",
-        "SUPABASE_URL": "<SUPABASE_URL_BRANCH_PREVIEW>",
+        "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
+        "SUPABASE_URL": "https://ltouteulrkrmqtrjnkgj.supabase.co",
         "INPUT_MENGANTAR_SEND_ENABLED": "0",
         "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
       }
@@ -120,7 +120,7 @@
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
-          "id": "<HYPERDRIVE_ID_PRODUCTION>",
+          "id": "7897d3422ce44775acb54d00a7cfaf36",
           "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
         }
       ],
@@ -149,10 +149,10 @@
       "vars": {
         "NEXTAUTH_URL": "https://stockpilot.my.id",
         "SCALEV_API_URL": "https://api.scalev.com/v3",
-        "MENGANTAR_BASE_URL": "<MENGANTAR_BASE_URL_PRODUCTION>",
-        "SUPABASE_URL": "<SUPABASE_URL_PRODUCTION>",
-        "INPUT_MENGANTAR_SEND_ENABLED": "<ISI_OLEH_RIZ_DARI_VERCEL>",
-        "STOCKPILOT_JDM_WRITE_MODE": "<ISI_OLEH_RIZ_DARI_VERCEL>"
+        "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
+        "SUPABASE_URL": "https://zxwvupdpgiqfkolsdkti.supabase.co",
+        "INPUT_MENGANTAR_SEND_ENABLED": "1",
+        "STOCKPILOT_JDM_WRITE_MODE": "live"
       }
     }
   }

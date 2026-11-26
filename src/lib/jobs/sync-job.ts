@@ -70,6 +70,14 @@ export class PrismaSyncJobStore implements SyncJobStore {
     return rows.map(toRecord);
   }
 
+  async findQueued(kind: SyncJobKind): Promise<SyncJobRecord[]> {
+    const rows = await this.db.syncJob.findMany({
+      where: { kind, status: "QUEUED" },
+      orderBy: { startedAt: "asc" },
+    });
+    return rows.map(toRecord);
+  }
+
   async findById(id: string): Promise<SyncJobRecord | null> {
     const row = await this.db.syncJob.findUnique({ where: { id } });
     return row ? toRecord(row) : null;

@@ -60,14 +60,18 @@ Wrangler menghapus var dashboard yang tidak ada di config. Supaya `MENGANTAR_BAS
 | --- | --- | --- |
 | `NEXTAUTH_URL` | `https://stockpilot-preview.jawanimendunia.workers.dev` | `https://stockpilot.my.id` |
 | `SCALEV_API_URL` | `https://api.scalev.com/v3` (default kode, publik) | sama |
-| `MENGANTAR_BASE_URL` | `<MENGANTAR_BASE_URL_PREVIEW>` | `<MENGANTAR_BASE_URL_PRODUCTION>` |
-| `SUPABASE_URL` | `<SUPABASE_URL_BRANCH_PREVIEW>` | `<SUPABASE_URL_PRODUCTION>` |
-| `INPUT_MENGANTAR_SEND_ENABLED` | `0` (bukan `"1"`, jadi tidak kirim order) | `<ISI_OLEH_RIZ_DARI_VERCEL>` |
-| `STOCKPILOT_JDM_WRITE_MODE` | `dry-run` (bukan `"live"`) | `<ISI_OLEH_RIZ_DARI_VERCEL>` |
+| `MENGANTAR_BASE_URL` | `https://api-public.mengantar.com` | `https://api-public.mengantar.com` |
+| `SUPABASE_URL` | `https://ltouteulrkrmqtrjnkgj.supabase.co` (branch preview) | `https://zxwvupdpgiqfkolsdkti.supabase.co` |
+| `INPUT_MENGANTAR_SEND_ENABLED` | `0` (bukan `"1"`, jadi tidak kirim order) | `1` |
+| `STOCKPILOT_JDM_WRITE_MODE` | `dry-run` (bukan `"live"`) | `live` |
+
+`INPUT_MENGANTAR_SEND_ENABLED="1"` di produksi disimpulkan dari data produksi, bukan dibaca dari env Vercel. Nilai ini wajib dikonfirmasi lagi saat cutover S6. `"1"` mengirim order sungguhan. Preview tetap `"0"`.
+
+Vercel punya `SCALEV_BASE_URL`. Nama itu tidak dibaca `src/`. Yang dipakai kode adalah `SCALEV_API_URL`, dan nilainya tetap `https://api.scalev.com/v3` di semua environment.
 
 Nama worker preview di config adalah `stockpilot-preview`. Host stabil workers.dev-nya `stockpilot-preview.jawanimendunia.workers.dev`, bukan URL versi yang berubah tiap upload.
 
-Riz mengganti placeholder `<...>` dengan nilai non-rahasia dari Vercel (produksi) atau dari branch Supabase (preview). Jangan menyalin URL Supabase produksi ke preview.
+Nilai non-rahasia di `vars` dan id Hyperdrive sudah diisi di S5. Jangan menyalin URL Supabase produksi ke preview.
 
 `STOCK_GATE` sengaja tidak di-set. Hanya nilai persis `off` yang mematikan gerbang.
 
@@ -118,17 +122,23 @@ npx wrangler hyperdrive create stockpilot-production \
 
 Connection string tidak boleh masuk git, log, atau chat. Pakai string Supabase branch yang sesuai. Preview mengarah ke branch preview Supabase, bukan database produksi.
 
-Lalu ganti placeholder di `wrangler.jsonc`:
+Nilai non-secret di `wrangler.jsonc` sudah diisi pada S5. Tidak ada placeholder `<...>` tersisa.
 
-| Placeholder | Diganti dengan |
+| Tempat | Nilai |
 | --- | --- |
-| `<HYPERDRIVE_ID_PREVIEW>` | id dari `stockpilot-preview` |
-| `<HYPERDRIVE_ID_PRODUCTION>` | id dari `stockpilot-production` (top-level dan `env.production`) |
-| `<MENGANTAR_BASE_URL_PREVIEW>` | base URL Mengantar untuk preview (bukan secret) |
-| `<MENGANTAR_BASE_URL_PRODUCTION>` | base URL Mengantar produksi, salin dari Vercel |
-| `<SUPABASE_URL_BRANCH_PREVIEW>` | URL project branch Supabase Riz, bukan URL produksi |
-| `<SUPABASE_URL_PRODUCTION>` | URL Supabase produksi, salin dari Vercel |
-| `<ISI_OLEH_RIZ_DARI_VERCEL>` | nilai `INPUT_MENGANTAR_SEND_ENABLED` dan `STOCKPILOT_JDM_WRITE_MODE` produksi. Jangan dikarang. `"1"` mengirim order. `"live"` menulis JDM |
+| Hyperdrive preview | `37fa2fa9907e47f197de784b91960947` |
+| Hyperdrive top-level dan `env.production` | `7897d3422ce44775acb54d00a7cfaf36` |
+| `MENGANTAR_BASE_URL` semua environment | `https://api-public.mengantar.com` |
+| `SUPABASE_URL` preview | `https://ltouteulrkrmqtrjnkgj.supabase.co` |
+| `SUPABASE_URL` top-level dan production | `https://zxwvupdpgiqfkolsdkti.supabase.co` |
+| `INPUT_MENGANTAR_SEND_ENABLED` preview | `0` |
+| `INPUT_MENGANTAR_SEND_ENABLED` top-level dan production | `1` |
+| `STOCKPILOT_JDM_WRITE_MODE` preview | `dry-run` |
+| `STOCKPILOT_JDM_WRITE_MODE` top-level dan production | `live` |
+
+`INPUT_MENGANTAR_SEND_ENABLED="1"` produksi disimpulkan dari data produksi, bukan dari daftar env Vercel. Konfirmasi ulang saat cutover S6 sebelum cron atau domain dipasang. `"1"` mengirim order. `"live"` menulis JDM. Preview tidak memakai kedua nilai itu.
+
+`SCALEV_BASE_URL` ada di Vercel tetapi tidak dibaca `src/`. Config tetap memakai `SCALEV_API_URL` = `https://api.scalev.com/v3`.
 
 `localConnectionString` di binding adalah dummy `127.0.0.1` untuk `wrangler dev` tanpa resource remote. Bukan database sungguhan.
 

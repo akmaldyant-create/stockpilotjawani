@@ -22,7 +22,7 @@ import {
   INPUT_MENGANTAR_PULL_RETRIES,
   ScalevSyncBusyError,
 } from "@/lib/jobs/run-heavy-sync";
-import type { SyncJobKind, SyncJobRecord, SyncJobStore } from "@/lib/jobs/types";
+import { STALE_AFTER_MS, type SyncJobKind, type SyncJobRecord, type SyncJobStore } from "@/lib/jobs/types";
 import type { AccessSession } from "@/lib/access";
 
 class MemorySyncJobStore implements SyncJobStore {
@@ -44,6 +44,12 @@ class MemorySyncJobStore implements SyncJobStore {
 
   async findRunning(kind: SyncJobKind): Promise<SyncJobRecord[]> {
     return this.rows.filter((row) => row.kind === kind && row.status === "RUNNING");
+  }
+
+  async findQueued(kind: SyncJobKind): Promise<SyncJobRecord[]> {
+    return this.rows
+      .filter((row) => row.kind === kind && row.status === "QUEUED")
+      .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
   }
 
   async findById(id: string): Promise<SyncJobRecord | null> {
@@ -359,6 +365,155 @@ test("sync Scalev tanggal lain tidak menumpang job yang sedang jalan", async () 
   assert.equal(response.status, 409);
   const body = await response.json() as { error?: string };
   assert.match(body.error ?? "", /tanggal lain/);
+});
+
+test("cron Scalev saat tanggal lain berjalan akhirnya menjalankan tanggal cron, tidak dobel", async () => {
+  const store = new MemorySyncJobStore();
+  const tasks: Promise<void>[] = [];
+  const runner = createJobRunner((work) => {
+    tasks.push(work());
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let entered!: () => void;
+  const enteredP = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  let finds = 0;
+  const ports = {
+    prisma: {
+      scalevStore: {
+        findMany: async () => {
+          finds += 1;
+          if (finds === 1) {
+            entered();
+            await gate;
+          }
+          return [];
+        },
+        count: async () => 0,
+      },
+    } as unknown as PrismaClient,
+  };
+  const manual = await enqueueScalevSync({
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    dateParam: "2026-01-15",
+    store,
+    runner,
+    ports,
+  });
+  await enteredP;
+  const sameCron = await enqueueScalevSync({
+    trigger: "CRON",
+    triggeredById: null,
+    dateParam: "2026-01-15",
+    store,
+    runner,
+    ports,
+  });
+  assert.equal(sameCron.id, manual.id);
+  assert.equal(store.rows.length, 1);
+  await assert.rejects(
+    () => enqueueScalevSync({
+      trigger: "MANUAL",
+      triggeredById: "user-1",
+      dateParam: "2026-01-14",
+      store,
+      runner,
+      ports,
+    }),
+    ScalevSyncBusyError,
+  );
+  const cron = await enqueueScalevSync({
+    trigger: "CRON",
+    triggeredById: null,
+    dateParam: "2026-01-14",
+    store,
+    runner,
+    ports,
+  });
+  const cronAgain = await enqueueScalevSync({
+    trigger: "CRON",
+    triggeredById: null,
+    dateParam: "2026-01-14",
+    store,
+    runner,
+    ports,
+  });
+  assert.equal(cronAgain.id, cron.id);
+  assert.notEqual(cron.id, manual.id);
+  assert.equal(store.rows.find((row) => row.id === cron.id)?.status, "QUEUED");
+  assert.equal(store.rows.length, 2);
+  assert.equal(tasks.length, 1);
+
+  release();
+  await tasks[0];
+  assert.equal(tasks.length, 2);
+  await tasks[1];
+  const dates = store.rows.map((row) => String(row.result?.wibDate)).sort();
+  assert.deepEqual(dates, ["2026-01-14", "2026-01-15"]);
+  assert.equal(store.rows.filter((row) => row.status === "SUCCEEDED").length, 2);
+  assert.equal(store.rows.filter((row) => row.result?.wibDate === "2026-01-14").length, 1);
+});
+
+test("manual Scalev memakai antrian tanggal yang sama, tidak menjalankan dua kali", async () => {
+  const store = new MemorySyncJobStore();
+  const staleAt = new Date(Date.now() - STALE_AFTER_MS - 1000);
+  await store.insert({
+    kind: "SCALEV_SYNC",
+    status: "RUNNING",
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    progress: { wibDate: "2026-01-15" },
+    result: null,
+    error: null,
+    startedAt: staleAt,
+    finishedAt: null,
+    heartbeatAt: staleAt,
+  });
+  const queued = await store.insert({
+    kind: "SCALEV_SYNC",
+    status: "QUEUED",
+    trigger: "CRON",
+    triggeredById: null,
+    progress: { wibDate: "2026-01-14" },
+    result: null,
+    error: null,
+    startedAt: new Date(),
+    finishedAt: null,
+    heartbeatAt: new Date(),
+  });
+  const tasks: Promise<void>[] = [];
+  const runner = createJobRunner((work) => {
+    tasks.push(work());
+  });
+  const ports = {
+    prisma: {
+      scalevStore: {
+        findMany: async () => [],
+        count: async () => 0,
+      },
+    } as unknown as PrismaClient,
+  };
+  const manual = await enqueueScalevSync({
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    dateParam: "2026-01-14",
+    store,
+    runner,
+    ports,
+  });
+  assert.equal(manual.id, queued.id);
+  assert.equal(store.rows.length, 2);
+  assert.equal(store.rows.find((row) => row.id === queued.id)?.status, "RUNNING");
+  assert.equal(store.rows.filter((row) => row.progress.wibDate === "2026-01-14").length, 1);
+  await tasks[0];
+  assert.equal(tasks.length, 1);
+  assert.equal(store.rows.filter((row) => row.result?.wibDate === "2026-01-14").length, 1);
+  assert.equal(store.rows.filter((row) => row.status === "QUEUED").length, 0);
 });
 
 test("hasil job tarik sama dengan fungsi lama pada fixture yang sama", async () => {

@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { beginWorkerRequest, finishWorkerRequest } from "@/lib/cloudflare/pg-pools";
+import { adoptRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
 import type { WaitUntilCtx } from "@/lib/cloudflare/types";
 import { dbContext } from "@/lib/prisma";
 
@@ -22,14 +22,36 @@ function requestContext(fallback: WaitUntilCtx): WaitUntilCtx {
 }
 
 /**
- * Stream dikembalikan apa adanya ke klien. Salinan lewat `pipeTo` selesai
- * setelah klien membaca habis, baru pool ditutup. Body yang dikembalikan
- * tidak dikunci.
+ * Stream dikembalikan apa adanya ke klien. `pipeTo` selesai saat body habis.
+ * Abort atau `cancel` menyelesaikan janji yang sama, supaya klien tetap ditutup
+ * kalau pembaca berhenti di tengah.
  */
-function watchResponse(response: Response): { response: Response; finished: Promise<void> } {
+function watchResponse(response: Response, request: Request): { response: Response; finished: Promise<void> } {
   if (!response.body) return { response, finished: Promise.resolve() };
+  let settled = false;
+  let resolveFinished!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    resolveFinished = resolve;
+  });
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    resolveFinished();
+  };
+
+  const source = response.body;
   const stream = new TransformStream<Uint8Array, Uint8Array>();
-  const finished = response.body.pipeTo(stream.writable).then(() => undefined, () => undefined);
+  source.pipeTo(stream.writable).then(settle, () => {
+    settle();
+  });
+
+  const abort = () => {
+    settle();
+    source.cancel(request.signal.reason).catch(() => undefined);
+  };
+  if (request.signal.aborted) abort();
+  else request.signal.addEventListener("abort", abort, { once: true });
+
   return {
     response: new Response(stream.readable, response),
     finished,
@@ -45,27 +67,40 @@ export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionS
 }): Promise<Response> {
   process.env.DATABASE_URL = args.env.HYPERDRIVE.connectionString;
   process.env.STOCKPILOT_RUNTIME = "cloudflare";
-  // Jangan menaruh PrismaClient buatan bundle worker ke globalThis. Bundle
-  // server punya salinan Prisma sendiri; Prisma.sql hanya tersambung kalau
-  // klien dibuat di bundle yang sama. Server menyimpan kliennya di globalThis.
-  // Klien di sini hanya untuk ALS saat pemanggil mengisi openDb (tes).
+  // Jangan membuat PrismaClient di bundle worker untuk request HTTP. Bundle
+  // server punya salinan Prisma sendiri. Server menaruh kliennya di ctx request
+  // pada pemakaian pertama. `openDb` hanya untuk tes di bundle yang sama.
   const db = args.openDb?.(args.env.HYPERDRIVE.connectionString);
-  beginWorkerRequest();
+  if (db) adoptRequestDb(args.ctx, db);
+
+  let released = false;
+  const release = async () => {
+    if (released) return;
+    released = true;
+    await releaseRequestDb(args.ctx);
+  };
+
+  const onAbort = () => {
+    requestContext(args.ctx).waitUntil(release());
+  };
+  if (args.request.signal.aborted) onAbort();
+  else args.request.signal.addEventListener("abort", onAbort, { once: true });
+
   try {
     const response = db
       ? await dbContext.run(db as PrismaClient, () => args.openNext(args.request, args.env, args.ctx))
       : await args.openNext(args.request, args.env, args.ctx);
-    const watched = watchResponse(response);
+    const watched = watchResponse(response, args.request);
     requestContext(args.ctx).waitUntil((async () => {
       try {
         await watched.finished;
       } finally {
-        await finishWorkerRequest(db);
+        await release();
       }
     })());
     return watched.response;
   } catch (error) {
-    await finishWorkerRequest(db);
+    await release();
     throw error;
   }
 }

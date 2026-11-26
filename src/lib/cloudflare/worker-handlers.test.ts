@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
-import { beginWorkerRequest, finishWorkerRequest } from "@/lib/cloudflare/pg-pools";
+import { clientForRequest, peekRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
 import { createCloudflareJobRunner, isCloudflareWorker } from "@/lib/cloudflare/job-runner";
 import { launchQueuedScalev } from "@/lib/cloudflare/scalev-follow-up";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
@@ -350,19 +350,202 @@ test("anggaran chunk RTS yang habis menutup job, bukan FAILED", async () => {
   assert.equal(names.some((name) => name === "rts-chunk-overflow"), false);
 });
 
-test("klien HTTP tidak ditutup selagi request lain masih jalan", async () => {
-  let disconnected = false;
-  const db = {
-    $disconnect: async () => {
-      disconnected = true;
+const HYPERDRIVE_URL = "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot";
+
+function workerEnv() {
+  return { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
+}
+
+test("batal di tengah stream menutup klien dan request berikut tidak berbagi objek", async () => {
+  const created: { id: number; disconnected: boolean }[] = [];
+  const makeDb = () => {
+    const db = {
+      id: created.length + 1,
+      disconnected: false,
+      async $disconnect() {
+        db.disconnected = true;
+      },
+    };
+    created.push(db);
+    return db;
+  };
+
+  const pending1: Promise<unknown>[] = [];
+  const ctx1 = {
+    waitUntil(promise: Promise<unknown>) {
+      pending1.push(promise);
     },
   };
-  beginWorkerRequest();
-  beginWorkerRequest();
-  await finishWorkerRequest(db);
-  assert.equal(disconnected, false);
-  await finishWorkerRequest(db);
+  const ac = new AbortController();
+  let releasePull: () => void = () => {};
+  const blocked = new Promise<void>((resolve) => {
+    releasePull = resolve;
+  });
+  let pulls = 0;
+  const response1 = await handleWorkerFetch({
+    request: new Request("https://stockpilot.test/api/inventory", { signal: ac.signal }),
+    env: workerEnv(),
+    ctx: ctx1,
+    openDb: () => makeDb(),
+    openNext: async () => new Response(new ReadableStream({
+      async pull(controller) {
+        pulls += 1;
+        if (pulls === 1) {
+          controller.enqueue(new TextEncoder().encode("sebagian"));
+          return;
+        }
+        await blocked;
+        controller.close();
+      },
+    })),
+  });
+
+  const reader = response1.body?.getReader();
+  assert.ok(reader);
+  const first = await reader.read();
+  assert.equal(new TextDecoder().decode(first.value), "sebagian");
+  assert.equal(created[0]?.disconnected, false);
+  ac.abort();
+  await reader.cancel();
+  await Promise.all(pending1);
+  assert.equal(created[0]?.disconnected, true);
+  assert.equal(peekRequestDb(ctx1), undefined);
+
+  const pending2: Promise<unknown>[] = [];
+  const ctx2 = {
+    waitUntil(promise: Promise<unknown>) {
+      pending2.push(promise);
+    },
+  };
+  const started = Date.now();
+  const response2 = await handleWorkerFetch({
+    request: new Request("https://stockpilot.test/api/inventory"),
+    env: workerEnv(),
+    ctx: ctx2,
+    openDb: () => makeDb(),
+    openNext: async () => new Response("ok", { status: 200 }),
+  });
+  assert.equal(response2.status, 200);
+  assert.equal(await response2.text(), "ok");
+  await Promise.all(pending2);
+  assert.ok(Date.now() - started < 1_000, "request kedua menunggu klien request yang dibatalkan");
+  assert.notEqual(created[0], created[1]);
+  assert.equal(created[1]?.disconnected, true);
+  assert.equal(peekRequestDb(ctx2), undefined);
+  releasePull();
+});
+
+test("dua request bersamaan menutup kliennya sendiri", async () => {
+  const pendingA: Promise<unknown>[] = [];
+  const pendingB: Promise<unknown>[] = [];
+  const ctxA = { waitUntil(promise: Promise<unknown>) { pendingA.push(promise); } };
+  const ctxB = { waitUntil(promise: Promise<unknown>) { pendingB.push(promise); } };
+  let pullsA = 0;
+  let releaseA: () => void = () => {};
+  const gateA = new Promise<void>((resolve) => {
+    releaseA = resolve;
+  });
+  const dbA = { id: "a", disconnected: false, async $disconnect() { dbA.disconnected = true; } };
+  const dbB = { id: "b", disconnected: false, async $disconnect() { dbB.disconnected = true; } };
+
+  const responseA = await handleWorkerFetch({
+    request: new Request("https://stockpilot.test/dashboard"),
+    env: workerEnv(),
+    ctx: ctxA,
+    openDb: () => dbA,
+    openNext: async () => new Response(new ReadableStream({
+      async pull(controller) {
+        pullsA += 1;
+        if (pullsA === 1) {
+          controller.enqueue(new TextEncoder().encode("a"));
+          return;
+        }
+        await gateA;
+        controller.close();
+      },
+    })),
+  });
+  const responseB = await handleWorkerFetch({
+    request: new Request("https://stockpilot.test/api/inventory"),
+    env: workerEnv(),
+    ctx: ctxB,
+    openDb: () => dbB,
+    openNext: async () => new Response("b", { status: 200 }),
+  });
+
+  assert.notEqual(peekRequestDb(ctxA), peekRequestDb(ctxB));
+  assert.equal(await responseB.text(), "b");
+  await Promise.all(pendingB);
+  assert.equal(dbB.disconnected, true);
+  assert.equal(dbA.disconnected, false);
+
+  releaseA();
+  assert.equal(await responseA.text(), "a");
+  await Promise.all(pendingA);
+  assert.equal(dbA.disconnected, true);
+});
+
+test("request kedua tidak menunggu disconnect request pertama yang menggantung", async () => {
+  const ctx1 = {};
+  let releaseFirst: () => void = () => {};
+  const hung = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const db1 = { $disconnect: () => hung };
+  clientForRequest(ctx1, () => db1);
+  const closing = releaseRequestDb(ctx1);
+
+  const ctx2 = {};
+  let secondDisconnected = false;
+  const db2 = {
+    $disconnect: async () => {
+      secondDisconnected = true;
+    },
+  };
+  assert.equal(clientForRequest(ctx2, () => db2), db2);
+  const started = Date.now();
+  await releaseRequestDb(ctx2);
+  assert.equal(secondDisconnected, true);
+  assert.ok(Date.now() - started < 500);
+  assert.equal(peekRequestDb(ctx1), undefined);
+  assert.equal(peekRequestDb(ctx2), undefined);
+  releaseFirst();
+  await closing;
+});
+
+test("openNext yang melempar tetap menutup klien", async () => {
+  let disconnected = false;
+  const pending: Promise<unknown>[] = [];
+  await assert.rejects(() => handleWorkerFetch({
+    request: new Request("https://stockpilot.test/api/inventory"),
+    env: workerEnv(),
+    ctx: { waitUntil(promise) { pending.push(promise); } },
+    openDb: () => ({
+      async $disconnect() {
+        disconnected = true;
+      },
+    }),
+    openNext: async () => {
+      throw new Error("handler gagal");
+    },
+  }), /handler gagal/);
   assert.equal(disconnected, true);
+  await Promise.all(pending);
+});
+
+test("tidak ada pool bersama di globalThis", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const pools = fs.readFileSync(path.join(root, "src/lib/cloudflare/pg-pools.ts"), "utf8");
+  const prisma = fs.readFileSync(path.join(root, "src/lib/prisma.ts"), "utf8");
+  for (const source of [pools, prisma]) {
+    assert.equal(source.includes("__spDb"), false);
+    assert.equal(source.includes("__spInflight"), false);
+    assert.equal(source.includes("__spHttpPools"), false);
+  }
+  const state = globalThis as { __spDb?: unknown; __spInflight?: unknown; __spHttpPools?: unknown };
+  assert.equal(state.__spDb, undefined);
+  assert.equal(state.__spInflight, undefined);
+  assert.equal(state.__spHttpPools, undefined);
 });
 
 test("wrangler tidak menyisakan placeholder dan preview terpisah dari produksi", () => {
@@ -413,6 +596,60 @@ test("wrangler tidak menyisakan placeholder dan preview terpisah dari produksi",
   assert.deepEqual(wrangler.env.production.triggers.crons, []);
   assert.equal(wrangler.observability.traces.enabled, false);
   assert.equal(wrangler.env.preview.observability.traces.enabled, false);
+});
+
+test("placement region dan manifest lewat proxy di preview serta production", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const wrangler = parseJsonc(fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8")) as {
+    placement: { region?: string; mode?: string };
+    assets: { run_worker_first?: string[]; html_handling?: string; not_found_handling?: string };
+    routes?: unknown;
+    triggers: { crons: string[] };
+    observability: { traces: { enabled: boolean } };
+    env: {
+      preview: {
+        placement: { region?: string; mode?: string };
+        assets: { run_worker_first?: string[]; html_handling?: string; not_found_handling?: string };
+        triggers: { crons: string[] };
+        routes?: unknown;
+        observability: { traces: { enabled: boolean } };
+      };
+      production: {
+        placement: { region?: string; mode?: string };
+        assets: { run_worker_first?: string[]; html_handling?: string; not_found_handling?: string };
+        triggers: { crons: string[] };
+        routes?: unknown;
+        observability: { traces: { enabled: boolean } };
+      };
+    };
+  };
+  const region = { region: "aws:ap-southeast-1" };
+  assert.deepEqual(wrangler.placement, region);
+  assert.deepEqual(wrangler.env.preview.placement, region);
+  assert.deepEqual(wrangler.env.production.placement, region);
+  for (const assets of [wrangler.assets, wrangler.env.preview.assets, wrangler.env.production.assets]) {
+    assert.deepEqual(assets.run_worker_first, ["/manifest.json"]);
+    assert.equal(assets.html_handling, "none");
+    assert.equal(assets.not_found_handling, "none");
+  }
+  assert.deepEqual(wrangler.triggers.crons, []);
+  assert.deepEqual(wrangler.env.preview.triggers.crons, []);
+  assert.deepEqual(wrangler.env.production.triggers.crons, []);
+  assert.equal(wrangler.observability.traces.enabled, false);
+  assert.equal(wrangler.env.preview.observability.traces.enabled, false);
+  assert.equal(wrangler.env.production.observability.traces.enabled, false);
+  assert.equal(wrangler.routes, undefined);
+  assert.equal(wrangler.env.preview.routes, undefined);
+  assert.equal(wrangler.env.production.routes, undefined);
+
+  const proxy = fs.readFileSync(path.join(root, "src/proxy.ts"), "utf8");
+  const literal = proxy.match(/matcher:\s*\[[\s\S]*?"([^"]+)"/)?.[1];
+  assert.ok(literal);
+  const matcher = new RegExp(JSON.parse(`"${literal}"`));
+  assert.equal(matcher.test("/manifest.json"), true);
+  assert.equal(matcher.test("/icon-192.png"), false);
+  assert.equal(matcher.test("/favicon.ico"), false);
+  assert.equal(matcher.test("/logo.svg"), false);
 });
 
 test("cron Scalev mengantre saat tanggal lain berjalan, lalu workflow dibuat sekali", async () => {

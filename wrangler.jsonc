@@ -39,7 +39,7 @@
     }
   ],
   "r2_buckets": [
-    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
   ],
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
   "workflows": [
@@ -100,7 +100,7 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview" }
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview-apac" }
       ],
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot-preview" }],
       "workflows": [
@@ -161,7 +161,7 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
       ],
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
       "workflows": [

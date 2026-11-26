@@ -40,6 +40,8 @@ function onCloudflareWorker(): boolean {
  * ekor lambat. Default Prisma 5 detik sudah terlewati dari colo AS (≈ 200 ms × 24).
  * maxWait 3 detik hanya untuk koneksi baru sebelum BEGIN. Jalur Vercel tidak mengisi
  * opsi ini, jadi tetap 2 detik / 5 detik.
+ * `beginScalevJob` juga transaksi interaktif lewat `prisma.$transaction` tanpa
+ * timeout sendiri, jadi cron Scalev yang menunggu lock ikut batas ini.
  */
 export const workersInteractiveTransaction = {
   maxWait: 3_000,

@@ -10,10 +10,19 @@ import {
 } from "@/lib/cloudflare/workflow-run";
 
 // Berkas ini baru ada setelah `opennextjs-cloudflare build`. CI belum punya hasil build itu.
+// ts-expect-error tidak dipakai: baris ini hanya error saat berkas generated belum ada.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore generated worker, boleh belum ada saat typecheck
 import generated, { DOQueueHandler, DOShardedTagCache } from "./.open-next/worker.js";
 
 export { DOQueueHandler, DOShardedTagCache };
+
+// Namespace tag cache baru, hanya di-bind `env.preview`. Class ikut ter-bundle
+// di production karena entry worker satu, tetapi tidak ada binding atau migrasi
+// top-level/production yang memakainya. Objek lama preview tidak dihapus.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore class dasar baru ada setelah `opennextjs-cloudflare build`
+export class DOShardedTagCacheApac extends DOShardedTagCache {}
 
 type JobParams = { jobId: string };
 

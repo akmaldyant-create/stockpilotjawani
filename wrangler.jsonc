@@ -39,7 +39,7 @@
     }
   ],
   "r2_buckets": [
-    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
   ],
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
   "workflows": [
@@ -100,7 +100,7 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview" }
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview-apac" }
       ],
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot-preview" }],
       "workflows": [
@@ -109,14 +109,17 @@
         { "binding": "ScalevSyncWorkflow", "name": "stockpilot-preview-scalev-sync", "class_name": "ScalevSyncWorkflow" },
         { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-preview-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
       ],
+      // Namespace tag cache baru supaya instance preview dibuat lagi dekat SIN.
+      // v1 tetap: class lama tidak dihapus. Top-level dan production tidak ikut.
       "durable_objects": {
         "bindings": [
           { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
-          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCacheApac" }
         ]
       },
       "migrations": [
-        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] },
+        { "tag": "v2", "new_sqlite_classes": ["DOShardedTagCacheApac"] }
       ],
       "triggers": {
         "crons": []
@@ -127,7 +130,9 @@
         "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
         "SUPABASE_URL": "https://ltouteulrkrmqtrjnkgj.supabase.co",
         "INPUT_MENGANTAR_SEND_ENABLED": "0",
-        "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
+        "STOCKPILOT_JDM_WRITE_MODE": "dry-run",
+        // Sementara, dihapus sebelum S6. Kode menolak var ini kalau NEXTAUTH_URL bukan host preview.
+        "SP_TIMING": "1"
       }
     },
     "production": {
@@ -161,7 +166,7 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production" }
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
       ],
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
       "workflows": [

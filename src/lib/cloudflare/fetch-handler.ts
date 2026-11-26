@@ -1,7 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { adoptRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
-import { applyServerTiming, emptyMarks, instrumentEnv, previewTimingEnabled } from "@/lib/cloudflare/request-timing";
 import type { WaitUntilCtx } from "@/lib/cloudflare/types";
 import { dbContext } from "@/lib/prisma";
 
@@ -82,18 +81,11 @@ export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionS
   if (args.request.signal.aborted) onAbort();
   else args.request.signal.addEventListener("abort", onAbort, { once: true });
 
-  // Sementara, dihapus sebelum S6. Mati kecuali SP_TIMING=1 dan host preview.
-  const timed = previewTimingEnabled(args.env);
-  const marks = timed ? emptyMarks() : null;
-  const env = marks ? instrumentEnv(args.env, marks) : args.env;
-
   try {
-    const started = marks ? performance.now() : 0;
     const response = db
-      ? await dbContext.run(db as PrismaClient, () => args.openNext(args.request, env, args.ctx))
-      : await args.openNext(args.request, env, args.ctx);
+      ? await dbContext.run(db as PrismaClient, () => args.openNext(args.request, args.env, args.ctx))
+      : await args.openNext(args.request, args.env, args.ctx);
     const watched = watchResponse(response, args.request);
-    if (marks) applyServerTiming(watched.response, marks, performance.now() - started);
     requestContext(args.ctx).waitUntil((async () => {
       try {
         await watched.finished;

@@ -23,7 +23,7 @@ export const WORKFLOW_BINDING: Record<SyncJobKind, keyof WorkerEnv> = {
   MENGANTAR_PICKUP_SYNC: "MengantarPickupSyncWorkflow",
 };
 
-/** Sama dengan crons `vercel.json`. Path hanya dokumentasi; scheduled tidak memanggil HTTP. */
+/** Sama dengan `triggers.crons` wrangler top-level dan production. Path hanya dokumentasi; scheduled tidak memanggil HTTP. */
 export const CRON_TO_KIND = {
   "0 20 * * *": "SCALEV_SYNC",
   "15 20 * * *": "MENGANTAR_PICKUP_SYNC",

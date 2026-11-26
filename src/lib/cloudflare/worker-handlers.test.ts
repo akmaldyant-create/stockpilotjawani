@@ -162,18 +162,35 @@ test("scheduled memetakan cron ke kind dan membuat workflow tanpa HTTP", async (
   }
 });
 
-test("peta cron sama dengan vercel.json", () => {
+test("peta cron sama dengan wrangler, vercel.json kosong", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   const vercel = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8")) as {
     crons: { path: string; schedule: string }[];
   };
-  assert.deepEqual(
-    vercel.crons.map((cron) => cron.schedule),
-    Object.keys(CRON_TO_KIND),
-  );
-  for (const cron of vercel.crons) {
-    assert.equal(CRON_TO_PATH[cron.schedule as keyof typeof CRON_TO_PATH], cron.path);
+  assert.deepEqual(vercel.crons, []);
+
+  const wrangler = parseJsonc(fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8")) as {
+    triggers: { crons: string[] };
+    env: {
+      preview: { triggers: { crons: string[] } };
+      production: { triggers: { crons: string[] } };
+    };
+  };
+  const schedules = Object.keys(CRON_TO_KIND);
+  assert.deepEqual(wrangler.triggers.crons, schedules);
+  assert.deepEqual(wrangler.env.production.triggers.crons, schedules);
+  assert.deepEqual(wrangler.env.preview.triggers.crons, []);
+  for (const schedule of [...wrangler.triggers.crons, ...wrangler.env.production.triggers.crons]) {
+    assert.ok(schedule in CRON_TO_KIND, schedule);
   }
+  for (const schedule of schedules) {
+    assert.ok(wrangler.triggers.crons.includes(schedule), schedule);
+    assert.ok(wrangler.env.production.triggers.crons.includes(schedule), schedule);
+  }
+  assert.deepEqual(Object.keys(CRON_TO_PATH), schedules);
+  assert.equal(CRON_TO_PATH["0 20 * * *"], "/api/scalev/sync");
+  assert.equal(CRON_TO_PATH["15 20 * * *"], "/api/mengantar/sync");
+  assert.equal(CRON_TO_PATH["0 0 * * *"], "/api/mengantar/returns/sync");
 });
 
 test("retries workflow input mengantar = 0", async () => {
@@ -214,7 +231,7 @@ function parseJsonc(text: string): unknown {
   return JSON.parse(withoutLine);
 }
 
-test("cron wrangler production dan top-level kosong sampai S6", () => {
+test("cron wrangler production dan top-level sama dengan CRON_TO_KIND", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   const source = fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
   const wrangler = parseJsonc(source) as {
@@ -227,9 +244,10 @@ test("cron wrangler production dan top-level kosong sampai S6", () => {
     };
     routes?: unknown;
   };
+  const schedules = Object.keys(CRON_TO_KIND);
   assert.deepEqual(wrangler.env.preview.triggers.crons, []);
-  assert.deepEqual(wrangler.env.production.triggers.crons, []);
-  assert.deepEqual(wrangler.triggers.crons, []);
+  assert.deepEqual(wrangler.env.production.triggers.crons, schedules);
+  assert.deepEqual(wrangler.triggers.crons, schedules);
   assert.match(source, /0 20 \* \* \*/);
   assert.match(source, /15 20 \* \* \*/);
   assert.match(source, /0 0 \* \* \*/);
@@ -660,9 +678,10 @@ test("wrangler tidak menyisakan placeholder dan preview terpisah dari produksi",
   assert.notEqual(wrangler.hyperdrive[0]?.id, wrangler.env.preview.hyperdrive[0]?.id);
   assert.match(wrangler.vars.SUPABASE_URL, /zxwvupdpgiqfkolsdkti/);
   assert.match(wrangler.env.preview.vars.SUPABASE_URL, /ltouteulrkrmqtrjnkgj/);
-  assert.deepEqual(wrangler.triggers.crons, []);
+  const schedules = Object.keys(CRON_TO_KIND);
+  assert.deepEqual(wrangler.triggers.crons, schedules);
   assert.deepEqual(wrangler.env.preview.triggers.crons, []);
-  assert.deepEqual(wrangler.env.production.triggers.crons, []);
+  assert.deepEqual(wrangler.env.production.triggers.crons, schedules);
   assert.equal(wrangler.observability.traces.enabled, false);
   assert.equal(wrangler.env.preview.observability.traces.enabled, false);
 });
@@ -701,9 +720,10 @@ test("placement region dan manifest lewat proxy di preview serta production", ()
     assert.equal(assets.html_handling, "none");
     assert.equal(assets.not_found_handling, "none");
   }
-  assert.deepEqual(wrangler.triggers.crons, []);
+  const schedules = Object.keys(CRON_TO_KIND);
+  assert.deepEqual(wrangler.triggers.crons, schedules);
   assert.deepEqual(wrangler.env.preview.triggers.crons, []);
-  assert.deepEqual(wrangler.env.production.triggers.crons, []);
+  assert.deepEqual(wrangler.env.production.triggers.crons, schedules);
   assert.equal(wrangler.observability.traces.enabled, false);
   assert.equal(wrangler.env.preview.observability.traces.enabled, false);
   assert.equal(wrangler.env.production.observability.traces.enabled, false);

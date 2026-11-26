@@ -1,5 +1,5 @@
 import { prismaSyncJobStore } from "@/lib/jobs/sync-job";
-import { isStaleJob, type SyncJobRecord, type SyncJobStore } from "@/lib/jobs/types";
+import { isStaleJob, type SyncJobRecord, type SyncJobStore, type SyncJobTrigger } from "@/lib/jobs/types";
 
 export interface ScalevClaim {
   job: SyncJobRecord;
@@ -13,15 +13,31 @@ function newestFresh(jobs: SyncJobRecord[], now: number): SyncJobRecord | undefi
     .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
 }
 
+function queuedRow(input: { wibDate: string; triggeredById?: string | null }, now: Date): Omit<SyncJobRecord, "id"> {
+  return {
+    kind: "SCALEV_SYNC",
+    status: "QUEUED",
+    trigger: "CRON",
+    triggeredById: input.triggeredById ?? null,
+    progress: { wibDate: input.wibDate },
+    result: null,
+    error: null,
+    startedAt: now,
+    finishedAt: null,
+    heartbeatAt: now,
+  };
+}
+
 /**
- * Cron Scalev untuk tanggal lain tidak boleh hilang di belakang job yang sedang jalan.
- * Job tanggal yang sama tetap dipakai ulang. Tombol manual tidak lewat sini.
+ * Satu pintu untuk cron dan tombol manual.
+ * Tanggal yang sama, termasuk yang masih QUEUED, tidak dibuat dua kali.
+ * Manual pada tanggal lain saat ada job segar mengembalikan busy.
  */
-export async function claimScalevCron(
-  input: { wibDate: string; triggeredById?: string | null },
+export async function beginScalevJob(
+  input: { wibDate: string; trigger: SyncJobTrigger; triggeredById?: string | null },
   store: SyncJobStore = prismaSyncJobStore,
   now = new Date(),
-): Promise<ScalevClaim> {
+): Promise<ScalevClaim & { busy: boolean }> {
   return store.transact("SCALEV_SYNC", async (tx) => {
     const running = await tx.findRunning("SCALEV_SYNC");
     for (const job of running) {
@@ -32,21 +48,11 @@ export async function claimScalevCron(
     const fresh = newestFresh(await tx.findRunning("SCALEV_SYNC"), now.getTime());
     const queuedForDate = (await tx.findQueued("SCALEV_SYNC")).find((job) => job.progress.wibDate === input.wibDate);
     if (fresh) {
-      if (fresh.progress.wibDate === input.wibDate) return { job: fresh, start: false };
-      if (queuedForDate) return { job: queuedForDate, start: false };
-      const job = await tx.insert({
-        kind: "SCALEV_SYNC",
-        status: "QUEUED",
-        trigger: "CRON",
-        triggeredById: input.triggeredById ?? null,
-        progress: { wibDate: input.wibDate },
-        result: null,
-        error: null,
-        startedAt: now,
-        finishedAt: null,
-        heartbeatAt: now,
-      });
-      return { job, start: false };
+      if (fresh.progress.wibDate === input.wibDate) return { job: fresh, start: false, busy: false };
+      if (input.trigger === "MANUAL") return { job: fresh, start: false, busy: true };
+      if (queuedForDate) return { job: queuedForDate, start: false, busy: false };
+      const job = await tx.insert(queuedRow(input, now));
+      return { job, start: false, busy: false };
     }
     if (queuedForDate) {
       const job = await tx.update(queuedForDate.id, {
@@ -56,22 +62,25 @@ export async function claimScalevCron(
         finishedAt: null,
         error: null,
       });
-      return { job, start: true };
+      return { job, start: true, busy: false };
     }
     const job = await tx.insert({
-      kind: "SCALEV_SYNC",
+      ...queuedRow(input, now),
       status: "RUNNING",
-      trigger: "CRON",
-      triggeredById: input.triggeredById ?? null,
-      progress: { wibDate: input.wibDate },
-      result: null,
-      error: null,
-      startedAt: now,
-      finishedAt: null,
-      heartbeatAt: now,
+      trigger: input.trigger,
     });
-    return { job, start: true };
+    return { job, start: true, busy: false };
   });
+}
+
+/** Cron Scalev. Tanggal lain mengantri. Tanggal yang sama dipakai ulang. */
+export async function claimScalevCron(
+  input: { wibDate: string; triggeredById?: string | null },
+  store: SyncJobStore = prismaSyncJobStore,
+  now = new Date(),
+): Promise<ScalevClaim> {
+  const claimed = await beginScalevJob({ ...input, trigger: "CRON" }, store, now);
+  return { job: claimed.job, start: claimed.start };
 }
 
 /** Naikkan antrian cron tertua menjadi RUNNING. Pemanggil yang menjalankan kerjanya, tepat sekali. */

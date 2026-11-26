@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@prisma/client";
 import { runRtsChunk } from "@/lib/cloudflare/rts-chunk";
+import { INTERNAL_JOB_PROGRESS_KEY } from "@/lib/jobs/internal-progress";
 import { startJob } from "@/lib/jobs/sync-job";
 import type { SyncJobKind, SyncJobRecord, SyncJobStore } from "@/lib/jobs/types";
-import { RTS_CONTINUATION_JSON_BUDGET } from "@/lib/rts-sync-pass";
-import { doSync } from "@/lib/rts-sync";
+import { continuationFromPass, createRtsPass, RTS_CONTINUATION_JSON_BUDGET, saveRtsScratch } from "@/lib/rts-sync-pass";
+import { doSync, openRtsWindow } from "@/lib/rts-sync";
 
 class MemorySyncJobStore implements SyncJobStore {
   readonly rows: SyncJobRecord[] = [];
@@ -334,5 +335,59 @@ test("backfill banyak halaman menjaga progres kecil dan delete sama", async () =
     assert.equal(chunked.deleteSkipped && (chunked.deleteSkipped as { candidates: number }).candidates, 1);
     assert.equal(direct.created, pageCount * perPage - 1);
     assert.equal([...chunkDb.state.keys()].some((key) => key.startsWith("rts-scratch:")), false);
+  });
+});
+
+test("scratch yang sudah tertulis tidak ditimpa saat chunk diulang", async () => {
+  const pages = [
+    { data: [order({ _id: "id-b", cnote_no: "RESI-B" })], nextCursor: "c1" },
+    { data: [order({ _id: "id-c", cnote_no: "RESI-C" })], nextCursor: "" },
+  ];
+  const existing = [
+    {
+      id: "keep-a",
+      resi: "RESI-A",
+      receivedAt: null,
+      arrivedAt: new Date(),
+      claimStatus: null,
+      _count: { items: 1 },
+    },
+    {
+      id: "orphan",
+      resi: "ORPHAN-NOT-IN-FEED",
+      receivedAt: null,
+      arrivedAt: new Date(),
+      claimStatus: null,
+      _count: { items: 0 },
+    },
+  ];
+  await withPages(pages, async () => {
+    const { db, state } = makeDb(existing);
+    const store = new MemorySyncJobStore();
+    const pass = createRtsPass({ ...openRtsWindow({ backfill: true }), dryRun: false });
+    const { job } = await startJob({
+      kind: "RTS_SYNC",
+      trigger: "MANUAL",
+      progress: {
+        backfill: true,
+        [INTERNAL_JOB_PROGRESS_KEY]: continuationFromPass(pass),
+      },
+    }, store);
+    await saveRtsScratch(db, job.id, 0, {
+      seen: ["id-a"],
+      cursors: [],
+      draft: ["RESI-A"],
+      createResis: [],
+      createScopes: [],
+    });
+    const first = await runRtsChunk({ jobId: job.id, cursor: null, store, db, pagesPerChunk: 1 });
+    assert.equal(first.done, false);
+    const preserved = [...state.values()].some((value) => value.includes("RESI-A") && value.includes("id-a"));
+    assert.equal(preserved, true);
+    const second = await runRtsChunk({ jobId: job.id, cursor: first.cursor, store, db, pagesPerChunk: 1 });
+    assert.equal(second.done, true);
+    const saved = await store.findById(job.id);
+    const skipped = saved?.result?.deleteSkipped as { candidates?: number } | null;
+    assert.equal(skipped?.candidates, 1);
   });
 });

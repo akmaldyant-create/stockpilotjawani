@@ -22,7 +22,7 @@ import {
   INPUT_MENGANTAR_PULL_RETRIES,
   ScalevSyncBusyError,
 } from "@/lib/jobs/run-heavy-sync";
-import type { SyncJobKind, SyncJobRecord, SyncJobStore } from "@/lib/jobs/types";
+import { STALE_AFTER_MS, type SyncJobKind, type SyncJobRecord, type SyncJobStore } from "@/lib/jobs/types";
 import type { AccessSession } from "@/lib/access";
 
 class MemorySyncJobStore implements SyncJobStore {
@@ -457,6 +457,63 @@ test("cron Scalev saat tanggal lain berjalan akhirnya menjalankan tanggal cron, 
   assert.deepEqual(dates, ["2026-01-14", "2026-01-15"]);
   assert.equal(store.rows.filter((row) => row.status === "SUCCEEDED").length, 2);
   assert.equal(store.rows.filter((row) => row.result?.wibDate === "2026-01-14").length, 1);
+});
+
+test("manual Scalev memakai antrian tanggal yang sama, tidak menjalankan dua kali", async () => {
+  const store = new MemorySyncJobStore();
+  const staleAt = new Date(Date.now() - STALE_AFTER_MS - 1000);
+  await store.insert({
+    kind: "SCALEV_SYNC",
+    status: "RUNNING",
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    progress: { wibDate: "2026-01-15" },
+    result: null,
+    error: null,
+    startedAt: staleAt,
+    finishedAt: null,
+    heartbeatAt: staleAt,
+  });
+  const queued = await store.insert({
+    kind: "SCALEV_SYNC",
+    status: "QUEUED",
+    trigger: "CRON",
+    triggeredById: null,
+    progress: { wibDate: "2026-01-14" },
+    result: null,
+    error: null,
+    startedAt: new Date(),
+    finishedAt: null,
+    heartbeatAt: new Date(),
+  });
+  const tasks: Promise<void>[] = [];
+  const runner = createJobRunner((work) => {
+    tasks.push(work());
+  });
+  const ports = {
+    prisma: {
+      scalevStore: {
+        findMany: async () => [],
+        count: async () => 0,
+      },
+    } as unknown as PrismaClient,
+  };
+  const manual = await enqueueScalevSync({
+    trigger: "MANUAL",
+    triggeredById: "user-1",
+    dateParam: "2026-01-14",
+    store,
+    runner,
+    ports,
+  });
+  assert.equal(manual.id, queued.id);
+  assert.equal(store.rows.length, 2);
+  assert.equal(store.rows.find((row) => row.id === queued.id)?.status, "RUNNING");
+  assert.equal(store.rows.filter((row) => row.progress.wibDate === "2026-01-14").length, 1);
+  await tasks[0];
+  assert.equal(tasks.length, 1);
+  assert.equal(store.rows.filter((row) => row.result?.wibDate === "2026-01-14").length, 1);
+  assert.equal(store.rows.filter((row) => row.status === "QUEUED").length, 0);
 });
 
 test("hasil job tarik sama dengan fungsi lama pada fixture yang sama", async () => {

@@ -13,7 +13,7 @@ import {
 import { sanitizeJobError, type SyncJobRecord, type SyncJobStore, type SyncJobTrigger } from "@/lib/jobs/types";
 import { createPlatformJobRunner } from "@/lib/cloudflare/job-runner";
 import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/retries";
-import { claimScalevCron, promoteQueuedScalev } from "@/lib/jobs/scalev-queue";
+import { beginScalevJob, promoteQueuedScalev } from "@/lib/jobs/scalev-queue";
 
 export { INPUT_MENGANTAR_PULL_RETRIES };
 
@@ -107,23 +107,14 @@ function startScalevWork(args: EnqueueBase & {
 export async function enqueueScalevSync(args: EnqueueBase & { dateParam: string | null; ports?: ScalevSyncPorts }): Promise<{ id: string }> {
   const { wibDateStr } = resolveScalevSyncDate(args.dateParam);
   const store = args.store ?? prismaSyncJobStore;
-  if (args.trigger === "CRON") {
-    const claimed = await claimScalevCron({ wibDate: wibDateStr, triggeredById: args.triggeredById }, store);
-    if (claimed.start) startScalevWork({ ...args, job: claimed.job, store });
-    return { id: claimed.job.id };
-  }
-  const { job, reused } = await startJob({
-    kind: "SCALEV_SYNC",
+  const begun = await beginScalevJob({
+    wibDate: wibDateStr,
     trigger: args.trigger,
     triggeredById: args.triggeredById,
-    progress: { wibDate: wibDateStr },
   }, store);
-  if (reused) {
-    if (job.progress.wibDate !== wibDateStr) throw new ScalevSyncBusyError();
-    return { id: job.id };
-  }
-  startScalevWork({ ...args, job, store });
-  return { id: job.id };
+  if (begun.busy) throw new ScalevSyncBusyError();
+  if (begun.start) startScalevWork({ ...args, job: begun.job, store });
+  return { id: begun.job.id };
 }
 
 export async function enqueueMengantarPickupSync(args: EnqueueBase & { ports?: MengantarPickupPorts }): Promise<{ id: string }> {

@@ -13,6 +13,7 @@ import {
 } from "@/lib/rts-sync";
 import {
   absorbRtsPass,
+  applyScratchParts,
   captureScratchCursor,
   continuationFromPass,
   createRtsPass,
@@ -20,6 +21,7 @@ import {
   finalizeRtsPass,
   loadRtsLookups,
   loadRtsScratch,
+  noteScratchTail,
   passFromContinuation,
   readContinuation,
   saveRtsScratch,
@@ -54,13 +56,15 @@ function passFromJob(progress: Record<string, unknown>, parts: Parameters<typeof
   const saved = readContinuation(progress);
   if (saved) return passFromContinuation(saved, parts);
   const freshHours = typeof progress.freshHours === "number" ? progress.freshHours : undefined;
-  return createRtsPass({
+  const pass = createRtsPass({
     ...openRtsWindow({
       backfill: progress.backfill === true,
       freshHours,
     }),
     dryRun: progress.dryRun === true,
   });
+  applyScratchParts(pass, parts);
+  return pass;
 }
 
 /**
@@ -90,9 +94,9 @@ export async function runRtsChunk(args: {
   }
 
   const db = args.db ?? prisma;
-  const saved = readContinuation(job.progress);
-  const parts = saved ? await loadRtsScratch(db, args.jobId) : [];
-  const pass = passFromJob(job.progress, parts);
+  const loaded = await loadRtsScratch(db, args.jobId);
+  const pass = passFromJob(job.progress, loaded.parts);
+  noteScratchTail(pass, loaded.nextIndex);
   const lookups = await loadRtsLookups(db);
   const pageLimit = Math.max(1, args.pagesPerChunk ?? RTS_PAGES_PER_CHUNK);
 

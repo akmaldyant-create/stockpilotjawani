@@ -242,7 +242,7 @@ export function continuationFromPass(pass: RtsPass): RtsContinuation {
   };
 }
 
-function applyScratch(pass: RtsPass, parts: RtsScratchPart[]): void {
+export function applyScratchParts(pass: RtsPass, parts: RtsScratchPart[]): void {
   for (const part of parts) {
     for (const id of part.seen) pass.seen.add(id);
     for (const cursor of part.cursors) pass.seenCursors.add(cursor);
@@ -285,8 +285,12 @@ export function passFromContinuation(cont: RtsContinuation, parts: RtsScratchPar
     t0: cont.t0,
     scratchParts: cont.scratchParts,
   };
-  applyScratch(pass, parts);
+  applyScratchParts(pass, parts);
   return pass;
+}
+
+export function noteScratchTail(pass: RtsPass, nextIndex: number): void {
+  if (nextIndex > pass.scratchParts) pass.scratchParts = nextIndex;
 }
 
 export function captureScratchCursor(pass: RtsPass): ScratchCursor {
@@ -307,13 +311,8 @@ export function scratchDelta(before: ScratchCursor, pass: RtsPass): RtsScratchPa
     createResis: pass.would.createResis.slice(before.createLen),
     createScopes: pass.would.createResiScopes.slice(before.scopeLen),
   };
-  if (
-    part.seen.length === 0
-    && part.cursors.length === 0
-    && part.draft.length === 0
-    && part.createResis.length === 0
-    && part.createScopes.length === 0
-  ) return null;
+  const empty = part.seen.length + part.cursors.length + part.draft.length + part.createResis.length + part.createScopes.length === 0;
+  if (empty) return null;
   return part;
 }
 
@@ -322,12 +321,14 @@ function partNumber(key: string, prefix: string): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-export async function loadRtsScratch(db: PrismaClient, jobId: string): Promise<RtsScratchPart[]> {
+export async function loadRtsScratch(db: PrismaClient, jobId: string): Promise<{ parts: RtsScratchPart[]; nextIndex: number }> {
   const prefix = rtsScratchPrefix(jobId);
   const rows = await db.mengantarSyncState.findMany({ where: { key: { startsWith: prefix } } });
-  return rows
-    .sort((a, b) => partNumber(a.key, prefix) - partNumber(b.key, prefix))
-    .map((row) => JSON.parse(row.value) as RtsScratchPart);
+  const indexed = rows
+    .map((row) => ({ index: partNumber(row.key, prefix), part: JSON.parse(row.value) as RtsScratchPart }))
+    .sort((a, b) => a.index - b.index);
+  const nextIndex = indexed.reduce((max, row) => Math.max(max, row.index + 1), 0);
+  return { parts: indexed.map((row) => row.part), nextIndex };
 }
 
 export async function saveRtsScratch(db: PrismaClient, jobId: string, part: number, delta: RtsScratchPart): Promise<void> {
@@ -343,3 +344,4 @@ export async function saveRtsScratch(db: PrismaClient, jobId: string, part: numb
 export async function deleteRtsScratch(db: PrismaClient, jobId: string): Promise<void> {
   await db.mengantarSyncState.deleteMany({ where: { key: { startsWith: rtsScratchPrefix(jobId) } } });
 }
+

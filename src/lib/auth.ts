@@ -8,58 +8,30 @@ import {
   readBosbotCookieFromHeader,
   verifyBosbotSsoToken,
 } from "@/lib/bosbot-sso";
-import { syncBosbotSsoUser, type BosbotSsoUserStore } from "@/lib/bosbot-sso-user";
+import { resolveBosbotSsoUser, type BosbotSsoUserStore } from "@/lib/bosbot-sso-user";
+
+const ssoUserSelect = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  warehouseId: true,
+  allowedFeatures: true,
+  isActive: true,
+} as const;
 
 const prismaSsoUserStore: BosbotSsoUserStore = {
   async findByEmail(email) {
     return prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        warehouseId: true,
-        allowedFeatures: true,
-        isActive: true,
-      },
+      select: ssoUserSelect,
     });
   },
-  async updateIdentity(id, data) {
+  async updateRole(id, role) {
     return prisma.user.update({
       where: { id },
-      data: { name: data.name, role: data.role },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        warehouseId: true,
-        allowedFeatures: true,
-        isActive: true,
-      },
-    });
-  },
-  async createUser(data) {
-    return prisma.user.create({
-      data: {
-        email: data.email,
-        name: data.name,
-        role: data.role,
-        hashedPassword: data.hashedPassword,
-        isActive: true,
-        warehouseId: null,
-        allowedFeatures: [],
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        warehouseId: true,
-        allowedFeatures: true,
-        isActive: true,
-      },
+      data: { role },
+      select: ssoUserSelect,
     });
   },
 };
@@ -112,17 +84,27 @@ export const authOptions: NextAuthOptions = {
         const sso = await verifyBosbotSsoToken(token, secret, "stokin");
         if (sso.status !== "ok") return null;
 
-        const user = await syncBosbotSsoUser(sso.payload, prismaSsoUserStore);
-        if (!user) return null;
+        let resolved;
+        try {
+          resolved = await resolveBosbotSsoUser(sso.payload, prismaSsoUserStore);
+        } catch {
+          return null;
+        }
+        if (!resolved) return null;
+        if (!("id" in resolved)) {
+          // NextAuth mengubah throw ini menjadi 401 dengan kode yang dibaca halaman login.
+          throw new Error(resolved.status);
+        }
 
         return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          warehouseId: user.warehouseId,
-          allowedFeatures: user.allowedFeatures,
-          isActive: user.isActive,
+          id: resolved.id,
+          name: resolved.name,
+          email: resolved.email,
+          role: resolved.role,
+          warehouseId: resolved.warehouseId,
+          allowedFeatures: resolved.allowedFeatures,
+          isActive: resolved.isActive,
+          bosbotSub: sso.payload.sub,
         };
       },
     }),
@@ -132,6 +114,7 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.id = (user as { id: string }).id;
         if (user.email) token.email = user.email;
+        if (user.bosbotSub) token.bosbotSub = user.bosbotSub;
       }
       // Re-fetch dari DB tiap invocation supaya perubahan role/fitur/nonaktif kepake
       // tanpa harus login ulang (getServerSession di layout + getAccess jadi authoritative).

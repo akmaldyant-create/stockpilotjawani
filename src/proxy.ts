@@ -14,9 +14,10 @@ import {
   getBosbotSsoSecret,
   getRequestHostname,
   isBosbotDomain,
+  isBosbotSsoSessionStale,
   readBosbotCookieFromHeader,
+  readStokinAppRole,
   verifyBosbotSsoToken,
-  type StokinRole,
 } from "@/lib/bosbot-sso";
 
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
@@ -44,7 +45,8 @@ export async function proxy(req: NextRequest) {
   const enforceBosbotSso = Boolean(ssoSecret) && isBosbotDomain(requestHost);
 
   let ssoEmail: string | null = null;
-  let ssoRole: StokinRole | null = null;
+  let ssoSub: string | null = null;
+  let ssoRole: string | null = null;
   if (enforceBosbotSso && !isPublic) {
     const ssoToken = readBosbotCookieFromHeader(req.headers.get("cookie"));
     const sso = await verifyBosbotSsoToken(ssoToken, ssoSecret, "stokin");
@@ -64,13 +66,20 @@ export async function proxy(req: NextRequest) {
       return NextResponse.redirect(forbiddenUrl);
     }
     ssoEmail = sso.payload.email.trim().toLowerCase();
-    ssoRole = sso.role;
+    ssoSub = sso.payload.sub.trim();
+    ssoRole = readStokinAppRole(sso.payload);
   }
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  const ssoSessionStale =
-    Boolean(ssoEmail && String(token?.email ?? "").trim().toLowerCase() !== ssoEmail)
-    || Boolean(ssoRole && token?.role !== ssoRole);
+  const ssoSessionStale = isBosbotSsoSessionStale({
+    ssoEmail,
+    ssoSub,
+    ssoRole,
+    sessionEmail: typeof token?.email === "string" ? token.email : null,
+    sessionSub: typeof token?.bosbotSub === "string" ? token.bosbotSub : null,
+    sessionRole: typeof token?.role === "string" ? token.role : null,
+    sessionWarehouseId: typeof token?.warehouseId === "string" ? token.warehouseId : null,
+  });
 
   if (!token || ssoSessionStale) {
     if (isPublic) {

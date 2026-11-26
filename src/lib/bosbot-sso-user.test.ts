@@ -1,115 +1,143 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOSBOT_SSO_PASSWORD_PLACEHOLDER,
-  syncBosbotSsoUser,
+  resolveBosbotSsoUser,
   type BosbotSsoUserStore,
   type LocalStokinUser,
 } from "./bosbot-sso-user";
-import type { BosbotSsoPayload } from "./bosbot-sso";
+import type { BosbotSsoPayload, StokinRole } from "./bosbot-sso";
 
 function makeStore(initial: LocalStokinUser[] = []) {
   const users = new Map<string, LocalStokinUser>(initial.map((u) => [u.email.toLowerCase(), { ...u }]));
-  let updated = 0;
-  let created = 0;
-  let lastCreatedPassword = "";
+  const updates: { id: string; role: StokinRole }[] = [];
+  const lookups: string[] = [];
 
   const store: BosbotSsoUserStore = {
     async findByEmail(email) {
+      lookups.push(email);
       return users.get(email.toLowerCase()) ?? null;
     },
-    async updateIdentity(id, data) {
-      updated += 1;
-      for (const [k, u] of users.entries()) {
-        if (u.id === id) {
-          const next = { ...u, name: data.name, role: data.role };
-          users.set(k, next);
+    async updateRole(id, role) {
+      updates.push({ id, role });
+      for (const [key, user] of users.entries()) {
+        if (user.id === id) {
+          const next = { ...user, role };
+          users.set(key, next);
           return next;
         }
       }
       throw new Error("not found");
     },
-    async createUser(data) {
-      created += 1;
-      lastCreatedPassword = data.hashedPassword;
-      const next: LocalStokinUser = {
-        id: `user-${created}`,
-        email: data.email,
-        name: data.name,
-        role: data.role,
-        warehouseId: null,
-        allowedFeatures: [],
-        isActive: true,
-      };
-      users.set(data.email.toLowerCase(), next);
-      return next;
-    },
   };
 
-  return { store, getStats: () => ({ updated, created, lastCreatedPassword }) };
+  return { store, updates, lookups, users };
 }
 
-const basePayload: BosbotSsoPayload = {
-  sub: "hq-1",
-  email: "Staff@Jawani.id",
-  name: "Rina Gudang",
-  role: "member",
-  apps: ["stokin"],
-  app_roles: { stokin: "WAREHOUSE_STAFF" },
-  exp: 9_999_999_999,
-};
+function user(extra: Partial<LocalStokinUser> = {}): LocalStokinUser {
+  return {
+    id: "u-1",
+    email: "staff@jawani.id",
+    name: "Rina Lama",
+    role: "STOCK_VIEWER",
+    warehouseId: "wh-kediri",
+    allowedFeatures: ["inventory", "packing"],
+    isActive: true,
+    ...extra,
+  };
+}
 
-test("syncBosbotSsoUser updates role and name while preserving warehouseId and allowedFeatures", async () => {
-  const { store, getStats } = makeStore([
-    {
-      id: "u-1",
-      email: "staff@jawani.id",
-      name: "Rina Lama",
-      role: "STOCK_VIEWER",
-      warehouseId: "wh-bandung",
-      allowedFeatures: ["inventory", "packing"],
-      isActive: true,
-    },
-  ]);
+function payload(extra: Partial<BosbotSsoPayload> = {}): BosbotSsoPayload {
+  return {
+    sub: "hq-1",
+    email: "staff@jawani.id",
+    name: "Nama Dari HQ",
+    role: "member",
+    apps: ["stokin"],
+    app_roles: { stokin: "FINANCE" },
+    exp: 9_999_999_999,
+    ...extra,
+  };
+}
 
-  const user = await syncBosbotSsoUser(basePayload, store);
-  assert.ok(user);
-  assert.equal(user.role, "WAREHOUSE_STAFF");
-  assert.equal(user.name, "Rina Gudang");
-  assert.equal(user.warehouseId, "wh-bandung");
-  assert.deepEqual(user.allowedFeatures, ["inventory", "packing"]);
-  assert.equal(getStats().updated, 1);
-  assert.equal(getStats().created, 0);
+test("valid HQ role logs the user in with that role", async () => {
+  const { store, updates } = makeStore([user({ role: "FINANCE" })]);
+  const result = await resolveBosbotSsoUser(payload(), store);
+
+  assert.ok(result && "id" in result);
+  assert.equal(result.role, "FINANCE");
+  assert.equal(result.name, "Rina Lama");
+  assert.equal(result.warehouseId, "wh-kediri");
+  assert.deepEqual(result.allowedFeatures, ["inventory", "packing"]);
+  assert.deepEqual(updates, []);
 });
 
-test("syncBosbotSsoUser rejects inactive local user", async () => {
-  const { store, getStats } = makeStore([
-    {
-      id: "u-2",
-      email: "staff@jawani.id",
-      name: "Rina",
-      role: "WAREHOUSE_STAFF",
-      warehouseId: "wh-1",
-      allowedFeatures: [],
-      isActive: false,
-    },
-  ]);
+test("empty or unknown HQ role is rejected and does not fall back to STOCK_VIEWER", async () => {
+  const { store, updates } = makeStore([user()]);
 
-  const user = await syncBosbotSsoUser(basePayload, store);
-  assert.equal(user, null);
-  assert.equal(getStats().updated, 0);
+  const empty = await resolveBosbotSsoUser(payload({ app_roles: { stokin: "  " }, role: "member" }), store);
+  const missing = await resolveBosbotSsoUser(payload({ app_roles: undefined, role: "admin" }), store);
+  const unknown = await resolveBosbotSsoUser(payload({ app_roles: { stokin: "SUPERADMIN" }, role: "admin" }), store);
+
+  assert.deepEqual(empty, { status: "invalid_role" });
+  assert.deepEqual(missing, { status: "invalid_role" });
+  assert.deepEqual(unknown, { status: "invalid_role" });
+  assert.deepEqual(updates, []);
 });
 
-test("syncBosbotSsoUser auto-provisions new user with unmatchable password placeholder", async () => {
-  const { store, getStats } = makeStore([]);
+test("changed HQ role updates the database role and keeps the StockPilot name", async () => {
+  const { store, updates } = makeStore([user({ role: "STOCK_VIEWER", name: "Rina Lama" })]);
+  const result = await resolveBosbotSsoUser(
+    payload({ name: "Nama Dari HQ", role: "admin", app_roles: { stokin: "HEAD_ADVERTISER" } }),
+    store
+  );
 
-  const user = await syncBosbotSsoUser(basePayload, store);
-  assert.ok(user);
-  assert.equal(user.email, "staff@jawani.id");
-  assert.equal(user.role, "WAREHOUSE_STAFF");
-  assert.equal(user.warehouseId, null);
-  assert.deepEqual(user.allowedFeatures, []);
-  assert.equal(user.isActive, true);
-  assert.equal(getStats().created, 1);
-  assert.equal(getStats().lastCreatedPassword, BOSBOT_SSO_PASSWORD_PLACEHOLDER);
+  assert.ok(result && "id" in result);
+  assert.equal(result.role, "HEAD_ADVERTISER");
+  assert.equal(result.name, "Rina Lama");
+  assert.equal(result.warehouseId, "wh-kediri");
+  assert.deepEqual(result.allowedFeatures, ["inventory", "packing"]);
+  assert.deepEqual(updates, [{ id: "u-1", role: "HEAD_ADVERTISER" }]);
+});
+
+test("WAREHOUSE_STAFF without a warehouse is rejected without a role write", async () => {
+  const { store, updates, users } = makeStore([
+    user({ role: "FINANCE", warehouseId: null, allowedFeatures: [] }),
+  ]);
+  const result = await resolveBosbotSsoUser(
+    payload({ app_roles: { stokin: "WAREHOUSE_STAFF" } }),
+    store
+  );
+
+  assert.deepEqual(result, { status: "missing_warehouse" });
+  assert.deepEqual(updates, []);
+  assert.equal(users.get("staff@jawani.id")?.role, "FINANCE");
+});
+
+test("unknown email returns null and does not create a user", async () => {
+  const { store, updates, lookups } = makeStore([]);
+  const result = await resolveBosbotSsoUser(payload({ email: "baru@jawani.id" }), store);
+
+  assert.equal(result, null);
+  assert.deepEqual(lookups, ["baru@jawani.id"]);
+  assert.deepEqual(updates, []);
+  assert.deepEqual(Object.keys(store).sort(), ["findByEmail", "updateRole"]);
+});
+
+test("inactive user is rejected", async () => {
+  const { store, updates } = makeStore([user({ isActive: false, role: "FINANCE" })]);
+  const result = await resolveBosbotSsoUser(payload(), store);
+
+  assert.equal(result, null);
+  assert.deepEqual(updates, []);
+});
+
+test("email lookup is trimmed and case-insensitive", async () => {
+  const { store, lookups } = makeStore([user()]);
+  const result = await resolveBosbotSsoUser(payload({ email: "  Staff@Jawani.ID " }), store);
+
+  assert.deepEqual(lookups, ["staff@jawani.id"]);
+  assert.ok(result && "id" in result);
+  assert.equal(result.email, "staff@jawani.id");
+  assert.equal(result.name, "Rina Lama");
+  assert.equal(result.role, "FINANCE");
 });

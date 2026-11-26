@@ -8,14 +8,16 @@ import {
   buildPublicRequestUrl,
   getRequestHostname,
   isBosbotDomain,
+  isBosbotSsoSessionStale,
   readBosbotCookieFromHeader,
-  resolveStokinRole,
+  readStokinAppRole,
   sanitizeCallbackPath,
   verifyBosbotSsoToken,
-  type BosbotSsoPayload,
 } from "./bosbot-sso";
 
 const SECRET = "test-bosbot-sso-secret-256-bit-value";
+const NOW = 1_700_000_000;
+const MAX_AGE = 30 * 86400 + 60;
 
 function toBase64Url(input: string | Uint8Array): string {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
@@ -43,107 +45,143 @@ async function signJwt(
   return `${header}.${body}.${toBase64Url(sig)}`;
 }
 
-test("verifyBosbotSsoToken returns ok with resolved stokin role", async () => {
-  const now = 1_700_000_000;
-  const token = await signJwt({
+function claims(extra: Record<string, unknown> = {}) {
+  return {
     sub: "hq-user-1",
     iss: BOSBOT_HQ_URL,
     email: "budi@jawani.id",
+    apps: ["stokin"],
+    iat: NOW,
+    exp: NOW + 3600,
+    ...extra,
+  };
+}
+
+test("verifyBosbotSsoToken accepts a valid token without a role field", async () => {
+  const token = await signJwt(claims({
     name: "Budi",
     role: "member",
     apps: ["gercep", "stokin"],
     app_roles: { stokin: "WAREHOUSE_STAFF" },
-    exp: now + 3600,
-  });
+    iat: NOW - 10,
+  }));
 
-  const res = await verifyBosbotSsoToken(token, SECRET, "stokin", now);
+  const res = await verifyBosbotSsoToken(token, SECRET, "stokin", NOW);
   assert.equal(res.status, "ok");
   if (res.status === "ok") {
     assert.equal(res.payload.email, "budi@jawani.id");
-    assert.equal(res.role, "WAREHOUSE_STAFF");
+    assert.equal("role" in res, false);
+    assert.equal(readStokinAppRole(res.payload), "WAREHOUSE_STAFF");
   }
+
+  const atSkew = await signJwt(claims({ iat: NOW + 60, exp: NOW + 120 }));
+  assert.equal((await verifyBosbotSsoToken(atSkew, SECRET, "stokin", NOW)).status, "ok");
+
+  const atMaxAge = await signJwt(claims({ iat: NOW, exp: NOW + MAX_AGE }));
+  assert.equal((await verifyBosbotSsoToken(atMaxAge, SECRET, "stokin", NOW)).status, "ok");
 });
 
 test("verifyBosbotSsoToken returns forbidden when stokin is not in apps", async () => {
-  const now = 1_700_000_000;
-  const token = await signJwt({
+  const token = await signJwt(claims({
     sub: "hq-user-2",
-    iss: BOSBOT_HQ_URL,
     email: "cs@jawani.id",
     role: "member",
     apps: ["gercep"],
     app_roles: { gercep: "cs" },
-    exp: now + 3600,
-  });
+  }));
 
-  const res = await verifyBosbotSsoToken(token, SECRET, "stokin", now);
+  const res = await verifyBosbotSsoToken(token, SECRET, "stokin", NOW);
   assert.equal(res.status, "forbidden");
 });
 
-test("verifyBosbotSsoToken rejects expired, wrong secret, wrong alg/iss, missing sub, and malformed tokens", async () => {
-  const now = 1_700_000_000;
-  const expired = await signJwt({
-    sub: "hq-user-3",
-    iss: BOSBOT_HQ_URL,
-    email: "a@jawani.id",
-    apps: ["stokin"],
-    exp: now - 10,
-  });
-  const wrongSecret = await signJwt(
-    {
-      sub: "hq-user-4",
-      iss: BOSBOT_HQ_URL,
-      email: "a@jawani.id",
-      apps: ["stokin"],
-      exp: now + 3600,
-    },
-    "other-secret"
-  );
-  const wrongAlg = await signJwt(
-    {
-      sub: "hq-user-5",
-      iss: BOSBOT_HQ_URL,
-      email: "a@jawani.id",
-      apps: ["stokin"],
-      exp: now + 3600,
-    },
-    SECRET,
-    "HS512"
-  );
-  const wrongIss = await signJwt({
-    sub: "hq-user-6",
-    iss: "https://evil.bosbot.id",
-    email: "a@jawani.id",
-    apps: ["stokin"],
-    exp: now + 3600,
-  });
-  const missingSub = await signJwt({
-    iss: BOSBOT_HQ_URL,
-    email: "a@jawani.id",
-    apps: ["stokin"],
-    exp: now + 3600,
-  });
+test("verifyBosbotSsoToken rejects expired, missing iat, future iat, and tokens older than 30 days", async () => {
+  const expired = await signJwt(claims({ exp: NOW - 10 }));
+  const expEqualsNow = await signJwt(claims({ iat: NOW - 30, exp: NOW }));
+  const missingIat = await signJwt(claims({ iat: undefined }));
+  const futureIat = await signJwt(claims({ iat: NOW + 61, exp: NOW + 120 }));
+  const tooOld = await signJwt(claims({
+    iat: NOW - (30 * 86400),
+    exp: NOW + 120,
+  }));
 
-  assert.deepEqual(await verifyBosbotSsoToken(expired, SECRET, "stokin", now), { status: "invalid" });
-  assert.deepEqual(await verifyBosbotSsoToken(wrongSecret, SECRET, "stokin", now), { status: "invalid" });
-  assert.deepEqual(await verifyBosbotSsoToken(wrongAlg, SECRET, "stokin", now), { status: "invalid" });
-  assert.deepEqual(await verifyBosbotSsoToken(wrongIss, SECRET, "stokin", now), { status: "invalid" });
-  assert.deepEqual(await verifyBosbotSsoToken(missingSub, SECRET, "stokin", now), { status: "invalid" });
-  assert.deepEqual(await verifyBosbotSsoToken("not.a.valid.jwt", SECRET, "stokin", now), { status: "invalid" });
-  assert.deepEqual(await verifyBosbotSsoToken(null, SECRET, "stokin", now), { status: "missing" });
-  assert.deepEqual(await verifyBosbotSsoToken(expired, null, "stokin", now), { status: "missing" });
+  assert.deepEqual(await verifyBosbotSsoToken(expired, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(expEqualsNow, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(missingIat, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(futureIat, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(tooOld, SECRET, "stokin", NOW), { status: "invalid" });
 });
 
-test("resolveStokinRole uses valid app_roles.stokin and safe fallback", () => {
-  const base: BosbotSsoPayload = { sub: "1", email: "x@jawani.id", exp: 9999999999 };
-  assert.equal(resolveStokinRole({ ...base, role: "member", app_roles: { stokin: "FINANCE" } }), "FINANCE");
-  assert.equal(resolveStokinRole({ ...base, role: "admin", app_roles: { stokin: "INVALID" } }), "OWNER");
-  assert.equal(resolveStokinRole({ ...base, role: "member", app_roles: { stokin: "INVALID" } }), "STOCK_VIEWER");
-  assert.equal(resolveStokinRole({ ...base, role: "admin" }), "OWNER");
-  assert.equal(resolveStokinRole({ ...base, role: "member" }), "STOCK_VIEWER");
+test("verifyBosbotSsoToken rejects wrong alg, alg none, wrong iss, wrong secret, and oversized tokens", async () => {
+  const wrongSecret = await signJwt(claims(), "other-secret");
+  const wrongAlg = await signJwt(claims(), SECRET, "HS512");
+  const header = toBase64Url(JSON.stringify({ alg: "none", typ: "JWT" }));
+  const body = toBase64Url(JSON.stringify(claims()));
+  const algNone = `${header}.${body}.`;
+  const wrongIss = await signJwt(claims({ iss: "https://evil.bosbot.id" }));
+  const missingSub = await signJwt(claims({ sub: undefined }));
+
+  assert.deepEqual(await verifyBosbotSsoToken(wrongSecret, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(wrongAlg, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(algNone, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(wrongIss, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(missingSub, SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken("a".repeat(4097), SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken("not.a.valid.jwt", SECRET, "stokin", NOW), { status: "invalid" });
+  assert.deepEqual(await verifyBosbotSsoToken(null, SECRET, "stokin", NOW), { status: "missing" });
+  assert.deepEqual(await verifyBosbotSsoToken(await signJwt(claims()), null, "stokin", NOW), { status: "missing" });
 });
 
-test("cookie parsing, forwarded host/proto, redirect URL, and callback path sanitization", () => {
+test("readStokinAppRole only accepts a StockPilot role and does not fall back", () => {
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "FINANCE" } }), "FINANCE");
+  assert.equal(readStokinAppRole({ app_roles: { stokin: " STOCK_VIEWER " } }), "STOCK_VIEWER");
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "" } }), null);
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "INVALID" } }), null);
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "owner" } }), null);
+  assert.equal(readStokinAppRole({}), null);
+});
+
+test("proxy treats email, sub, or role changes as a stale session", () => {
+  const current = {
+    ssoEmail: "budi@jawani.id",
+    ssoSub: "hq-1",
+    ssoRole: "FINANCE",
+    sessionEmail: "budi@jawani.id",
+    sessionSub: "hq-1",
+    sessionRole: "FINANCE",
+    sessionWarehouseId: "wh-1",
+  };
+
+  assert.equal(isBosbotSsoSessionStale(current), false);
+  assert.equal(isBosbotSsoSessionStale({ ...current, sessionEmail: " Budi@Jawani.id " }), false);
+  assert.equal(isBosbotSsoSessionStale({ ...current, sessionEmail: "lain@jawani.id" }), true);
+  assert.equal(isBosbotSsoSessionStale({ ...current, sessionSub: "hq-2" }), true);
+  assert.equal(isBosbotSsoSessionStale({ ...current, sessionSub: null }), false);
+  assert.equal(isBosbotSsoSessionStale({ ...current, sessionRole: "OWNER" }), true);
+  assert.equal(isBosbotSsoSessionStale({ ...current, ssoRole: null }), true);
+  assert.equal(isBosbotSsoSessionStale({
+    ...current,
+    ssoRole: "WAREHOUSE_STAFF",
+    sessionRole: "WAREHOUSE_STAFF",
+    sessionWarehouseId: null,
+  }), true);
+  assert.equal(isBosbotSsoSessionStale({
+    ...current,
+    ssoRole: "WAREHOUSE_STAFF",
+    sessionRole: "WAREHOUSE_STAFF",
+    sessionWarehouseId: "wh-kediri",
+  }), false);
+  assert.equal(isBosbotSsoSessionStale({
+    ssoEmail: null,
+    ssoSub: null,
+    ssoRole: null,
+    sessionEmail: "budi@jawani.id",
+    sessionSub: null,
+    sessionRole: "OWNER",
+    sessionWarehouseId: null,
+  }), false);
+});
+
+test("cookie parsing, host precedence, redirect URL, and callback path sanitization", () => {
   assert.equal(readBosbotCookieFromHeader(`foo=1; ${BOSBOT_SSO_COOKIE}=abc.def.ghi; bar=2`), "abc.def.ghi");
   assert.equal(readBosbotCookieFromHeader("foo=1; bar=2"), null);
 
@@ -152,15 +190,22 @@ test("cookie parsing, forwarded host/proto, redirect URL, and callback path sani
   assert.equal(isBosbotDomain("localhost"), false);
   assert.equal(isBosbotDomain("evilbosbot.id"), false);
 
+  const hostWins = new Headers({
+    host: "stokin.bosbot.id",
+    "x-forwarded-host": "evil.example",
+    "x-forwarded-proto": "https",
+  });
+  assert.equal(getRequestHostname(hostWins, "localhost"), "stokin.bosbot.id");
+  assert.equal(
+    buildPublicRequestUrl(hostWins, "localhost", "/inventory?wh=1"),
+    "https://stokin.bosbot.id/inventory?wh=1"
+  );
+
   const proxyHeaders = new Headers({
     "x-forwarded-host": "stokin.bosbot.id:443, internal.local",
     "x-forwarded-proto": "https",
   });
   assert.equal(getRequestHostname(proxyHeaders, "localhost"), "stokin.bosbot.id");
-  assert.equal(
-    buildPublicRequestUrl(proxyHeaders, "localhost", "/inventory?wh=1"),
-    "https://stokin.bosbot.id/inventory?wh=1"
-  );
 
   assert.match(buildClearBosbotCookieHeader("stokin.bosbot.id"), /Domain=\.bosbot\.id/);
   assert.doesNotMatch(buildClearBosbotCookieHeader("localhost"), /Domain=/);

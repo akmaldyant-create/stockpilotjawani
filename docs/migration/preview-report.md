@@ -4,7 +4,19 @@ Target: `https://stockpilot-preview.jawanimendunia.workers.dev`, version **66a71
 
 Bukti mentah ada di `/workspace/rtl5/s5p2/` (NOTES.md, m1-results.json, m2.log, m3.log, m4-*.log, o1-results.json, o1-db.json). Tidak ada secret di file mana pun.
 
-**Ringkasan: 32 lulus, 1 gagal (H2), 2 parsial (F1, O1), 3 tidak dijalankan (A2, C2, M2). Total 38 baris.** Ada 2 bug. BUG-1 memblokir S6.
+**Ringkasan setelah putaran 3: 33 lulus, 0 gagal, 5 parsial (F1, O1, A2, C2, M2), 0 tidak dijalankan. Total 38 baris.** BUG-1 dan BUG-2 tidak muncul lagi di preview dari PR #55. Ada bug baru: BUG-3 (latency halaman ISR karena bucket R2 di ENAM sementara worker di SIN).
+
+### Putaran 3 — preview dari PR #55 (15:50–16:03 WIB)
+
+Preview version **fe925f59-2760-4eb8-ad1c-4569eb413d16** (head #55 `36c5711`, placement `aws:ap-southeast-1`, crons `[]`, tracing off; #55 belum merge). Dikonfirmasi read-only dengan `wrangler deployments list` (aktif 100%, dibuat 15:49 WIB). Header respons: `cf-placement: remote-SIN`. Uji 15:50–16:03 WIB. Tidak ada deploy, push, perubahan secret, atau tulis ke prod. Store Scalev seed tidak dinyalakan (lihat L5).
+
+| Gate merge Riz | Hasil | Angka |
+| --- | --- | --- |
+| H2 lulus | **Lulus** | receive 200 dalam 1.219 ms; siklus baru create 1.654 ms + receive 1.065 ms |
+| 0× 1101 saat load | **Lulus** | 3 run c=20 (200+200+400 request, 40% di-abort setelah byte pertama/tengah stream) + 3×40 follow-up: semua 200, 0× 1101, 0× 5xx. Tail: 0 exception |
+| DB p50/p95 ≤1,5× Vercel | **Belum bisa dipastikan** | Preview dengan login p50 423–614 / p95 613–1.028 ms. Tidak ada baseline Vercel dengan login (S0 tanpa creds; login ke prod tidak dilakukan). Batas bawah Vercel (proxy saja, tanpa DB) p50 263–290 / p95 275–352 → rasio terhadap batas bawah 1,6–2,3× (p50). `/login` 4,8× lebih lambat (BUG-3) |
+| Cron L5 tidak hilang | **Lulus** | 6/6 percobaan: cron saat manual RUNNING → 202 dan QUEUED (terlihat langsung lewat poll: QUEUED → RUNNING → SUCCEEDED); cron kedua → jobId sama; 0× 500 |
+| A2/C2/M2 tercakup | **Parsial** | Sisi HTTP sudah; sisanya perlu browser (daftar di bawah) | BUG-1 memblokir S6.
 
 **Putaran 2 (15:02–15:16 WIB, worker v775362f5, hanya secret yang berubah, bundle sama):** Riz memulihkan kredensial preview di luar `/tmp`. Yang dijalankan: G1 via bearer, kasus overlap cron Scalev, verifikasi ulang A3/L1/L2 dengan token baru, dan backfill RTS. `wrangler tail` tidak dijalankan di putaran ini karena wrangler di box belum terautentikasi. Latency dengan login tidak diulang (menunggu redeploy fix BUG-1/BUG-2). Hang 1101 di putaran ini: 0 dari semua request (`s5p2/hangstats.log`).
 
@@ -17,14 +29,14 @@ Catatan lingkungan:
 | ID | Skenario | Hasil | Bukti |
 | --- | --- | --- | --- |
 | A1 | Login benar, password salah, dan akun nonaktif | Lulus | Password benar → 200 + sesi OWNER. Password salah → 401. `nonaktif@uji.invalid` → 401. Catatan (perilaku lama): email huruf besar → 401, karena `lib/auth.ts:82` mencocokkan email persis. |
-| A2 | Bosbot SSO | Tidak dijalankan | `BOSBOT_SSO_SECRET` tidak ada di secret preview. SSO juga hanya dipaksa di domain bosbot. Perlu uji browser dengan setup Bosbot. |
+| A2 | Bosbot SSO | Parsial (HTTP) | Putaran 3: `GET /api/auth/bosbot-sso` di preview dan prod → 200 `{enabled:false,status:"disabled"}`. Cookie palsu tetap `disabled`. `DELETE` → 200 dan `Set-Cookie: bosbot_sso=…; Max-Age=0` (HttpOnly, Secure, SameSite=Lax). `wrangler secret list` (nama saja) mengonfirmasi `BOSBOT_SSO_SECRET` tidak ada di preview, dan SSO hanya dipaksa di domain bosbot. Alur SSO penuh tetap perlu browser + domain bosbot + secret. |
 | A3 | Proteksi halaman `307` dan API `401` tanpa sesi | Lulus | 8 halaman → 307 `/login?callbackUrl=…`. 10 API GET dan 5 API POST/DELETE → 401. Diulang 15:04 WIB di v775362f5: 4 halaman → 307, 4 API GET + POST packing-scan → 401 (`s5p2/g1-tok.txt`). |
 | A5 | Role dan cakupan gudang | Lulus (ada catatan) | Daftar packing, lookup, dan retur staf terbatas ke gudangnya. Lookup resi gudang B oleh staf-a → 409 "Pesanan ini untuk gudang…". penonton → 403 pada POST packing-scan dan users. staf-a → 403 pada users. Catatan (kode lama): `/api/inventory` untuk WAREHOUSE_STAFF mengembalikan semua gudang (40 baris), karena route tidak memakai scopedWarehouseId. |
 | B1 | Packing-scan resi valid | Lulus | UJI-PACK-002 → 200. Stok SKU-02@A 12→11 (dicek SQL di branch). Scan kedua → 409. |
 | B2 | Packing-scan resi dobel atau tidak dikenal | Lulus | Tidak dikenal → 404. Sudah discan → 409. Stok 0 (SKU-01@A) → 409 "Stok kurang". Resi kosong → 400. |
 | B3 | Riwayat packing | Lulus | Daftar SCANNED (002, 004). Filter tanggal depan → 0. Endpoint stats OK. |
 | C1 | Retur scan dari PendingReturn | Lulus | UJI-RESI-001 → 201. SKU-01@A 0→1. ReturnLog dibuat. Simpan kedua → 409. |
-| C2 | Lookup retur live, tanpa simpan | Tidak dijalankan | Perlu resi Mengantar arsip asli yang tidak ada di PendingReturn. Seed tidak menyediakannya. |
+| C2 | Lookup retur live, tanpa simpan | Parsial (HTTP) | Putaran 3: resi fiktif yang tidak ada di DB (`UJILIVE0000000001`, `JX0000000000UJI`) masuk jalur live Mengantar → 404 "Resi tidak ditemukan" dalam ~0,9 dtk (owner dan staf-a), tanpa 500/1101 dan tanpa URL Mengantar di tail. Jalur sukses (resi RTS asli → PendingReturn baru) belum diuji karena butuh resi arsip Mengantar asli. |
 | C3 | Retur case dan escape (`%`, `_`, huruf kecil) | Lulus | Lookup huruf kecil dan besar menemukan baris yang benar. `UJI%100_RESI` literal ditemukan. `UJI%` dan `UJI_RESI_001` → 404 (tidak ada wildcard). |
 | C4 | Riwayat retur dan export | Lulus (API) | Owner melihat total 5. staf-b terbatas, total 2. Stats OK. Unduhan export CSV perlu browser. |
 | D1 | Sync RTS cursor penuh | Lulus | Job `c0b3d483c1f474168ff22a6e9` RTS_SYNC MANUAL incremental, 13:54:18→14:02:22 WIB (8m04s), SUCCEEDED. Rincian di bagian RTS load test. |
@@ -38,7 +50,7 @@ Catatan lingkungan:
 | G1 | Cron manual | Lulus | Via `Authorization: Bearer <CRON_SECRET>` (15:04 WIB), ketiganya → 202 dan job `trigger=CRON` SUCCEEDED: pickup `c6b799d417dce678891822233` (15:04:25→15:04:48, fetched 332, upserted 0, skippedNoWarehouse 332). Scalev tanpa `date` `c91cff8d649a066404a0480be` (wibDate 2026-11-25, 6 dtk, apiRequests 0 karena toko seed off). RTS `c7436849b1bd8450c40006689` (15:04:33→15:12:26, 7m53s, 184 halaman, fetched 18.345, created 0, deleted 0, scratch 0 setelahnya). Sebelumnya jalur sesi (MANUAL) juga SUCCEEDED. |
 | G2 | Cron tanpa bearer `401` | Lulus | 3 endpoint cron GET, masing-masing tanpa bearer dan dengan bearer salah: 6× 401 dalam 13–82 ms. |
 | H1 | Stok | Lulus | Paginasi total 40 / 8 halaman. Filter gudang dan pencarian OK. |
-| H2 | Transfer stok | **Gagal** | Create → 201 (TRF-20261126-001, SKU-03@A 13→11). Guard 403 OK. Receive → 500 "Gagal memproses transfer" dua kali (14:4x WIB). Tail: Prisma "Transaction API error: Transaction not found". Rollback bersih: B tetap 14 dan transfer tetap IN_TRANSIT. Lihat BUG-2. |
+| H2 | Transfer stok | Lulus (putaran 3) | v fe925f59, 15:53 WIB: receive TRF-20261126-001 oleh staf-b → 200 dalam 1.219 ms (RECEIVED). Receive ulang → 400 "Transfer ini sudah tidak dalam perjalanan". Siklus baru: create TRF-20261126-002 (SKU-03 ×1, staf-a) → 201 dalam 1.654 ms, receive → 200 dalam 1.065 ms. Perubahan data branch (SQL): SKU-03 A 11→10, B 14→17, kedua transfer RECEIVED. Putaran 1–2 di v66a71d32: receive 500 (BUG-2). |
 | H3 | Stock opname | Lulus | SO gudang B dibuat dan diselesaikan, adjustedCount 1 (SKU-05@B 16→15). Setelah itu terkunci (409). |
 | H4 | Movements / mutasi | Lulus | Keduanya → 200. |
 | I1 | PO dan lampiran | Lulus | PO-20261126-001 dibuat. Upload bukti PNG → 200, txt ditolak 400, signed URL → 200. PAID lalu RECEIVED: 4 baik, 1 rusak. SKU-04@A 14→18. |
@@ -49,11 +61,11 @@ Catatan lingkungan:
 | K2 | Dashboard | Lulus | 24 halaman owner → 200 (p50 1,7 dtk). staf-a `/settings/users` → 307 `/packing-scan`. sales, rop, dan sidebar-alerts → 200. |
 | L1 | Token JDM | Lulus | Token readonly: sku-catalog → 200 (total 20), sku-search → 200. Token yang sama di `/api/inventory` dan POST products → 401. Diulang dengan token baru (15:05 WIB): hasil sama; token salah → 401. |
 | L2 | Integrasi JDM | Lulus | provisioning tanpa token → 401. Write token dengan body invalid → 400 (lolos proxy, ditolak validasi). Write token di GET products → 401. Mode preview `dry-run`. Diulang dengan write token baru (15:05 WIB): 401/400/401. |
-| M1 | Aset PWA | Lulus (ada beda perilaku) | manifest, icon-192/512, apple-touch-icon, favicon, logo.svg, apple-icon, icon.svg → 200. Beda: tanpa sesi, `/manifest.json` di prod → 307 ke login, di preview → 200, karena binding assets dilayani sebelum proxy. `StockPilot-Design-System.pdf` → 307 tanpa sesi di kedua sisi; ada tidaknya di build preview belum diverifikasi. |
-| M2 | Tampilan mobile | Tidak dijalankan | Perlu browser/perangkat. |
-| N1 | Log tanpa secret | Lulus (cakupan terbatas) | `wrangler tail --env preview` berjalan sepanjang uji sampai box reboot 14:53 WIB. Pindai ringkasan: 852 event, 0 nilai secret, 0 URL Mengantar. Log error hanya Prisma "Transaction not found" (create/update transfer). Event exception = hang 1101 (BUG-1). Log mentah hilang karena reboot. Tidak dipastikan apakah event Workflow ikut tertangkap tail. |
+| M1 | Aset PWA | Lulus | Ikon 200 (putaran 1). Putaran 3 (fix #55): `/manifest.json` tanpa sesi → 307 `/login?callbackUrl=%2Fmanifest.json`, sama dengan prod. Catatan perilaku lama (kode proxy sama dengan prod): dengan sesi, `/manifest.json` dan `/StockPilot-Design-System.pdf` → 307 ke beranda role (`/dashboard` atau `/packing-scan`) karena `canAccessPath` di `src/proxy.ts`. Manifest PWA tidak terjangkau untuk siapa pun; perlu dicek install PWA di browser. |
+| M2 | Tampilan mobile | Parsial (HTTP) | Putaran 3, UA iPhone: `/login`, `/packing-scan`, dan `/packing-scan/retur` → 200 dengan `viewport=width=device-width, initial-scale=1`, link manifest, apple-touch-icon, dan theme-color #0F172A. staf-a `/dashboard` dan `/inventory` → 307 `/packing-scan`. Layout, kamera scan, dan install PWA perlu perangkat/browser. |
+| N1 | Log tanpa secret | Lulus | Putaran 1: 852 event, 0 secret, 0 URL Mengantar. Putaran 3: `wrangler tail` disaring langsung ke penghitung (log mentah tidak disimpan, `s5p2/tail-r3-summary.json`): 1.313 event, semua outcome `ok`, 0 exception, 0 log error/warn, 0 nilai secret, 0 URL Mengantar (termasuk saat lookup live C2 dan cron). |
 | N2 | 404 dan halaman error | Lulus (ada catatan) | Halaman tak dikenal (login) → 307 `/dashboard`; tanpa sesi → 307 login, sama dengan prod. API tak dikenal → 403 (login) / 401 (tanpa sesi, sama dengan prod). PO id salah → 404. Catatan (kode lama): JSON invalid ke packing-scan → 500 berisi pesan parser. |
-| O1 | Latency | Parsial | Lihat bagian Latency. Request tanpa DB di preview jauh lebih cepat dari Vercel. Request dengan DB di preview p50 2,4 dtk / p95 7,3 dtk, belum layak. |
+| O1 | Latency | Parsial | Putaran 3: DB dengan login p50 423–614 ms / p95 613–1.028 ms (sebelumnya p50 2.442 / p95 7.300). Belum ada baseline Vercel dengan login, jadi gate ≤1,5× belum bisa dipastikan. `/login` (halaman ISR dari R2) regresi: p50 1.311 ms vs Vercel 274 ms (BUG-3). Lihat bagian Latency. |
 
 ## RTS load test
 
@@ -69,11 +81,43 @@ Catatan lingkungan:
 | --- | --- | --- |
 | G1 trigger cron manual di preview | Lulus | Bearer CRON_SECRET baru (15:04 WIB): pickup, Scalev, dan RTS → 202, job `trigger=CRON`, semuanya SUCCEEDED (detail di baris G1 matrix). Jalur sesi (MANUAL) juga SUCCEEDED. |
 | G2 request tanpa bearer ditolak `401` | Lulus | 6× 401 (3 endpoint × tanpa bearer / bearer salah). |
-| Cron Scalev tidak hilang saat job tanggal lain masih berjalan | Tidak terbukti, ada temuan | 3 percobaan 15:02–15:04 WIB (`s5p2/g1-l5*.log/json`). Status QUEUED tidak pernah teramati: dengan toko seed off, job Scalev hanya ~5 dtk, sedangkan tiap request butuh ~4–5 dtk. Jadi uji ini kurang bermakna di seed sekarang. (1) Manual 11-23 lalu cron 11-22: job cron dibuat setelah manual selesai; cron kedua → jobId sama. (2) Cron 11-20 dikirim 1,5 dtk setelah manual 11-21, saat manual masih RUNNING → **500 "Transaction API error: Transaction not found"** (BUG-2 di transaksi `beginScalevJob`). Cron itu hilang; cron berikutnya baru jalan setelah manual selesai. (3) Cron 11-18 menang balapan (RUNNING), manual 11-19 → 409 busy (benar). Cron kedua tanggal sama → job baru `c8d3bd49…` dengan startedAt 15:03:56,515, sebelum job pertama selesai (15:03:58,288). Kemungkinan `now` diambil sebelum menunggu lock, jadi belum tentu dua job jalan bersamaan; perlu dicek di PR fix. |
+| Cron Scalev tidak hilang saat job tanggal lain masih berjalan | **Lulus (putaran 3)** | v fe925f59, 15:59–16:01 WIB (`s5p2/r3-l5-*.json`, `r3-l5-poll*.json`). 5 percobaan manual (tanggal X) lalu cron bearer (tanggal Y) 1–2,5 dtk kemudian: semua 202. startedAt job cron = finishedAt manual +16–527 ms, artinya antri lalu dipromosikan. Cron kedua tanggal sama → jobId sama. Percobaan ke-6 dengan poll: manual RUNNING + cron **QUEUED** → manual SUCCEEDED → cron RUNNING → SUCCEEDED. 0× 500. Sync store seed tidak dinyalakan karena akan memanggil API Scalev asli dengan `SCALEV_API_KEY` dari prod; job tetap cukup lama (~1,5–4 dtk) untuk overlap. Putaran 2 di v775362f5 (lama, tidak terbukti): 3 percobaan 15:02–15:04 WIB (`s5p2/g1-l5*.log/json`). Status QUEUED tidak pernah teramati: dengan toko seed off, job Scalev hanya ~5 dtk, sedangkan tiap request butuh ~4–5 dtk. Jadi uji ini kurang bermakna di seed sekarang. (1) Manual 11-23 lalu cron 11-22: job cron dibuat setelah manual selesai; cron kedua → jobId sama. (2) Cron 11-20 dikirim 1,5 dtk setelah manual 11-21, saat manual masih RUNNING → **500 "Transaction API error: Transaction not found"** (BUG-2 di transaksi `beginScalevJob`). Cron itu hilang; cron berikutnya baru jalan setelah manual selesai. (3) Cron 11-18 menang balapan (RUNNING), manual 11-19 → 409 busy (benar). Cron kedua tanggal sama → job baru `c8d3bd49…` dengan startedAt 15:03:56,515, sebelum job pertama selesai (15:03:58,288). Kemungkinan `now` diambil sebelum menunggu lock, jadi belum tentu dua job jalan bersamaan; perlu dicek di PR fix. |
 
 `triggers.crons` tetap `[]`. Tidak ada cron yang ditambahkan.
 
 ## Latency
+
+### Putaran 3 (v fe925f59, placement SIN, 15:54–15:58 WIB)
+
+Metode sama dengan O1 putaran 1 (`s5p2/r3.mjs lat`, N=30, sekuensial, preview dan prod diselang-seling untuk set tanpa sesi; set dengan sesi dijeda 300 ms). Prod hanya GET read-only tanpa sesi. Box keluar dari AS, jadi kedua sisi kini menanggung RTT ke Asia (~260 ms). Detail di `s5p2/r3-lat.json`.
+
+| Endpoint (tanpa sesi) | Preview p50 / p95 / max | Prod Vercel p50 / p95 / max | Rasio p50 |
+| --- | --- | --- | --- |
+| `/login` (ISR HIT) | 1.311 / 2.590 / 7.793 | 274 / 814 / 1.058 | **4,8× (BUG-3)** |
+| `/dashboard` (307) | 265 / 292 / 308 | 264 / 294 / 298 | 1,0× |
+| `/api/inventory` (401) | 258 / 273 / 275 | 266 / 279 / 293 | 1,0× |
+| `/api/auth/csrf` | 282 / 750 / 780 | 290 / 352 / 378 | 1,0× (p95 2,1×) |
+| `/manifest.json` (307) | 257 / 285 / 300 | 268 / 321 / 327 | 1,0× |
+| `/api/mengantar/returns/sync` (401) | 262 / 277 / 281 | 263 / 275 / 282 | 1,0× |
+
+| Dengan sesi (DB), hanya preview | n | p50 | p95 | max | Putaran 1 |
+| --- | --- | --- | --- | --- | --- |
+| `/api/warehouses` | 30 | 423 | 613 | 752 | — (sesi hilang saat reboot) |
+| `/api/inventory?page=1&limit=20` | 30 | 614 | 698 | 706 | — |
+| 24 halaman owner (K2) | 24 | 558 | 1.028 | 1.097 | p50 1.701 / p95 2.325 |
+| 8 API campuran ×5 | 40 | 600 | 911 | 1.054 | gabungan matrix p50 2.442 / p95 7.300 |
+
+Semua 200, 0 hang. Tidak ada baseline Vercel dengan login: S0 jalan tanpa creds, dan login ke prod tidak dilakukan sesuai aturan. Gate ≤1,5× **belum bisa dipastikan**. Pembanding terdekat adalah batas bawah Vercel (proxy saja, tanpa DB) p50 263–290 ms: preview DB p50 423–614 ms = 1,6–2,3× batas bawah itu. Vercel dengan login pasti di atas batas bawah, jadi rasio sebenarnya lebih kecil, tapi belum terukur. Usul: ukur p50/p95 Vercel dengan login (mis. akun uji di prod atau DevTools oleh bos) sebelum S6, atau putuskan gate dengan angka ini.
+
+Load + abort (`s5p2/r3-load-{1,2,3}.json`, 15:58–16:00 WIB, c=20, 8 path DB: `/dashboard`, `/api/inventory`, `/api/warehouses`, `/api/returns`, `/inventory`, `/api/sidebar-alerts`, `/api/purchase-orders`, `/packing-scan`):
+
+| Run | Request | Abort byte pertama / tengah | 1101 | 5xx lain | Full read p50 / p95 / max | Follow-up 40 req: err, p50 / p95 / max |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 200 (8,1 dtk) | 40 / 40 | 0 | 0 | 573 / 1.171 / 2.167 | 0, 457 / 873 / 929 |
+| 2 | 200 (8,4 dtk) | 40 / 40 | 0 | 0 | 552 / 1.795 / 2.379 | 0, 534 / 888 / 1.156 |
+| 3 | 400 (14,5 dtk) | 80 / 80 | 0 | 0 | 548 / 1.425 / 2.613 | 0, 490 / 889 / 1.114 |
+
+### Putaran 1 (v66a71d32, tanpa placement)
 
 Diukur dari box (egress CF IAD saat O1, CMH saat matrix). Prod dilihat lewat edge Vercel syd1. Prod hanya menerima GET read-only tanpa sesi, N sama (30 per endpoint). Detail di `s5p2/o1-results.json` dan `s5p2/o1-db.json`.
 
@@ -101,7 +145,16 @@ Request dengan sesi ke prod sengaja tidak diukur (tidak memakai akun prod). Peny
 
 ## Bug ditemukan
 
-Belum diperbaiki (sesuai brief: dicatat untuk PR kecil terpisah).
+Status setelah putaran 3: BUG-1 dan BUG-2 tidak muncul lagi di preview dari PR #55 (`36c5711`). Hasilnya: 0× 1101 dari ~1.300 request termasuk 320 abort, H2 lulus, cron L5 tidak 500. BUG-3 baru.
+
+**BUG-3 (baru, putaran 3): halaman ISR/statis lambat setelah placement SIN karena bucket R2 incremental cache ada di ENAM.**
+- Repro: `curl /login` di preview berulang. Header `x-nextjs-cache: HIT`, `cf-placement: remote-SIN`, TTFB 0,88–2,0 dtk. N=30: p50 1.311 / p95 2.590 / max 7.793 ms, vs Vercel 274 / 814 dan vs preview putaran 1 (tanpa placement) 112 / 225.
+- Bukti: `wrangler r2 bucket info` (read-only): `stockpilot-inc-cache-preview` location **ENAM**, `stockpilot-inc-cache-production` juga **ENAM**. Worker kini jalan di SIN, jadi tiap baca cache R2 (dan mungkin DO tag cache/queue yang dibuat di AS) menyeberang Pasifik. Halaman dinamis dengan DB tidak kena (p50 ~0,4–0,6 dtk).
+- Dugaan file: `wrangler.jsonc` (placement + binding R2 `NEXT_INC_CACHE_R2_BUCKET`) dan `open-next.config.ts` (`r2IncrementalCache`, `doShardedTagCache`, `doQueue`).
+- Saran (belum dikerjakan): bucket R2 baru dengan location hint APAC (preview dan production, sebelum S6), atau bungkus dengan regional cache OpenNext (`withRegionalCache`). Butuh resource Cloudflare baru, jadi perlu keputusan Riz.
+- Dampak ke user Indonesia: halaman statis seperti `/login` kemungkinan ~1 dtk lebih lambat dari Vercel.
+
+Catatan putaran 1–2 (BUG-1/BUG-2 dicatat sebelum fix):
 
 **BUG-1 (blocker S6): request dengan DB intermiten atau berkepanjangan → 500 Cloudflare 1101 "Worker's code had hung".**
 - Repro: kirim beberapa request berurutan dengan sesi, misalnya `/api/warehouses` atau `/api/inventory`, atau login.
@@ -121,55 +174,38 @@ Belum diperbaiki (sesuai brief: dicatat untuk PR kecil terpisah).
 - Login email case-sensitive (A1).
 - `/api/inventory` tidak memakai scope gudang untuk staf (A5).
 - JSON invalid ke packing-scan → 500 berisi pesan parser (N2).
-- `/manifest.json` tanpa sesi → 200 di preview, 307 di prod (M1); beda perilaku yang tidak berbahaya.
+- `/manifest.json` tanpa sesi → 200 di preview, 307 di prod (M1). Sudah disamakan di #55 (putaran 3: 307).
+- Dengan sesi, `/manifest.json` dan `/StockPilot-Design-System.pdf` → 307 ke beranda role karena `canAccessPath` di `src/proxy.ts` (kode sama dengan prod). Manifest PWA tidak terjangkau; cek install PWA di browser.
 
 ## Sisa risiko
 
-- BUG-1 dan BUG-2 harus beres, dan latency dengan DB harus diukur ulang dengan placement dekat Singapura, sebelum cutover S6.
-- Cron Scalev saat tumpang tindih belum terbukti mengantri (QUEUED tidak teramati; satu percobaan malah 500 karena BUG-2). Perlu diuji ulang setelah fix BUG-2, idealnya dengan toko seed sync ON supaya job lebih lama.
+- BUG-1 dan BUG-2 lolos uji di preview #55, tapi #55 belum merge. Production worker belum diuji dengan fix ini.
+- BUG-3: bucket R2 (preview dan production) di ENAM, worker di SIN. Halaman ISR ~1 dtk lebih lambat. Perlu keputusan sebelum S6.
+- Gate latency DB ≤1,5× belum bisa dipastikan tanpa baseline Vercel dengan login.
+- Cron Scalev overlap sudah lulus di putaran 3 (QUEUED teramati), tapi dengan toko seed off (job 1,5–4 dtk, 0 request API Scalev). Durasi job Scalev asli belum diuji di Workers.
 - F1 tidak memanggil API Scalev sungguhan (toko seed off).
 - E2 hanya membuktikan dry-run dipaksa. Jalur payload/kirim nyata tidak tercapai, dan memang sengaja tidak dikirim.
 - Backfill RTS sudah jalan (62 halaman, 2m22s), tapi kesetaraan delete dengan Vercel belum dibandingkan. Auto-delete preview mati.
-- N1 hanya mencakup event fetch yang tertangkap tail sampai 14:53 WIB. Putaran 2 tidak di-tail (wrangler belum terautentikasi).
+- N1: putaran 1 (sampai 14:53 WIB) dan putaran 3 (15:50–16:03 WIB) di-tail; putaran 2 tidak. Tail Cloudflare bisa melewatkan event saat volume tinggi (1.313 event tercatat dari ~1.500 request putaran 3).
 - `INPUT_MENGANTAR_SEND_ENABLED="1"` dan `STOCKPILOT_JDM_WRITE_MODE=live` produksi wajib dikonfirmasi saat S6. Preview `"0"` dan `dry-run`.
 - Seed adalah data dummy (2 gudang). Angka skip RTS besar karena itu.
-- Data uji tersisa di DB branch: transfer TRF-20261126-001 IN_TRANSIT, PO-20261126-001, SO gudang B, produk UJI-SKU-91/93, ReturnLog UJI-RESI-001, job sync.
-- Ada 6 objek R2 yatim di `stockpilot-inc-cache-preview/incremental-cache/Vot_RfdXKyx_dA1AvcuSN/`, dari deploy saya yang terputus. Tidak dipakai dan aman dihapus.
+- Data uji tersisa di DB branch: transfer TRF-20261126-001 dan -002 RECEIVED (SKU-03 A 10, B 17), ±16 job SCALEV_SYNC uji, PO-20261126-001, SO gudang B, produk UJI-SKU-91/93, ReturnLog UJI-RESI-001, job sync.
+- 6 objek R2 yatim dari deploy saya yang terputus sudah dihapus Riz.
 
 ## Checklist uji preview
 
-- [x] Matrix A1–O1: 32 lulus, 1 gagal, 2 parsial, 3 tidak dijalankan
+- [x] Matrix A1–O1: 33 lulus, 0 gagal, 5 parsial (F1, O1, A2, C2, M2)
 - [x] Load test RTS: cursor penuh (2×), backfill, dan dobel klik lulus; kesetaraan delete vs Vercel belum
-- [~] Cron manual: G1 bearer dan G2 lulus; overlap cron Scalev belum terbukti (BUG-2)
-- [~] Latency p50/p95 dibanding baseline Vercel: tanpa DB lebih cepat; dengan DB gagal (BUG-1/2, placement)
+- [x] Cron manual: G1 bearer, G2, dan overlap cron Scalev (QUEUED) lulus
+- [~] Latency p50/p95: DB p50 423–614 ms (gate ≤1,5× belum bisa dipastikan, tidak ada baseline Vercel login); `/login` 4,8× lebih lambat (BUG-3); load c=20 dengan abort 0× 1101
 
 ### Masih perlu cek browser
 
 - A2 SSO Bosbot (desktop dan mobile, perlu BOSBOT_SSO_SECRET dan domain bosbot)
 - M2 tampilan mobile dan scan kamera (packing dan retur)
-- Install PWA
+- Install PWA (manifest dengan sesi 307 ke beranda, perilaku lama)
 - C4 unduh export CSV retur
+- C2 jalur sukses dengan resi RTS Mengantar asli (atau via HTTP kalau ada resi asli)
 - J1 parsing XLSX/CSV di klien
 - D3 progres sync di UI setelah tab ditutup dan dibuka lagi
 - Screenshot UI halaman utama
-
-## Perbaikan di PR ini
-
-Catatan uji di atas tidak diubah. Perbaikan kodenya masuk PR ini. Uji ulang di preview belum dijalankan (pending uji preview oleh tim).
-
-**BUG-1.** Klien database sekarang satu per request. Tidak ada pool atau penghitung bersama di `globalThis`. Klien ditutup lewat `waitUntil` setelah body selesai, saat handler melempar, dan saat request dibatalkan (termasuk stream yang di-cancel). Workflow dan cron tetap membuat klien sendiri dan menutupnya. Penyebab yang ketemu di kode: `singleton()` menyimpan PrismaClient di `globalThis.__spDb`, pool HTTP dikumpulkan di `__spHttpPools`, dan `__spInflight` hanya turun di `finishWorkerRequest`. Request yang dibatalkan tidak sampai ke jalur itu, jadi koneksi request lain tetap dipegang. Uji ulang beban dan 0 error 1101: pending uji preview oleh tim.
-
-**BUG-2.** `placement` di top-level, preview, dan production: `{ "region": "aws:ap-southeast-1" }`. Wrangler 4.168 menerima field `region` tanpa `mode` (format targeted). Smart placement tidak dipakai: ia butuh trafik untuk belajar dan kurang deterministik. Di jalur Workers saja, transaksi interaktif memakai `maxWait` 3000 ms dan `timeout` 8000 ms. Itu berlaku untuk setiap `prisma.$transaction` tanpa timeout sendiri, termasuk terima transfer (H2) dan `beginScalevJob` (cron Scalev yang 500 di putaran 2). Terima transfer mengirim BEGIN, sekitar 2 query per baris, update header, lalu COMMIT. Untuk 10 baris itu sekitar 24 round-trip. Setelah worker dekat Singapura, RTT yang dianggarkan 40 ms, jadi transaksi sekitar 1 detik. 8 detik menutup ekor lambat tanpa menutupi jalur lintas benua (sekitar 200 ms × 24, yang sudah melewati default 5 detik). Lock advisory Scalev menunggu di dalam transaksi yang sama, jadi timeout 5 detik bisa menggugurkan cron sebelum antrian tercatat. Jalur Vercel tetap 2000/5000 ms. Uji ulang H2 (durasi terukur di bawah timeout), cron Scalev yang tumpang tindih, dan latency DB: pending uji preview oleh tim.
-
-**L5, startedAt cron kedua.** Bukan dua job yang jalan bersamaan. `beginScalevJob` mengunci `pg_advisory_xact_lock` di dalam transaksi, lalu membaca job RUNNING. Selagi job tanggal yang sama masih RUNNING, cron kedua memakai job itu (`start: false`). `now` yang ditulis ke `startedAt` diambil saat fungsi dipanggil, sebelum menunggu lock. Kalau job pertama sudah selesai pada saat lock didapat, baris baru dibuat dengan `startedAt` yang bisa lebih awal dari `finishedAt` job pertama. Perilaku ini tidak diubah.
-
-**/manifest.json.** Beda 200 di preview dan 307 di Vercel datang dari migrasi, bukan dari perilaku lama matcher. Matcher proxy tidak mengecualikan `.json` (ikon `.png`/`.svg`/`.ico` dikecualikan). Tanpa `run_worker_first`, binding aset Cloudflare menjawab sebelum proxy. PR ini memasang `run_worker_first: ["/manifest.json"]` plus `html_handling` dan `not_found_handling` `none` (syarat OpenNext saat pola itu aktif) di top-level, preview, dan production, supaya proxy jalan seperti Vercel. Uji ulang paritas: pending uji preview oleh tim.
-
-Perilaku lama tetap di luar scope: login email case-sensitive (A1), `/api/inventory` tidak memakai scope gudang untuk staf (A5), dan JSON invalid ke packing-scan membalas 500 (N2).
-
-### Checklist uji ulang
-
-- [ ] H2 lulus, durasi terukur di bawah timeout 8 detik — pending uji preview oleh tim
-- [ ] 0 error 1101 di bawah beban — pending uji preview oleh tim
-- [ ] p50/p95 request DB login ≤ 1,5× Vercel — pending uji preview oleh tim
-- [ ] A2, C2, M2, dan overlap cron Scalev (QUEUED, bukan 500) tercakup — pending uji preview oleh tim

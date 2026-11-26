@@ -3,7 +3,7 @@ import { fetchMengantarChunk } from "@/lib/mengantar-fetch-chunk";
 import { MENGANTAR_MAX_PAGE_SIZE, type FetchStoppedBy } from "@/lib/mengantar-fetch";
 import { INTERNAL_JOB_PROGRESS_KEY } from "@/lib/jobs/internal-progress";
 import { markJobSucceeded, readJob, touchJob, updateProgress } from "@/lib/jobs/sync-job";
-import type { SyncJobStore } from "@/lib/jobs/types";
+import { sanitizeJobError, type SyncJobStore } from "@/lib/jobs/types";
 import { prisma } from "@/lib/prisma";
 import type { RtsOrder, RtsRunStats } from "@/lib/rts-sync-apply";
 import {
@@ -85,7 +85,13 @@ export async function runRtsChunk(args: {
 }): Promise<RtsChunkOutput> {
   const store = args.store;
   const job = await readJob(args.jobId, store);
-  if (!job || job.status !== "RUNNING") return toRtsStepOutput(null, true);
+  if (!job || job.status !== "RUNNING") {
+    const db = args.db ?? prisma;
+    await deleteRtsScratch(db, args.jobId).catch((error) => {
+      console.error("[rts-sync] gagal hapus scratch:", sanitizeJobError(error));
+    });
+    return toRtsStepOutput(null, true);
+  }
 
   const apiKey = process.env.MENGANTAR_API_KEY;
   const baseUrl = process.env.MENGANTAR_BASE_URL;
@@ -165,7 +171,7 @@ export async function runRtsChunk(args: {
   const result = await finalizeRtsPass(pass, db);
   await markJobSucceeded(args.jobId, result, store);
   await deleteRtsScratch(db, args.jobId).catch((error) => {
-    console.error("[rts-sync] gagal hapus scratch:", error instanceof Error ? error.message : "unknown");
+    console.error("[rts-sync] gagal hapus scratch:", sanitizeJobError(error));
   });
   await pingHealthcheck(result);
   console.log(`[rts-sync] chunk selesai complete=${pass.stats.fetchComplete} pages=${pass.stats.pages} stoppedBy=${pass.stats.stoppedBy}`);

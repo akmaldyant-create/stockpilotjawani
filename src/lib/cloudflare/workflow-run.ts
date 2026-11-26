@@ -7,9 +7,10 @@ import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/retries";
 import { markJobFailed, markJobSucceeded, readJob, updateProgress } from "@/lib/jobs/sync-job";
 import { sanitizeJobError, type SyncJobKind } from "@/lib/jobs/types";
 import { syncMengantarPickup } from "@/lib/mengantar-pickup-sync";
-import { dbContext } from "@/lib/prisma";
+import { dbContext, prisma } from "@/lib/prisma";
 import { syncScalevDay } from "@/lib/scalev-sync-run";
 import { RTS_MAX_PAGES, RTS_PAGES_PER_CHUNK } from "@/lib/rts-sync";
+import { deleteRtsScratch } from "@/lib/rts-sync-pass";
 
 export interface WorkflowStepConfig {
   retries: { limit: number; delay: string; backoff: "constant" };
@@ -29,10 +30,12 @@ export function stepConfigFor(kind: SyncJobKind): WorkflowStepConfig {
   };
 }
 
-async function withDb<T>(env: WorkerEnv, fn: () => Promise<T>): Promise<T> {
-  const db = createAdapterDb(env.HYPERDRIVE.connectionString, true);
+type OpenWorkflowDb = (connectionString: string) => { $disconnect(): Promise<void> };
+
+async function withDb<T>(env: WorkerEnv, fn: () => Promise<T>, openDb?: OpenWorkflowDb): Promise<T> {
+  const db = (openDb ?? ((url: string) => createAdapterDb(url, true)))(env.HYPERDRIVE.connectionString);
   try {
-    return await dbContext.run(db, fn);
+    return await dbContext.run(db as never, fn);
   } finally {
     await db.$disconnect();
   }
@@ -124,6 +127,7 @@ export async function runRtsWorkflow(
   env: WorkerEnv,
   jobId: string,
   runChunk: RtsChunkRunner = runRtsChunk,
+  openDb?: OpenWorkflowDb,
 ): Promise<void> {
   const config = stepConfigFor("RTS_SYNC");
   let cursor: string | null = null;
@@ -136,9 +140,12 @@ export async function runRtsWorkflow(
         } catch (error) {
           console.error("Mengantar RTS sync error:", sanitizeJobError(error));
           await markJobFailed(jobId, error);
+          await deleteRtsScratch(prisma, jobId).catch((cleanupError) => {
+            console.error("[rts-sync] gagal hapus scratch:", sanitizeJobError(cleanupError));
+          });
           throw error;
         }
-      });
+      }, openDb);
     });
     cursor = output.cursor;
     done = output.done;
@@ -154,9 +161,12 @@ export async function runRtsWorkflow(
         } catch (error) {
           console.error("Mengantar RTS sync error:", sanitizeJobError(error));
           await markJobFailed(jobId, error);
+          await deleteRtsScratch(prisma, jobId).catch((cleanupError) => {
+            console.error("[rts-sync] gagal hapus scratch:", sanitizeJobError(cleanupError));
+          });
           throw error;
         }
-      });
+      }, openDb);
     });
   }
 }

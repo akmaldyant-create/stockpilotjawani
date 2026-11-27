@@ -27,6 +27,9 @@ type ItemRow = {
 
 type ProductRow = { id: string; sku: string; name: string };
 
+/** Satu pernyataan tidak boleh membawa lebih dari ini. Sisa id hanya muncul saat dua baca tidak sejajar. */
+const PRODUCT_ID_CHUNK = 1_000;
+
 /**
  * PO diterima dan item-nya dimuat terpisah, difilter lewat relasi status,
  * bukan `IN` berisi ribuan id. Urutan baris query dipertahankan saat dikelompokkan
@@ -73,7 +76,34 @@ export async function loadSupplierPerformance() {
     }),
   ]);
 
-  return assembleSupplierPerformance(suppliers, orders, items, products);
+  return assembleSupplierPerformance(suppliers, orders, items, await withMissingProducts(items, products));
+}
+
+/**
+ * Query produk memakai filter EXISTS, jadi bisa ketinggalan dari item yang
+ * baru saja diterima. Id yang kurang diambil per bagian, bukan satu IN besar.
+ * Produk yang sudah terhapus tidak menggagalkan seluruh respons.
+ */
+async function withMissingProducts(items: ItemRow[], products: ProductRow[]): Promise<ProductRow[]> {
+  const known = new Set(products.map((product) => product.id));
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (known.has(item.productId) || seen.has(item.productId)) continue;
+    seen.add(item.productId);
+    missing.push(item.productId);
+  }
+  if (missing.length === 0) return products;
+
+  const extra: ProductRow[] = [];
+  for (let offset = 0; offset < missing.length; offset += PRODUCT_ID_CHUNK) {
+    const rows = await prisma.product.findMany({
+      where: { id: { in: missing.slice(offset, offset + PRODUCT_ID_CHUNK) } },
+      select: { id: true, sku: true, name: true },
+    });
+    extra.push(...rows);
+  }
+  return products.concat(extra);
 }
 
 export function assembleSupplierPerformance(
@@ -107,13 +137,12 @@ export function assembleSupplierPerformance(
         receivedDate: po.receivedDate,
         items: (itemsByPo.get(po.id) ?? []).map((item) => {
           const product = productById.get(item.productId);
-          if (!product) throw new Error(`Produk ${item.productId} tidak ditemukan untuk PO diterima`);
           return {
             quantity: item.quantity,
             receivedQty: item.receivedQty,
             damagedQty: item.damagedQty,
-            sku: product.sku,
-            name: product.name,
+            sku: product?.sku ?? "",
+            name: product?.name ?? "",
           };
         }),
       })),

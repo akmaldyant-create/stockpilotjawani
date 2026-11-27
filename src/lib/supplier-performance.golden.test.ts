@@ -3,7 +3,7 @@ import test from "node:test";
 import type { PrismaClient } from "@prisma/client";
 import { dbContext } from "@/lib/prisma";
 import { summarizeReceived, type ReceivedPoInput } from "@/lib/supplier-performance";
-import { loadSupplierPerformance } from "@/lib/supplier-performance-load";
+import { assembleSupplierPerformance, loadSupplierPerformance } from "@/lib/supplier-performance-load";
 
 type SupplierFixture = {
   id: string;
@@ -191,4 +191,69 @@ test("performa supplier baru sama dengan pemetaan include lama", async () => {
     "purchaseOrderItem.findMany",
     "product.findMany",
   ]);
+});
+
+test("produk yang tertinggal diambil per 1000 id dan produk hilang tidak menggagalkan respons", async () => {
+  const day = new Date("2026-05-01T00:00:00.000Z");
+  const received = new Date("2026-05-04T00:00:00.000Z");
+  const missingCount = 1_001;
+  const items = Array.from({ length: missingCount }, (_, index) => ({
+    purchaseOrderId: "po-1",
+    quantity: 1,
+    receivedQty: 1,
+    damagedQty: 0,
+    productId: `p-${index}`,
+  }));
+  const chunkSizes: number[] = [];
+  const db = {
+    supplier: {
+      findMany() {
+        return Promise.resolve([{ id: "s-1", name: "Alfa", contact: null, shopeeUrl: null, note: null }]);
+      },
+    },
+    purchaseOrder: {
+      findMany() {
+        return Promise.resolve([{
+          id: "po-1",
+          supplierId: "s-1",
+          poNumber: "PO-1",
+          orderDate: day,
+          receivedDate: received,
+        }]);
+      },
+    },
+    purchaseOrderItem: {
+      findMany() {
+        return Promise.resolve(items);
+      },
+    },
+    product: {
+      findMany(args: { where?: { id?: { in?: string[] } } }) {
+        const ids = args.where?.id?.in;
+        if (!ids) return Promise.resolve([]);
+        chunkSizes.push(ids.length);
+        return Promise.resolve(
+          ids.filter((id) => id !== "p-0").map((id) => ({ id, sku: id, name: id })),
+        );
+      },
+    },
+  };
+
+  const rows = await dbContext.run(db as unknown as PrismaClient, () => loadSupplierPerformance());
+  assert.deepEqual(chunkSizes, [1_000, 1]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.orderedQty, missingCount);
+  assert.equal(rows[0]?.skus.some((sku) => sku.sku === ""), false);
+  assert.equal(rows[0]?.skus.some((sku) => sku.sku === "p-1"), true);
+  assert.equal(rows[0]?.skus.length, missingCount - 1);
+
+  const deleted = assembleSupplierPerformance(
+    [{ id: "s-1", name: "Alfa", contact: null, shopeeUrl: null, note: null }],
+    [{ id: "po-1", supplierId: "s-1", poNumber: "PO-1", orderDate: day, receivedDate: received }],
+    [{ purchaseOrderId: "po-1", quantity: 4, receivedQty: 3, damagedQty: 0, productId: "hilang" }],
+    [],
+  );
+  assert.equal(deleted[0]?.orderedQty, 4);
+  assert.equal(deleted[0]?.gapQty, 1);
+  assert.deepEqual(deleted[0]?.skus, []);
 });

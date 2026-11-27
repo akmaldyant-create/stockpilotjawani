@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(
@@ -6,6 +7,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const auth = await requireApiAccess(`/api/suppliers/${id}`, "GET");
+  if (auth.response) return auth.response;
 
   const supplier = await prisma.supplier.findUnique({
     where: { id },
@@ -107,6 +110,8 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
+    const auth = await requireApiAccess(`/api/suppliers/${id}`, "DELETE");
+    if (auth.response) return auth.response;
     await prisma.supplier.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch {

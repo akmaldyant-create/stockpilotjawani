@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { canAdjustWarehouse, getAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function DELETE(
@@ -6,13 +7,20 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const access = await getAccess();
+    if (!access) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const { id } = await params;
     const order = await prisma.outboundOrder.findUnique({
       where: { id },
-      select: { id: true, status: true, resi: true },
+      select: { id: true, status: true, resi: true, warehouseId: true },
     });
     if (!order) {
       return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
+    }
+    if (!canAdjustWarehouse(access, order.warehouseId)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (order.status === "SCANNED") {
       return NextResponse.json(

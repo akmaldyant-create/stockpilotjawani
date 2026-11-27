@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
-import { getAccess } from "@/lib/access";
+import { getAccess, requireApiAccess } from "@/lib/access";
 
 const includeAll = {
   supplier: true,
@@ -18,6 +18,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const auth = await requireApiAccess(`/api/purchase-orders/${id}`, "GET");
+  if (auth.response) return auth.response;
   const order = await prisma.purchaseOrder.findUnique({
     where: { id },
     include: includeAll,

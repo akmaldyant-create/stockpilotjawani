@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { reverseOutflowsInRange, processOutflowOrOutbound } from "@/lib/upload-helpers";
@@ -68,6 +69,8 @@ function parseMengantarDate(dateStr: string): Date {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/upload/mengantar", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const { dateFrom, dateTo, rows, pendingScan } = body;
 

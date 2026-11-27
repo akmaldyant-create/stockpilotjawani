@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { listMengantarAssignees } from "@/lib/mengantar-create";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
@@ -23,6 +24,8 @@ function isPrismaUniqueError(error: unknown): boolean {
 // Nama hanya dipakai untuk saran awal; mapping tersimpan dan resolusi order tetap memakai ID.
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/handler-mappings", "GET");
+    if (auth.response) return auth.response;
     const [activeRun, latestHandlers, mappings, mengantarAssignees] = await Promise.all([
       prisma.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } }),
       prisma.inputMengantarOrder.findMany({
@@ -135,6 +138,8 @@ export async function GET() {
 // assignee_unmapped + alokasi aktif membuktikan stok, kodepos, dan notes sudah lolos.
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/handler-mappings", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const rawMappings = Array.isArray(body.mappings) ? body.mappings : [body];
     const entries: MappingInput[] = rawMappings.map((entry: Record<string, unknown>) => ({

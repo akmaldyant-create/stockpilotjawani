@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/products/categories", "GET");
+    if (auth.response) return auth.response;
     const categories = await prisma.product.findMany({
       where: { isActive: true, category: { not: null } },
       select: { category: true },

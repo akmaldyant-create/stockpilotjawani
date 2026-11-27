@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/gudang-mapping", "GET");
+    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
@@ -41,6 +44,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/gudang-mapping", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const { gudangSku, productId } = body;
 

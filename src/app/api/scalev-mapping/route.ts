@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import {
   parseScalevHistoryScope,
@@ -116,6 +117,8 @@ async function writeMappings(mappings: PreparedMapping[]): Promise<
 // GET: List all mappings (with optional pagination)
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/scalev-mapping", "GET");
+    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
@@ -155,6 +158,8 @@ export async function GET(request: NextRequest) {
 // POST: Create or bulk-create mappings (supports multiple products per item)
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/scalev-mapping", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
 
     // Bulk create: { mappings: [{ itemName, productId, qtyPerOrder?, scalevVariantUniqueId?, applyToHistory?, applyFrom? }] }

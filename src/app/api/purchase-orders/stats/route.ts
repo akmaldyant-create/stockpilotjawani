@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 
@@ -14,6 +15,8 @@ type POStatus = "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED
  */
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/purchase-orders/stats", "GET");
+    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const dateFrom = searchParams.get("dateFrom"); // YYYY-MM-DD
     const dateTo = searchParams.get("dateTo"); // YYYY-MM-DD

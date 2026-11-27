@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { normalizeProductSku } from "@/lib/validators";
 import { z } from "zod";
@@ -78,6 +79,8 @@ function normalizeRow(row: Record<string, string>): Record<string, string> {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/import", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const rows = body.rows as Record<string, string>[];
 

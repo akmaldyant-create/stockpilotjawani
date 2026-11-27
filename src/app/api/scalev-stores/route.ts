@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export const maxDuration = 10;
 
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/scalev-stores", "GET");
+    if (auth.response) return auth.response;
     const stores = await prisma.scalevStore.findMany({
       orderBy: [{ requireMapping: "desc" }, { name: "asc" }],
       select: {

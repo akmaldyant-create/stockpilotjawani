@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -12,6 +13,8 @@ const rowSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/upload/sales", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const rows = body.rows as { sku: string; quantity: string | number; date?: string }[];
     const dateFrom = body.dateFrom as string | undefined;

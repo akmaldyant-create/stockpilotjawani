@@ -9,6 +9,7 @@
   "compatibility_date": "2026-11-25",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  "preview_urls": false,
   "limits": { "cpu_ms": 300000 },
   // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
   // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
@@ -134,6 +135,7 @@
     "production": {
       "name": "stockpilot",
       "workers_dev": false,
+      "preview_urls": false,
       "limits": { "cpu_ms": 300000 },
   // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
   // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168

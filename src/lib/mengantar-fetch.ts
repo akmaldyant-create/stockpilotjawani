@@ -68,7 +68,7 @@ interface MengantarPageBody {
   nextCursor: string | null;
 }
 
-interface RunState<T extends { _id?: string }> {
+export interface RunState<T extends { _id?: string }> {
   orders: T[];
   seen: Set<string>;
   fetchedRows: number;
@@ -83,6 +83,8 @@ interface RunState<T extends { _id?: string }> {
   baseUrl: string;
   apiKey: string;
   category: string;
+  seenCursors?: Set<string>;
+  onPage?: () => void | Promise<void>;
 }
 
 /** Clamp page size ke batas API Mengantar (1..100). Default 50. */
@@ -115,11 +117,11 @@ function halted(state: { stoppedBy: FetchStoppedBy }): boolean {
   return state.stoppedBy === "error" || state.stoppedBy === "deadline";
 }
 
-function pastDeadline(state: { t0: number; deadlineMs: number }): boolean {
+export function pastDeadline(state: { t0: number; deadlineMs: number }): boolean {
   return Date.now() - state.t0 > state.deadlineMs;
 }
 
-function orderUrl(
+export function orderUrl(
   state: Pick<RunState<{ _id?: string }>, "baseUrl" | "apiKey" | "category" | "size">,
   range: { start?: Date; end?: Date },
   paging: { page?: number; cursor?: string },
@@ -139,14 +141,14 @@ function orderUrl(
   return url.toString();
 }
 
-function resolveWindowRange(start?: Date, end?: Date): { start: Date; end: Date } {
+export function resolveWindowRange(start?: Date, end?: Date): { start: Date; end: Date } {
   if (start && end) return { start, end };
   const resolvedEnd = end ?? new Date();
   const resolvedStart = start ?? new Date(resolvedEnd.getTime() - NO_CURSOR_WINDOW_MS);
   return { start: resolvedStart, end: resolvedEnd };
 }
 
-function absorb<T extends { _id?: string }>(state: RunState<T>, data: unknown[]): void {
+export function absorb<T extends { _id?: string }>(state: RunState<T>, data: unknown[]): void {
   state.fetchedRows += data.length;
   for (const row of data as T[]) {
     const id = row._id;
@@ -193,7 +195,7 @@ async function fetchPageResilient(url: string, page: number, pageTimeoutMs: numb
   throw lastErr instanceof Error ? lastErr : new Error(`Mengantar fetch gagal (page ${page})`);
 }
 
-async function pullPage<T extends { _id?: string }>(
+export async function pullPage<T extends { _id?: string }>(
   state: RunState<T>,
   url: string,
   label: number,
@@ -209,49 +211,55 @@ async function pullPage<T extends { _id?: string }>(
   }
 }
 
-async function followCursor<T extends { _id?: string }>(
+export async function followCursor<T extends { _id?: string }>(
   state: RunState<T>,
   initialCursor: string,
   start?: Date,
   end?: Date,
-): Promise<void> {
+  pageLimit: number = state.maxPages,
+): Promise<string | null> {
   let cursor = initialCursor;
-  const seenCursors = new Set<string>();
+  const seenCursors = state.seenCursors ?? new Set<string>();
+  state.seenCursors = seenCursors;
   while (state.pages < state.maxPages) {
+    // pageLimit < maxPages = jeda chunk. fetchAll memakai pageLimit = maxPages, jadi tidak berhenti di sini.
+    if (state.pages >= pageLimit && pageLimit < state.maxPages) return cursor;
     if (pastDeadline(state)) {
       state.stoppedBy = "deadline";
-      return;
+      return null;
     }
     const pulled = await pullPage(state, orderUrl(state, { start, end }, { cursor }), state.pages + 1);
-    if (!pulled.ok) return;
+    if (!pulled.ok) return null;
     state.pages += 1;
+    if (state.onPage) await state.onPage();
     if (pulled.data.length === 0) {
       state.stoppedBy = "empty";
-      return;
+      return null;
     }
     absorb(state, pulled.data);
     if (pulled.nextCursor == null) {
       // Cursor sempat ada lalu hilang. Jangan anggap antrian sudah habis.
       state.stoppedBy = "error";
-      return;
+      return null;
     }
     if (pulled.nextCursor === "") {
       state.stoppedBy = "empty";
-      return;
+      return null;
     }
     if (seenCursors.has(pulled.nextCursor)) {
       state.stoppedBy = "error";
-      return;
+      return null;
     }
     seenCursors.add(pulled.nextCursor);
     cursor = pulled.nextCursor;
   }
   state.stoppedBy = "maxpages";
+  return null;
 }
 
 // Offset pagination tanpa cursor. Tiap date window berhenti sebelum page 15;
 // kalau masih penuh, pecah rentang tanggal dan dedupe `_id` di absorb().
-async function fetchWindow<T extends { _id?: string }>(
+export async function fetchWindow<T extends { _id?: string }>(
   state: RunState<T>,
   start: Date,
   end: Date,
@@ -269,6 +277,7 @@ async function fetchWindow<T extends { _id?: string }>(
     const pulled = await pullPage(state, orderUrl(state, { start, end }, { page }), page);
     if (!pulled.ok) return;
     state.pages += 1;
+    if (state.onPage) await state.onPage();
     if (pulled.data.length === 0) return;
     absorb(state, pulled.data);
     if (pulled.data.length < state.size) return;

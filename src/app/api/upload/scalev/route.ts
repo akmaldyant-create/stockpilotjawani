@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { upsertDailySales, flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
@@ -10,6 +11,8 @@ export const maxDuration = 30;
 // Outflow path sudah di-strip dari route ini — untuk barang keluar pakai Shopee/Mengantar.
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/upload/scalev", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const rawMode = (body.mode as string) ?? "sales";
     if (rawMode !== "sales") {

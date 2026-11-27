@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { calculateRopV4 } from "@/domains/rop/calculate-rop";
 import { getAccess } from "@/lib/access";
+import { canAccessPath, effectiveFeatures } from "@/lib/features";
 import { getHppMap } from "@/lib/hpp";
 
 export const maxDuration = 10;
+// Jangan memakai ISR/revalidate di route terproteksi: di Workers + OpenNext,
+// error saat build/revalidasi tanpa cookie bisa tersimpan di R2 cache.
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
@@ -15,7 +18,8 @@ export async function GET(request: NextRequest) {
         { status: 401, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    if (access.role === "STOCK_VIEWER") {
+    const features = effectiveFeatures(access.role, access.allowedFeatures);
+    if (!canAccessPath(features, "/api/rop", "GET")) {
       return NextResponse.json(
         { error: "Forbidden" },
         { status: 403, headers: { "Cache-Control": "private, no-store" } },

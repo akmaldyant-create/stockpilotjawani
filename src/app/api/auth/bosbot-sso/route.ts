@@ -25,7 +25,6 @@ export async function GET(request: Request) {
         enabled: true,
         status: "ok",
         email: sso.payload.email.trim().toLowerCase(),
-        role: sso.role,
       },
       { headers: NO_STORE_HEADERS }
     );

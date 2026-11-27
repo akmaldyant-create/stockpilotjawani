@@ -39,22 +39,26 @@ function skippedPodLabel(value: string | undefined): string {
  * Kombinasi `spx`/`Sap` ikut disimpan walau di luar top-N, dengan batas yang sama,
  * supaya sync production bisa dibaca tanpa menebak kode kurir.
  */
-export function summarizeSkippedPodCodes(
-  orders: { courier?: string; pod_code?: string; status?: string }[],
+export function addSkippedPodOrder(
+  counts: Map<string, SkippedPodBucket>,
+  order: { courier?: string; pod_code?: string; status?: string },
+): void {
+  const courier = skippedPodLabel(order.courier);
+  const podCode = skippedPodLabel(order.pod_code);
+  const status = skippedPodLabel(order.status);
+  const key = `${courier}\0${podCode}\0${status}`;
+  const existing = counts.get(key);
+  if (existing) existing.count += 1;
+  else counts.set(key, { courier, podCode, status, count: 1 });
+}
+
+/** Ringkasan dari hitungan yang sudah digabung. Hasilnya sama dengan mengulang seluruh order. */
+export function summarizePodCounts(
+  counts: Iterable<SkippedPodBucket>,
   limit = 20,
 ): { buckets: SkippedPodBucket[]; truncated: number } {
   const cap = Math.max(1, Math.trunc(limit));
-  const counts = new Map<string, SkippedPodBucket>();
-  for (const order of orders) {
-    const courier = skippedPodLabel(order.courier);
-    const podCode = skippedPodLabel(order.pod_code);
-    const status = skippedPodLabel(order.status);
-    const key = `${courier}\0${podCode}\0${status}`;
-    const existing = counts.get(key);
-    if (existing) existing.count += 1;
-    else counts.set(key, { courier, podCode, status, count: 1 });
-  }
-  const sorted = [...counts.values()].sort((a, b) => b.count - a.count || a.courier.localeCompare(b.courier) || a.podCode.localeCompare(b.podCode));
+  const sorted = [...counts].sort((a, b) => b.count - a.count || a.courier.localeCompare(b.courier) || a.podCode.localeCompare(b.podCode));
   const top = sorted.slice(0, cap);
   const included = new Set(top.map((bucket) => `${bucket.courier}\0${bucket.podCode}\0${bucket.status}`));
   const pinned = sorted
@@ -62,6 +66,15 @@ export function summarizeSkippedPodCodes(
     .slice(0, cap);
   const buckets = [...top, ...pinned];
   return { buckets, truncated: sorted.length - buckets.length };
+}
+
+export function summarizeSkippedPodCodes(
+  orders: { courier?: string; pod_code?: string; status?: string }[],
+  limit = 20,
+): { buckets: SkippedPodBucket[]; truncated: number } {
+  const counts = new Map<string, SkippedPodBucket>();
+  for (const order of orders) addSkippedPodOrder(counts, order);
+  return summarizePodCounts(counts.values(), limit);
 }
 
 export function isReturnAtWarehouse(o: { courier?: string; pod_code?: string; status?: string }): boolean {

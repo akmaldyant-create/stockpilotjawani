@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/logo";
 import {
   BOSBOT_HQ_URL,
+  BOSBOT_SSO_INVALID_ROLE,
+  BOSBOT_SSO_MISSING_WAREHOUSE,
   buildBosbotHqLoginUrl,
   isBosbotDomain,
   sanitizeCallbackPath,
@@ -18,7 +20,44 @@ import {
 const LOGIN_ERROR_ID = "login-error";
 const LOGIN_ERROR = "Email atau password salah. Periksa email dan password, lalu coba lagi.";
 
-type SsoViewState = "checking" | "syncing" | "forbidden" | "sync_error" | "redirecting" | "credentials";
+type SsoViewState =
+  | "checking"
+  | "syncing"
+  | "forbidden"
+  | "sync_error"
+  | "invalid_role"
+  | "missing_warehouse"
+  | "redirecting"
+  | "credentials";
+
+function isSsoBlock(state: SsoViewState): boolean {
+  return (
+    state === "forbidden"
+    || state === "sync_error"
+    || state === "invalid_role"
+    || state === "missing_warehouse"
+  );
+}
+
+function ssoBlockTitle(state: SsoViewState): string {
+  if (state === "forbidden") return "Akses Stokin belum aktif";
+  if (state === "invalid_role") return "Peran Stokin tidak valid";
+  if (state === "missing_warehouse") return "Gudang belum diatur";
+  return "Gagal menyambungkan sesi";
+}
+
+function ssoBlockMessage(state: SsoViewState, email: string): string {
+  if (state === "forbidden") {
+    return "Akun Bosbot HQ Anda belum memiliki izin akses ke Stokin. Hubungi admin untuk mengaktifkan akses.";
+  }
+  if (state === "invalid_role") {
+    return "Peran Stokin dari Bosbot HQ kosong atau tidak valid. Login ditolak. Minta Owner memperbaiki peran di Bosbot HQ.";
+  }
+  if (state === "missing_warehouse") {
+    return "Akun staf gudang belum ditautkan ke gudang di Stokin. Minta Owner mengisi gudang di menu Pengguna.";
+  }
+  return `Akun Bosbot HQ Anda (${email}) belum terdaftar atau nonaktif di Stokin. Minta Owner menambahkan di menu Pengguna.`;
+}
 
 function homePathForRole(role?: string): string {
   if (role === "HEAD_ADVERTISER") return "/approval";
@@ -32,6 +71,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [ssoState, setSsoState] = useState<SsoViewState>("checking");
+  const [ssoEmail, setSsoEmail] = useState("");
   const loadingRef = useRef(false);
 
   useEffect(() => {
@@ -49,7 +89,7 @@ export default function LoginPage() {
 
       try {
         const res = await fetch("/api/auth/bosbot-sso", { cache: "no-store" });
-        const data = (await res.json()) as { enabled?: boolean; status?: string };
+        const data = (await res.json()) as { enabled?: boolean; status?: string; email?: string };
         if (cancelled) return;
 
         if (!data.enabled) {
@@ -63,10 +103,20 @@ export default function LoginPage() {
         }
 
         if (data.status === "ok") {
+          const email = typeof data.email === "string" ? data.email : "";
+          setSsoEmail(email);
           setSsoState("syncing");
           const result = await signIn("bosbot-sso", { redirect: false });
           if (cancelled) return;
           if (!result?.ok || result?.error) {
+            if (result?.error === BOSBOT_SSO_INVALID_ROLE) {
+              setSsoState("invalid_role");
+              return;
+            }
+            if (result?.error === BOSBOT_SSO_MISSING_WAREHOUSE) {
+              setSsoState("missing_warehouse");
+              return;
+            }
             setSsoState("sync_error");
             return;
           }
@@ -148,18 +198,16 @@ export default function LoginPage() {
                   : "Memeriksa sesi…"}
             </p>
           </div>
-        ) : ssoState === "forbidden" || ssoState === "sync_error" ? (
+        ) : isSsoBlock(ssoState) ? (
           <div className="space-y-4">
             <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">
-              {ssoState === "forbidden" ? "Akses Stokin belum aktif" : "Gagal menyambungkan sesi"}
+              {ssoBlockTitle(ssoState)}
             </h1>
             <p className="rounded-[10px] border border-danger-border bg-danger-muted px-3 py-2.5 text-[13px] text-danger">
-              {ssoState === "forbidden"
-                ? "Akun Bosbot HQ Anda belum memiliki izin akses ke Stokin. Hubungi admin untuk mengaktifkan akses."
-                : "Sesi Bosbot HQ tidak dapat disambungkan ke Stokin. Bisa jadi akun Stokin Anda dinonaktifkan atau terjadi gangguan sementara."}
+              {ssoBlockMessage(ssoState, ssoEmail)}
             </p>
             <div className="space-y-2">
-              {ssoState === "sync_error" && (
+              {ssoState !== "forbidden" && (
                 <Button
                   type="button"
                   variant="outline"

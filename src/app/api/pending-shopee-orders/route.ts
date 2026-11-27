@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 // GET: returns aggregated counts of pending Shopee orders per skuInduk|namaVariasi.
 // Used by /mapping page to show "X row pending" badge next to each unmapped Shopee item.
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/pending-shopee-orders", "GET");
+    if (auth.response) return auth.response;
     const grouped = await prisma.pendingShopeeOrder.groupBy({
       by: ["skuInduk", "namaVariasi"],
       _count: { _all: true },

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
@@ -10,6 +11,8 @@ export const maxDuration = 30;
 // seluruh state machine: order dengan notes akan masuk "needs_review", bukan melompat ke ready.
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/fix-kodepos", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");
     const postalCode = String(body.postalCode ?? "").trim();

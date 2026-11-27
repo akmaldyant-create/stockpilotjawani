@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 // Exclude UnmappedItem rows whose itemName is already covered by an existing mapping.
@@ -44,6 +45,8 @@ async function filterStale<T extends { itemName: string; source: string }>(items
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/unmapped-items", "GET");
+    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const source = searchParams.get("source"); // "scalev" | "mengantar" | "gudang" | null (all)
     const storeOn = searchParams.get("storeOn") === "true"; // filter ke toko Scalev yg requireMapping=true
@@ -90,6 +93,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await requireApiAccess("/api/unmapped-items", "DELETE");
+  if (auth.response) return auth.response;
   const { searchParams } = new URL(request.url);
   const itemName = searchParams.get("itemName");
   const source = searchParams.get("source") ?? "scalev";

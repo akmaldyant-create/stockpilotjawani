@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export const maxDuration = 15;
@@ -10,6 +11,8 @@ export const maxDuration = 15;
  */
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/upload/preview", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const { format, rows } = body; // format: "scalev" | "shopee" | "mengantar"
 

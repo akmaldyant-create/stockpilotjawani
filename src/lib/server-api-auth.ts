@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 type ServerApiRequest = {
   method: string;
   headers: { get(name: string): string | null };
@@ -17,7 +19,11 @@ function requestPath(request: ServerApiRequest): string {
 
 function matchesConfiguredBearer(request: ServerApiRequest, secret: string | undefined): boolean {
   if (!secret) return false;
-  return request.headers.get("authorization") === `Bearer ${secret}`;
+  const auth = request.headers.get("authorization");
+  if (!auth) return false;
+  const a = createHash("sha256").update(auth).digest();
+  const b = createHash("sha256").update(`Bearer ${secret}`).digest();
+  return timingSafeEqual(a, b);
 }
 
 /**

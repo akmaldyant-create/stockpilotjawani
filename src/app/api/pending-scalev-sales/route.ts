@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 // GET: returns aggregated counts of pending scalev sales per itemName.
@@ -6,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 // so user knows how much historical data will auto-import when they create the mapping.
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/pending-scalev-sales", "GET");
+    if (auth.response) return auth.response;
     const grouped = await prisma.pendingScalevSale.groupBy({
       by: ["itemName"],
       _count: { _all: true },

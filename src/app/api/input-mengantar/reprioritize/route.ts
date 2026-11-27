@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 
@@ -8,6 +9,8 @@ export const maxDuration = 60;
 // dialokasikan. Kodepos/notes/ready tidak pernah diturunkan kembali ke gerbang stok.
 export async function POST() {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/reprioritize", "POST");
+    if (auth.response) return auth.response;
     const result = await reprioritizeInputMengantar(prisma);
     return NextResponse.json({ success: true, ...result });
   } catch (error) {

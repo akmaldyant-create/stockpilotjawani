@@ -8,6 +8,51 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
+/** Di atas ini, satu pesan pg di Workers bisa putus (sekitar 64 KB aman, 124 KB gagal). */
+export const PRISMA_PARAMETER_WARN_AT = 1_000;
+
+type SqlStatement = { sql: string; args?: readonly unknown[] };
+
+type Guardable = {
+  queryRaw: (query: SqlStatement) => Promise<unknown>;
+  executeRaw: (query: SqlStatement) => Promise<unknown>;
+  startTransaction?: (...args: never[]) => Promise<Guardable>;
+};
+
+/**
+ * Hanya menghitung panjang `args` dan panjang SQL. Nilai parameter tidak dicatat.
+ * Tidak menolak query — peringatan saja.
+ */
+export function warnIfParameterHeavy(statement: SqlStatement): void {
+  const count = statement.args?.length ?? 0;
+  if (count <= PRISMA_PARAMETER_WARN_AT) return;
+  console.warn(
+    `[prisma] pernyataan memakai ${count} parameter (ambang ${PRISMA_PARAMETER_WARN_AT}); panjang SQL ${statement.sql.length} byte`,
+  );
+}
+
+/** Pasang penghitung di adapter dan transaksi yang dibukanya. Mengembalikan objek yang sama. */
+export function attachParameterGuard<T extends Guardable>(target: T): T {
+  const queryRaw = target.queryRaw.bind(target);
+  const executeRaw = target.executeRaw.bind(target);
+  target.queryRaw = ((query: SqlStatement) => {
+    warnIfParameterHeavy(query);
+    return queryRaw(query);
+  }) as T["queryRaw"];
+  target.executeRaw = ((query: SqlStatement) => {
+    warnIfParameterHeavy(query);
+    return executeRaw(query);
+  }) as T["executeRaw"];
+  if (target.startTransaction) {
+    const startTransaction = target.startTransaction.bind(target);
+    target.startTransaction = (async (...args: never[]) => {
+      const transaction = await startTransaction(...args);
+      return attachParameterGuard(transaction);
+    }) as T["startTransaction"];
+  }
+  return target;
+}
+
 let localClient: PrismaClient | undefined;
 
 /** Worker Cloudflare nanti: `dbContext.run(createDb(url), handler)`. */
@@ -58,12 +103,19 @@ export const workersInteractiveTransaction = {
 export function createAdapterDb(connectionString: string, own = false): PrismaClient {
   void own;
   preparePgClient();
-  const adapter = new PrismaPg(
+  const factory = new PrismaPg(
     { connectionString, max: 1 },
     { disposeExternalPool: true },
   );
   return extendClient(new PrismaClient({
-    adapter,
+    adapter: {
+      provider: factory.provider,
+      adapterName: factory.adapterName,
+      connect: async () => {
+        const connected = await factory.connect();
+        return attachParameterGuard(connected as unknown as Guardable) as unknown as typeof connected;
+      },
+    },
     log: prismaLog(),
     transactionOptions: {
       maxWait: workersInteractiveTransaction.maxWait,

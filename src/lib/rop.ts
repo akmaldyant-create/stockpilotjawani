@@ -91,39 +91,77 @@ export async function calculateRop(): Promise<RopResult[]> {
   const threeDaysAgo = new Date(today);
   threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
-  // PO aktif per produk (ORDERED + PAID = belum diterima)
-  const activePOs = await prisma.purchaseOrderItem.groupBy({
-    by: ["productId"],
-    where: { purchaseOrder: { status: { in: ["ORDERED", "PAID"] } } },
-    _sum: { quantity: true },
-  });
+  // Jangan muat inventory/sales lewat `include`. Prisma menyusun relasi itu sebagai
+  // `WHERE productId IN (...)`. Ribuan produk membuat satu pesan pg yang diputus
+  // di Workers. Filter lewat relasi, tanpa daftar id, lalu kelompokkan di JS.
+  const [activePOs, pendingPOs, products, inventoryRows, warehouses, salesRows] = await Promise.all([
+    prisma.purchaseOrderItem.groupBy({
+      by: ["productId"],
+      where: { purchaseOrder: { status: { in: ["ORDERED", "PAID"] } } },
+      _sum: { quantity: true },
+    }),
+    prisma.purchaseOrderItem.groupBy({
+      by: ["productId"],
+      where: { purchaseOrder: { status: { in: ["PENDING_APPROVAL", "APPROVED"] } } },
+      _sum: { quantity: true },
+    }),
+    prisma.product.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        category: true,
+        unit: true,
+        leadTimeDays: true,
+        reorderEnabled: true,
+      },
+    }),
+    prisma.inventory.findMany({
+      where: { product: { isActive: true } },
+      select: { productId: true, quantity: true, warehouseId: true },
+    }),
+    prisma.warehouse.findMany({
+      select: { id: true, name: true },
+    }),
+    prisma.dailySales.findMany({
+      where: {
+        product: { isActive: true },
+        date: { gte: thirtyDaysAgo },
+      },
+      select: { productId: true, date: true, quantity: true },
+    }),
+  ]);
+
   const poByProduct = new Map(
     activePOs.map((po) => [po.productId, po._sum.quantity ?? 0])
   );
-
-  // PO dalam proses approval per produk (PENDING_APPROVAL + APPROVED = sudah diajukan, belum jadi order)
-  const pendingPOs = await prisma.purchaseOrderItem.groupBy({
-    by: ["productId"],
-    where: { purchaseOrder: { status: { in: ["PENDING_APPROVAL", "APPROVED"] } } },
-    _sum: { quantity: true },
-  });
   const pendingByProduct = new Map(
     pendingPOs.map((po) => [po.productId, po._sum.quantity ?? 0])
   );
-
-  const products = await prisma.product.findMany({
-    where: { isActive: true },
-    include: {
-      inventory: { include: { warehouse: true } },
-      dailySales: {
-        where: { date: { gte: thirtyDaysAgo } },
-      },
-    },
-    orderBy: { name: "asc" },
-  });
+  const warehouseNameById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse.name]));
+  const inventoryByProduct = new Map<string, { quantity: number; warehouse: { name: string } }[]>();
+  for (const row of inventoryRows) {
+    const entry = {
+      quantity: row.quantity,
+      warehouse: { name: warehouseNameById.get(row.warehouseId) ?? "" },
+    };
+    const list = inventoryByProduct.get(row.productId);
+    if (list) list.push(entry);
+    else inventoryByProduct.set(row.productId, [entry]);
+  }
+  const salesByProduct = new Map<string, { date: Date; quantity: number }[]>();
+  for (const row of salesRows) {
+    const entry = { date: row.date, quantity: row.quantity };
+    const list = salesByProduct.get(row.productId);
+    if (list) list.push(entry);
+    else salesByProduct.set(row.productId, [entry]);
+  }
 
   return products.map((product) => {
-    const salesData = product.dailySales;
+    const salesData = salesByProduct.get(product.id) ?? [];
+    const inventory = inventoryByProduct.get(product.id) ?? [];
     const daysWithData = salesData.length;
 
     // Split into periods
@@ -170,7 +208,7 @@ export async function calculateRop(): Promise<RopResult[]> {
     }
 
     const leadTime = product.leadTimeDays;
-    const totalStock = product.inventory.reduce(
+    const totalStock = inventory.reduce(
       (sum, inv) => sum + inv.quantity,
       0
     );
@@ -294,7 +332,7 @@ export async function calculateRop(): Promise<RopResult[]> {
       poPendingQty,
       targetDays: coverageDays,
       totalStock,
-      stockByWarehouse: product.inventory.map((inv) => ({
+      stockByWarehouse: inventory.map((inv) => ({
         warehouseName: inv.warehouse.name,
         quantity: inv.quantity,
       })),

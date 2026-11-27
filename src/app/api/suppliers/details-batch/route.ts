@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 // Bulk endpoint: return detail (purchasedSkus, rawPOs, avgLeadTime) untuk SEMUA
@@ -10,6 +11,8 @@ import { prisma } from "@/lib/prisma";
 // pertimbangkan pagination atau denormalize avgLeadTime ke kolom Supplier.
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/suppliers/details-batch", "GET");
+    if (auth.response) return auth.response;
     const suppliers = await prisma.supplier.findMany({
       orderBy: { name: "asc" },
       include: {

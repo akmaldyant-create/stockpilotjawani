@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { listStores } from "@/lib/scalev-client";
 
@@ -6,6 +7,8 @@ export const maxDuration = 60;
 
 export async function POST() {
   try {
+    const auth = await requireApiAccess("/api/scalev-stores/sync", "POST");
+    if (auth.response) return auth.response;
     const stores = await listStores();
 
     let added = 0;

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function DELETE(
@@ -6,6 +7,8 @@ export async function DELETE(
   { params }: { params: Promise<{ scalevHandlerId: string }> },
 ) {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/handler-mappings/item", "DELETE");
+    if (auth.response) return auth.response;
     const { scalevHandlerId: rawHandlerId } = await params;
     const scalevHandlerId = decodeURIComponent(rawHandlerId).trim();
     if (!scalevHandlerId) return NextResponse.json({ error: "ID handler Scalev wajib" }, { status: 400 });

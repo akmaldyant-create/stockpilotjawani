@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
@@ -9,6 +10,8 @@ export const maxDuration = 15;
 // stok, kodepos, atau notes bisa berubah selama order berada di bucket excluded.
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/restore", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");
     if (!scalevOrderId) return NextResponse.json({ error: "scalevOrderId wajib" }, { status: 400 });

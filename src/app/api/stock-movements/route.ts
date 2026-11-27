@@ -1,19 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess, scopedWarehouseId } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export const maxDuration = 10;
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/stock-movements", "GET");
+    if (auth.response) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") ?? "1");
     const limit = parseInt(searchParams.get("limit") ?? "50");
-    const warehouseId = searchParams.get("warehouseId");
+    const rawWarehouseId = searchParams.get("warehouseId");
+    const warehouseId = scopedWarehouseId(
+      auth.access,
+      rawWarehouseId && rawWarehouseId !== "all" ? rawWarehouseId : null
+    );
     const productId = searchParams.get("productId");
     const type = searchParams.get("type");
 
     const where = {
-      ...(warehouseId && warehouseId !== "all" && { warehouseId }),
+      ...(warehouseId && { warehouseId }),
       ...(productId && { productId }),
       ...(type && type !== "all" && { type: type as "IN" | "OUT" | "ADJUSTMENT" | "IMPORT" | "SNAPSHOT" }),
     };

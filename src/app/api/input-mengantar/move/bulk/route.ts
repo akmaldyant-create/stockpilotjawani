@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
@@ -8,6 +9,8 @@ export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/input-mengantar/move/bulk", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const ids: string[] = Array.isArray(body.scalevOrderIds)
       ? [...new Set<string>(body.scalevOrderIds.map(String).filter(Boolean))]

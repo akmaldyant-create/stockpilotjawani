@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   try {
+    const auth = await requireApiAccess("/api/packers", "GET");
+    if (auth.response) return auth.response;
     const packers = await prisma.packer.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -16,6 +19,8 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/packers", "POST");
+    if (auth.response) return auth.response;
     const { name } = await request.json();
     const cleanName = (name ?? "").trim();
     if (!cleanName) {

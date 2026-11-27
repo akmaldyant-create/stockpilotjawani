@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireApiAccess("/api/unmapped-shopee-items", "GET");
+    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
@@ -36,6 +39,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await requireApiAccess("/api/unmapped-shopee-items", "DELETE");
+  if (auth.response) return auth.response;
   const { searchParams } = new URL(request.url);
   const skuInduk = searchParams.get("skuInduk");
   const namaVariasi = searchParams.get("namaVariasi") ?? "";

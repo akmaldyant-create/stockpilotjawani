@@ -10,13 +10,11 @@ export interface RopSnapshot {
 const CACHE_TTL_MS = 60_000;
 
 let cachedSnapshot: { data: RopSnapshot; expiresAt: number } | null = null;
-let inflightPromise: Promise<RopSnapshot> | null = null;
 let cacheGeneration = 0;
 
 export function invalidateRopCache(): void {
   cacheGeneration += 1;
   cachedSnapshot = null;
-  inflightPromise = null;
 }
 
 export async function getCachedRopSnapshot(options?: {
@@ -29,34 +27,26 @@ export async function getCachedRopSnapshot(options?: {
     return cachedSnapshot.data;
   }
 
-  if (!forceRefresh && inflightPromise) {
-    return inflightPromise;
+  // Jangan berbagi Promise I/O DB lintas request: di Cloudflare Workers, setiap request
+  // memiliki klien pg yang terikat ke ExecutionContext masing-masing.
+  if (forceRefresh) {
+    cacheGeneration += 1;
   }
-
   const gen = cacheGeneration;
-  const promise = Promise.all([
+  const [ropResult, hppMap] = await Promise.all([
     calculateRopV4({ bypassGacorCache: forceRefresh }),
     getHppMap(),
-  ])
-    .then(([ropResult, hppMap]): RopSnapshot => {
-      const snapshot: RopSnapshot = {
-        items: ropResult.items,
-        hppMap,
-        meta: ropResult.meta,
-      };
-      if (gen === cacheGeneration) {
-        cachedSnapshot = { data: snapshot, expiresAt: Date.now() + CACHE_TTL_MS };
-      }
-      return snapshot;
-    })
-    .finally(() => {
-      if (inflightPromise === promise) {
-        inflightPromise = null;
-      }
-    });
+  ]);
 
-  inflightPromise = promise;
-  return promise;
+  const snapshot: RopSnapshot = {
+    items: ropResult.items,
+    hppMap,
+    meta: ropResult.meta,
+  };
+  if (gen === cacheGeneration) {
+    cachedSnapshot = { data: snapshot, expiresAt: Date.now() + CACHE_TTL_MS };
+  }
+  return snapshot;
 }
 
 export function sanitizeRopForRole(

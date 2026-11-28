@@ -56,8 +56,8 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
       <div className="bg-card rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold mb-1">Manual PO</h3>
-        <p className="text-sm text-muted-foreground mb-3">Pilih produk yang ingin dibeli manual</p>
+        <h3 className="text-lg font-bold mb-1">Buat PO Manual</h3>
+        <p className="text-sm text-muted-foreground mb-3">Pilih produk yang ingin dibeli di luar saran otomatis</p>
 
         <SearchInput
           size="default"
@@ -96,9 +96,9 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
               <TableRow className="hover:bg-transparent">
                 <TableHead className="sticky top-0 z-10 bg-muted border-b w-8"></TableHead>
                 <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
-                <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b">Produk</TableHead>
                 <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Stok</TableHead>
-                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-20">Qty</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-20">Jumlah</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

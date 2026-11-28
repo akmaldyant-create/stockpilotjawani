@@ -103,6 +103,8 @@ export async function PATCH(
   }
 
   const product = await prisma.product.update({ where: { id }, data });
+  const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+  invalidateRopCache();
   return NextResponse.json(product);
 }
 

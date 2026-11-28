@@ -265,9 +265,11 @@ export default function TransferStokPage() {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Transfer Stok</h1>
-          <InfoTip label="Info Transfer Stok">
-            Pindah stok antar gudang. Tidak memengaruhi HPP & tidak masuk Mutasi Stok — hanya pindah lokasi.
+          <InfoTip
+            tip="Pindah stok antar gudang. Tidak memengaruhi HPP & tidak masuk Mutasi Stok — hanya pindah lokasi."
+            className="cursor-help"
+          >
+            <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Transfer Stok</h1>
           </InfoTip>
         </div>
         <Button onClick={openCreate} className="shrink-0">

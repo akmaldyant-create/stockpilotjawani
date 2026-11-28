@@ -38,18 +38,19 @@ export function useSyncJobController(options: {
     };
   }, [options.kind]);
 
-  const start = useCallback(async (): Promise<SyncStartResult> => {
+  const start = useCallback(async (overrideBody?: string): Promise<SyncStartResult> => {
     if (syncing) return { ok: false, error: "Sync masih berjalan" };
     setSyncing(true);
     setStarting(true);
     setJobId(null);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), START_TIMEOUT_MS);
+    const reqBody = overrideBody ?? options.body;
     try {
       const res = await fetch(options.endpoint, {
         method: "POST",
-        headers: options.body ? { "Content-Type": "application/json" } : undefined,
-        body: options.body,
+        headers: reqBody ? { "Content-Type": "application/json" } : undefined,
+        body: reqBody,
         signal: controller.signal,
       });
       const data = await res.json().catch(() => null) as { error?: unknown; jobId?: string } | null;

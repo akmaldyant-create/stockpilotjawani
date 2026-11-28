@@ -4,9 +4,16 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SearchInput } from "@/components/ui/search-input";
-import { RefreshCw, Store as StoreIcon } from "lucide-react";
+import { RefreshCw, Store as StoreIcon, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { InfoTip } from "@/components/info-tip";
+import {
+  SCALEV_SYNC_PROFILE,
+  SyncJobProgressSlot,
+  type SyncJobClient,
+} from "@/features/packing-scan/sync-job-progress";
+import { formatScalevSyncToast } from "@/features/sync-job/sync-toasts";
+import { useSyncJobController } from "@/features/sync-job/use-sync-job";
 
 interface ScalevStoreRow {
   id: string;
@@ -17,12 +24,23 @@ interface ScalevStoreRow {
   requireMapping: boolean;
 }
 
+interface SyncHealthState {
+  missingDates: string[];
+  checkedDays: number;
+}
+
 export default function ScalevStoresSettingsPage() {
   const [stores, setStores] = useState<ScalevStoreRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncingStores, setSyncingStores] = useState(false);
+  const [syncHealth, setSyncHealth] = useState<SyncHealthState | null>(null);
   const [togglePending, setTogglePending] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
+  const scalevSync = useSyncJobController({
+    kind: "SCALEV_SYNC",
+    endpoint: "/api/scalev/sync",
+    body: "{}",
+  });
 
   const fetchStores = useCallback(async () => {
     setLoading(true);
@@ -38,9 +56,68 @@ export default function ScalevStoresSettingsPage() {
     }
   }, []);
 
+  const fetchSyncHealth = useCallback(async () => {
+    try {
+      const res = await fetch("/api/scalev/sync-health");
+      if (!res.ok) return;
+      const data: SyncHealthState = await res.json();
+      setSyncHealth(data);
+    } catch {
+      // Non-fatal: sync health strip is informational
+    }
+  }, []);
+
   useEffect(() => {
-    fetchStores();
-  }, [fetchStores]);
+    let active = true;
+    fetch("/api/scalev-stores")
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Gagal load toko");
+        return (await res.json()) as ScalevStoreRow[];
+      })
+      .then((data) => {
+        if (active) setStores(data);
+      })
+      .catch((e) => {
+        if (active) toast.error(e instanceof Error ? e.message : "Gagal load toko");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    fetch("/api/scalev/sync-health")
+      .then((res) => (res.ok ? (res.json() as Promise<SyncHealthState>) : null))
+      .then((data) => {
+        if (active && data) setSyncHealth(data);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleTriggerScalevSync = async (targetDate?: string) => {
+    const res = await scalevSync.start(
+      targetDate ? JSON.stringify({ date: targetDate }) : "{}",
+    );
+    if (!res.ok) {
+      toast.error(res.error);
+    }
+  };
+
+  const handleScalevJobSettled = useCallback(
+    (job: SyncJobClient) => {
+      scalevSync.finish();
+      if (job.status === "SUCCEEDED") {
+        toast.success(formatScalevSyncToast(job.result ?? {}));
+        void fetchSyncHealth();
+        void fetch("/api/rop?refresh=1");
+      } else if (job.status === "FAILED") {
+        toast.error(job.error ?? "Sync Scalev gagal");
+      }
+    },
+    [fetchSyncHealth, scalevSync],
+  );
 
   const handleSyncStores = async () => {
     setSyncingStores(true);
@@ -101,12 +178,12 @@ export default function ScalevStoresSettingsPage() {
             <StoreIcon className="h-5 w-5" />
           </div>
           <div>
-            <div className="flex items-center gap-1.5">
+            <InfoTip
+              tip="Toko yang aktif ditarik ordernya oleh sync harian. Yang nonaktif dilewati total."
+              className="cursor-help"
+            >
               <h1 className="text-[22px] font-semibold tracking-tight">Toko Scalev</h1>
-              <InfoTip label="Info Toko Scalev">
-                Toko yang aktif ditarik ordernya oleh sync harian. Yang nonaktif dilewati total.
-              </InfoTip>
-            </div>
+            </InfoTip>
           </div>
         </div>
         <Button size="sm" onClick={handleSyncStores} disabled={syncingStores}>
@@ -114,6 +191,80 @@ export default function ScalevStoresSettingsPage() {
           Sync dari Scalev
         </Button>
       </div>
+
+      {syncHealth && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px] ${
+            syncHealth.missingDates.length > 0
+              ? "border-warning-border bg-warning-muted/40 text-foreground"
+              : "border-border bg-card text-foreground"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {syncHealth.missingDates.length > 0 ? (
+              <AlertTriangle className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
+            )}
+            <InfoTip
+              tip="Sync penjualan harian berjalan otomatis setiap hari jam 03:00 WIB untuk kebutuhan hitung ulang stok (ROP)."
+              className="cursor-help"
+            >
+              {syncHealth.missingDates.length > 0 ? (
+                <span>
+                  <span className="font-medium">
+                    {syncHealth.missingDates.length} hari belum ada data penjualan
+                  </span>{" "}
+                  <span className="text-muted-foreground">
+                    ({syncHealth.missingDates.slice(0, 5).join(", ")}
+                    {syncHealth.missingDates.length > 5
+                      ? `, +${syncHealth.missingDates.length - 5} lainnya`
+                      : ""}
+                    )
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  Data penjualan {syncHealth.checkedDays} hari terakhir lengkap
+                </span>
+              )}
+            </InfoTip>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {syncHealth.missingDates.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  handleTriggerScalevSync(
+                    syncHealth.missingDates[syncHealth.missingDates.length - 1],
+                  )
+                }
+                disabled={scalevSync.syncing}
+              >
+                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${scalevSync.syncing ? "animate-spin" : ""}`} />
+                Tarik {syncHealth.missingDates[syncHealth.missingDates.length - 1]}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleTriggerScalevSync()}
+              disabled={scalevSync.syncing}
+            >
+              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${scalevSync.syncing ? "animate-spin" : ""}`} />
+              Tarik Data Kemarin
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <SyncJobProgressSlot
+        jobId={scalevSync.jobId}
+        starting={scalevSync.starting}
+        profile={SCALEV_SYNC_PROFILE}
+        onDone={handleScalevJobSettled}
+      />
 
       <div className="flex items-center gap-2 flex-wrap">
         <SearchInput

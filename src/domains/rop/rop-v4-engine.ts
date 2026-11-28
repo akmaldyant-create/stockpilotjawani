@@ -1,4 +1,4 @@
-import type { GacorRopSignal, RopResult, RopStage } from "./types";
+import type { GacorRopSignal, RopResult, RopStage, StockStatus } from "./types";
 
 /**
  * ROP v4-D Hybrid — Lifecycle + Sinyal Gacor (Settled AP H-10..H-4) + Calendar WMA
@@ -14,6 +14,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const DEFAULT_LEGACY_LEAD_TIME = 5;
 const DEFAULT_ACTUAL_LEAD_TIME = 3;
 const VELOCITY_SPIKE_RATIO = 1.5;
+const NEW_PRODUCT_GRACE_DAYS = 14;
 
 const WINNING_BUFFER_DAYS = { rising: 5, stable: 4, falling: 1 } as const;
 const NON_ADS_BUFFER_DAYS = { rising: 4, stable: 3, falling: 1 } as const;
@@ -43,6 +44,8 @@ export interface ProductRopInput {
   poPendingQty: number;
   dailySales30d: DailySaleInput[];
   firstSaleDate: Date | null;
+  createdAt?: Date | null;
+  firstReceivedDate?: Date | null;
   gacorSignal: GacorRopSignal | null;
 }
 
@@ -226,23 +229,38 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     orderQty = Math.ceil(Math.max(0, targetStock - effectiveStock));
   }
 
-  const doi = smartAvg > 0 ? input.totalStock / smartAvg : input.totalStock > 0 ? 999 : 0;
+  const doi = smartAvg > 0
+    ? Math.max(0, input.totalStock) / smartAvg
+    : input.totalStock > 0
+      ? 999
+      : 0;
 
-  let status: RopResult["status"];
-  if (!hasAnySales) {
-    status = "NO_DATA";
-  } else if (!input.reorderEnabled) {
-    status = "PAUSED";
-  } else if (input.totalStock <= 0) {
-    status = "OUT_OF_STOCK";
-  } else if (orderQty > 0) {
+  const graceAnchor = input.firstReceivedDate ?? input.createdAt ?? null;
+  const daysSinceStockAnchor = graceAnchor
+    ? Math.max(0, Math.floor((todayUtc - startOfDayUtc(graceAnchor)) / MS_PER_DAY))
+    : null;
+  const isNewProduct =
+    !hasAnySales &&
+    input.totalStock > 0 &&
+    daysSinceStockAnchor !== null &&
+    daysSinceStockAnchor <= NEW_PRODUCT_GRACE_DAYS;
+  const isOutOfStock = input.totalStock <= 0;
+
+  // Klasifikasi 5 status MECE (Mutually Exclusive, Collectively Exhaustive).
+  // Kontrol manual `reorderEnabled` tidak menimpa status stok fisik.
+  let status: StockStatus;
+  if (orderQty > 0) {
     status = "REORDER";
-  } else if (momentum === "falling" && doi > 20) {
+  } else if (input.totalStock <= 0 && input.poActiveQty === 0) {
+    status = "INACTIVE";
+  } else if (input.totalStock <= 0 && input.poActiveQty > 0 && !hasAnySales) {
+    status = "HEALTHY";
+  } else if (!hasAnySales) {
+    status = isNewProduct ? "HEALTHY" : "DEAD_STOCK";
+  } else if (doi > 30 || (momentum === "falling" && doi > 20)) {
     status = "SLOW_MOVING";
-  } else if (doi > 30) {
-    status = "OVERSTOCK";
   } else {
-    status = "OK";
+    status = "HEALTHY";
   }
 
   const adOffHint =
@@ -280,6 +298,8 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     totalStock: input.totalStock,
     stockByWarehouse: input.stockByWarehouse,
     status,
+    isNewProduct,
+    isOutOfStock,
     momentum,
     stage,
     gacorSignal: input.gacorSignal,

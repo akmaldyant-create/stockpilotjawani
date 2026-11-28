@@ -3,7 +3,6 @@
   "maxLines": {
     "src/components/input-mengantar/bucket-table.tsx": 964,
     "src/app/(app)/upload/page.tsx": 856,
-    "src/app/(app)/dashboard/page.tsx": 832,
     "src/app/api/integrations/jdm/product-provisioning/route.ts": 643,
     "src/app/(app)/transfer-stok/page.tsx": 562,
     "src/app/(app)/stock-opname/[id]/page.tsx": 534,

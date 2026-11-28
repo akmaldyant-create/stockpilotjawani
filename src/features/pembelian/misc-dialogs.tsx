@@ -156,7 +156,7 @@ export function BuyLinksDialog({ product, onClose, onCountChange }: BuyLinksDial
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onClose}>
       <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold mb-1">Link CO</h3>
+        <h3 className="text-lg font-bold mb-1">Link Pembelian</h3>
         <p className="text-sm text-muted-foreground mb-4">{product.name}</p>
 
         {loading ? (
@@ -212,7 +212,7 @@ export function CancelPoDialog({ po, onClose, onConfirm }: CancelPoDialogProps) 
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
       <div className="w-full max-w-sm rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border">
         <h2 className="text-[15px] font-bold">Batalkan {po.poNumber}?</h2>
-        <p className="mt-2 text-[13px] text-muted-foreground">PO ini akan dibatalkan. Konfirmasi supaya tidak kepencet.</p>
+        <p className="mt-2 text-[13px] text-muted-foreground">PO ini akan dibatalkan dan tidak bisa dilanjutkan lagi.</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Tidak</Button>
           <Button onClick={() => onConfirm(po)}>Ya, batalkan</Button>

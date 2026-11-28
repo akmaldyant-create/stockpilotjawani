@@ -74,7 +74,7 @@ test("signed URL menolak user yang tidak berhak melihat PO", async () => {
   assert.equal(viewer.status, 403);
 
   const staff = await handlePoAttachmentRequest({
-    access: access("WAREHOUSE_STAFF", { warehouseId: "gudang-b", allowedFeatures: ["pembelian"] }),
+    access: access("WAREHOUSE_STAFF", { warehouseId: "gudang-a", allowedFeatures: ["pembelian"] }),
     purchaseOrderId: "po_1",
     kind: "invoice",
     findPurchaseOrder,
@@ -83,7 +83,9 @@ test("signed URL menolak user yang tidak berhak melihat PO", async () => {
   assert.equal(staff.status, 403);
   assert.equal(lookups, 1);
   assert.equal(signs, 0);
-  assert.equal(canViewPurchaseOrder(access("WAREHOUSE_STAFF", { warehouseId: "gudang-b", allowedFeatures: ["pembelian"] }), { warehouseId: "gudang-a" }), false);
+  assert.equal(canViewPurchaseOrder(access("WAREHOUSE_STAFF", { warehouseId: "gudang-a", allowedFeatures: ["pembelian"] }), { warehouseId: "gudang-a" }), false);
+  assert.equal(canViewPurchaseOrder(access("OPS_ADMIN"), { warehouseId: "gudang-a" }), true);
+  assert.equal(canViewPurchaseOrder(access("OWNER"), { warehouseId: "gudang-a" }), true);
 });
 
 test("user yang boleh melihat PO mendapat signed URL singkat dari path tersimpan", async () => {

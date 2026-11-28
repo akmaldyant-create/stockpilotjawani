@@ -62,6 +62,19 @@ test("verifyBosbotSsoToken returns ok with resolved stokin role", async () => {
     assert.equal(res.payload.email, "budi@jawani.id");
     assert.equal(res.role, "WAREHOUSE_STAFF");
   }
+
+  for (const newRole of ["OPS_ADMIN", "PACKER", "INPUT_STAFF"] as const) {
+    assert.equal(
+      resolveStokinRole({
+        sub: "hq-user-new",
+        email: "new@jawani.id",
+        role: "member",
+        app_roles: { stokin: newRole },
+        exp: now + 3600,
+      } satisfies BosbotSsoPayload),
+      newRole
+    );
+  }
 });
 
 test("verifyBosbotSsoToken returns forbidden when stokin is not in apps", async () => {

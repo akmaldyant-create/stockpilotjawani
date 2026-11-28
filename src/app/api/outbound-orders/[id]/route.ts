@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isOpsOrAbove } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireRole(isOpsOrAbove);
+    if (auth.response) return auth.response;
+
     const { id } = await params;
     const order = await prisma.outboundOrder.findUnique({
       where: { id },

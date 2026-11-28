@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 10;
 
@@ -11,6 +13,9 @@ export const maxDuration = 10;
  * Shape: { [productId]: { supplierId, supplierName, lastBuyPrice, lastDate } }
  */
 export async function GET() {
+  const auth = await requireRole(canViewCost);
+  if (auth.response) return auth.response;
+
   try {
     const rows = await prisma.$queryRaw<
       Array<{

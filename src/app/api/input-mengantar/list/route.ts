@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { suggestKodeposCandidates } from "@/lib/kodepos";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 30;
 
@@ -12,6 +14,9 @@ const ACTIVE_BUCKETS = new Set<Bucket>(["ready", "needs_review", "bad_kodepos", 
 // Kembalikan isi staging dikelompokkan per keranjang untuk halaman Input Mengantar.
 export async function GET() {
   try {
+    const auth = await requireRole(canManageInputMengantar);
+    if (auth.response) return auth.response;
+
     const [rows, activeRun] = await Promise.all([
       prisma.inputMengantarOrder.findMany({ orderBy: { pulledAt: "desc" } }),
       prisma.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } }),

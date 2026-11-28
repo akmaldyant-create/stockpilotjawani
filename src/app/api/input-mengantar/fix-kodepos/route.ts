@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 30;
 
@@ -10,6 +12,9 @@ export const maxDuration = 30;
 // seluruh state machine: order dengan notes akan masuk "needs_review", bukan melompat ke ready.
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireRole(canManageInputMengantar);
+    if (auth.response) return auth.response;
+
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");
     const postalCode = String(body.postalCode ?? "").trim();

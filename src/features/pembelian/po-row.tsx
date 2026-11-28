@@ -5,6 +5,7 @@ import { ChevronRight, ImageIcon, MoreHorizontal, Wallet, X } from "lucide-react
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/info-tip";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { formatDate, formatRp } from "@/lib/format";
 import {
@@ -20,8 +21,10 @@ interface PORowProps {
   showActions: boolean;
   isExpanded: boolean;
   onToggleExpand: () => void;
-  isOwner: boolean;
-  isFinance: boolean;
+  canManagePo: boolean;
+  canPayPo: boolean;
+  canReceivePo: boolean;
+  showCost: boolean;
   actionMenuOpen: boolean;
   onToggleActionMenu: () => void;
   onCloseActionMenu: () => void;
@@ -38,8 +41,10 @@ export function PORow({
   showActions,
   isExpanded,
   onToggleExpand,
-  isOwner,
-  isFinance,
+  canManagePo,
+  canPayPo,
+  canReceivePo,
+  showCost,
   actionMenuOpen,
   onToggleActionMenu,
   onCloseActionMenu,
@@ -78,16 +83,18 @@ export function PORow({
         </TableCell>
         <TableCell>{po.warehouse?.name ?? "-"}</TableCell>
         <TableCell className="text-right font-mono">{poTotalQty(po).toLocaleString()}</TableCell>
-        <TableCell className="text-right font-mono font-semibold text-foreground">
-          Rp {formatRp(po.totalInvoice ?? totalBuy)}
-        </TableCell>
+        {showCost && (
+          <TableCell className="text-right font-mono font-semibold text-foreground">
+            Rp {formatRp(po.totalInvoice ?? totalBuy)}
+          </TableCell>
+        )}
         <TableCell className="font-mono text-[11.5px] text-muted-foreground">
           {po.status === "RECEIVED" ? formatDate(po.receivedDate) : formatDate(po.orderDate)}
         </TableCell>
         {showActions && (
           <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
             <div className="flex gap-1 justify-end items-center pr-1">
-              {po.invoiceImageUrl && (
+              {showCost && po.invoiceImageUrl && (
                 <button
                   type="button"
                   onClick={() => onOpenAttachment(po.id, "invoice", `Invoice ${po.poNumber}`)}
@@ -97,7 +104,7 @@ export function PORow({
                   <ImageIcon className="h-3.5 w-3.5" />
                 </button>
               )}
-              {po.paymentProofUrl && (
+              {showCost && po.paymentProofUrl && (
                 <button
                   type="button"
                   onClick={() => onOpenAttachment(po.id, "proof", `Bukti Bayar ${po.poNumber}`)}
@@ -107,22 +114,22 @@ export function PORow({
                   <Wallet className="h-3.5 w-3.5" />
                 </button>
               )}
-              {po.status === "APPROVED" && isOwner && (
-                <Button size="sm" className="font-semibold" onClick={() => onOpenOrderDialog(po)} title="Isi detail order (No.Shopee, harga, total invoice)">
-                  Isi Detail Order
+              {po.status === "APPROVED" && canManagePo && (
+                <Button size="sm" className="font-semibold" onClick={() => onOpenOrderDialog(po)} title="Lengkapi nomor pesanan, harga, dan total tagihan">
+                  Lengkapi Pesanan
                 </Button>
               )}
-              {po.status === "ORDERED" && (isOwner || isFinance) && (
-                <Button size="sm" className="font-semibold" onClick={() => onOpenPayDialog(po)} title="Bayar pesanan">
+              {po.status === "ORDERED" && canPayPo && (
+                <Button size="sm" className="font-semibold" onClick={() => onOpenPayDialog(po)} title="Tandai pesanan sudah dibayar">
                   Bayar
                 </Button>
               )}
-              {po.status === "PAID" && isOwner && (
-                <Button size="sm" className="font-semibold" onClick={() => onOpenReceiveDialog(po)} title="Terima barang">
-                  Terima
+              {po.status === "PAID" && canReceivePo && (
+                <Button size="sm" className="font-semibold" onClick={() => onOpenReceiveDialog(po)} title="Catat barang masuk gudang">
+                  Terima Barang
                 </Button>
               )}
-              {isOwner && (po.status === "ORDERED" || po.status === "PAID") && (
+              {canManagePo && (po.status === "ORDERED" || po.status === "PAID") && (
                 <span className="relative">
                   <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Aksi lain" onClick={onToggleActionMenu}>
                     <MoreHorizontal className="h-4 w-4" />
@@ -149,7 +156,7 @@ export function PORow({
                   )}
                 </span>
               )}
-              {isOwner && po.status !== "RECEIVED" && po.status !== "CANCELLED" && po.status !== "ORDERED" && po.status !== "PAID" && (
+              {canManagePo && po.status !== "RECEIVED" && po.status !== "CANCELLED" && po.status !== "ORDERED" && po.status !== "PAID" && (
                 <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => onOpenCancelDialog(po)} title="Batalkan">
                   <X className="h-3.5 w-3.5" />
                 </Button>
@@ -160,7 +167,7 @@ export function PORow({
       </TableRow>
       {isExpanded && (
         <TableRow className="bg-muted/50 hover:bg-muted/50">
-          <TableCell colSpan={showActions ? 9 : 8} className="p-0">
+          <TableCell colSpan={(showActions ? 8 : 7) + (showCost ? 1 : 0)} className="p-0">
             <div className="px-8 py-3">
               <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
                 <span>Tgl order: <b className="font-mono font-semibold text-foreground">{formatDate(po.orderDate)}</b></span>
@@ -176,19 +183,28 @@ export function PORow({
                     </button>
                   </span>
                 )}
-                {po.invoiceImageUrl && <span className="text-info">Invoice terlampir</span>}
-                {po.paymentProofUrl && <span className="text-success">Bukti bayar terlampir</span>}
+                {showCost && po.invoiceImageUrl && <span className="text-info">Invoice terlampir</span>}
+                {showCost && po.paymentProofUrl && <span className="text-success">Bukti bayar terlampir</span>}
                 {po.note && <span>Catatan: {po.note}</span>}
               </div>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border/40 text-xs text-muted-foreground">
                     <th className="text-left py-1.5 font-medium">SKU</th>
-                    <th className="text-left py-1.5 font-medium">Nama</th>
-                    <th className="text-right py-1.5 font-medium">Qty</th>
-                    <th className="text-right py-1.5 font-medium">Harga Beli</th>
-                    <th className="text-right py-1.5 font-medium">Subtotal</th>
-                    {selisih != null && <th className="text-right py-1.5 font-medium">Harga Adjusted</th>}
+                    <th className="text-left py-1.5 font-medium">Produk</th>
+                    <th className="text-right py-1.5 font-medium">Jumlah</th>
+                    {showCost && <th className="text-right py-1.5 font-medium">Harga Satuan</th>}
+                    {showCost && <th className="text-right py-1.5 font-medium">Subtotal</th>}
+                    {showCost && selisih != null && (
+                      <th className="text-right py-1.5 font-medium">
+                        <InfoTip
+                          tip="Harga satuan akhir setelah ongkir atau diskon pada total tagihan dibagi rata ke tiap produk."
+                          className="cursor-help"
+                        >
+                          <span>Harga Jadi/pcs</span>
+                        </InfoTip>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -202,38 +218,40 @@ export function PORow({
                         <td className="py-1.5 font-mono text-xs text-primary">{item.product.sku}</td>
                         <td className="py-1.5">{item.product.name}</td>
                         <td className="py-1.5 text-right">{item.quantity}</td>
-                        <td className="py-1.5 text-right">Rp {formatRp(item.buyPrice)}</td>
-                        <td className="py-1.5 text-right">Rp {formatRp(subtotal)}</td>
-                        {adjustedPrice != null && (
+                        {showCost && <td className="py-1.5 text-right">Rp {formatRp(item.buyPrice)}</td>}
+                        {showCost && <td className="py-1.5 text-right">Rp {formatRp(subtotal)}</td>}
+                        {showCost && adjustedPrice != null && (
                           <td className="py-1.5 text-right font-semibold">Rp {formatRp(adjustedPrice)}</td>
                         )}
                       </tr>
                     );
                   })}
                 </tbody>
-                <tfoot>
-                  <tr className="text-xs font-semibold">
-                    <td colSpan={4} className="py-1.5 text-right">Total Harga Beli:</td>
-                    <td className="py-1.5 text-right">Rp {formatRp(totalBuy)}</td>
-                    {selisih != null && <td></td>}
-                  </tr>
-                  {po.totalInvoice != null && (
-                    <>
-                      <tr className="text-xs font-semibold">
-                        <td colSpan={4} className="py-1.5 text-right">Total Invoice:</td>
-                        <td className="py-1.5 text-right">Rp {formatRp(po.totalInvoice)}</td>
-                        {selisih != null && <td></td>}
-                      </tr>
-                      <tr className="text-xs font-semibold">
-                        <td colSpan={4} className="py-1.5 text-right">Selisih:</td>
-                        <td className={`py-1.5 text-right ${selisih! > 0 ? "text-danger" : selisih! < 0 ? "text-success" : ""}`}>
-                          {selisih! > 0 ? "+" : ""}Rp {formatRp(selisih!)}
-                        </td>
-                        {selisih != null && <td></td>}
-                      </tr>
-                    </>
-                  )}
-                </tfoot>
+                {showCost && (
+                  <tfoot>
+                    <tr className="text-xs font-semibold">
+                      <td colSpan={4} className="py-1.5 text-right">Total Harga Barang:</td>
+                      <td className="py-1.5 text-right">Rp {formatRp(totalBuy)}</td>
+                      {selisih != null && <td></td>}
+                    </tr>
+                    {po.totalInvoice != null && (
+                      <>
+                        <tr className="text-xs font-semibold">
+                          <td colSpan={4} className="py-1.5 text-right">Total Tagihan:</td>
+                          <td className="py-1.5 text-right">Rp {formatRp(po.totalInvoice)}</td>
+                          {selisih != null && <td></td>}
+                        </tr>
+                        <tr className="text-xs font-semibold">
+                          <td colSpan={4} className="py-1.5 text-right">Ongkir / Diskon:</td>
+                          <td className={`py-1.5 text-right ${selisih! > 0 ? "text-danger" : selisih! < 0 ? "text-success" : ""}`}>
+                            {selisih! > 0 ? "+" : ""}Rp {formatRp(selisih!)}
+                          </td>
+                          {selisih != null && <td></td>}
+                        </tr>
+                      </>
+                    )}
+                  </tfoot>
+                )}
               </table>
             </div>
           </TableCell>

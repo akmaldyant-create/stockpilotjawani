@@ -16,8 +16,15 @@ import {
 import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
+import {
+  ALL_USER_ROLES,
+  ROLE_LABEL,
+  isSuperAdmin,
+  isWarehouseScopedRole,
+  type AppUserRole,
+} from "@/lib/roles";
 
-type Role = "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE" | "STOCK_VIEWER";
+type Role = AppUserRole;
 
 interface UserRow {
   id: string;
@@ -31,25 +38,21 @@ interface UserRow {
 }
 interface Wh { id: string; name: string }
 
-const ROLE_LABEL: Record<Role, string> = {
-  OWNER: "Owner",
-  WAREHOUSE_STAFF: "Staff Gudang",
-  HEAD_ADVERTISER: "Head Advertiser",
-  FINANCE: "Finance",
-  STOCK_VIEWER: "Viewer Stok",
-};
 const ROLE_BADGE: Record<Role, string> = {
   OWNER: "bg-foreground text-background",
+  OPS_ADMIN: "bg-primary/10 text-primary border-primary/20",
   WAREHOUSE_STAFF: "bg-info-muted text-info border-info-border",
+  PACKER: "bg-info-muted text-info border-info-border",
+  INPUT_STAFF: "bg-violet-muted text-violet border-violet-border",
   HEAD_ADVERTISER: "bg-violet-muted text-violet border-violet-border",
-  FINANCE: "bg-primary/10 text-primary border-primary/20",
-  STOCK_VIEWER: "bg-info-muted text-info border-info-border",
+  FINANCE: "bg-success-muted text-success border-success-border",
+  STOCK_VIEWER: "bg-muted text-muted-foreground border-border",
 };
 
 export default function UsersPage() {
   const { data: session } = useSession();
   const meId = session?.user?.id;
-  const isOwner = session?.user?.role === "OWNER";
+  const isOwner = isSuperAdmin(session?.user?.role);
 
   const [users, setUsers] = useState<UserRow[]>([]);
   const [warehouses, setWarehouses] = useState<Wh[]>([]);
@@ -108,7 +111,7 @@ export default function UsersPage() {
   }
   function changeRole(r: Role) {
     setRole(r);
-    if (r !== "WAREHOUSE_STAFF") setWarehouseId("");
+    if (!isWarehouseScopedRole(r)) setWarehouseId("");
     setFeatures(new Set(ROLE_DEFAULT_FEATURES[r])); // prefill default role saat ganti role
   }
   function toggleFeature(k: string) {
@@ -168,7 +171,7 @@ export default function UsersPage() {
     if (!name.trim() || !email.trim()) { toast.error("Nama & email wajib diisi"); return; }
     if (!editing && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
     if (editing && password && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
-    if (role === "WAREHOUSE_STAFF" && !warehouseId) { toast.error("Staff gudang wajib pilih gudang"); return; }
+    if (isWarehouseScopedRole(role) && !warehouseId) { toast.error("Staff Gudang / Staff Packing wajib pilih gudang"); return; }
 
     setSaving(true);
     try {
@@ -200,7 +203,7 @@ export default function UsersPage() {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-20 text-center text-muted-foreground">
         <ShieldAlert className="h-8 w-8" />
-        <p className="text-sm">Hanya Owner yang bisa mengelola pengguna.</p>
+        <p className="text-sm">Hanya Super Admin yang bisa mengelola pengguna.</p>
       </div>
     );
   }
@@ -345,14 +348,12 @@ export default function UsersPage() {
               <Label className="text-xs">Role</Label>
               <select value={role} onChange={(e) => changeRole(e.target.value as Role)}
                 className="w-full h-9 rounded-md border border-border bg-background px-2 text-sm">
-                <option value="OWNER">Owner</option>
-                <option value="WAREHOUSE_STAFF">Staff Gudang</option>
-                <option value="HEAD_ADVERTISER">Head Advertiser</option>
-                <option value="FINANCE">Finance</option>
-                <option value="STOCK_VIEWER">Viewer Stok</option>
+                {ALL_USER_ROLES.map((r) => (
+                  <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                ))}
               </select>
             </div>
-            {role === "WAREHOUSE_STAFF" && (
+            {isWarehouseScopedRole(role) && (
               <div className="space-y-1.5">
                 <Label className="text-xs">Gudang</Label>
                 <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}
@@ -364,7 +365,7 @@ export default function UsersPage() {
             )}
 
             {role === "OWNER" ? (
-              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Owner punya akses penuh ke semua fitur.</p>
+              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Super Admin punya akses penuh ke semua fitur.</p>
             ) : role === "STOCK_VIEWER" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>
             ) : (

@@ -1,7 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAccess } from "@/lib/access";
 
 export async function GET() {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (
+    access.role === "STOCK_VIEWER" ||
+    access.role === "PACKER" ||
+    access.role === "INPUT_STAFF"
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   try {
     const categories = await prisma.product.findMany({
       where: { isActive: true, category: { not: null } },

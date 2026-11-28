@@ -27,19 +27,15 @@ import {
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 import { scalevOrderIdsEligibleForShipped } from "@/lib/input-mengantar-shipping";
 import { changeScalevOrdersToShipped } from "@/lib/scalev-client";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 300;
 
-// Kirim order (bucket "ready"/"failed") ke Mengantar. Dikelompokkan per
-// (gudang asal, kurir) — 1 kelompok = 1 panggilan createBatchOrder = 1 batch di
-// Mengantar (persis pola upload Excel manual: 1 file per gudang+kurir). Grup lain
-// tetap lanjut walau 1 grup gagal. Idempoten: order yang sudah "sent" dilewati.
-// Mode dryRun (default kalau INPUT_MENGANTAR_SEND_ENABLED belum "1") = resolve +
-// susun payload TANPA benar-benar POST create — aman untuk verifikasi.
-//
-// SEBELUM dikelompokkan, kodepos, notes, dan mapping CS diverifikasi lagi. Gerbang stok TIDAK dihitung
-// ulang: pemenangnya sudah dikunci sebagai alokasi pada run aktif. Inventory fisik baru
-// berubah saat resi discan di Packing.
+// Kirim order (bucket "ready") ke Mengantar per (gudang asal, kurir) = 1 batch.
+// Mode dryRun (default kalau INPUT_MENGANTAR_SEND_ENABLED != "1") hanya validasi payload.
+// Sebelum kirim, kodepos, notes, dan mapping CS diverifikasi ulang. Inventory baru
+// berkurang saat resi discan di Packing.
 
 type OrderRow = Awaited<ReturnType<typeof prisma.inputMengantarOrder.findMany>>[number];
 
@@ -79,6 +75,9 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, mapper: (item
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireRole(canManageInputMengantar);
+    if (auth.response) return auth.response;
+
     const body = await request.json().catch(() => ({}));
     const ids: string[] = Array.isArray(body.scalevOrderIds) ? body.scalevOrderIds.map(String) : [];
     // GERBANG KEAMANAN: create order sungguhan hanya aktif kalau env di-set eksplisit.

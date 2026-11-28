@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 // Bulk endpoint: return detail (purchasedSkus, rawPOs, avgLeadTime) untuk SEMUA
 // supplier dalam satu query. Menggantikan N+1 pattern di UI Supplier tab.
@@ -9,6 +11,9 @@ import { prisma } from "@/lib/prisma";
 // Kalau nanti volume jadi sangat besar (>500 supplier dengan puluhan PO masing-masing),
 // pertimbangkan pagination atau denormalize avgLeadTime ke kolom Supplier.
 export async function GET() {
+  const auth = await requireRole(canViewCost);
+  if (auth.response) return auth.response;
+
   try {
     const suppliers = await prisma.supplier.findMany({
       orderBy: { name: "asc" },

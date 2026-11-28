@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
+import { isOpsOrAbove } from "@/lib/roles";
 import { useLiveStatus } from "@/lib/live-status";
 import { PendingPackingView, type PendingPackingOrder } from "@/features/packing-scan/pending-packing-view";
 import { ScanFeedbackCard, type ScanSuccessData } from "@/features/packing-scan/scan-feedback-card";
@@ -40,7 +41,10 @@ interface Stats {
 
 export default function PackingScanPage() {
   const { data: session } = useSession();
-  const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
+  const userFeatures = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures);
+  const canUpload = userFeatures.includes("upload");
+  const canDeleteResi = isOpsOrAbove(session?.user?.role);
+  const canOpenProduct = userFeatures.includes("products");
   const accountName = session?.user?.name?.trim() || "";
 
   const [mode, setMode] = useState<"camera" | "manual">("camera");
@@ -297,6 +301,8 @@ export default function PackingScanPage() {
           dateTo={pendingDateTo}
           warehouses={warehouses}
           canUpload={canUpload}
+          canDelete={canDeleteResi}
+          canOpenProduct={canOpenProduct}
           onBack={() => setShowPending(false)}
           onRetry={() => void fetchPending()}
           onSearchChange={(v) => { setPendingSearch(v); setPendingPage(1); }}
@@ -306,12 +312,8 @@ export default function PackingScanPage() {
           onDateToChange={(v) => { setPendingDateTo(v); setPendingPage(1); }}
           onPageChange={setPendingPage}
           onClearFilters={() => {
-            setPendingSearch("");
-            setPendingWarehouse("");
-            setPendingChannel("");
-            setPendingDateFrom("");
-            setPendingDateTo("");
-            setPendingPage(1);
+            setPendingSearch(""); setPendingWarehouse(""); setPendingChannel("");
+            setPendingDateFrom(""); setPendingDateTo(""); setPendingPage(1);
           }}
           onDeleteOrder={(id, resi) => { void cancelOrder(id, resi); }}
         />

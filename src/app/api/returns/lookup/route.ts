@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccess } from "@/lib/access";
+import { canScanPacking } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 import { resolveReturnLookup } from "@/lib/rts-single-lookup";
 
 /**
@@ -9,12 +10,12 @@ import { resolveReturnLookup } from "@/lib/rts-single-lookup";
  */
 export async function GET(request: NextRequest) {
   try {
-    const access = await getAccess();
-    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireRole(canScanPacking);
+    if (auth.response) return auth.response;
 
     const result = await resolveReturnLookup({
       resiRaw: new URL(request.url).searchParams.get("resi") ?? "",
-      access,
+      access: auth.access,
     });
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {

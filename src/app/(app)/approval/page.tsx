@@ -15,6 +15,7 @@ import { formatRp } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
 import { PageTabs } from "@/components/layout/page-tabs";
 import { effectiveFeatures } from "@/lib/features";
+import { canApprovePo } from "@/lib/roles";
 
 interface POItem {
   id: string;
@@ -41,7 +42,7 @@ type Decision = { mode: "approve" | "reject"; reason: string };
 
 export default function ApprovalPage() {
   const { data: session } = useSession();
-  const canApprove = session?.user?.role === "HEAD_ADVERTISER";
+  const canApprove = canApprovePo(session?.user?.role);
 
   const [orders, setOrders] = useState<PO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,18 +136,18 @@ export default function ApprovalPage() {
           <ShieldCheck className="h-5 w-5 text-violet" />
         </div>
         <div>
-          <div className="flex items-center gap-1.5">
+          <InfoTip
+            tip="Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar."
+            className="cursor-help"
+          >
             <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Approval Pembelian</h1>
-            <InfoTip label="Info Approval Pembelian">
-              Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar.
-            </InfoTip>
-          </div>
+          </InfoTip>
         </div>
       </div>
 
       {!canApprove && (
         <div className="rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
-          Mode lihat saja — hanya <b>head advertiser</b> yang bisa approve / reject.
+          Mode lihat saja — hanya <b>Head Advertiser</b> atau <b>Super Admin</b> yang bisa approve / reject.
         </div>
       )}
 

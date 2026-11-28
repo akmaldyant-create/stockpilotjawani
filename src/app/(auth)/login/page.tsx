@@ -14,18 +14,12 @@ import {
   isBosbotDomain,
   sanitizeCallbackPath,
 } from "@/lib/bosbot-sso";
+import { homePathForRole } from "@/lib/roles";
 
 const LOGIN_ERROR_ID = "login-error";
 const LOGIN_ERROR = "Email atau password salah. Periksa email dan password, lalu coba lagi.";
 
 type SsoViewState = "checking" | "syncing" | "forbidden" | "sync_error" | "redirecting" | "credentials";
-
-function homePathForRole(role?: string): string {
-  if (role === "HEAD_ADVERTISER") return "/approval";
-  if (role === "FINANCE") return "/pembelian";
-  if (role === "STOCK_VIEWER") return "/inventory";
-  return "/dashboard";
-}
 
 export default function LoginPage() {
   const router = useRouter();

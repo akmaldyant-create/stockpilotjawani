@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canScanPacking, isOpsOrAbove } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function GET() {
+  const auth = await requireRole(canScanPacking);
+  if (auth.response) return auth.response;
+
   try {
     const packers = await prisma.packer.findMany({
       where: { active: true },
@@ -15,6 +20,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(isOpsOrAbove);
+  if (auth.response) return auth.response;
+
   try {
     const { name } = await request.json();
     const cleanName = (name ?? "").trim();

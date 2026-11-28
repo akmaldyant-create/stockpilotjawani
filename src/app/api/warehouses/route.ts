@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { isWarehouseScopedRole } from "@/lib/roles";
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,7 +13,8 @@ export async function GET(request: NextRequest) {
     const all = new URL(request.url).searchParams.get("all") === "1";
 
     const where: Record<string, unknown> = { isActive: true };
-    if (!all && access.role === "WAREHOUSE_STAFF" && access.warehouseId) {
+    if (!all && isWarehouseScopedRole(access.role)) {
+      if (!access.warehouseId) return NextResponse.json([]);
       where.id = access.warehouseId;
     }
 

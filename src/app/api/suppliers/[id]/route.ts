@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData, canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireRole(canViewCost);
+  if (auth.response) return auth.response;
+
   const { id } = await params;
 
   const supplier = await prisma.supplier.findUnique({
@@ -105,6 +110,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const { id } = await params;
     await prisma.supplier.delete({ where: { id } });

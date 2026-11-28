@@ -8,6 +8,8 @@ import { getAwaitingPackingStock, saveRunAllocation, startInputMengantarRun } fr
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 import { listMengantarAssignees } from "@/lib/mengantar-create";
 import { resolveMengantarAssignee } from "@/lib/mengantar-assignee";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 300;
 
@@ -38,6 +40,9 @@ function goods(o: ScalevInputOrderRaw): { desc: string | null; qty: number; line
 
 export async function POST() {
   try {
+    const auth = await requireRole(canManageInputMengantar);
+    if (auth.response) return auth.response;
+
     const orders = await listInProcessForInput();
     const currentIds = orders.map((o) => o.id);
 

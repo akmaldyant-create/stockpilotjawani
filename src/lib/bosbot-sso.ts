@@ -4,7 +4,10 @@ export const BOSBOT_APP_ID = "stokin";
 
 export const VALID_STOKIN_ROLES = [
   "OWNER",
+  "OPS_ADMIN",
   "WAREHOUSE_STAFF",
+  "PACKER",
+  "INPUT_STAFF",
   "HEAD_ADVERTISER",
   "FINANCE",
   "STOCK_VIEWER",

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+import { canManageOpname, canViewCost } from "@/lib/roles";
 import { getHppMap } from "@/lib/hpp";
 import { paginationMeta, parsePositiveInt } from "@/lib/pagination";
 import type { Prisma } from "@prisma/client";
@@ -14,6 +15,10 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canManageOpname(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const showCost = canViewCost(access.role);
 
     const status = searchParams.get("status");
     const warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
@@ -68,16 +73,18 @@ export async function GET(request: NextRequest) {
         ])
       : [[], [], []];
 
-    const hppMap = differenceItems.length > 0 ? await getHppMap() : {};
+    const hppMap = showCost && differenceItems.length > 0 ? await getHppMap() : {};
     const filledById = new Map(filledGroups.map((item) => [item.opnameId, item._count._all]));
     const differenceById = new Map(differenceGroups.map((item) => [item.opnameId, item]));
     const differenceRpById = new Map<string, number>();
     const noHppById = new Map<string, number>();
-    for (const item of differenceItems) {
-      const difference = item.difference ?? 0;
-      const hpp = hppMap[item.productId] ?? 0;
-      differenceRpById.set(item.opnameId, (differenceRpById.get(item.opnameId) ?? 0) + difference * hpp);
-      if (hpp === 0) noHppById.set(item.opnameId, (noHppById.get(item.opnameId) ?? 0) + 1);
+    if (showCost) {
+      for (const item of differenceItems) {
+        const difference = item.difference ?? 0;
+        const hpp = hppMap[item.productId] ?? 0;
+        differenceRpById.set(item.opnameId, (differenceRpById.get(item.opnameId) ?? 0) + difference * hpp);
+        if (hpp === 0) noHppById.set(item.opnameId, (noHppById.get(item.opnameId) ?? 0) + 1);
+      }
     }
 
     const data = opnames.map((opname) => {
@@ -94,8 +101,8 @@ export async function GET(request: NextRequest) {
         totalItems: opname._count.items,
         filledCount: filledById.get(opname.id) ?? 0,
         totalDifference: difference?._sum.difference ?? 0,
-        totalDifferenceRp: differenceRpById.get(opname.id) ?? 0,
-        noHppCount: noHppById.get(opname.id) ?? 0,
+        totalDifferenceRp: showCost ? (differenceRpById.get(opname.id) ?? 0) : null,
+        noHppCount: showCost ? (noHppById.get(opname.id) ?? 0) : 0,
         diffCount: difference?._count._all ?? 0,
       };
     });
@@ -132,6 +139,9 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canManageOpname(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const body = await request.json();
     const requestedWh: string | undefined = body.warehouseId;

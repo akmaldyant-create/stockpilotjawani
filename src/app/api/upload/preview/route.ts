@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 15;
 
@@ -9,6 +11,9 @@ export const maxDuration = 15;
  * Supports: scalev, shopee, mengantar
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const body = await request.json();
     const { format, rows } = body; // format: "scalev" | "shopee" | "mengantar"

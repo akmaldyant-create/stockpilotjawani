@@ -97,9 +97,14 @@ export async function proxy(req: NextRequest) {
     (token.allowedFeatures as string[] | undefined) ?? []
   );
 
-  // Viewer stok hanya menerima DTO inventory. Endpoint produk memuat data yang
-  // lebih luas (termasuk HPP pada beberapa view), jadi blok juga di lapisan awal.
-  if (token.role === "STOCK_VIEWER" && pathname.startsWith("/api/products")) {
+  // Role non-katalog hanya menerima DTO inventory (PACKER boleh GET /api/products/lite tanpa HPP untuk retur).
+  const isProductsLiteGet = req.method === "GET" && pathname === "/api/products/lite";
+  if (
+    pathname.startsWith("/api/products") &&
+    (token.role === "STOCK_VIEWER" ||
+      token.role === "INPUT_STAFF" ||
+      (token.role === "PACKER" && !isProductsLiteGet))
+  ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

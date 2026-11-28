@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ scalevHandlerId: string }> },
 ) {
   try {
+    const auth = await requireRole(canManageInputMengantar);
+    if (auth.response) return auth.response;
+
     const { scalevHandlerId: rawHandlerId } = await params;
     const scalevHandlerId = decodeURIComponent(rawHandlerId).trim();
     if (!scalevHandlerId) return NextResponse.json({ error: "ID handler Scalev wajib" }, { status: 400 });

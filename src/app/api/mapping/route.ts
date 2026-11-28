@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAccess } from "@/lib/access";
+import { canManageMasterData } from "@/lib/roles";
 import { paginationMeta, parsePositiveInt } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 import { groupRowsByOrderedKeys } from "@/lib/mapping-groups";
@@ -291,7 +292,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role === "STOCK_VIEWER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canManageMasterData(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     if (searchParams.get("view") === "summary") return NextResponse.json(await mappingSummary());

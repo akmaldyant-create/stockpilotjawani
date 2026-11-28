@@ -17,14 +17,21 @@ import {
   todayStr,
 } from "./types";
 
+import { canViewCost } from "@/lib/roles";
+
 const PO_PAGE_SIZE = 50;
 
-export function usePembelianData(isFinance: boolean) {
+export function usePembelianData(role?: string) {
+  const isFinance = role === "FINANCE";
+  const isStaff = role === "WAREHOUSE_STAFF";
+  const canReadCost = canViewCost(role);
   const [tab, setTab] = useState<Tab>("perlu-beli");
   const [ropData, setRopData] = useState<RopItem[]>([]);
+  const [hppMap, setHppMap] = useState<Record<string, number>>({});
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [ordersPage, setOrdersPage] = useState(1);
   const [ordersTotalPages, setOrdersTotalPages] = useState(1);
+  const [ordersTotal, setOrdersTotal] = useState(0);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [poStats, setPoStats] = useState<PoStats>(EMPTY_PO_STATS);
   const [poStatsFiltered, setPoStatsFiltered] = useState<PoStats>(EMPTY_PO_STATS);
@@ -45,14 +52,14 @@ export function usePembelianData(isFinance: boolean) {
   const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
   const [lastSuppliers, setLastSuppliers] = useState<Record<string, LastSupplierInfo>>({});
 
-  const financeInitRef = useRef(false);
+  const roleInitRef = useRef(false);
   useEffect(() => {
-    if (isFinance && !financeInitRef.current) {
-      financeInitRef.current = true;
+    if ((isFinance || isStaff) && !roleInitRef.current) {
+      roleInitRef.current = true;
       setTab("sudah-beli");
-      setActiveStatusFilter("ORDERED");
+      setActiveStatusFilter(isFinance ? "ORDERED" : "PAID");
     }
-  }, [isFinance]);
+  }, [isFinance, isStaff]);
 
   const fetchPoStats = useCallback(async () => {
     try {
@@ -111,6 +118,7 @@ export function usePembelianData(isFinance: boolean) {
       if (data && Array.isArray(data.data)) {
         setOrders(data.data);
         setOrdersTotalPages(data.totalPages ?? 1);
+        setOrdersTotal(typeof data.total === "number" ? data.total : data.data.length);
       }
     } catch {
       if (reqId === ordersSeqRef.current) toast.error("Gagal memuat PO");
@@ -119,33 +127,38 @@ export function usePembelianData(isFinance: boolean) {
   }, [tab, ordersPage, dateFrom, dateTo, debouncedSearch, activeStatusFilter, warehouseFilter]);
 
   const fetchData = useCallback(async () => {
+    if (!role) return;
     setLoading(true);
     try {
-      const [suppRes, whRes] = await Promise.all([
-        fetchWithRetry("/api/suppliers"),
-        fetchWithRetry("/api/warehouses"),
-      ]);
-      const suppJson = await suppRes.json();
+      const whRes = await fetchWithRetry("/api/warehouses");
       const whJson = await whRes.json();
-      if (Array.isArray(suppJson)) setSuppliers(suppJson);
       if (Array.isArray(whJson)) setWarehouses(whJson);
+
+      if (canReadCost) {
+        const suppRes = await fetchWithRetry("/api/suppliers");
+        const suppJson = await suppRes.json();
+        if (Array.isArray(suppJson)) setSuppliers(suppJson);
+      }
 
       fetchPoStats();
 
-      const ropRes = await fetchWithRetry("/api/rop");
-      const ropJson = await ropRes.json();
-      if (ropJson && Array.isArray(ropJson.items)) setRopData(ropJson.items);
+      if (!isFinance && canReadCost) {
+        const ropRes = await fetchWithRetry("/api/rop");
+        const ropJson = await ropRes.json();
+        if (ropJson && Array.isArray(ropJson.items)) setRopData(ropJson.items);
+        if (ropJson?.hppMap && typeof ropJson.hppMap === "object") setHppMap(ropJson.hppMap);
 
-      const lsRes = await fetchWithRetry("/api/products/last-suppliers");
-      const lsJson = await lsRes.json();
-      if (lsJson && typeof lsJson === "object" && !Array.isArray(lsJson)) {
-        setLastSuppliers(lsJson);
+        const lsRes = await fetchWithRetry("/api/products/last-suppliers");
+        const lsJson = await lsRes.json();
+        if (lsJson && typeof lsJson === "object" && !Array.isArray(lsJson)) {
+          setLastSuppliers(lsJson);
+        }
       }
     } catch {
       toast.error("Gagal memuat data");
     }
     setLoading(false);
-  }, [fetchPoStats]);
+  }, [role, fetchPoStats, canReadCost, isFinance]);
 
   useEffect(() => { void Promise.resolve().then(fetchData); }, [fetchData]);
   useEffect(() => { void Promise.resolve().then(fetchOrders); }, [fetchOrders]);
@@ -161,10 +174,14 @@ export function usePembelianData(isFinance: boolean) {
   }, [tab, dateFrom, dateTo, debouncedSearch, activeStatusFilter, warehouseFilter]);
 
   const refreshRop = useCallback(() => {
+    if (isFinance || !canReadCost) return;
     fetch("/api/rop")
       .then((r) => r.json())
-      .then((d) => { if (d && Array.isArray(d.items)) setRopData(d.items); });
-  }, []);
+      .then((d) => {
+        if (d && Array.isArray(d.items)) setRopData(d.items);
+        if (d?.hppMap && typeof d.hppMap === "object") setHppMap(d.hppMap);
+      });
+  }, [isFinance, canReadCost]);
 
   const needToBuy = useMemo(() => {
     let data = ropData.filter((r) => r.orderQty > 0);
@@ -195,8 +212,8 @@ export function usePembelianData(isFinance: boolean) {
 
   return {
     tab, setTab,
-    ropData, needToBuy, groupedNeedToBuy,
-    orders, ordersPage, setOrdersPage, ordersTotalPages, ordersLoading,
+    ropData, hppMap, needToBuy, groupedNeedToBuy,
+    orders, ordersPage, setOrdersPage, ordersTotalPages, ordersTotal, ordersLoading,
     poStats, poStatsFiltered,
     activeStatusFilter, setActiveStatusFilter,
     warehouseFilter, setWarehouseFilter,

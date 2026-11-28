@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 // Exclude UnmappedItem rows whose itemName is already covered by an existing mapping.
 // Without this, stale rows (from uploads done before the mapping was created) keep
@@ -43,6 +45,9 @@ async function filterStale<T extends { itemName: string; source: string }>(items
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const { searchParams } = new URL(request.url);
     const source = searchParams.get("source"); // "scalev" | "mengantar" | "gudang" | null (all)
@@ -90,6 +95,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   const { searchParams } = new URL(request.url);
   const itemName = searchParams.get("itemName");
   const source = searchParams.get("source") ?? "scalev";

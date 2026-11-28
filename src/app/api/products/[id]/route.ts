@@ -3,11 +3,26 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 import { getAccess } from "@/lib/access";
+import { canManageMasterData, canViewCost } from "@/lib/roles";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
 
-async function denyProductAccess() {
+async function requireProductRead() {
+  const access = await getAccess();
+  if (!access) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if (
+    access.role === "STOCK_VIEWER" ||
+    access.role === "PACKER" ||
+    access.role === "INPUT_STAFF"
+  ) {
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { access };
+}
+
+async function requireProductWrite() {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role === "STOCK_VIEWER") {
+  if (!canManageMasterData(access.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   return null;
@@ -17,8 +32,8 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await denyProductAccess();
-  if (denied) return denied;
+  const auth = await requireProductRead();
+  if (auth.error) return auth.error;
   const { id } = await params;
   const product = await prisma.product.findUnique({
     where: { id },
@@ -35,6 +50,10 @@ export async function GET(
     return NextResponse.json({ error: "Produk tidak ditemukan" }, { status: 404 });
   }
 
+  if (!canViewCost(auth.access.role)) {
+    return NextResponse.json({ ...product, manualHpp: null, initialHpp: null });
+  }
+
   return NextResponse.json(product);
 }
 
@@ -42,7 +61,7 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await denyProductAccess();
+  const denied = await requireProductWrite();
   if (denied) return denied;
   const { id } = await params;
   const body = await request.json();
@@ -89,7 +108,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await denyProductAccess();
+  const denied = await requireProductWrite();
   if (denied) return denied;
   const { id } = await params;
   const body = await request.json();
@@ -107,6 +126,7 @@ export async function PATCH(
   // /api/rop di-cache 60 detik. Setelah toggle reorder, tandai snapshot lama
   // sebagai stale supaya pembacaan berikutnya tidak menghidupkan kembali status
   // yang baru saja berhasil di-pause/resume.
+  invalidateRopCache();
   revalidatePath("/api/rop");
   return NextResponse.json(product);
 }
@@ -115,7 +135,7 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await denyProductAccess();
+  const denied = await requireProductWrite();
   if (denied) return denied;
   const { id } = await params;
   await prisma.product.update({

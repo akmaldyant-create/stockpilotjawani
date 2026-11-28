@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { mergeOutboundWarehouse } from "@/lib/packing-scan-warehouse";
 import { reverseOutflowsInRange, upsertDailySales, processOutflowOrOutbound } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedShopeeItems } from "@/lib/bulk-unmapped";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 30;
 
@@ -32,6 +34,9 @@ function isOutflowStatus(status: string, pendingScan: boolean | undefined): bool
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const body = await request.json();
     const mode = (body.mode as string) ?? "both"; // "sales" | "outflow" | "both"

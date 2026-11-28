@@ -66,7 +66,13 @@ function parseMengantarDate(dateStr: string): Date {
   return new Date();
 }
 
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
+
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const body = await request.json();
     const { dateFrom, dateTo, rows, pendingScan } = body;

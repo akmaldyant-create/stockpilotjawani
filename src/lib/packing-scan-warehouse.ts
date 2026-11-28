@@ -1,6 +1,7 @@
 import type { AccessSession } from "@/lib/access";
+import { canScanPacking, isOpsOrAbove, isWarehouseScopedRole } from "@/lib/roles";
 
-/** Owner packing hanya di gudang ini. Tidak ada pilihan gudang di layar scan. */
+/** Super Admin / Admin Ops packing hanya di gudang ini. Tidak ada pilihan gudang di layar scan. */
 export const OWNER_PACKING_WAREHOUSE_NAME = "Kediri";
 
 export const SCAN_TIME_WAREHOUSE_LABEL = "Ditentukan saat scan";
@@ -12,7 +13,7 @@ export type ScanWarehouseDecision =
 /**
  * Gudang yang stoknya berkurang saat scan.
  * Pesanan yang sudah punya gudang wajib sama dengan gudang akun.
- * Pesanan Shopee tanpa gudang memakai gudang akun (owner = Kediri).
+ * Pesanan Shopee tanpa gudang memakai gudang akun (Super Admin/Admin Ops = Kediri).
  */
 export function resolveScanWarehouse(input: {
   role: AccessSession["role"];
@@ -22,11 +23,11 @@ export function resolveScanWarehouse(input: {
   orderWarehouseName: string | null;
   channel: string;
 }): ScanWarehouseDecision {
-  if (input.role !== "OWNER" && input.role !== "WAREHOUSE_STAFF") {
+  if (!canScanPacking(input.role)) {
     return { ok: false, error: "Akun ini tidak bisa scan packing. Cek gudangnya lagi." };
   }
   if (!input.accountWarehouseId) {
-    const name = input.role === "OWNER" ? OWNER_PACKING_WAREHOUSE_NAME : "akun ini";
+    const name = isOpsOrAbove(input.role) ? OWNER_PACKING_WAREHOUSE_NAME : "akun ini";
     return { ok: false, error: `Gudang ${name} belum siap. Cek gudangnya lagi.` };
   }
 
@@ -57,8 +58,8 @@ export function mergeOutboundWarehouse(current: string | null, next: string | nu
 
 /**
  * Filter antrian packing.
- * Staf melihat gudangnya sendiri, plus Shopee yang belum punya gudang.
- * Owner tetap melihat semua, kecuali sedang memfilter satu gudang.
+ * Staff Gudang & Packer melihat gudangnya sendiri, plus Shopee yang belum punya gudang.
+ * Super Admin & Admin Ops melihat semua, kecuali sedang memfilter satu gudang.
  */
 export function packingListWarehouseWhere(input: {
   role: AccessSession["role"];
@@ -66,7 +67,7 @@ export function packingListWarehouseWhere(input: {
   requestedWarehouseId: string | null;
   status: string;
 }): Record<string, unknown> | null {
-  if (input.role === "WAREHOUSE_STAFF") {
+  if (isWarehouseScopedRole(input.role)) {
     if (!input.staffWarehouseId) return { id: { in: [] } };
     if (input.status === "PENDING") {
       return {

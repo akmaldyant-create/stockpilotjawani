@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { canScanPacking } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 import { prisma } from "@/lib/prisma";
 import { parseOriginToWarehouse } from "@/lib/stock-mutation";
 import { processOutflowOrOutbound } from "@/lib/upload-helpers";
@@ -242,6 +244,9 @@ export async function GET(request: NextRequest) {
  * POST /api/mengantar/sync — Manual trigger dari UI (authenticated user session)
  */
 export async function POST() {
+  const auth = await requireRole(canScanPacking);
+  if (auth.response) return auth.response;
+
   try {
     const stats = await doSync();
     return NextResponse.json({ success: true, ...stats });

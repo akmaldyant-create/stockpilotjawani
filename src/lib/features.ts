@@ -45,10 +45,10 @@ const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
 export const FEATURES: Feature[] = [
   { key: "dashboard", label: "Dashboard", pagePrefixes: ["/dashboard"], apiGetPrefixes: ["/api/rop", "/api/inventory", "/api/sales", "/api/stock-movements", "/api/unmapped-items", "/api/purchase-orders"] },
-  { key: "packing-scan", label: "Scan Packing & Scan Retur", pagePrefixes: ["/packing-scan"], apiWritePrefixes: ["/api/packing-scan", "/api/returns", "/api/packers", "/api/outbound-orders"] },
+  { key: "packing-scan", label: "Scan Packing & Scan Retur", pagePrefixes: ["/packing-scan"], apiWritePrefixes: ["/api/packing-scan", "/api/returns", "/api/packers", "/api/outbound-orders", "/api/mengantar/sync", "/api/mengantar/returns/sync"] },
   { key: "input-mengantar", label: "Input Mengantar", pagePrefixes: ["/input-mengantar"], apiWritePrefixes: ["/api/input-mengantar"] },
   { key: "upload", label: "Quick Upload", pagePrefixes: ["/upload"], apiWritePrefixes: ["/api/upload"] },
-  { key: "inventory", label: "Stok", pagePrefixes: ["/inventory"], apiWritePrefixes: ["/api/inventory"], apiGetPrefixes: ["/api/stock-movements", "/api/stock-mutations"] },
+  { key: "inventory", label: "Stok", pagePrefixes: ["/inventory"], apiWritePrefixes: ["/api/inventory"] },
   { key: "products", label: "Produk", pagePrefixes: ["/products"], apiWritePrefixes: ["/api/products"] },
   { key: "mutasi", label: "Mutasi Stok", pagePrefixes: ["/mutasi", "/movements"], apiWritePrefixes: ["/api/stock-mutations"], apiGetPrefixes: ["/api/stock-movements"] },
   { key: "stock-opname", label: "Stock Opname", pagePrefixes: ["/stock-opname"], apiWritePrefixes: ["/api/opname"] },
@@ -56,7 +56,7 @@ export const FEATURES: Feature[] = [
   { key: "sales", label: "Sales", pagePrefixes: ["/sales"], apiWritePrefixes: ["/api/sales"] },
   { key: "pembelian", label: "Pembelian", pagePrefixes: ["/pembelian"], apiWritePrefixes: ["/api/purchase-orders", "/api/suppliers"], apiGetPrefixes: ["/api/rop"] },
   { key: "approval", label: "Approval", pagePrefixes: ["/approval"], apiGetPrefixes: ["/api/purchase-orders"], apiPostMatchers: [/^\/api\/purchase-orders\/[^/]+\/approve$/] },
-  { key: "mapping", label: "Mapping", pagePrefixes: ["/mapping"], apiWritePrefixes: ["/api/scalev-mapping", "/api/shopee-mapping", "/api/gudang-mapping", "/api/scalev/sync"], apiGetPrefixes: ["/api/mapping", "/api/unmapped-items", "/api/unmapped-shopee-items", "/api/pending-shopee-orders", "/api/pending-scalev-sales"] },
+  { key: "mapping", label: "Mapping", pagePrefixes: ["/mapping"], apiWritePrefixes: ["/api/scalev-mapping", "/api/shopee-mapping", "/api/gudang-mapping", "/api/scalev/sync", "/api/unmapped-items", "/api/unmapped-shopee-items"], apiGetPrefixes: ["/api/mapping", "/api/pending-shopee-orders", "/api/pending-scalev-sales"] },
   { key: "scalev-stores", label: "Toko Scalev", pagePrefixes: ["/settings/scalev-stores"], apiWritePrefixes: ["/api/scalev-stores", "/api/scalev"] },
   { key: "import", label: "Import Data", pagePrefixes: ["/import"], apiWritePrefixes: ["/api/import", "/api/mengantar", "/api/reset"] },
   { key: "panduan", label: "Panduan", pagePrefixes: ["/panduan"] },
@@ -70,15 +70,36 @@ export const ALL_FEATURE_KEYS: FeatureKey[] = FEATURES.map((f) => f.key);
 
 export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   OWNER: ALL_FEATURE_KEYS,
-  WAREHOUSE_STAFF: ["packing-scan", "stock-opname", "stock-transfer"],
-  HEAD_ADVERTISER: ["approval"],
-  FINANCE: ["pembelian"], // akses halaman pembelian; aksi spesifik (bayar) di-authz di route
+  OPS_ADMIN: [
+    "dashboard",
+    "packing-scan",
+    "input-mengantar",
+    "upload",
+    "inventory",
+    "products",
+    "mutasi",
+    "stock-opname",
+    "stock-transfer",
+    "sales",
+    "pembelian",
+    "mapping",
+    "scalev-stores",
+    "import",
+    "panduan",
+    "audit",
+  ],
+  WAREHOUSE_STAFF: ["packing-scan", "inventory", "mutasi", "stock-opname", "stock-transfer", "pembelian"],
+  PACKER: ["packing-scan"],
+  INPUT_STAFF: ["input-mengantar", "inventory"],
+  HEAD_ADVERTISER: ["approval", "dashboard", "inventory", "sales"],
+  FINANCE: ["pembelian", "dashboard", "inventory", "mutasi", "sales"],
   STOCK_VIEWER: ["inventory"],
 };
 
 /** Fitur efektif: override per-user kalau di-set, kalau kosong pakai default role. */
 export function effectiveFeatures(role: UserRole | undefined, allowedFeatures: string[] | undefined): FeatureKey[] {
-  // Role ini adalah kontrak read-only tetap, bukan preset yang boleh diperluas.
+  // Super Admin selalu penuh; Viewer Stok adalah kontrak read-only tetap.
+  if (role === "OWNER") return ROLE_DEFAULT_FEATURES.OWNER;
   if (role === "STOCK_VIEWER") return ROLE_DEFAULT_FEATURES.STOCK_VIEWER;
   if (allowedFeatures && allowedFeatures.length > 0) {
     return allowedFeatures.filter((f): f is FeatureKey => FEATURE_BY_KEY.has(f));

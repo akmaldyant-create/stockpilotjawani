@@ -129,7 +129,7 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
     if (!q.trim()) { setProductResults([]); return; }
     setSearchLoading(true);
     try {
-      const res = await fetch(`/api/products?search=${encodeURIComponent(q)}&limit=10`);
+      const res = await fetch(`/api/products/lite?search=${encodeURIComponent(q)}&limit=10`);
       if (!res.ok) {
         setProductResults([]);
         if (res.status === 403) toast.error("Akun ini tidak punya akses cari produk. Hubungi admin.");
@@ -137,8 +137,9 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
         return;
       }
       const data = await res.json();
+      const rows = Array.isArray(data) ? data : (data.data ?? data.products ?? []);
       setProductResults(
-        (data.products ?? []).map((p: { id: string; sku: string; name: string }) => ({
+        rows.map((p: { id: string; sku: string; name: string }) => ({
           id: p.id, sku: p.sku, name: p.name,
         }))
       );

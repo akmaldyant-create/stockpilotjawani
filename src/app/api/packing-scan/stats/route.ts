@@ -1,25 +1,28 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { canScanPacking, isWarehouseScopedRole } from "@/lib/roles";
 import { packingListWarehouseWhere, SCAN_TIME_WAREHOUSE_LABEL } from "@/lib/packing-scan-warehouse";
 
 export async function GET() {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const warehouseScoped = isWarehouseScopedRole(access.role);
     const pendingWhere = packingListWarehouseWhere({
       role: access.role,
-      staffWarehouseId: access.role === "WAREHOUSE_STAFF" ? access.warehouseId : null,
+      staffWarehouseId: warehouseScoped ? access.warehouseId : null,
       requestedWarehouseId: null,
       status: "PENDING",
     });
     const scannedWhere = packingListWarehouseWhere({
       role: access.role,
-      staffWarehouseId: access.role === "WAREHOUSE_STAFF" ? access.warehouseId : null,
+      staffWarehouseId: warehouseScoped ? access.warehouseId : null,
       requestedWarehouseId: null,
       status: "SCANNED",
     });

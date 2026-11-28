@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { doSync, type SyncOpts } from "@/lib/rts-sync";
+import { canScanPacking } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 300;
 
@@ -31,6 +33,9 @@ async function pingHealthcheck(stats: Awaited<ReturnType<typeof doSync>>): Promi
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canScanPacking);
+  if (auth.response) return auth.response;
+
   try {
     const stats = await doSync(parseSyncOpts(request));
     await pingHealthcheck(stats);

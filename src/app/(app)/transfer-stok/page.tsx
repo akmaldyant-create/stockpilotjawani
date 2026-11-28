@@ -13,6 +13,7 @@ import { ArrowLeftRight, Plus, X, Trash2, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
+import { isOpsOrAbove, isSuperAdmin } from "@/lib/roles";
 
 type Warehouse = { id: string; name: string };
 
@@ -55,7 +56,8 @@ export default function TransferStokPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
   const myWarehouseId = session?.user?.warehouseId ?? null;
-  const isOwner = role === "OWNER";
+  const isOps = isOpsOrAbove(role);
+  const isOwner = isSuperAdmin(role);
   const isStaff = role === "WAREHOUSE_STAFF";
 
   const [transfers, setTransfers] = useState<Transfer[]>([]);
@@ -252,8 +254,8 @@ export default function TransferStokPage() {
     setBusyId(null);
   }
 
-  const canReceive = (t: Transfer) => isOwner || (isStaff && myWarehouseId === t.toWarehouse.id);
-  const canCancel = (t: Transfer) => isOwner || (isStaff && myWarehouseId === t.fromWarehouse.id);
+  const canReceive = (t: Transfer) => isOps || (isStaff && myWarehouseId === t.toWarehouse.id);
+  const canCancel = (t: Transfer) => isOps || (isStaff && myWarehouseId === t.fromWarehouse.id);
 
   const inTransit = transfers.filter((t) => t.status === "IN_TRANSIT").length;
   const receivedCount = transfers.filter((t) => t.status === "RECEIVED").length;
@@ -264,12 +266,12 @@ export default function TransferStokPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <InfoTip
+          tip="Pindah stok antar gudang. Tidak memengaruhi HPP & tidak masuk Mutasi Stok — hanya pindah lokasi."
+          className="min-w-0 cursor-help"
+        >
           <h1 className="text-lg md:text-[22px] font-semibold tracking-tight">Transfer Stok</h1>
-          <InfoTip label="Info Transfer Stok">
-            Pindah stok antar gudang. Tidak memengaruhi HPP & tidak masuk Mutasi Stok — hanya pindah lokasi.
-          </InfoTip>
-        </div>
+        </InfoTip>
         <Button onClick={openCreate} className="shrink-0">
           <Plus className="h-4 w-4 mr-1.5" />
           Buat Transfer

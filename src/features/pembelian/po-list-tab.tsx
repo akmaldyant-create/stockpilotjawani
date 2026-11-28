@@ -1,9 +1,8 @@
 "use client";
 
 import React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -22,6 +21,7 @@ interface PoListTabProps {
   ordersLoading: boolean;
   ordersPage: number;
   ordersTotalPages: number;
+  ordersTotal: number;
   onPageChange: (page: number) => void;
   poStatsFiltered?: PoStats;
   activeStatusFilter?: ActiveStatusFilter;
@@ -34,8 +34,10 @@ interface PoListTabProps {
   actionMenu: string | null;
   onToggleActionMenu: (poId: string) => void;
   onCloseActionMenu: () => void;
-  isOwner: boolean;
-  isFinance: boolean;
+  canManagePo: boolean;
+  canPayPo: boolean;
+  canReceivePo: boolean;
+  showCost: boolean;
   onOpenAttachment: (poId: string, kind: "invoice" | "proof", title: string) => void;
   onOpenOrderDialog: (po: PurchaseOrder) => void;
   onOpenPayDialog: (po: PurchaseOrder) => void;
@@ -50,6 +52,7 @@ export function PoListTab({
   ordersLoading,
   ordersPage,
   ordersTotalPages,
+  ordersTotal,
   onPageChange,
   poStatsFiltered,
   activeStatusFilter = "all",
@@ -62,8 +65,10 @@ export function PoListTab({
   actionMenu,
   onToggleActionMenu,
   onCloseActionMenu,
-  isOwner,
-  isFinance,
+  canManagePo,
+  canPayPo,
+  canReceivePo,
+  showCost,
   onOpenAttachment,
   onOpenOrderDialog,
   onOpenPayDialog,
@@ -72,14 +77,14 @@ export function PoListTab({
   onOpenCancelDialog,
 }: PoListTabProps) {
   const isActiveMode = mode === "active";
-  const colSpan = isActiveMode ? 9 : 8;
+  const colSpan = (isActiveMode ? 8 : 7) + (showCost ? 1 : 0);
 
   const statusChips: Array<[ActiveStatusFilter, string, number, string]> = poStatsFiltered
     ? [
         ["all", "Semua", poStatsFiltered.pendingApproval + poStatsFiltered.approved + poStatsFiltered.active, "bg-primary border-primary"],
-        ["PENDING_APPROVAL", "Menunggu", poStatsFiltered.pendingApproval, "bg-primary border-primary"],
+        ["PENDING_APPROVAL", "Menunggu Persetujuan", poStatsFiltered.pendingApproval, "bg-primary border-primary"],
         ...(poStatsFiltered.approved > 0
-          ? [["APPROVED", "Siap Diorder", poStatsFiltered.approved, "bg-primary border-primary"] as [ActiveStatusFilter, string, number, string]]
+          ? [["APPROVED", "Siap Dipesan", poStatsFiltered.approved, "bg-primary border-primary"] as [ActiveStatusFilter, string, number, string]]
           : []),
         ["ORDERED", "Belum Bayar", poStatsFiltered.ordered, "bg-primary border-primary"],
         ["PAID", "Sudah Bayar", poStatsFiltered.paid, "bg-primary border-primary"],
@@ -121,30 +126,6 @@ export function PoListTab({
         </div>
       )}
 
-      {ordersTotalPages > 1 && (
-        <div className="flex items-center justify-end gap-1 border-b px-4 py-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 px-2"
-            disabled={ordersPage <= 1 || ordersLoading}
-            onClick={() => onPageChange(ordersPage - 1)}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </Button>
-          <span className="px-2 text-xs text-muted-foreground">{ordersPage} / {ordersTotalPages}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 px-2"
-            disabled={ordersPage >= ordersTotalPages || ordersLoading}
-            onClick={() => onPageChange(ordersPage + 1)}
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )}
-
       <CardContent className="p-0" {...(isActiveMode ? { "data-po-scroll": "" } : {})}>
         <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
           <TableHeader>
@@ -154,8 +135,8 @@ export function PoListTab({
               <TableHead className="sticky top-0 z-10 bg-muted border-b">Status</TableHead>
               <TableHead className="sticky top-0 z-10 bg-muted border-b">Supplier</TableHead>
               <TableHead className="sticky top-0 z-10 bg-muted border-b">Gudang</TableHead>
-              <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Qty</TableHead>
-              <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Total</TableHead>
+              <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Jumlah</TableHead>
+              {showCost && <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Total Tagihan</TableHead>}
               <TableHead className="sticky top-0 z-10 bg-muted border-b">
                 {isActiveMode ? "Tgl Pesan" : "Tgl Diterima"}
               </TableHead>
@@ -172,7 +153,7 @@ export function PoListTab({
             ) : orders.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colSpan} className="text-center py-12 text-muted-foreground">
-                  {isActiveMode ? "Tidak ada PO pada filter ini" : "Belum ada PO diterima"}
+                  {isActiveMode ? "Belum ada PO pada filter ini" : "Belum ada PO yang diterima"}
                 </TableCell>
               </TableRow>
             ) : (
@@ -183,8 +164,10 @@ export function PoListTab({
                   showActions={isActiveMode}
                   isExpanded={expandedPO === po.id}
                   onToggleExpand={() => onToggleExpand(po.id)}
-                  isOwner={isOwner}
-                  isFinance={isFinance}
+                  canManagePo={canManagePo}
+                  canPayPo={canPayPo}
+                  canReceivePo={canReceivePo}
+                  showCost={showCost}
                   actionMenuOpen={actionMenu === po.id}
                   onToggleActionMenu={() => onToggleActionMenu(po.id)}
                   onCloseActionMenu={onCloseActionMenu}
@@ -200,6 +183,15 @@ export function PoListTab({
           </TableBody>
         </Table>
       </CardContent>
+      <PaginationControls
+        page={ordersPage}
+        totalPages={ordersTotalPages}
+        total={ordersTotal}
+        limit={50}
+        itemLabel="PO"
+        disabled={ordersLoading}
+        onPageChange={onPageChange}
+      />
     </Card>
   );
 }

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAccess } from "@/lib/access";
+import { canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 import { summarizeReceived } from "@/lib/supplier-performance";
 
 export async function GET() {
   try {
-    const access = await getAccess();
-    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireRole(canViewCost);
+    if (auth.response) return auth.response;
 
     const suppliers = await prisma.supplier.findMany({
       orderBy: { name: "asc" },

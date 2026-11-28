@@ -75,14 +75,14 @@ function DeleteResiButton({ resi, onConfirm }: { resi: string; onConfirm: () => 
   );
 }
 
-function PackingMessageRow({ className, children }: { className: string; children: React.ReactNode }) {
+function PackingMessageRow({ className, colSpan = 6, children }: { className: string; colSpan?: number; children: React.ReactNode }) {
   return (
     <>
       <TableRow className="md:hidden">
-        <TableCell colSpan={3} className={className}>{children}</TableCell>
+        <TableCell colSpan={colSpan === 6 ? 3 : 2} className={className}>{children}</TableCell>
       </TableRow>
       <TableRow className="hidden md:table-row">
-        <TableCell colSpan={6} className={className}>{children}</TableCell>
+        <TableCell colSpan={colSpan} className={className}>{children}</TableCell>
       </TableRow>
     </>
   );
@@ -102,6 +102,8 @@ interface PendingPackingViewProps {
   dateTo: string;
   warehouses: { id: string; name: string }[];
   canUpload: boolean;
+  canDelete?: boolean;
+  canOpenProduct?: boolean;
   onBack: () => void;
   onRetry: () => void;
   onSearchChange: (v: string) => void;
@@ -115,29 +117,11 @@ interface PendingPackingViewProps {
 }
 
 export function PendingPackingView({
-  orders,
-  total,
-  page,
-  totalPages,
-  loading,
-  error,
-  search,
-  warehouse,
-  channel,
-  dateFrom,
-  dateTo,
-  warehouses,
-  canUpload,
-  onBack,
-  onRetry,
-  onSearchChange,
-  onWarehouseChange,
-  onChannelChange,
-  onDateFromChange,
-  onDateToChange,
-  onPageChange,
-  onClearFilters,
-  onDeleteOrder,
+  orders, total, page, totalPages, loading, error,
+  search, warehouse, channel, dateFrom, dateTo, warehouses,
+  canUpload, canDelete = false, canOpenProduct = false,
+  onBack, onRetry, onSearchChange, onWarehouseChange, onChannelChange, onDateFromChange, onDateToChange, onPageChange,
+  onClearFilters, onDeleteOrder,
 }: PendingPackingViewProps) {
   const filtered = Boolean(
     search.trim() ||
@@ -235,18 +219,18 @@ export function PendingPackingView({
                 <TableHead className="hidden md:table-cell">Gudang</TableHead>
                 <TableHead>Produk</TableHead>
                 <TableHead className="hidden md:table-cell">Tanggal</TableHead>
-                <TableHead className="w-[40px]"></TableHead>
+                {canDelete && <TableHead className="w-[40px]"></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <PackingMessageRow className="text-center py-6 text-[12px] text-muted-foreground">Memuat…</PackingMessageRow>
+                <PackingMessageRow colSpan={canDelete ? 6 : 5} className="text-center py-6 text-[12px] text-muted-foreground">Memuat…</PackingMessageRow>
               ) : error ? (
-                <PackingMessageRow className="text-center py-6 text-[12px] text-danger">
+                <PackingMessageRow colSpan={canDelete ? 6 : 5} className="text-center py-6 text-[12px] text-danger">
                   Antrian belum bisa dimuat. Periksa koneksi lalu tekan Coba lagi.
                 </PackingMessageRow>
               ) : orders.length === 0 ? (
-                <PackingMessageRow className="py-8 text-center">
+                <PackingMessageRow colSpan={canDelete ? 6 : 5} className="py-8 text-center">
                   {filtered ? (
                     <FilterEmptyState noun="order" query={search.trim()} onClear={onClearFilters} />
                   ) : (
@@ -277,9 +261,13 @@ export function PendingPackingView({
                     {order.items.map((i, idx) => (
                       <span key={`${order.id}-${i.product.id}`}>
                         {idx > 0 && ", "}
-                        <Link href={`/products/${i.product.id}`} className="font-mono text-primary hover:underline">
-                          {i.product.sku}
-                        </Link>
+                        {canOpenProduct ? (
+                          <Link href={`/products/${i.product.id}`} className="font-mono text-primary hover:underline">
+                            {i.product.sku}
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-primary">{i.product.sku}</span>
+                        )}
                         {` (${i.quantity})`}
                       </span>
                     ))}
@@ -287,12 +275,14 @@ export function PendingPackingView({
                   <TableCell className="hidden md:table-cell text-muted-foreground text-[11px] tabular-nums">
                     {new Date(order.orderDate).toLocaleDateString("id")}
                   </TableCell>
-                  <TableCell>
-                    <DeleteResiButton
-                      resi={order.resi}
-                      onConfirm={() => onDeleteOrder(order.id, order.resi)}
-                    />
-                  </TableCell>
+                  {canDelete && (
+                    <TableCell>
+                      <DeleteResiButton
+                        resi={order.resi}
+                        onConfirm={() => onDeleteOrder(order.id, order.resi)}
+                      />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

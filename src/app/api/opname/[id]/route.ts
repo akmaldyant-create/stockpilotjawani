@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse } from "@/lib/access";
+import { canManageOpname, isOpsOrAbove } from "@/lib/roles";
 import { ONE_TIME_CORRECTION_OPNAME_ID } from "@/lib/opname-correction";
 import {
   buildBulkOpnameItemUpdate,
@@ -20,6 +21,10 @@ export async function GET(
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  if (!canManageOpname(access.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const { id } = await params;
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search")?.trim().slice(0, 100) ?? "";
@@ -37,7 +42,7 @@ export async function GET(
   }
 
   const canCorrectOnce =
-    access.role === "OWNER" &&
+    isOpsOrAbove(access.role) &&
     opname.id === ONE_TIME_CORRECTION_OPNAME_ID &&
     opname.status === "COMPLETED" &&
     opname.correctionUsedAt === null;
@@ -138,8 +143,15 @@ export async function PUT(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canManageOpname(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-    const { id } = await params;
+    if (!canManageOpname(access.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const { id } = await params;
     const opnameRow = await prisma.stockOpname.findUnique({
       where: { id },
       select: {
@@ -207,8 +219,15 @@ export async function DELETE(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canManageOpname(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-    const { id } = await params;
+    if (!canManageOpname(access.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const { id } = await params;
     const opname = await prisma.stockOpname.findUnique({
       where: { id },
       select: { warehouseId: true, status: true },

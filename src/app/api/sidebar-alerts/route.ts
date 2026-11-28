@@ -12,7 +12,11 @@ export async function GET() {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role === "STOCK_VIEWER") {
+    if (
+      access.role === "STOCK_VIEWER" ||
+      access.role === "PACKER" ||
+      access.role === "INPUT_STAFF"
+    ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

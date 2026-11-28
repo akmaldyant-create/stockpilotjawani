@@ -3,12 +3,17 @@ import { prisma } from "@/lib/prisma";
 import { upsertDailySales, flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { buildScalevMappingLookups, resolveScalevMappings } from "@/lib/scalev-mapping-resolve";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 30;
 
 // Scalev = sales-only source (konsep data flow user).
 // Outflow path sudah di-strip dari route ini — untuk barang keluar pakai Shopee/Mengantar.
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const body = await request.json();
     const rawMode = (body.mode as string) ?? "sales";

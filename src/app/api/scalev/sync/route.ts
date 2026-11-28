@@ -4,6 +4,8 @@ import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { bulkUpsertUnmappedItems } from "@/lib/bulk-unmapped";
 import { listOrdersWithMeta } from "@/lib/scalev-client";
 import { resolveScalevSyncDate, ScalevSyncDateError } from "@/lib/scalev-sync-date";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 import {
   buildScalevMappingLookups,
   extractScalevOrderVariantLines,
@@ -363,6 +365,9 @@ export async function GET(request: NextRequest) {
  * Body: { date?: "YYYY-MM-DD" | "today" }
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const body = await request.json().catch(() => ({}));
     const dateParam = typeof body.date === "string" ? body.date.trim() : null;

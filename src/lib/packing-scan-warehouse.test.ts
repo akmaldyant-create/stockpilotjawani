@@ -120,3 +120,50 @@ test("antrian staf mencakup gudangnya dan Shopee yang belum punya gudang", () =>
     { warehouseId: kediri.id },
   );
 });
+
+test("PACKER Kediri terikat ke Kediri dan OPS_ADMIN memakai gudang default Kediri", () => {
+  assert.deepEqual(
+    resolveScanWarehouse({
+      role: "PACKER",
+      accountWarehouseId: kediri.id,
+      accountWarehouseName: kediri.name,
+      orderWarehouseId: null,
+      orderWarehouseName: null,
+      channel: "shopee",
+    }),
+    { ok: true, warehouseId: kediri.id },
+  );
+  assert.equal(
+    resolveScanWarehouse({
+      role: "PACKER",
+      accountWarehouseId: kediri.id,
+      accountWarehouseName: kediri.name,
+      orderWarehouseId: bogor.id,
+      orderWarehouseName: bogor.name,
+      channel: "mengantar",
+    }).ok,
+    false,
+  );
+  assert.deepEqual(
+    resolveScanWarehouse({
+      role: "OPS_ADMIN",
+      accountWarehouseId: kediri.id,
+      accountWarehouseName: kediri.name,
+      orderWarehouseId: null,
+      orderWarehouseName: null,
+      channel: "shopee",
+    }),
+    { ok: true, warehouseId: kediri.id },
+  );
+  assert.equal(
+    resolveScanWarehouse({
+      role: "INPUT_STAFF",
+      accountWarehouseId: kediri.id,
+      accountWarehouseName: kediri.name,
+      orderWarehouseId: kediri.id,
+      orderWarehouseName: kediri.name,
+      channel: "mengantar",
+    }).ok,
+    false,
+  );
+});

@@ -1,15 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
-import { getAccess } from "@/lib/access";
+import { getAccess, scopedWarehouseId } from "@/lib/access";
+import { canViewCost, isOpsOrAbove } from "@/lib/roles";
 import { getHppAsOfResolver } from "@/lib/hpp";
 
 export async function GET(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canViewCost(access.role) && access.role !== "WAREHOUSE_STAFF") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const showCost = canViewCost(access.role);
 
   const { searchParams } = new URL(request.url);
-  const warehouseId = searchParams.get("warehouseId");
+  let warehouseId: string | null = null;
+  try {
+    warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const dateFrom = searchParams.get("dateFrom");
   const dateTo = searchParams.get("dateTo");
   const days = parseInt(searchParams.get("days") ?? "30");
@@ -52,11 +62,13 @@ export async function GET(request: NextRequest) {
       take: 10000,
     }),
     // Baris outflow saja (kolom minimal), tidak di-cap biar total HPP akurat lintas range.
-    prisma.stockMutation.findMany({
-      where: { ...where, outQty: { gt: 0 } },
-      select: { productId: true, date: true, outQty: true },
-    }),
-    getHppAsOfResolver(),
+    showCost
+      ? prisma.stockMutation.findMany({
+          where: { ...where, outQty: { gt: 0 } },
+          select: { productId: true, date: true, outQty: true },
+        })
+      : Promise.resolve([]),
+    showCost ? getHppAsOfResolver() : Promise.resolve(null),
   ]);
 
   const totalIn = mutations.reduce((s, m) => s + m.inQty, 0);
@@ -65,16 +77,18 @@ export async function GET(request: NextRequest) {
   // understated tanpa user sadar.
   const missingProductIds = new Set<string>();   // bener-bener tanpa HPP
   const estimatedProductIds = new Set<string>(); // pakai HPP estimasi (PO belum diterima)
-  const totalHppOut = outRows.reduce((s, m) => {
-    const { value, source } = hppAsOf(m.productId, m.date);
-    if (source === null) missingProductIds.add(m.productId);
-    else if (source === "committed" || source === "initial") estimatedProductIds.add(m.productId);
-    return s + m.outQty * (value ?? 0);
-  }, 0);
+  const totalHppOut = showCost && hppAsOf
+    ? outRows.reduce((s, m) => {
+        const { value, source } = hppAsOf(m.productId, m.date);
+        if (source === null) missingProductIds.add(m.productId);
+        else if (source === "committed" || source === "initial") estimatedProductIds.add(m.productId);
+        return s + m.outQty * (value ?? 0);
+      }, 0)
+    : null;
 
   let missingHppSkus: string[] = [];
   let estimatedHppSkus: string[] = [];
-  const allHppIds = [...new Set([...missingProductIds, ...estimatedProductIds])];
+  const allHppIds = showCost ? [...new Set([...missingProductIds, ...estimatedProductIds])] : [];
   if (allHppIds.length > 0) {
     const prods = await prisma.product.findMany({
       where: { id: { in: allHppIds } },
@@ -100,7 +114,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!isOpsOrAbove(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   try {
     const body = await request.json();

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { getAccess } from "@/lib/access";
+import { canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 import { loadSupplierPerformance } from "@/lib/supplier-performance-load";
 
 export async function GET() {
   try {
-    const access = await getAccess();
-    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireRole(canViewCost);
+    if (auth.response) return auth.response;
 
     const rows = await loadSupplierPerformance();
     return NextResponse.json(rows);

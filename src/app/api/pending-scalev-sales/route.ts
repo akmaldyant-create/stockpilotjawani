@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 // GET: returns aggregated counts of pending scalev sales per itemName.
 // Used by /mapping page to show "X row pending" badge next to each unmapped item,
 // so user knows how much historical data will auto-import when they create the mapping.
 export async function GET() {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/pending-scalev-sales", "GET");
     if (auth.response) return auth.response;

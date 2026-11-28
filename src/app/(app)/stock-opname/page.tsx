@@ -22,7 +22,7 @@ interface OpnameSummary {
   totalItems: number;
   filledCount: number;
   totalDifference: number;
-  totalDifferenceRp: number;
+  totalDifferenceRp: number | null;
   noHppCount: number;
   diffCount: number;
   completedAt: string | null;
@@ -173,8 +173,14 @@ export default function StockOpnamePage() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className={`hidden sm:table-cell text-right ${o.totalDifferenceRp < 0 ? "text-danger" : o.totalDifferenceRp > 0 ? "text-warning" : "text-muted-foreground"}`}>
-                      <div className="font-semibold">{o.totalDifferenceRp !== 0 ? (o.totalDifferenceRp > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(o.totalDifferenceRp)) : "-"}</div>
+                    <TableCell className={`hidden sm:table-cell text-right ${(o.totalDifferenceRp ?? 0) < 0 ? "text-danger" : (o.totalDifferenceRp ?? 0) > 0 ? "text-warning" : "text-muted-foreground"}`}>
+                      <div className="font-semibold">
+                        {o.totalDifferenceRp === null
+                          ? "—"
+                          : o.totalDifferenceRp !== 0
+                            ? (o.totalDifferenceRp > 0 ? "+" : "-") + "Rp " + formatRp(Math.abs(o.totalDifferenceRp))
+                            : "-"}
+                      </div>
                       {o.noHppCount > 0 && (
                         <div className="text-[10px] font-normal text-warning mt-0.5">{o.noHppCount} produk blm ada HPP</div>
                       )}

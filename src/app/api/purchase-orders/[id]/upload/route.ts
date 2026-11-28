@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSupabaseAdmin, PO_BUCKET } from "@/lib/supabase";
 import { getAccess } from "@/lib/access";
+import { canUploadPoAttachment } from "@/lib/roles";
 
 export const maxDuration = 30;
 
@@ -15,9 +16,6 @@ export async function POST(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role !== "OWNER" && access.role !== "FINANCE") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const kind = searchParams.get("kind");
@@ -27,6 +25,10 @@ export async function POST(
         { error: "Query 'kind' harus 'invoice' atau 'proof'" },
         { status: 400 }
       );
+    }
+
+    if (!canUploadPoAttachment(access.role, kind)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const po = await prisma.purchaseOrder.findUnique({ where: { id } });

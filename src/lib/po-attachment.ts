@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { AccessSession } from "@/lib/access";
 import { canAccessPath, effectiveFeatures } from "@/lib/features";
+import { canViewCost } from "@/lib/roles";
 import { PO_BUCKET } from "@/lib/supabase";
 
 /** Sekitar 10 menit. createSignedUrl memakai detik. */
@@ -59,16 +60,15 @@ export function poAttachmentObjectPath(stored: string | null | undefined): strin
   return null;
 }
 
-/** Sama dengan siapa yang boleh GET purchase order, plus batas gudang untuk staff. */
+/** Sama dengan siapa yang boleh GET purchase order, plus batas privasi invoice (hanya role berhak lihat harga). */
 export function canViewPurchaseOrder(
   access: AccessSession,
   po: { warehouseId: string | null },
 ): boolean {
+  if (!canViewCost(access.role)) return false;
   const features = effectiveFeatures(access.role, access.allowedFeatures);
   if (!canAccessPath(features, "/api/purchase-orders", "GET")) return false;
-  if (access.role === "WAREHOUSE_STAFF") {
-    return Boolean(access.warehouseId && po.warehouseId === access.warehouseId);
-  }
+  void po;
   return true;
 }
 

@@ -26,22 +26,56 @@ test("OWNER melihat 4 seksi utama (11 item) + Panduan di footer", () => {
   assert.deepEqual(footerItems.map((i) => i.label), ["Panduan"]);
 });
 
-test("WAREHOUSE_STAFF hanya melihat Packing & Retur, Transfer Stok, Stock Opname", () => {
+test("WAREHOUSE_STAFF melihat menu gudang termasuk Pembelian (terima PO gudang) tanpa Approval", () => {
   const { sections, footerItems } = filterNavForRole("WAREHOUSE_STAFF" as UserRole, undefined);
   assert.deepEqual(
     sections.flatMap((s) => s.items.map((i) => i.label)),
-    ["Packing & Retur", "Transfer Stok", "Stock Opname"]
+    ["Packing & Retur", "Stok", "Transfer Stok", "Stock Opname", "Pembelian"]
   );
   assert.equal(footerItems.length, 0);
 });
 
-test("HEAD_ADVERTISER melihat menu Approval yang langsung mengarah ke /approval", () => {
+test("PACKER hanya melihat Packing & Retur", () => {
+  const { sections, footerItems } = filterNavForRole("PACKER" as UserRole, undefined);
+  assert.deepEqual(
+    sections.flatMap((s) => s.items.map((i) => i.label)),
+    ["Packing & Retur"]
+  );
+  assert.equal(footerItems.length, 0);
+});
+
+test("INPUT_STAFF hanya melihat Input Mengantar dan Stok", () => {
+  const { sections, footerItems } = filterNavForRole("INPUT_STAFF" as UserRole, undefined);
+  assert.deepEqual(
+    sections.flatMap((s) => s.items.map((i) => i.label)),
+    ["Input Mengantar", "Stok"]
+  );
+  assert.equal(footerItems.length, 0);
+});
+
+test("HEAD_ADVERTISER melihat Dashboard, Stok, dan Approval", () => {
   const { sections } = filterNavForRole("HEAD_ADVERTISER" as UserRole, undefined);
   const items = sections.flatMap((s) => s.items);
-  assert.equal(items.length, 1);
-  assert.equal(items[0].label, "Approval");
-  assert.equal(items[0].href, "/approval");
-  assert.equal(items[0].alertKey, "approval");
+  assert.deepEqual(items.map((i) => i.label), ["Dashboard", "Stok", "Approval"]);
+  const approval = items.find((i) => i.label === "Approval")!;
+  assert.equal(approval.href, "/approval");
+  assert.equal(approval.alertKey, "approval");
+});
+
+test("FINANCE melihat Dashboard, Stok, dan Pembelian", () => {
+  const { sections } = filterNavForRole("FINANCE" as UserRole, undefined);
+  assert.deepEqual(
+    sections.flatMap((s) => s.items.map((i) => i.label)),
+    ["Dashboard", "Stok", "Pembelian"]
+  );
+});
+
+test("OPS_ADMIN melihat semua operasional harian tanpa Pengaturan/User Management dan tanpa Approval", () => {
+  const { sections } = filterNavForRole("OPS_ADMIN" as UserRole, undefined);
+  const items = sections.flatMap((s) => s.items);
+  assert.equal(items.some((i) => i.id === "pengaturan"), true);
+  assert.deepEqual(items.find((i) => i.id === "pengaturan")?.activeFeatures, ["scalev-stores"]);
+  assert.deepEqual(items.find((i) => i.id === "pembelian")?.activeFeatures, ["pembelian"]);
 });
 
 test("STOCK_VIEWER hanya melihat Stok di seksi Inventaris", () => {

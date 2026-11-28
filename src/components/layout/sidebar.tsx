@@ -7,6 +7,7 @@ import { Power } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
+import { ROLE_LABEL, type AppUserRole } from "@/lib/roles";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
 
@@ -32,13 +33,17 @@ function resolveAlertCount(
 
 function roleLabel(role?: string) {
   if (!role) return "";
+  if (role in ROLE_LABEL) return ROLE_LABEL[role as AppUserRole];
   return role.charAt(0) + role.slice(1).toLowerCase().replace(/_/g, " ");
 }
 
 export function Sidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const alerts = useSidebarAlerts(Boolean(session?.user) && session?.user?.role !== "STOCK_VIEWER");
+  const role = session?.user?.role;
+  const alerts = useSidebarAlerts(
+    Boolean(session?.user) && role !== "STOCK_VIEWER" && role !== "PACKER" && role !== "INPUT_STAFF"
+  );
   const { sections, footerItems } = filterNavForRole(
     session?.user?.role,
     session?.user?.allowedFeatures

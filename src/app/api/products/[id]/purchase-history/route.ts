@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { canViewCost } from "@/lib/roles";
 
 export async function GET(
   request: NextRequest,
@@ -8,7 +9,7 @@ export async function GET(
 ) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role === "STOCK_VIEWER") {
+  if (!canViewCost(access.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

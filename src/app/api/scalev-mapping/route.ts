@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import {
   parseScalevHistoryScope,
@@ -7,6 +6,8 @@ import {
   type ScalevHistoryScope,
 } from "@/lib/scalev-mapping-history";
 import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 30;
 
@@ -116,9 +117,10 @@ async function writeMappings(mappings: PreparedMapping[]): Promise<
 
 // GET: List all mappings (with optional pagination)
 export async function GET(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
-    const auth = await requireApiAccess("/api/scalev-mapping", "GET");
-    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
@@ -156,10 +158,14 @@ export async function GET(request: NextRequest) {
 }
 
 // POST: Create or bulk-create mappings (supports multiple products per item)
-export async function POST(request: NextRequest) {
+export async function handleScalevMappingPost(
+  request: NextRequest,
+  deps: { requireAuth: typeof requireRole } = { requireAuth: requireRole },
+) {
+  const auth = await deps.requireAuth(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
-    const auth = await requireApiAccess("/api/scalev-mapping", "POST");
-    if (auth.response) return auth.response;
     const body = await request.json();
 
     // Bulk create: { mappings: [{ itemName, productId, qtyPerOrder?, scalevVariantUniqueId?, applyToHistory?, applyFrom? }] }
@@ -217,4 +223,8 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+export async function POST(request: NextRequest) {
+  return handleScalevMappingPost(request);
 }

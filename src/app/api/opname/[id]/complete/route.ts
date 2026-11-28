@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse } from "@/lib/access";
+import { canManageOpname } from "@/lib/roles";
 import {
   buildBulkOpnameItemUpdate,
   hasExactItemSet,
@@ -26,6 +27,9 @@ export async function POST(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canManageOpname(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { id } = await params;
     const opname = await prisma.stockOpname.findUnique({

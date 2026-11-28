@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NextRequest } from "next/server";
-import { POST } from "../app/api/scalev-mapping/route";
+import { handleScalevMappingPost } from "../app/api/scalev-mapping/route";
+import type { RoleGuardResult } from "./route-auth";
+
+const mockOpsAuth = async (): Promise<RoleGuardResult> => ({
+  access: {
+    userId: "u-test",
+    role: "OPS_ADMIN",
+    warehouseId: null,
+    allowedFeatures: [],
+    isActive: true,
+  },
+});
 import { prisma } from "./prisma";
 import {
   historyFieldsForSave,
@@ -116,11 +127,11 @@ test("menyimpan mapping dengan tiga pilihan koreksi riwayat", { concurrency: fal
           applyFrom: payload.applyFrom,
         };
         const body = shape === "bulk" ? { mappings: [row] } : row;
-        const response = await POST(new NextRequest("https://stockpilot.test/api/scalev-mapping", {
+        const response = await handleScalevMappingPost(new NextRequest("https://stockpilot.test/api/scalev-mapping", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
-        }));
+        }), { requireAuth: mockOpsAuth });
         assert.equal(response.status, 200, `${shape} ${option.name}`);
         const upsert = calls.find((call) => call.op === "upsert");
         const updateMany = calls.find((call) => call.op === "updateMany");
@@ -167,13 +178,13 @@ test("upsert tanpa pilihan riwayat tidak menimpa flag yang sudah ada", { concurr
   };
 
   try {
-    const response = await POST(new NextRequest("https://stockpilot.test/api/scalev-mapping", {
+    const response = await handleScalevMappingPost(new NextRequest("https://stockpilot.test/api/scalev-mapping", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mappings: [{ itemName: "Bexo Lens", productId: "prod-1", qtyPerOrder: 2 }],
       }),
-    }));
+    }), { requireAuth: mockOpsAuth });
     assert.equal(response.status, 200);
     assert.equal(calls.length, 1);
     assert.equal("applyToHistory" in calls[0].create, false);
@@ -202,7 +213,7 @@ test("tanggal koreksi yang tidak valid ditolak sebelum menulis", { concurrency: 
   };
 
   try {
-    const response = await POST(new NextRequest("https://stockpilot.test/api/scalev-mapping", {
+    const response = await handleScalevMappingPost(new NextRequest("https://stockpilot.test/api/scalev-mapping", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -211,7 +222,7 @@ test("tanggal koreksi yang tidak valid ditolak sebelum menulis", { concurrency: 
         applyToHistory: true,
         applyFrom: "2026-02-30",
       }),
-    }));
+    }), { requireAuth: mockOpsAuth });
     assert.equal(response.status, 400);
     assert.equal(writes, 0);
   } finally {

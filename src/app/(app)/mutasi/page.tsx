@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSession } from "next-auth/react";
+import { isOpsOrAbove } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,7 +31,7 @@ interface Summary {
   totalOut: number;
   net: number;
   count: number;
-  totalHppOut: number;
+  totalHppOut: number | null;
   missingHppCount?: number;
   missingHppSkus?: string[];
   estimatedHppCount?: number;
@@ -37,8 +39,10 @@ interface Summary {
 }
 
 export default function MutasiPage() {
+  const { data: session } = useSession();
+  const canManual = isOpsOrAbove(session?.user?.role);
   const [mutations, setMutations] = useState<Mutation[]>([]);
-  const [summary, setSummary] = useState<Summary>({ totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: 0 });
+  const [summary, setSummary] = useState<Summary>({ totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: null });
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -75,7 +79,7 @@ export default function MutasiPage() {
     const whData = await whRes.json();
 
     setMutations(mutData.mutations ?? []);
-    setSummary(mutData.summary ?? { totalIn: 0, totalOut: 0, net: 0, count: 0 });
+    setSummary(mutData.summary ?? { totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: null });
     if (Array.isArray(whData)) setWarehouses(whData);
     setLoading(false);
   }, [filterWarehouse, dateFrom, dateTo]);
@@ -254,7 +258,7 @@ export default function MutasiPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <div className={`grid gap-3 grid-cols-2 ${summary.totalHppOut !== null ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
         <Card className="border-border/60">
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
@@ -262,9 +266,7 @@ export default function MutasiPage() {
                 <p className="text-xs text-muted-foreground">Barang Masuk</p>
                 <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{summary.totalIn.toLocaleString()}</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-success-muted">
-                <ArrowDownCircle className="h-5 w-5 text-success" />
-              </div>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-success-muted"><ArrowDownCircle className="h-5 w-5 text-success" /></div>
             </div>
           </CardContent>
         </Card>
@@ -275,25 +277,23 @@ export default function MutasiPage() {
                 <p className="text-xs text-muted-foreground">Barang Keluar</p>
                 <p className="text-[22px] font-semibold tracking-tight mt-1 text-danger">{summary.totalOut.toLocaleString()}</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted">
-                <ArrowUpCircle className="h-5 w-5 text-danger" />
-              </div>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted"><ArrowUpCircle className="h-5 w-5 text-danger" /></div>
             </div>
           </CardContent>
         </Card>
-        <Card className="border-border/60">
-          <CardContent className="py-3 px-3.5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground">Total HPP Keluar</p>
-                <p className="text-[22px] font-semibold tracking-tight mt-1 text-warning">Rp {formatRp(summary.totalHppOut)}</p>
+        {summary.totalHppOut !== null && (
+          <Card className="border-border/60">
+            <CardContent className="py-3 px-3.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground">Total HPP Keluar</p>
+                  <p className="text-[22px] font-semibold tracking-tight mt-1 text-warning">Rp {formatRp(summary.totalHppOut)}</p>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-muted"><Coins className="h-5 w-5 text-warning" /></div>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-muted">
-                <Coins className="h-5 w-5 text-warning" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
         <Card className="border-border/60">
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
@@ -351,10 +351,11 @@ export default function MutasiPage() {
           <Download className="h-3.5 w-3.5 mr-1.5" />
           Download Picking List
         </Button>
-        <Button size="sm" onClick={openManualDialog}>
-          <Plus className="h-3.5 w-3.5 mr-1.5" />
-          Input Manual
-        </Button>
+        {canManual && (
+          <Button size="sm" onClick={openManualDialog}>
+            <Plus className="h-3.5 w-3.5 mr-1.5" />Input Manual
+          </Button>
+        )}
       </div>
 
       {loading ? (

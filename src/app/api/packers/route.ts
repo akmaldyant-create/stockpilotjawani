@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { canScanPacking, isOpsOrAbove } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function GET() {
+  const auth = await requireRole(canScanPacking);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/packers", "GET");
     if (auth.response) return auth.response;
@@ -18,6 +23,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(isOpsOrAbove);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/packers", "POST");
     if (auth.response) return auth.response;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
+import { canScanPacking, canViewCost } from "@/lib/roles";
 import { getHppAsOfResolver } from "@/lib/hpp";
 import { resolvePackerName } from "@/domains/packing/packer-name";
 import {
@@ -26,6 +27,7 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json() as {
       resi?: string;
@@ -217,6 +219,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const scopeWh = scopedWarehouseId(access, searchParams.get("warehouseId"));
@@ -236,9 +239,10 @@ export async function GET(request: NextRequest) {
 
     let receivedRows: MergedRow[] = [];
     let pendingRows: MergedRow[] = [];
+    const showCost = canViewCost(access.role);
     // Total HPP point-in-time barang retur yang sudah masuk stok lagi (GOOD + DIFFERENT),
     // pakai HPP saat tanggal retur. DAMAGED & pending tidak dihitung.
-    let totalHpp = 0;
+    let totalHpp: number | null = showCost ? 0 : null;
     // SKU yang HPP-nya tidak diketahui (kontribusi 0 ke total) — supaya total tidak diam-diam
     // understated tanpa user tahu.
     let missingHppCount = 0;
@@ -294,22 +298,24 @@ export async function GET(request: NextRequest) {
         items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
       }));
 
-      const hppAsOf = await getHppAsOfResolver();
-      const missing = new Set<string>();
-      const estimated = new Set<string>();
-      totalHpp = rows.reduce((sum, r) => {
-        if (r.condition !== "GOOD" && r.condition !== "DIFFERENT") return sum;
-        return sum + r.items.reduce((s, i) => {
-          const { value, source } = hppAsOf(i.productId, r.createdAt);
-          if (source === null) missing.add(i.product.sku);
-          else if (source === "committed" || source === "initial") estimated.add(i.product.sku);
-          return s + i.quantity * (value ?? 0);
+      if (showCost) {
+        const hppAsOf = await getHppAsOfResolver();
+        const missing = new Set<string>();
+        const estimated = new Set<string>();
+        totalHpp = rows.reduce((sum, r) => {
+          if (r.condition !== "GOOD" && r.condition !== "DIFFERENT") return sum;
+          return sum + r.items.reduce((s, i) => {
+            const { value, source } = hppAsOf(i.productId, r.createdAt);
+            if (source === null) missing.add(i.product.sku);
+            else if (source === "committed" || source === "initial") estimated.add(i.product.sku);
+            return s + i.quantity * (value ?? 0);
+          }, 0);
         }, 0);
-      }, 0);
-      missingHppCount = missing.size;
-      missingHppSkus = [...missing].sort().slice(0, 50);
-      estimatedHppCount = estimated.size;
-      estimatedHppSkus = [...estimated].sort().slice(0, 50);
+        missingHppCount = missing.size;
+        missingHppSkus = [...missing].sort().slice(0, 50);
+        estimatedHppCount = estimated.size;
+        estimatedHppSkus = [...estimated].sort().slice(0, 50);
+      }
     }
 
     if (wantPending && !condition) {

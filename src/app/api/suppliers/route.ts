@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData, canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function GET(request: NextRequest) {
+  const auth = await requireRole(canViewCost);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/suppliers", "GET");
     if (auth.response) return auth.response;
@@ -42,6 +47,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/suppliers", "POST");
     if (auth.response) return auth.response;
@@ -67,6 +75,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const body = await request.json();
     const { id, name, contact, shopeeUrl, note } = body;

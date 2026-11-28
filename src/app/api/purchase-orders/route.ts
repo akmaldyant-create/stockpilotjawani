@@ -2,11 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
+import { canManagePo, canViewCost } from "@/lib/roles";
 
 const VALID_STATUSES = new Set(["PENDING_APPROVAL", "APPROVED", "ORDERED", "PAID", "RECEIVED", "CANCELLED"]);
 
 export async function GET(request: NextRequest) {
   try {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const allowCost = canViewCost(access.role);
+    const isStaff = access.role === "WAREHOUSE_STAFF";
+    if (!allowCost && !isStaff) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const statusesParam = searchParams.get("statuses"); // comma-separated e.g. "ORDERED,PAID"
     const singleStatus = searchParams.get("status"); // backwards compat
@@ -19,8 +28,13 @@ export async function GET(request: NextRequest) {
     const includeStock = searchParams.get("includeStock") === "true"; // attach stok gudang tujuan per item (dipakai halaman approval)
     const warehouseId = searchParams.get("warehouseId");
 
+    if (isStaff && !access.warehouseId) {
+      return NextResponse.json({ data: [], total: 0, page, limit, totalPages: 0 });
+    }
+
     const where: Prisma.PurchaseOrderWhereInput = {};
-    if (warehouseId) where.warehouseId = warehouseId;
+    if (isStaff) where.warehouseId = access.warehouseId!;
+    else if (warehouseId) where.warehouseId = warehouseId;
 
     // Status filter (multiple or single)
     if (statusesParam) {
@@ -117,6 +131,20 @@ export async function GET(request: NextRequest) {
       }));
     }
 
+    if (!allowCost) {
+      responseData = (responseData as typeof data).map((po) => ({
+        ...po,
+        totalInvoice: null,
+        invoiceImageUrl: null,
+        paymentProofUrl: null,
+        items: po.items.map((it) => ({
+          ...it,
+          buyPrice: 0,
+          adjustedPrice: null,
+        })),
+      }));
+    }
+
     return NextResponse.json({
       data: responseData,
       total,
@@ -137,7 +165,7 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canManagePo(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json();
     const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, totalInvoice, items } = body;

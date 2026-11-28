@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
-import { getAccess, requireApiAccess } from "@/lib/access";
+import { getAccess } from "@/lib/access";
+import {
+  canManagePo,
+  canPayPo,
+  canReceivePo,
+  canViewCost,
+  isSuperAdmin,
+} from "@/lib/roles";
 
 const includeAll = {
   supplier: true,
@@ -17,9 +24,15 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const allowCost = canViewCost(access.role);
+  const isStaff = access.role === "WAREHOUSE_STAFF";
+  if (!allowCost && !isStaff) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const { id } = await params;
-  const auth = await requireApiAccess(`/api/purchase-orders/${id}`, "GET");
-  if (auth.response) return auth.response;
   const order = await prisma.purchaseOrder.findUnique({
     where: { id },
     include: includeAll,
@@ -27,6 +40,23 @@ export async function GET(
 
   if (!order) {
     return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
+  }
+  if (isStaff && (!access.warehouseId || order.warehouseId !== access.warehouseId)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  if (!allowCost) {
+    return NextResponse.json({
+      ...order,
+      totalInvoice: null,
+      invoiceImageUrl: null,
+      paymentProofUrl: null,
+      items: order.items.map((it) => ({
+        ...it,
+        buyPrice: 0,
+        adjustedPrice: null,
+      })),
+    });
   }
 
   return NextResponse.json(order);
@@ -44,20 +74,27 @@ export async function PUT(
     const body = await request.json();
     const { status, totalInvoice, receivedItems, warehouseId, shopeeOrderNo, priceItems, receivedDate: receivedDateInput, trackingNo } = body;
 
-    // Authz per-aksi: bayar (PAID) boleh OWNER atau FINANCE; aksi lain OWNER-only.
-    const allowed = status === "PAID"
-      ? access.role === "OWNER" || access.role === "FINANCE"
-      : access.role === "OWNER";
-    if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
     const current = await prisma.purchaseOrder.findUnique({
       where: { id },
       select: { status: true, source: true, warehouseId: true, paymentProofUrl: true },
     });
     if (!current) return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
 
+    // Authz per-aksi:
+    // - PAID: Super Admin atau Finance
+    // - RECEIVED: Super Admin / Admin Ops lintas gudang, atau Staff Gudang khusus gudangnya
+    // - Lainnya (ORDERED, CANCELLED, resi, edit harga): Super Admin / Admin Ops
+    const allowed = status === "PAID"
+      ? canPayPo(access.role)
+      : status === "RECEIVED"
+        ? canReceivePo(access.role, access.warehouseId, current.warehouseId)
+        : canManagePo(access.role);
+    if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const canEditFinancials = canManagePo(access.role);
+
     if (trackingNo !== undefined && !status) {
-      if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!canManagePo(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       if (current.status !== "PAID" || current.source !== "wa") {
         return NextResponse.json({ error: "Resi hanya untuk PO WA yang sudah dibayar" }, { status: 400 });
       }
@@ -114,8 +151,8 @@ export async function PUT(
 
     const data: Record<string, unknown> = {};
 
-    // Save warehouseId if provided
-    if (warehouseId) {
+    // Save warehouseId if provided (hanya Super Admin / Admin Ops)
+    if (warehouseId && canEditFinancials) {
       data.warehouseId = warehouseId;
     }
 
@@ -126,7 +163,7 @@ export async function PUT(
     // yang terjadi sejak barang datang, bukan tanggal klik terima.
     let receivedAt = new Date();
     if (status === "RECEIVED") {
-      targetWarehouseId = warehouseId || current.warehouseId || null;
+      targetWarehouseId = (canEditFinancials ? warehouseId : null) || current.warehouseId || null;
       if (!targetWarehouseId) {
         return NextResponse.json(
           { error: "Gudang tujuan wajib diisi untuk menerima barang" },
@@ -191,8 +228,8 @@ export async function PUT(
         }
       }
 
-      // Step 2.5: Update harga beli per item (saat OWNER isi detail order APPROVED→ORDERED)
-      if (Array.isArray(priceItems)) {
+      // Step 2.5: Update harga beli per item (hanya Super Admin / Admin Ops)
+      if (canEditFinancials && Array.isArray(priceItems)) {
         for (const pi of priceItems) {
           if (pi && typeof pi.id === "string") {
             await tx.purchaseOrderItem.update({
@@ -203,8 +240,8 @@ export async function PUT(
         }
       }
 
-      // Step 3: Calculate adjustedPrice kalau totalInvoice di-set (pakai harga terbaru di atas)
-      if (totalInvoice !== undefined) {
+      // Step 3: Calculate adjustedPrice kalau totalInvoice di-set (hanya Super Admin / Admin Ops)
+      if (canEditFinancials && totalInvoice !== undefined) {
         const invoiceAmount = parseFloat(String(totalInvoice));
         data.totalInvoice = invoiceAmount;
 
@@ -238,7 +275,17 @@ export async function PUT(
 
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
     invalidateRopCache();
-    return NextResponse.json(order);
+    return NextResponse.json(
+      canViewCost(access.role)
+        ? order
+        : {
+            ...order,
+            totalInvoice: null,
+            invoiceImageUrl: null,
+            paymentProofUrl: null,
+            items: order.items.map((it) => ({ ...it, buyPrice: 0, adjustedPrice: null })),
+          }
+    );
   } catch (error) {
     console.error("Update PO error:", error);
     return NextResponse.json({ error: "Gagal update PO" }, { status: 500 });
@@ -252,7 +299,7 @@ export async function DELETE(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const { id } = await params;
     await prisma.purchaseOrder.delete({ where: { id } });
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");

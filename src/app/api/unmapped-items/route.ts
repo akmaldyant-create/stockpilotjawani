@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 // Exclude UnmappedItem rows whose itemName is already covered by an existing mapping.
 // Without this, stale rows (from uploads done before the mapping was created) keep
@@ -44,6 +46,9 @@ async function filterStale<T extends { itemName: string; source: string }>(items
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/unmapped-items", "GET");
     if (auth.response) return auth.response;
@@ -93,7 +98,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const auth = await requireApiAccess("/api/unmapped-items", "DELETE");
+  const auth = await requireRole(canManageMasterData);
   if (auth.response) return auth.response;
   const { searchParams } = new URL(request.url);
   const itemName = searchParams.get("itemName");

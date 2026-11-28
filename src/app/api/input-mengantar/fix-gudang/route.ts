@@ -3,6 +3,8 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 15;
 
@@ -13,7 +15,7 @@ export const maxDuration = 15;
 // supaya filter dan batch tidak terpecah antara nama internal dan nama dari Scalev.
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireApiAccess("/api/input-mengantar/fix-gudang", "POST");
+    const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");

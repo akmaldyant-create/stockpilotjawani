@@ -3,6 +3,7 @@ import { productSchema } from "@/lib/validators";
 import { isStockpilotReadOnlyRequest } from "@/lib/server-api-auth";
 import { STOCKPILOT_READ_ONLY_PRODUCT_VIEWS } from "@/lib/ads-reporting-catalog";
 import { getAccess } from "@/lib/access";
+import { canManageMasterData, canViewCost } from "@/lib/roles";
 import { getAdsReportingCosts } from "@/domains/products/ads-reporting";
 import {
   createProductWithInventory,
@@ -41,11 +42,26 @@ export async function GET(request: NextRequest) {
 
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role === "STOCK_VIEWER") {
+    if (
+      access.role === "STOCK_VIEWER" ||
+      access.role === "PACKER" ||
+      access.role === "INPUT_STAFF"
+    ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const result = await listActiveProducts(searchParams);
+    if (!canViewCost(access.role)) {
+      return NextResponse.json({
+        ...result,
+        products: result.products.map((p) => ({
+          ...p,
+          hpp: null,
+          manualHpp: null,
+          initialHpp: null,
+        })),
+      });
+    }
     return NextResponse.json(result);
   } catch (error) {
     console.error("Products API error:", error);
@@ -59,7 +75,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role === "STOCK_VIEWER") {
+  if (!canManageMasterData(access.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

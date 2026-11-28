@@ -110,7 +110,7 @@ export default function RiwayatReturPage() {
   const [total, setTotal] = useState(0);
   const [receivedCount, setReceivedCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
-  const [totalHpp, setTotalHpp] = useState(0);
+  const [totalHpp, setTotalHpp] = useState<number | null>(null);
   const [missingHppCount, setMissingHppCount] = useState(0);
   const [missingHppSkus, setMissingHppSkus] = useState<string[]>([]);
   const [estimatedHppCount, setEstimatedHppCount] = useState(0);
@@ -157,7 +157,7 @@ export default function RiwayatReturPage() {
       setTotal(data.total ?? 0);
       setReceivedCount(data.receivedCount ?? 0);
       setPendingCount(data.pendingCount ?? 0);
-      setTotalHpp(data.totalHpp ?? 0);
+      setTotalHpp(typeof data.totalHpp === "number" ? data.totalHpp : null);
       setMissingHppCount(data.missingHppCount ?? 0);
       setMissingHppSkus(data.missingHppSkus ?? []);
       setEstimatedHppCount(data.estimatedHppCount ?? 0);
@@ -231,12 +231,12 @@ export default function RiwayatReturPage() {
                 }
               >
                 <span>
-                  {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima · Rp {formatRp(totalHpp)} HPP
+                  {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima{totalHpp !== null ? ` · Rp ${formatRp(totalHpp)} HPP` : ""}
                 </span>
               </InfoTip>
             ) : (
               <span>
-                {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima · Rp {formatRp(totalHpp)} HPP
+                {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima{totalHpp !== null ? ` · Rp ${formatRp(totalHpp)} HPP` : ""}
               </span>
             )}
           </div>

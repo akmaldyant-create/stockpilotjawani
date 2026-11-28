@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAccess, scopedWarehouseId } from "@/lib/access";
+import { scopedWarehouseId } from "@/lib/access";
+import { canScanPacking } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 /**
  * GET /api/returns/stats — Ringkasan retur untuk halaman Scan Retur:
@@ -9,10 +11,10 @@ import { getAccess, scopedWarehouseId } from "@/lib/access";
  */
 export async function GET() {
   try {
-    const access = await getAccess();
-    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireRole(canScanPacking);
+    if (auth.response) return auth.response;
 
-    const scopeWh = scopedWarehouseId(access, null);
+    const scopeWh = scopedWarehouseId(auth.access, null);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 

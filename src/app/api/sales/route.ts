@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { canViewCost } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 10;
 
 export async function GET() {
+  const auth = await requireRole(canViewCost);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/sales", "GET");
     if (auth.response) return auth.response;

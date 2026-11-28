@@ -17,12 +17,14 @@ import {
   todayStr,
 } from "./types";
 
+import { canViewCost } from "@/lib/roles";
+
 const PO_PAGE_SIZE = 50;
 
 export function usePembelianData(role?: string) {
   const isFinance = role === "FINANCE";
   const isStaff = role === "WAREHOUSE_STAFF";
-  const canReadCost = role !== "STOCK_VIEWER" && role !== "WAREHOUSE_STAFF";
+  const canReadCost = canViewCost(role);
   const [tab, setTab] = useState<Tab>("perlu-beli");
   const [ropData, setRopData] = useState<RopItem[]>([]);
   const [hppMap, setHppMap] = useState<Record<string, number>>({});

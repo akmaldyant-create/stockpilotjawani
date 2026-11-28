@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import {
+  isOpsOrAbove,
+  isWarehouseScopedRole,
+  type AppUserRole,
+} from "@/lib/roles";
 import { canAccessPath, effectiveFeatures } from "@/lib/features";
 
 export type AccessSession = {
   userId: string;
   userName?: string | null;
-  role: "OWNER" | "WAREHOUSE_STAFF" | "HEAD_ADVERTISER" | "FINANCE" | "STOCK_VIEWER";
+  role: AppUserRole;
   warehouseId: string | null;
   allowedFeatures: string[];
   isActive: boolean;
@@ -42,37 +47,40 @@ export async function requireApiAccess(
 }
 
 /**
- * Untuk STAFF: paksa pakai warehouseId dari session.
- * Untuk OWNER: pakai param dari query (atau null kalau ga ada — caller decide).
- * Throw kalau STAFF tapi warehouseId session null (data inconsistent).
+ * Untuk role gudang (WAREHOUSE_STAFF / PACKER): paksa pakai warehouseId dari session.
+ * Untuk role lintas gudang: pakai param dari query (atau null kalau ga ada — caller decide).
+ * Throw kalau role gudang tapi warehouseId session null (data inconsistent).
  */
 export function scopedWarehouseId(
   access: AccessSession,
   paramWarehouseId: string | null
 ): string | null {
-  if (access.role === "WAREHOUSE_STAFF") {
+  if (isWarehouseScopedRole(access.role)) {
     if (!access.warehouseId) {
-      throw new Error("STAFF tidak punya warehouse assignment");
+      throw new Error("Akun gudang tidak punya warehouse assignment");
     }
     return access.warehouseId;
   }
   return paramWarehouseId;
 }
 
-/** True kalau STAFF boleh akses resource di warehouse ini. OWNER selalu true. */
+/** True kalau akun boleh akses resource di warehouse ini. Super Admin & Admin Ops selalu true; role gudang wajib cocok. */
 export function canAccessWarehouse(
   access: AccessSession,
   warehouseId: string
 ): boolean {
-  if (access.role === "OWNER") return true;
-  return access.warehouseId === warehouseId;
+  if (isOpsOrAbove(access.role)) return true;
+  if (isWarehouseScopedRole(access.role)) {
+    return Boolean(access.warehouseId) && access.warehouseId === warehouseId;
+  }
+  return false;
 }
 
-/** Viewer stok tidak pernah boleh melakukan mutasi, walau request dibuat langsung. */
+/** Hanya Super Admin, Admin Ops, atau Staff Gudang di gudangnya sendiri yang boleh adjust stok. */
 export function canAdjustWarehouse(
   access: AccessSession,
   warehouseId: string
 ): boolean {
-  if (access.role === "OWNER") return true;
+  if (isOpsOrAbove(access.role)) return true;
   return access.role === "WAREHOUSE_STAFF" && access.warehouseId === warehouseId;
 }

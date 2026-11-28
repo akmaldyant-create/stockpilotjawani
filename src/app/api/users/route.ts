@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { isSuperAdmin, isWarehouseScopedRole } from "@/lib/roles";
 import { userCreateSchema } from "@/lib/validators";
 
 const userSelect = {
@@ -20,7 +21,7 @@ const userSelect = {
 export async function GET() {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const users = await prisma.user.findMany({
     select: userSelect,
@@ -32,7 +33,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();
   const parsed = userCreateSchema.safeParse(body);
@@ -41,8 +42,8 @@ export async function POST(request: NextRequest) {
   }
   const { name, email, password, role, warehouseId, allowedFeatures } = parsed.data;
 
-  if (role === "WAREHOUSE_STAFF" && !warehouseId) {
-    return NextResponse.json({ error: "Warehouse staff wajib punya gudang" }, { status: 400 });
+  if (isWarehouseScopedRole(role) && !warehouseId) {
+    return NextResponse.json({ error: "Staff Gudang / Staff Packing wajib punya gudang" }, { status: 400 });
   }
 
   try {
@@ -52,8 +53,8 @@ export async function POST(request: NextRequest) {
         email,
         hashedPassword: await hash(password, 10),
         role,
-        warehouseId: role === "WAREHOUSE_STAFF" ? warehouseId || null : null,
-        allowedFeatures: role === "STOCK_VIEWER" ? [] : allowedFeatures,
+        warehouseId: isWarehouseScopedRole(role) ? warehouseId || null : null,
+        allowedFeatures: role === "OWNER" || role === "STOCK_VIEWER" ? [] : allowedFeatures,
         createdById: access.userId,
       },
       select: userSelect,

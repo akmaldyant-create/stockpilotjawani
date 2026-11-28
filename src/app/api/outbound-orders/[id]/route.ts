@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAdjustWarehouse, getAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { isOpsOrAbove } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const access = await getAccess();
-    if (!access) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireRole(isOpsOrAbove);
+    if (auth.response) return auth.response;
+    const { access } = auth;
     const { id } = await params;
     const order = await prisma.outboundOrder.findUnique({
       where: { id },

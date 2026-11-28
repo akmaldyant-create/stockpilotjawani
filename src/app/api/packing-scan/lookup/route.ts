@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { canScanPacking } from "@/lib/roles";
 import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
 import { resolveScanWarehouse, SCAN_TIME_WAREHOUSE_LABEL } from "@/lib/packing-scan-warehouse";
 
@@ -12,6 +13,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const resi = (searchParams.get("resi") ?? "").replace(/^'/, "").trim();

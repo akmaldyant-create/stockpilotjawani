@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { isSuperAdmin, isWarehouseScopedRole } from "@/lib/roles";
 import { userUpdateSchema } from "@/lib/validators";
 
 const userSelect = {
@@ -23,7 +24,7 @@ export async function PATCH(
 ) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await params;
   const body = await request.json();
@@ -57,9 +58,9 @@ export async function PATCH(
     }
   }
 
-  // Guard: warehouse staff wajib punya gudang
-  if (finalRole === "WAREHOUSE_STAFF" && !finalWarehouse) {
-    return NextResponse.json({ error: "Warehouse staff wajib punya gudang" }, { status: 400 });
+  // Guard: role gudang wajib punya gudang
+  if (isWarehouseScopedRole(finalRole) && !finalWarehouse) {
+    return NextResponse.json({ error: "Staff Gudang / Staff Packing wajib punya gudang" }, { status: 400 });
   }
 
   const data: Prisma.UserUncheckedUpdateInput = {};
@@ -72,8 +73,10 @@ export async function PATCH(
   if (p.password) {
     data.hashedPassword = await hash(p.password, 10); // kosong = tidak diubah
   }
-  if (finalRole === "STOCK_VIEWER") {
+  if (!isWarehouseScopedRole(finalRole)) {
     data.warehouseId = null;
+  }
+  if (finalRole === "OWNER" || finalRole === "STOCK_VIEWER") {
     data.allowedFeatures = [];
   }
 

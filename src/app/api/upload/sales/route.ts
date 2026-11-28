@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 30;
 
@@ -12,6 +14,9 @@ const rowSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/upload/sales", "POST");
     if (auth.response) return auth.response;

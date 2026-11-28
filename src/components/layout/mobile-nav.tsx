@@ -33,7 +33,10 @@ function resolveAlertCount(
 export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const alerts = useSidebarAlerts(Boolean(session?.user) && session?.user?.role !== "STOCK_VIEWER");
+  const role = session?.user?.role;
+  const alerts = useSidebarAlerts(
+    Boolean(session?.user) && role !== "STOCK_VIEWER" && role !== "PACKER" && role !== "INPUT_STAFF"
+  );
   const { sections, footerItems } = filterNavForRole(
     session?.user?.role,
     session?.user?.allowedFeatures

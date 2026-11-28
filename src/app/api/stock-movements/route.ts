@@ -1,22 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess, scopedWarehouseId } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { getAccess, scopedWarehouseId } from "@/lib/access";
+import { canViewCost } from "@/lib/roles";
 
 export const maxDuration = 10;
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await requireApiAccess("/api/stock-movements", "GET");
-    if (auth.response) return auth.response;
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canViewCost(access.role) && access.role !== "WAREHOUSE_STAFF") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") ?? "1");
     const limit = parseInt(searchParams.get("limit") ?? "50");
     const rawWarehouseId = searchParams.get("warehouseId");
-    const warehouseId = scopedWarehouseId(
-      auth.access,
-      rawWarehouseId && rawWarehouseId !== "all" ? rawWarehouseId : null
-    );
+    let warehouseId: string | null = null;
+    try {
+      warehouseId = scopedWarehouseId(
+        access,
+        rawWarehouseId && rawWarehouseId !== "all" ? rawWarehouseId : null
+      );
+    } catch {
+      return NextResponse.json({ movements: [], total: 0, page: 1, totalPages: 0 });
+    }
     const productId = searchParams.get("productId");
     const type = searchParams.get("type");
 

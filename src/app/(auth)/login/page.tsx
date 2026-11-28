@@ -16,6 +16,7 @@ import {
   isBosbotDomain,
   sanitizeCallbackPath,
 } from "@/lib/bosbot-sso";
+import { homePathForRole } from "@/lib/roles";
 
 const LOGIN_ERROR_ID = "login-error";
 const LOGIN_ERROR = "Email atau password salah. Periksa email dan password, lalu coba lagi.";
@@ -57,13 +58,6 @@ function ssoBlockMessage(state: SsoViewState, email: string): string {
     return "Akun staf gudang belum ditautkan ke gudang di Stokin. Minta Owner mengisi gudang di menu Pengguna.";
   }
   return `Akun Bosbot HQ Anda (${email}) belum terdaftar atau nonaktif di Stokin. Minta Owner menambahkan di menu Pengguna.`;
-}
-
-function homePathForRole(role?: string): string {
-  if (role === "HEAD_ADVERTISER") return "/approval";
-  if (role === "FINANCE") return "/pembelian";
-  if (role === "STOCK_VIEWER") return "/inventory";
-  return "/dashboard";
 }
 
 export default function LoginPage() {

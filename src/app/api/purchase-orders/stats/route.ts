@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { getAccess } from "@/lib/access";
+import { canViewCost } from "@/lib/roles";
 
 export const maxDuration = 10;
 
@@ -15,8 +17,16 @@ type POStatus = "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED
  */
 export async function GET(request: NextRequest) {
   try {
-    const auth = await requireApiAccess("/api/purchase-orders/stats", "GET");
-    if (auth.response) return auth.response;
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const allowCost = canViewCost(access.role);
+    const isStaff = access.role === "WAREHOUSE_STAFF";
+    if (!allowCost && !isStaff) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (isStaff && !access.warehouseId) {
+      return NextResponse.json({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
+    }
     const { searchParams } = new URL(request.url);
     const dateFrom = searchParams.get("dateFrom"); // YYYY-MM-DD
     const dateTo = searchParams.get("dateTo"); // YYYY-MM-DD
@@ -25,7 +35,8 @@ export async function GET(request: NextRequest) {
 
     // Filter dasar (tanpa status) — disamakan dgn daftar PO biar angkanya konsisten
     const base: Prisma.PurchaseOrderWhereInput = {};
-    if (warehouseId) base.warehouseId = warehouseId;
+    if (isStaff) base.warehouseId = access.warehouseId!;
+    else if (warehouseId) base.warehouseId = warehouseId;
 
     if (dateFrom || dateTo) {
       const dateFilter: { gte?: Date; lte?: Date } = {};

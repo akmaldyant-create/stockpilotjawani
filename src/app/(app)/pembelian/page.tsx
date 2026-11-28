@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { PageTabs, type PageTabItem } from "@/components/layout/page-tabs";
 import { effectiveFeatures } from "@/lib/features";
+import { canManagePo, canPayPo, canViewCost, isOpsOrAbove } from "@/lib/roles";
 import { SupplierPanel } from "./supplier-panel";
 import { PurchaseOrder, RopItem, SupplierDetail, Tab, todayStr } from "@/features/pembelian/types";
 import { usePembelianData } from "@/features/pembelian/use-pembelian-data";
@@ -24,10 +25,10 @@ import { BuyLinksDialog, CancelPoDialog, EditSupplierDialog, ImagePreviewModal, 
 export default function PembelianPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canManage = role === "OWNER";
-  const canPay = role === "OWNER" || role === "FINANCE";
-  const canReceive = role === "OWNER" || role === "WAREHOUSE_STAFF";
-  const showCost = role !== "STOCK_VIEWER" && role !== "WAREHOUSE_STAFF";
+  const canManage = canManagePo(role);
+  const canPay = canPayPo(role);
+  const canReceive = isOpsOrAbove(role) || role === "WAREHOUSE_STAFF";
+  const showCost = canViewCost(role);
   const canViewApproval = effectiveFeatures(role, session?.user?.allowedFeatures).includes("approval");
 
   const {

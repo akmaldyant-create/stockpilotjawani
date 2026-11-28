@@ -3,6 +3,8 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 15;
 
@@ -10,7 +12,7 @@ export const maxDuration = 15;
 // stok, kodepos, atau notes bisa berubah selama order berada di bucket excluded.
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireApiAccess("/api/input-mengantar/restore", "POST");
+    const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");

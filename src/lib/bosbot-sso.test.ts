@@ -74,6 +74,15 @@ test("verifyBosbotSsoToken accepts a valid token without a role field", async ()
     assert.equal(readStokinAppRole(res.payload), "WAREHOUSE_STAFF");
   }
 
+  for (const newRole of ["OPS_ADMIN", "PACKER", "INPUT_STAFF"] as const) {
+    assert.equal(
+      readStokinAppRole({
+        app_roles: { stokin: newRole },
+      }),
+      newRole
+    );
+  }
+
   const atSkew = await signJwt(claims({ iat: NOW + 60, exp: NOW + 120 }));
   assert.equal((await verifyBosbotSsoToken(atSkew, SECRET, "stokin", NOW)).status, "ok");
 

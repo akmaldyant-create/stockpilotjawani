@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma, TransferStatus } from "@prisma/client";
 import { getAccess } from "@/lib/access";
+import { canManageTransfers } from "@/lib/roles";
 
 const VALID_STATUSES = new Set<TransferStatus>(["IN_TRANSIT", "RECEIVED", "CANCELLED"]);
 
@@ -27,6 +28,9 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canManageTransfers(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -38,8 +42,11 @@ export async function GET(request: NextRequest) {
 
     const and: Prisma.StockTransferWhereInput[] = [];
 
-    // STAFF cuma boleh lihat transfer yang menyangkut gudangnya (kirim atau terima).
-    if (access.role === "WAREHOUSE_STAFF" && access.warehouseId) {
+    // STAFF cuma boleh lihat transfer yang menyangkut gudangnya (fail-closed jika belum punya gudang).
+    if (access.role === "WAREHOUSE_STAFF") {
+      if (!access.warehouseId) {
+        return NextResponse.json({ data: [], total: 0, page, limit, totalPages: 0 });
+      }
       and.push({
         OR: [{ fromWarehouseId: access.warehouseId }, { toWarehouseId: access.warehouseId }],
       });
@@ -97,8 +104,11 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    // Transfer = operasi gudang → OWNER atau WAREHOUSE_STAFF.
-    if (access.role !== "OWNER" && access.role !== "WAREHOUSE_STAFF") {
+    if (!canManageTransfers(access.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // Transfer = operasi gudang → Super Admin, Admin Ops, atau Staff Gudang.
+    if (!canManageTransfers(access.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

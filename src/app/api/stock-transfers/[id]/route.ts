@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
+import { canManageTransfers, isOpsOrAbove, isSuperAdmin } from "@/lib/roles";
 
 const includeAll = {
   fromWarehouse: { select: { id: true, name: true } },
@@ -17,6 +18,9 @@ export async function GET(
 ) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageTransfers(access.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const { id } = await params;
   const transfer = await prisma.stockTransfer.findUnique({ where: { id }, include: includeAll });
@@ -54,13 +58,13 @@ export async function PATCH(
     if (!current) return NextResponse.json({ error: "Transfer tidak ditemukan" }, { status: 404 });
 
     if (action === "receive") {
-      // Authz: OWNER atau STAFF gudang tujuan.
+      // Authz: Super Admin / Admin Ops atau STAFF gudang tujuan.
       const allowed =
-        access.role === "OWNER" ||
+        isOpsOrAbove(access.role) ||
         (access.role === "WAREHOUSE_STAFF" && access.warehouseId === current.toWarehouseId);
       if (!allowed) {
         return NextResponse.json(
-          { error: "Hanya gudang tujuan atau OWNER yang bisa menerima transfer ini" },
+          { error: "Hanya gudang tujuan, Super Admin, atau Admin Ops yang bisa menerima transfer ini" },
           { status: 403 }
         );
       }
@@ -112,13 +116,13 @@ export async function PATCH(
     }
 
     if (action === "cancel") {
-      // Authz: OWNER atau STAFF gudang asal.
+      // Authz: Super Admin / Admin Ops atau STAFF gudang asal.
       const allowed =
-        access.role === "OWNER" ||
+        isOpsOrAbove(access.role) ||
         (access.role === "WAREHOUSE_STAFF" && access.warehouseId === current.fromWarehouseId);
       if (!allowed) {
         return NextResponse.json(
-          { error: "Hanya gudang asal atau OWNER yang bisa membatalkan transfer ini" },
+          { error: "Hanya gudang asal, Super Admin, atau Admin Ops yang bisa membatalkan transfer ini" },
           { status: 403 }
         );
       }
@@ -173,7 +177,7 @@ export async function DELETE(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { id } = await params;
     const t = await prisma.stockTransfer.findUnique({ where: { id }, select: { status: true } });

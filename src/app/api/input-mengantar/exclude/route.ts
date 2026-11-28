@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { excludeAndRefillInputMengantar } from "@/lib/input-mengantar-cycle";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 15;
 
@@ -9,7 +11,7 @@ export const maxDuration = 15;
 // berikutnya. Status excluded hanya berlaku pada run ini; tarikan baru boleh menilainya lagi.
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireApiAccess("/api/input-mengantar/exclude", "POST");
+    const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");

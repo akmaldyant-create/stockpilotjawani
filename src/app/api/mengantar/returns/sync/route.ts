@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccess } from "@/lib/access";
+import { canScanPacking } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 import { enqueueRtsSync } from "@/lib/jobs/run-rts-job";
 import { sanitizeJobError } from "@/lib/jobs/types";
 import type { SyncOpts } from "@/lib/rts-sync";
@@ -33,8 +34,9 @@ function missingEnvResponse(): NextResponse | null {
 export async function POST(request: NextRequest) {
   const blocked = missingEnvResponse();
   if (blocked) return blocked;
-  const access = await getAccess();
-  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireRole(canScanPacking);
+  if (auth.response) return auth.response;
+  const { access } = auth;
   try {
     const job = await enqueueRtsSync({
       trigger: "MANUAL",

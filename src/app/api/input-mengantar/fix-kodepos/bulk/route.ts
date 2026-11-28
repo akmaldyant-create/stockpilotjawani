@@ -5,12 +5,14 @@ import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
+import { canManageInputMengantar } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireApiAccess("/api/input-mengantar/fix-kodepos/bulk", "POST");
+    const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
     const body = await request.json().catch(() => ({}));
     const edits: { scalevOrderId: string; postalCode: string }[] = Array.isArray(body.edits)

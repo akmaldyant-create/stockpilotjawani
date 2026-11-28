@@ -24,6 +24,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
+import { isOpsOrAbove } from "@/lib/roles";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 import { useLiveStatus } from "@/lib/live-status";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -75,7 +76,9 @@ export default function InventoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
-  const isStockViewer = session?.user?.role === "STOCK_VIEWER";
+  const role = session?.user?.role;
+  const canToggleGate = isOpsOrAbove(role);
+  const canOpenProduct = effectiveFeatures(role, session?.user?.allowedFeatures).includes("products");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [warehouseId, setWarehouseId] = useState(searchParams.get("wh") ?? "all");
@@ -109,14 +112,14 @@ export default function InventoryPage() {
   }
 
   useEffect(() => {
-    if (!session?.user || isStockViewer) return;
+    if (!session?.user || !canToggleGate) return;
     fetch("/api/inventory/stock-gate")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d) { setGateOn(d.on); setGateEnvKill(d.envKill); }
       })
       .catch(() => {});
-  }, [isStockViewer, session?.user]);
+  }, [canToggleGate, session?.user]);
 
   const toggleGate = async () => {
     if (gateOn === null || gatePendingRef.current || gateEnvKill) return;
@@ -134,7 +137,7 @@ export default function InventoryPage() {
         setGateOn(!next); // revert
         toast.error(
           res.status === 403
-            ? "Hanya pemilik yang bisa mengubah Gate Stok. Minta pemilik akun untuk mengubahnya."
+            ? "Hanya Super Admin atau Admin Ops yang bisa mengubah Gate Stok."
             : "Gate Stok gagal diubah. Periksa koneksi lalu coba lagi.",
           errorToastOptions,
         );
@@ -273,7 +276,7 @@ export default function InventoryPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok</h1>
         </div>
-        {session?.user && !isStockViewer && <div className="flex items-center gap-2">
+        {session?.user && canToggleGate && <div className="flex items-center gap-2">
           <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>
           {gatePending && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none text-muted-foreground" aria-hidden="true" />}
           {gateEnvKill && (
@@ -420,18 +423,12 @@ export default function InventoryPage() {
                 items.map((item) => (
                   <TableRow
                     key={item.id}
-                    className={`${isStockViewer ? "" : "cursor-pointer hover:bg-muted/30"} ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
-                    onClick={isStockViewer ? undefined : () => router.push(`/products/${item.product.id}`)}
+                    className={`${!canOpenProduct ? "" : "cursor-pointer hover:bg-muted/30"} ${item.quantity < 0 ? "bg-danger-muted/50" : ""}`}
+                    onClick={!canOpenProduct ? undefined : () => router.push(`/products/${item.product.id}`)}
                   >
                     <TableCell className="whitespace-normal break-words font-mono text-[11px] text-primary md:whitespace-nowrap">
-                      {isStockViewer ? (
-                        item.product.sku
-                      ) : (
-                        <Link
-                          href={`/products/${item.product.id}`}
-                          className="hover:underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                      {!canOpenProduct ? item.product.sku : (
+                        <Link href={`/products/${item.product.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
                           {item.product.sku}
                         </Link>
                       )}

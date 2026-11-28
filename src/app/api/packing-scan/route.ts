@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow, InsufficientStockError } from "@/lib/stock-mutation";
 import { getAccess } from "@/lib/access";
+import { canScanPacking, isWarehouseScopedRole } from "@/lib/roles";
 import { isStockGateOn } from "@/lib/stock-gate";
 import { markInputMengantarAllocationPacked } from "@/lib/input-mengantar-cycle";
 import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { resi, packedByName, swaps } = await request.json() as {
       resi?: string;
@@ -242,6 +244,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") ?? "PENDING";
@@ -256,10 +259,11 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get("limit") ?? "50");
 
     const where: Record<string, unknown> = { status };
+    const warehouseScoped = isWarehouseScopedRole(access.role);
     const warehouseWhere = packingListWarehouseWhere({
       role: access.role,
-      staffWarehouseId: access.role === "WAREHOUSE_STAFF" ? access.warehouseId : null,
-      requestedWarehouseId: access.role === "WAREHOUSE_STAFF" ? null : warehouseId,
+      staffWarehouseId: warehouseScoped ? access.warehouseId : null,
+      requestedWarehouseId: warehouseScoped ? null : warehouseId,
       status,
     });
     if (warehouseWhere) Object.assign(where, warehouseWhere);

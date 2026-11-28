@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { canManageMasterData } from "@/lib/roles";
+import { requireRole } from "@/lib/route-auth";
 
 // GET: returns aggregated counts of pending Shopee orders per skuInduk|namaVariasi.
 // Used by /mapping page to show "X row pending" badge next to each unmapped Shopee item.
 export async function GET() {
+  const auth = await requireRole(canManageMasterData);
+  if (auth.response) return auth.response;
+
   try {
     const auth = await requireApiAccess("/api/pending-shopee-orders", "GET");
     if (auth.response) return auth.response;

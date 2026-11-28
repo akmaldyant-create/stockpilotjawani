@@ -3,7 +3,7 @@ import test from "node:test";
 import type { UserRole } from "@prisma/client";
 import { filterNavForRole, getBreadcrumbForPath, isNavActive } from "./nav-items";
 
-test("OWNER melihat 4 seksi utama (12 item) + Panduan di footer", () => {
+test("OWNER melihat 4 seksi utama (11 item) + Panduan di footer", () => {
   const { sections, footerItems } = filterNavForRole("OWNER" as UserRole, undefined);
   assert.deepEqual(
     sections.map((s) => s.title),
@@ -18,7 +18,6 @@ test("OWNER melihat 4 seksi utama (12 item) + Panduan di footer", () => {
     "Produk",
     "Transfer Stok",
     "Stock Opname",
-    "Penjualan",
     "Pembelian",
     "Mapping",
     "Upload Data",

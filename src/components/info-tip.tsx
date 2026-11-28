@@ -1,36 +1,41 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import * as React from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
-export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const pinnedRef = useRef(false);
+/**
+ * Hover-only tooltip wrapper around any trigger (title, pill, KPI label, badge).
+ * Renders children directly via TooltipTrigger asChild when children is a React element
+ * so block/heading elements (h1, h2) are never nested inside a <span>.
+ */
+export function InfoTip({
+  tip,
+  children,
+  side = "top",
+  className,
+}: {
+  tip: React.ReactNode;
+  children: React.ReactNode;
+  side?: "top" | "bottom" | "left" | "right";
+  className?: string;
+}) {
+  const trigger = React.isValidElement<{ className?: string }>(children) ? (
+    React.cloneElement(children, {
+      className: cn(children.props.className, className),
+    })
+  ) : (
+    <span className={cn("inline-flex items-center", className)}>{children}</span>
+  );
+
   return (
-    <Tooltip
-      open={open}
-      onOpenChange={(next, details) => {
-        const reason = details.reason;
-        if (!next && pinnedRef.current && (reason === "trigger-hover" || reason === "trigger-press")) return;
-        if (!next) pinnedRef.current = false;
-        setOpen(next);
-      }}
-    >
-      <TooltipTrigger
-        type="button"
-        aria-label={label}
-        closeOnClick={false}
-        onClick={(event) => {
-          event.stopPropagation();
-          pinnedRef.current = true;
-          setOpen(true);
-        }}
-        className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[11px] leading-none text-current outline-none before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''] hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+    <Tooltip>
+      <TooltipTrigger render={trigger} />
+      <TooltipContent
+        side={side}
+        className="max-w-[260px] text-[12px] leading-relaxed font-normal"
       >
-        <span aria-hidden="true">ⓘ</span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="block max-w-[240px] whitespace-normal text-left leading-snug">
-        {children}
+        {tip}
       </TooltipContent>
     </Tooltip>
   );

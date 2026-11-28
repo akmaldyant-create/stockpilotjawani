@@ -181,7 +181,7 @@ test("produk IKLAN_MATI: 0 jika sales3d = 0, mode tipis 2 hari jika masih ada si
   assert.ok(deadTailSales.orderQty > 0 && deadTailSales.orderQty <= 12);
 });
 
-test("stok minus (< 0) terdeteksi OUT_OF_STOCK dan NaN pada input tidak merusak perhitungan", () => {
+test("stok minus (< 0) terdeteksi isOutOfStock dan NaN pada input tidak merusak perhitungan", () => {
   const result = computeProductRopV4(
     makeInput({
       totalStock: -3,
@@ -196,9 +196,70 @@ test("stok minus (< 0) terdeteksi OUT_OF_STOCK dan NaN pada input tidak merusak 
     TODAY,
   );
 
-  assert.equal(result.status, "OUT_OF_STOCK");
+  assert.equal(result.isOutOfStock, true);
+  assert.equal(result.status, "REORDER");
   assert.equal(result.effectiveLeadTimeDays, 3);
   assert.ok(Number.isFinite(result.orderQty));
+});
+
+test("klasifikasi 5 status MECE: INACTIVE, PO jalan stok 0 -> HEALTHY, grace 14 hari -> HEALTHY, >14 hari -> DEAD_STOCK, Stop Restock tidak menimpa status", () => {
+  const inactive = computeProductRopV4(
+    makeInput({ totalStock: 0, poActiveQty: 0, dailySales30d: [] }),
+    TODAY,
+  );
+  assert.equal(inactive.status, "INACTIVE");
+  assert.equal(inactive.isOutOfStock, true);
+
+  const negativeInactive = computeProductRopV4(
+    makeInput({ totalStock: -2, poActiveQty: 0, dailySales30d: [] }),
+    TODAY,
+  );
+  assert.equal(negativeInactive.status, "INACTIVE");
+  assert.equal(negativeInactive.isOutOfStock, true);
+
+  const poOnWay = computeProductRopV4(
+    makeInput({ totalStock: 0, poActiveQty: 15, dailySales30d: [] }),
+    TODAY,
+  );
+  assert.equal(poOnWay.status, "HEALTHY");
+  assert.equal(poOnWay.isOutOfStock, true);
+
+  const newGrace = computeProductRopV4(
+    makeInput({
+      totalStock: 20,
+      firstReceivedDate: daysBefore(5),
+      dailySales30d: [],
+    }),
+    TODAY,
+  );
+  assert.equal(newGrace.status, "HEALTHY");
+  assert.equal(newGrace.isNewProduct, true);
+
+  const deadStock = computeProductRopV4(
+    makeInput({
+      totalStock: 20,
+      firstReceivedDate: daysBefore(25),
+      dailySales30d: [],
+    }),
+    TODAY,
+  );
+  assert.equal(deadStock.status, "DEAD_STOCK");
+  assert.equal(deadStock.isNewProduct, false);
+
+  const pausedSlow = computeProductRopV4(
+    makeInput({
+      totalStock: 100,
+      reorderEnabled: false,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: Array.from({ length: 10 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 1,
+      })),
+    }),
+    TODAY,
+  );
+  assert.equal(pausedSlow.status, "SLOW_MOVING");
+  assert.equal(pausedSlow.orderQty, 0);
 });
 
 test("resolveEffectiveLeadTimeDays menghormati lead time aktual (>= 0) & custom lead time panjang", () => {

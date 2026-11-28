@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { fetchGacorRopSignals, resolveGacorSignalForProduct } from "./gacor-signals";
 import { computeProductRopV4 } from "./rop-v4-engine";
+import { loadMissingSalesDates } from "./sales-health";
 import type { RopResult } from "./types";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -12,6 +13,7 @@ export interface CalculateRopResponse {
     engine: "rop-v4-hybrid";
     gacorConnected: boolean;
     gacorAsOfDate: string | null;
+    missingSalesDates: string[];
   };
 }
 
@@ -44,8 +46,10 @@ export async function calculateRopV4(options?: {
     activePOs,
     pendingPOs,
     firstSales,
+    firstReceivedRows,
     recentReceivedPoItems,
     products,
+    missingSalesDates,
   ] = await Promise.all([
     fetchGacorRopSignals({ bypassCache: options?.bypassGacorCache }),
     prisma.purchaseOrderItem.groupBy({
@@ -62,6 +66,13 @@ export async function calculateRopV4(options?: {
       by: ["productId"],
       _min: { date: true },
     }),
+    prisma.$queryRaw<{ productId: string; firstReceivedDate: Date | null }[]>`
+      SELECT poi."productId", MIN(po."receivedDate") AS "firstReceivedDate"
+      FROM "PurchaseOrderItem" poi
+      JOIN "PurchaseOrder" po ON po.id = poi."purchaseOrderId"
+      WHERE po.status = 'RECEIVED' AND po."receivedDate" IS NOT NULL
+      GROUP BY poi."productId"
+    `,
     prisma.purchaseOrderItem.findMany({
       where: {
         purchaseOrder: {
@@ -89,11 +100,15 @@ export async function calculateRopV4(options?: {
       },
       orderBy: { name: "asc" },
     }),
+    loadMissingSalesDates(14),
   ]);
 
   const poByProduct = new Map(activePOs.map((po) => [po.productId, po._sum.quantity ?? 0]));
   const pendingByProduct = new Map(pendingPOs.map((po) => [po.productId, po._sum.quantity ?? 0]));
   const firstSaleByProduct = new Map(firstSales.map((fs) => [fs.productId, fs._min.date ?? null]));
+  const firstReceivedByProduct = new Map(
+    firstReceivedRows.map((row) => [row.productId, row.firstReceivedDate ?? null]),
+  );
 
   // Hitung median lead time aktual per produk dari PO diterima 90 hari (dedup per PO, min 2 PO)
   const seenPoPerProduct = new Set<string>();
@@ -146,6 +161,8 @@ export async function calculateRopV4(options?: {
         poPendingQty: pendingByProduct.get(product.id) ?? 0,
         dailySales30d: product.dailySales,
         firstSaleDate: firstSaleByProduct.get(product.id) ?? null,
+        createdAt: product.createdAt,
+        firstReceivedDate: firstReceivedByProduct.get(product.id) ?? null,
         gacorSignal,
       },
       today,
@@ -158,6 +175,7 @@ export async function calculateRopV4(options?: {
       engine: "rop-v4-hybrid",
       gacorConnected: gacorResponse.available,
       gacorAsOfDate: gacorResponse.asOfDate,
+      missingSalesDates,
     },
   };
 }

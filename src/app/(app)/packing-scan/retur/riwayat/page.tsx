@@ -216,20 +216,28 @@ export default function RiwayatReturPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Retur</h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
-            <span>
-              {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima · Rp {formatRp(totalHpp)} HPP
-            </span>
-            {(missingHppCount > 0 || estimatedHppCount > 0) && (
-              <InfoTip label="Catatan akurasi HPP">
-                <div className="space-y-1 text-[11px]">
-                  {missingHppCount > 0 && (
-                    <p>{missingHppCount} SKU tanpa HPP (total HPP understated): {missingHppSkus.join(", ")}{missingHppCount > missingHppSkus.length ? `, +${missingHppCount - missingHppSkus.length} lainnya` : ""}</p>
-                  )}
-                  {estimatedHppCount > 0 && (
-                    <p>{estimatedHppCount} SKU pakai HPP estimasi (PO belum diterima): {estimatedHppSkus.join(", ")}{estimatedHppCount > estimatedHppSkus.length ? `, +${estimatedHppCount - estimatedHppSkus.length} lainnya` : ""}</p>
-                  )}
-                </div>
+            {(missingHppCount > 0 || estimatedHppCount > 0) ? (
+              <InfoTip
+                className="cursor-help underline decoration-dotted underline-offset-2"
+                tip={
+                  <div className="space-y-1 text-[11px]">
+                    {missingHppCount > 0 && (
+                      <p>{missingHppCount} SKU tanpa HPP (total HPP understated): {missingHppSkus.join(", ")}{missingHppCount > missingHppSkus.length ? `, +${missingHppCount - missingHppSkus.length} lainnya` : ""}</p>
+                    )}
+                    {estimatedHppCount > 0 && (
+                      <p>{estimatedHppCount} SKU pakai HPP estimasi (PO belum diterima): {estimatedHppSkus.join(", ")}{estimatedHppCount > estimatedHppSkus.length ? `, +${estimatedHppCount - estimatedHppSkus.length} lainnya` : ""}</p>
+                    )}
+                  </div>
+                }
+              >
+                <span>
+                  {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima · Rp {formatRp(totalHpp)} HPP
+                </span>
               </InfoTip>
+            ) : (
+              <span>
+                {total.toLocaleString("id-ID")} total · {receivedCount.toLocaleString("id-ID")} diterima · {pendingCount.toLocaleString("id-ID")} belum diterima · Rp {formatRp(totalHpp)} HPP
+              </span>
             )}
           </div>
         </div>

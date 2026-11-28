@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,11 +62,6 @@ export default function QuickUploadPage() {
   const [mappingSearch, setMappingSearch] = useState<Record<string, string>>({});
   const [mappingDropdown, setMappingDropdown] = useState<string | null>(null);
   const [pendingScan, setPendingScan] = useState(true); // default: pending scan mode (new)
-
-  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    fetch("/api/warehouses").then(r => r.json()).then(d => { if (Array.isArray(d)) setWarehouses(d); }).catch(() => {});
-  }, []);
 
   const handleFile = useCallback(async (file: File) => {
     try {
@@ -459,8 +454,12 @@ export default function QuickUploadPage() {
               <Card className="border-info-border bg-info-muted/50">
                 <CardContent className="py-4 text-sm">
                   <p className="mb-2 flex items-center gap-1 font-medium text-info">
-                    Stok Gudang (Snapshot)
-                    <InfoTip label="Info Stok Gudang">Upload file stok terkini dari masing-masing gudang. Stok akan di-overwrite dengan nilai baru.</InfoTip>
+                    <InfoTip
+                      tip="Upload file stok terkini dari masing-masing gudang. Stok akan di-overwrite dengan nilai baru."
+                      className="cursor-help"
+                    >
+                      <span>Stok Gudang (Snapshot)</span>
+                    </InfoTip>
                   </p>
                   <ul className="text-xs text-muted-foreground mt-2 space-y-1">
                     <li>• Kolom: <code>SKU</code> + <code>Gudang</code> + <code>Stock Sekarang</code></li>
@@ -474,9 +473,11 @@ export default function QuickUploadPage() {
               <Card className="border-danger-border bg-danger-muted/50">
                 <CardContent className="py-4 text-sm">
                   <p className="mb-2 flex items-center gap-1 font-medium text-danger">
-                    Barang Keluar (Shipped)
-                    <InfoTip label="Info Barang Keluar">
-                      Upload Shopee Excel atau Data Mengantar. <strong>Scalev tidak bisa dipakai</strong> untuk Barang Keluar — Scalev = sumber sales.
+                    <InfoTip
+                      tip="Upload Shopee Excel atau Data Mengantar. Scalev tidak bisa dipakai untuk Barang Keluar — Scalev = sumber sales."
+                      className="cursor-help"
+                    >
+                      <span>Barang Keluar (Shipped)</span>
                     </InfoTip>
                   </p>
                   <div className="flex items-center gap-2 mt-3 p-2 rounded-md bg-card border">

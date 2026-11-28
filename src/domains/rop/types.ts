@@ -2,6 +2,13 @@ export type GacorRopStage = "TESTING" | "WINNING" | "WATCH_BONCOS" | "IKLAN_MATI
 
 export type RopStage = GacorRopStage | "NON_ADS";
 
+export type StockStatus =
+  | "REORDER"
+  | "HEALTHY"
+  | "SLOW_MOVING"
+  | "DEAD_STOCK"
+  | "INACTIVE";
+
 export interface GacorRopSignal {
   parentSku: string;
   stage: GacorRopStage;
@@ -40,7 +47,9 @@ export interface RopResult {
   targetDays: number;
   totalStock: number;
   stockByWarehouse: { warehouseName: string; quantity: number }[];
-  status: "OUT_OF_STOCK" | "REORDER" | "SLOW_MOVING" | "OVERSTOCK" | "OK" | "NO_DATA" | "PAUSED";
+  status: StockStatus;
+  isNewProduct: boolean;
+  isOutOfStock: boolean;
   momentum: "rising" | "falling" | "stable";
   stage: RopStage;
   gacorSignal: GacorRopSignal | null;

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { calculateRopV4 } from "@/domains/rop/calculate-rop";
+import { getCachedRopSnapshot, sanitizeRopForRole } from "@/domains/rop/rop-cache";
 import { getAccess } from "@/lib/access";
 import { canAccessPath, effectiveFeatures } from "@/lib/features";
-import { getHppMap } from "@/lib/hpp";
 
 export const maxDuration = 10;
 // Jangan memakai ISR/revalidate di route terproteksi: di Workers + OpenNext,
@@ -27,19 +26,13 @@ export async function GET(request: NextRequest) {
     }
 
     const bypassGacorCache = request.nextUrl.searchParams.has("refresh");
-    const [ropResult, hppMap] = await Promise.all([
-      calculateRopV4({ bypassGacorCache }),
-      getHppMap(),
-    ]);
+    const snapshot = await getCachedRopSnapshot({ forceRefresh: bypassGacorCache });
+    const canReadCost =
+      access.role !== "STOCK_VIEWER" && access.role !== "WAREHOUSE_STAFF";
 
-    return NextResponse.json(
-      {
-        items: ropResult.items,
-        hppMap,
-        meta: ropResult.meta,
-      },
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
+    return NextResponse.json(sanitizeRopForRole(snapshot, canReadCost), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     console.error("ROP API error:", error);
     return NextResponse.json(

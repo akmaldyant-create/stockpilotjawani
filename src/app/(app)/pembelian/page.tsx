@@ -9,43 +9,31 @@ import { SearchInput } from "@/components/ui/search-input";
 import { PageTabs, type PageTabItem } from "@/components/layout/page-tabs";
 import { effectiveFeatures } from "@/lib/features";
 import { SupplierPanel } from "./supplier-panel";
-import {
-  PurchaseOrder,
-  RopItem,
-  SupplierDetail,
-  Tab,
-  todayStr,
-} from "@/features/pembelian/types";
+import { PurchaseOrder, RopItem, SupplierDetail, Tab, todayStr } from "@/features/pembelian/types";
 import { usePembelianData } from "@/features/pembelian/use-pembelian-data";
+import { usePreselectFromQuery } from "@/features/pembelian/use-preselect-from-query";
+import { PembelianSummaryStrip } from "@/features/pembelian/pembelian-summary-strip";
 import { PoRangePicker } from "@/features/pembelian/po-range-picker";
 import { NeedToBuyTab } from "@/features/pembelian/need-to-buy-tab";
 import { PoListTab } from "@/features/pembelian/po-list-tab";
 import { ManualPoPickerDialog } from "@/features/pembelian/manual-po-picker-dialog";
 import { BulkBuyDialog } from "@/features/pembelian/bulk-buy-dialog";
-import {
-  OrderDetailsDialog,
-  PayPoDialog,
-  ReceivePoDialog,
-} from "@/features/pembelian/po-action-dialogs";
-import {
-  BuyLinksDialog,
-  CancelPoDialog,
-  EditSupplierDialog,
-  ImagePreviewModal,
-  ResiDialog,
-} from "@/features/pembelian/misc-dialogs";
+import { OrderDetailsDialog, PayPoDialog, ReceivePoDialog } from "@/features/pembelian/po-action-dialogs";
+import { BuyLinksDialog, CancelPoDialog, EditSupplierDialog, ImagePreviewModal, ResiDialog } from "@/features/pembelian/misc-dialogs";
 
 export default function PembelianPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const isOwner = role === "OWNER";
-  const isFinance = role === "FINANCE";
+  const canManage = role === "OWNER";
+  const canPay = role === "OWNER" || role === "FINANCE";
+  const canReceive = role === "OWNER" || role === "WAREHOUSE_STAFF";
+  const showCost = role !== "STOCK_VIEWER" && role !== "WAREHOUSE_STAFF";
   const canViewApproval = effectiveFeatures(role, session?.user?.allowedFeatures).includes("approval");
 
   const {
     tab, setTab,
-    ropData, needToBuy, groupedNeedToBuy,
-    orders, ordersPage, setOrdersPage, ordersTotalPages, ordersLoading,
+    ropData, hppMap, needToBuy, needToBuyAll, groupedNeedToBuy,
+    orders, ordersPage, setOrdersPage, ordersTotalPages, ordersTotal, ordersLoading,
     poStats, poStatsFiltered,
     activeStatusFilter, setActiveStatusFilter,
     warehouseFilter, setWarehouseFilter,
@@ -55,9 +43,10 @@ export default function PembelianPage() {
     suppliers, setSuppliers,
     warehouses, lastSuppliers,
     fetchOrders, fetchPoStats, refreshRop,
-  } = usePembelianData(isFinance);
+  } = usePembelianData(role);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  usePreselectFromQuery({ canManage, loading, needToBuy, setTab, setSelected });
   const [expandedPO, setExpandedPO] = useState<string | null>(null);
   const [actionMenu, setActionMenu] = useState<string | null>(null);
 
@@ -142,14 +131,12 @@ export default function PembelianPage() {
     if (typeof window === "undefined") return;
     const requested = new URLSearchParams(window.location.search).get("tab") as Tab | null;
     if (requested && ["perlu-beli", "sudah-beli", "diterima", "supplier"].includes(requested)) {
-      if (!isFinance || requested === "sudah-beli" || requested === "diterima") {
-        setTab(requested);
-      }
+      if (canManage || requested === "sudah-beli" || requested === "diterima") setTab(requested);
     }
-  }, [isFinance, setTab]);
+  }, [canManage, setTab]);
 
   const pembelianTabs: PageTabItem[] = [
-    ...(!isFinance
+    ...(canManage
       ? [{
           key: "perlu-beli",
           label: "Perlu Beli",
@@ -161,7 +148,7 @@ export default function PembelianPage() {
     ...(canViewApproval
       ? [{
           key: "approval",
-          label: "Perlu Approval",
+          label: "Perlu Persetujuan",
           href: "/approval",
           active: false,
           count: poStats.pendingApproval > 0 ? poStats.pendingApproval : null,
@@ -181,7 +168,7 @@ export default function PembelianPage() {
       active: tab === "diterima",
       onClick: () => setTab("diterima"),
     },
-    ...(!isFinance
+    ...(canManage
       ? [{
           key: "supplier",
           label: "Supplier",
@@ -198,18 +185,26 @@ export default function PembelianPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Pembelian</h1>
         </div>
-        {!isFinance && (
+        {canManage && (
           <Button onClick={() => setManualPicker(true)} className="ml-auto h-9 px-4 text-[13px] font-semibold">
             <Plus className="h-4 w-4 mr-1" />
-            PO Manual
+            Buat PO Manual
           </Button>
         )}
       </div>
 
-      <div className="sticky -top-4 z-20 -mx-4 bg-background px-4 md:-top-6 md:-mx-6 md:px-6">
+      <PembelianSummaryStrip
+        canManage={canManage} canViewApproval={canViewApproval} showCost={showCost}
+        activeTab={tab} activeStatusFilter={activeStatusFilter} needToBuy={needToBuyAll}
+        hppMap={hppMap} poStats={poStats}
+        onSelectNeedToBuy={() => setTab("perlu-beli")}
+        onSelectPoStatus={(st) => { setTab("sudah-beli"); setActiveStatusFilter(st); }}
+      />
+
+      <div className="sticky -top-4 z-20 -mx-4 -mb-3 bg-background px-4 md:-top-6 md:-mx-6 md:px-6">
         <PageTabs items={pembelianTabs} ariaLabel="Navigasi Pembelian" />
 
-        <div className="flex gap-2 items-center flex-wrap border-b border-border py-2">
+        <div className="flex gap-2 items-center flex-wrap py-3">
           <SearchInput
             containerClassName="flex-1 min-w-[140px] max-w-xs"
             aria-label="Cari SKU, nama produk, atau nomor PO"
@@ -262,11 +257,9 @@ export default function PembelianPage() {
         <>
           {tab === "perlu-beli" && (
             <NeedToBuyTab
-              hasItems={needToBuy.length > 0}
-              groups={groupedNeedToBuy}
-              selected={selected}
-              onToggleSelect={toggleSelect}
-              onToggleSelectGroup={toggleSelectGroup}
+              hasItems={needToBuy.length > 0} groups={groupedNeedToBuy} selected={selected}
+              hppMap={hppMap} showCost={showCost} onToggleSelect={toggleSelect}
+              onToggleSelectGroup={toggleSelectGroup} onBuyGroup={(items, supId) => openBulkDialog(items, supId)}
             />
           )}
 
@@ -277,6 +270,7 @@ export default function PembelianPage() {
               ordersLoading={ordersLoading}
               ordersPage={ordersPage}
               ordersTotalPages={ordersTotalPages}
+              ordersTotal={ordersTotal}
               onPageChange={setOrdersPage}
               poStatsFiltered={poStatsFiltered}
               activeStatusFilter={activeStatusFilter}
@@ -289,8 +283,10 @@ export default function PembelianPage() {
               actionMenu={actionMenu}
               onToggleActionMenu={(id) => setActionMenu(actionMenu === id ? null : id)}
               onCloseActionMenu={() => setActionMenu(null)}
-              isOwner={isOwner}
-              isFinance={isFinance}
+              canManagePo={canManage}
+              canPayPo={canPay}
+              canReceivePo={canReceive}
+              showCost={showCost}
               onOpenAttachment={openAttachment}
               onOpenOrderDialog={setOrderDialog}
               onOpenPayDialog={setPayDialog}
@@ -307,14 +303,17 @@ export default function PembelianPage() {
               ordersLoading={ordersLoading}
               ordersPage={ordersPage}
               ordersTotalPages={ordersTotalPages}
+              ordersTotal={ordersTotal}
               onPageChange={setOrdersPage}
               expandedPO={expandedPO}
               onToggleExpand={(id) => setExpandedPO(expandedPO === id ? null : id)}
               actionMenu={actionMenu}
               onToggleActionMenu={(id) => setActionMenu(actionMenu === id ? null : id)}
               onCloseActionMenu={() => setActionMenu(null)}
-              isOwner={isOwner}
-              isFinance={isFinance}
+              canManagePo={canManage}
+              canPayPo={canPay}
+              canReceivePo={canReceive}
+              showCost={showCost}
               onOpenAttachment={openAttachment}
               onOpenOrderDialog={setOrderDialog}
               onOpenPayDialog={setPayDialog}

@@ -201,11 +201,13 @@ export default function InputMengantarPage() {
       <div className="flex items-start justify-between gap-6">
         <div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="min-w-0 text-[22px] font-semibold tracking-tight flex items-center gap-2">
-              <Truck className="h-5 w-5 shrink-0 text-primary" /> Input Mengantar
-            </h1>
-            <InfoTip label="Info Input Mengantar">
-              Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim.
+            <InfoTip
+              tip="Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim."
+              className="cursor-help"
+            >
+              <h1 className="min-w-0 text-[22px] font-semibold tracking-tight flex items-center gap-2">
+                <Truck className="h-5 w-5 shrink-0 text-primary" /> Input Mengantar
+              </h1>
             </InfoTip>
           </div>
           {data?.lastPulledAt ? (

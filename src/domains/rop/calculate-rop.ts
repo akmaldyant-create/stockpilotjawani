@@ -41,14 +41,20 @@ export async function calculateRopV4(options?: {
   const ninetyDaysAgo = new Date(today);
   ninetyDaysAgo.setUTCDate(ninetyDaysAgo.getUTCDate() - 90);
 
+  // Jangan muat relasi lewat `include` atau nested `select`. Prisma menyusunnya
+  // menjadi `WHERE id IN (...)` ribuan parameter yang diputus driver pg di Workers.
   const [
     gacorResponse,
     activePOs,
     pendingPOs,
     firstSales,
     firstReceivedRows,
+    recentReceivedPos,
     recentReceivedPoItems,
     products,
+    inventoryRows,
+    warehouses,
+    salesRows,
     missingSalesDates,
   ] = await Promise.all([
     fetchGacorRopSignals({ bypassCache: options?.bypassGacorCache }),
@@ -73,6 +79,18 @@ export async function calculateRopV4(options?: {
       WHERE po.status = 'RECEIVED' AND po."receivedDate" IS NOT NULL
       GROUP BY poi."productId"
     `,
+    prisma.purchaseOrder.findMany({
+      where: {
+        status: "RECEIVED",
+        receivedDate: { not: null },
+        orderDate: { gte: ninetyDaysAgo },
+      },
+      select: {
+        id: true,
+        orderDate: true,
+        receivedDate: true,
+      },
+    }),
     prisma.purchaseOrderItem.findMany({
       where: {
         purchaseOrder: {
@@ -84,21 +102,47 @@ export async function calculateRopV4(options?: {
       select: {
         productId: true,
         purchaseOrderId: true,
-        purchaseOrder: {
-          select: { orderDate: true, receivedDate: true },
-        },
       },
     }),
     prisma.product.findMany({
       where: { isActive: true },
-      include: {
-        inventory: { include: { warehouse: true } },
-        dailySales: {
-          where: { date: { gte: thirtyDaysAgo } },
-          select: { date: true, quantity: true },
-        },
-      },
       orderBy: { name: "asc" },
+      select: {
+        id: true,
+        sku: true,
+        parentSku: true,
+        name: true,
+        category: true,
+        unit: true,
+        leadTimeDays: true,
+        reorderEnabled: true,
+        createdAt: true,
+      },
+    }),
+    prisma.inventory.findMany({
+      where: { product: { isActive: true } },
+      select: {
+        productId: true,
+        quantity: true,
+        warehouseId: true,
+      },
+    }),
+    prisma.warehouse.findMany({
+      select: {
+        id: true,
+        name: true,
+      },
+    }),
+    prisma.dailySales.findMany({
+      where: {
+        product: { isActive: true },
+        date: { gte: thirtyDaysAgo },
+      },
+      select: {
+        productId: true,
+        date: true,
+        quantity: true,
+      },
     }),
     loadMissingSalesDates(14),
   ]);
@@ -109,6 +153,7 @@ export async function calculateRopV4(options?: {
   const firstReceivedByProduct = new Map(
     firstReceivedRows.map((row) => [row.productId, row.firstReceivedDate ?? null]),
   );
+  const receivedPoById = new Map(recentReceivedPos.map((po) => [po.id, po]));
 
   // Hitung median lead time aktual per produk dari PO diterima 90 hari (dedup per PO, min 2 PO)
   const seenPoPerProduct = new Set<string>();
@@ -118,9 +163,9 @@ export async function calculateRopV4(options?: {
     if (seenPoPerProduct.has(dedupKey)) continue;
     seenPoPerProduct.add(dedupKey);
 
-    const receivedDate = row.purchaseOrder.receivedDate;
-    if (!receivedDate) continue;
-    const diffDays = (receivedDate.getTime() - row.purchaseOrder.orderDate.getTime()) / MS_PER_DAY;
+    const po = receivedPoById.get(row.purchaseOrderId);
+    if (!po?.receivedDate) continue;
+    const diffDays = (po.receivedDate.getTime() - po.orderDate.getTime()) / MS_PER_DAY;
     if (diffDays >= 0 && diffDays <= 45) {
       const list = ltSamplesByProduct.get(row.productId) ?? [];
       list.push(diffDays);
@@ -135,8 +180,29 @@ export async function calculateRopV4(options?: {
     }
   }
 
+  const warehouseNameById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse.name]));
+  const inventoryByProduct = new Map<string, { warehouseName: string; quantity: number }[]>();
+  for (const row of inventoryRows) {
+    const entry = {
+      warehouseName: warehouseNameById.get(row.warehouseId) ?? "",
+      quantity: row.quantity,
+    };
+    const list = inventoryByProduct.get(row.productId);
+    if (list) list.push(entry);
+    else inventoryByProduct.set(row.productId, [entry]);
+  }
+
+  const salesByProduct = new Map<string, { date: Date; quantity: number }[]>();
+  for (const row of salesRows) {
+    const entry = { date: row.date, quantity: row.quantity };
+    const list = salesByProduct.get(row.productId);
+    if (list) list.push(entry);
+    else salesByProduct.set(row.productId, [entry]);
+  }
+
   const items = products.map((product) => {
-    const totalStock = product.inventory.reduce((sum, inv) => sum + inv.quantity, 0);
+    const stockByWarehouse = inventoryByProduct.get(product.id) ?? [];
+    const totalStock = stockByWarehouse.reduce((sum, inv) => sum + inv.quantity, 0);
     const gacorSignal = resolveGacorSignalForProduct(
       { parentSku: product.parentSku, sku: product.sku },
       gacorResponse.signals,
@@ -153,13 +219,10 @@ export async function calculateRopV4(options?: {
         actualLeadTimeDays: actualLtByProduct.get(product.id) ?? null,
         reorderEnabled: product.reorderEnabled,
         totalStock,
-        stockByWarehouse: product.inventory.map((inv) => ({
-          warehouseName: inv.warehouse.name,
-          quantity: inv.quantity,
-        })),
+        stockByWarehouse,
         poActiveQty: poByProduct.get(product.id) ?? 0,
         poPendingQty: pendingByProduct.get(product.id) ?? 0,
-        dailySales30d: product.dailySales,
+        dailySales30d: salesByProduct.get(product.id) ?? [],
         firstSaleDate: firstSaleByProduct.get(product.id) ?? null,
         createdAt: product.createdAt,
         firstReceivedDate: firstReceivedByProduct.get(product.id) ?? null,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCachedRopSnapshot, sanitizeRopForRole } from "@/domains/rop/rop-cache";
 import { getAccess } from "@/lib/access";
 import { canAccessPath, effectiveFeatures } from "@/lib/features";
+import { canViewCost } from "@/lib/roles";
 
 export const maxDuration = 10;
 // Jangan memakai ISR/revalidate di route terproteksi: di Workers + OpenNext,
@@ -27,8 +28,7 @@ export async function GET(request: NextRequest) {
 
     const bypassGacorCache = request.nextUrl.searchParams.has("refresh");
     const snapshot = await getCachedRopSnapshot({ forceRefresh: bypassGacorCache });
-    const canReadCost =
-      access.role !== "STOCK_VIEWER" && access.role !== "WAREHOUSE_STAFF";
+    const canReadCost = canViewCost(access.role);
 
     return NextResponse.json(sanitizeRopForRole(snapshot, canReadCost), {
       headers: { "Cache-Control": "private, no-store" },

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { normalizeProductSku } from "@/lib/validators";
 import { canManageMasterData } from "@/lib/roles";
@@ -83,6 +84,8 @@ export async function POST(request: NextRequest) {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/import", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const rows = body.rows as Record<string, string>[];
 

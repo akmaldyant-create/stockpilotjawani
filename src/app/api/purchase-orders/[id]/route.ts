@@ -102,7 +102,9 @@ export async function PUT(
         where: { id },
         data: { trackingNo: String(trackingNo).trim() || null },
       });
-      return NextResponse.json(order);
+      const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    invalidateRopCache();
+    return NextResponse.json(order);
     }
 
     // Guard transisi status (alur: PENDING_APPROVAL → APPROVED → ORDERED → PAID → RECEIVED)
@@ -271,6 +273,8 @@ export async function PUT(
       maxWait: 5_000,
     });
 
+    const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    invalidateRopCache();
     return NextResponse.json(
       canViewCost(access.role)
         ? order
@@ -298,6 +302,8 @@ export async function DELETE(
     if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const { id } = await params;
     await prisma.purchaseOrder.delete({ where: { id } });
+    const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    invalidateRopCache();
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Delete PO error:", error);

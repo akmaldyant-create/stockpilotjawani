@@ -920,3 +920,39 @@ model StockTransferItem {
   @@index([transferId])
   @@index([productId])
 }
+
+enum SyncJobKind {
+  RTS_SYNC
+  INPUT_MENGANTAR_PULL
+  SCALEV_SYNC
+  MENGANTAR_PICKUP_SYNC
+}
+
+enum SyncJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum SyncJobTrigger {
+  MANUAL
+  CRON
+}
+
+// Antrian kerja latar. Additive: tidak mengubah tabel lain.
+model SyncJob {
+  id            String         @id @default(cuid())
+  kind          SyncJobKind
+  status        SyncJobStatus
+  trigger       SyncJobTrigger
+  triggeredById String?
+  progress      Json           @default("{}")
+  result        Json?
+  error         String?
+  startedAt     DateTime       @default(now())
+  finishedAt    DateTime?
+  heartbeatAt   DateTime       @default(now())
+
+  @@index([kind, status])
+}

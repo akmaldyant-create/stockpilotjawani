@@ -1,3 +1,4 @@
+import { getScalevConfig } from "@/lib/scalev-config";
 // Client untuk Scalev REST API v3 (api.scalev.com/v3).
 // Auth: static Bearer SCALEV_API_KEY. Stateless — tidak ada session.
 //
@@ -7,8 +8,6 @@
 // yang butuh browser flow — tidak cocok untuk cron Vercel server-to-server.
 // Solusi: skip MCP, call REST v3 langsung. Token sama, transport beda.
 
-const API_URL = process.env.SCALEV_API_URL?.replace(/\\n$/, "").trim() ?? "https://api.scalev.com/v3";
-const TOKEN = process.env.SCALEV_API_KEY?.replace(/\\n$/, "").trim();
 const ORDER_PAGE_SIZE = 25;
 // `variants` membawa variant_unique_id stabil; `final_variants` tetap diminta
 // sebagai fallback kalau API tidak mengembalikan detail variants.
@@ -68,9 +67,10 @@ function isTransientScalevError(error: unknown): error is ScalevError {
 }
 
 function authHeaders(): HeadersInit {
-  if (!TOKEN) throw new ScalevError("SCALEV_API_KEY belum di-set di env");
+  const { token } = getScalevConfig();
+  if (!token) throw new ScalevError("SCALEV_API_KEY belum di-set di env");
   return {
-    Authorization: `Bearer ${TOKEN}`,
+    Authorization: `Bearer ${token}`,
     Accept: "application/json",
   };
 }
@@ -85,7 +85,7 @@ async function apiGet<T>(
     if (v == null) continue;
     params.set(k, String(v));
   }
-  const url = `${API_URL}${path}${params.size > 0 ? `?${params.toString()}` : ""}`;
+  const url = `${getScalevConfig().apiUrl}${path}${params.size > 0 ? `?${params.toString()}` : ""}`;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -128,7 +128,7 @@ async function apiPostJson<T>(
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${getScalevConfig().apiUrl}${path}`, {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -269,7 +269,7 @@ async function fetchOrderPage(
   throw lastError;
 }
 
-function dedupeOrders(orders: ScalevOrderRaw[]): ScalevOrderRaw[] {
+export function dedupeScalevOrdersByExternalId(orders: ScalevOrderRaw[]): ScalevOrderRaw[] {
   const byId = new Map<string, ScalevOrderRaw>();
   for (const order of orders) {
     const key = order.id != null ? String(order.id) : order.order_id;
@@ -391,7 +391,7 @@ export async function listOrdersWithMeta(opts: ListOrdersOptions): Promise<ListO
   // yang boleh mengaktifkan fallback; auth/parameter error harus tetap terlihat.
   const tracker: FetchTracker = { apiRequests: 0, fallbackPages: 0, retries: 0 };
   try {
-    const orders = dedupeOrders(await fetchOrdersByCursor(opts, tracker));
+    const orders = dedupeScalevOrdersByExternalId(await fetchOrdersByCursor(opts, tracker));
     return { orders, strategy: "cursor", ...tracker };
   } catch (error) {
     const startMs = opts.confirmed_time_since ? Date.parse(opts.confirmed_time_since) : NaN;
@@ -402,7 +402,7 @@ export async function listOrdersWithMeta(opts: ListOrdersOptions): Promise<ListO
 
     console.warn(`[scalev] cursor /orders gagal (${error.status ?? "unknown"}); aktifkan fallback terverifikasi`);
     const expectedCount = await fetchExpectedOrderCount(opts, startMs, endMs, tracker);
-    const orders = dedupeOrders(
+    const orders = dedupeScalevOrdersByExternalId(
       await fetchOrdersByVerifiedUnfilteredCursor(opts, startMs, endMs, expectedCount, tracker)
     );
     return { orders, strategy: "verified_unfiltered_cursor_fallback", ...tracker };

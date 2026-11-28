@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/info-tip";
 import { formatDate } from "@/lib/format";
 import { MIN_RELIABLE_RECEIVED, type MonthLead, type GapPo } from "@/lib/supplier-performance";
 
@@ -28,7 +29,7 @@ type SupplierRow = {
   skus: { sku: string; name: string }[];
 };
 
-type SortKey = "name" | "received" | "median" | "mean" | "poGap" | "qtyGap";
+type SortKey = "name" | "received" | "median" | "poGap" | "qtyGap";
 
 function hari(value: number | null) {
   if (value == null) return "—";
@@ -115,7 +116,6 @@ export function SupplierPanel({
       if (sortKey === "name") return a.name.localeCompare(b.name, "id") * sortDir;
       if (sortKey === "received") return (a.receivedCount - b.receivedCount) * sortDir;
       if (sortKey === "median") return compareNullable(a.medianLeadDays, b.medianLeadDays, sortDir);
-      if (sortKey === "mean") return compareNullable(a.meanLeadDays, b.meanLeadDays, sortDir);
       if (sortKey === "poGap") return compareNullable(a.posWithGapPct, b.posWithGapPct, sortDir);
       return compareNullable(a.gapPct, b.gapPct, sortDir);
     });
@@ -159,20 +159,17 @@ export function SupplierPanel({
             type="checkbox"
             checked={reliableOnly}
             onChange={(event) => setReliableOnly(event.target.checked)}
-            className="h-3.5 w-3.5 accent-[oklch(0.52_0.18_264)]"
+            className="h-3.5 w-3.5 accent-[var(--bos-accent)]"
           />
-          Hanya yang cukup data (≥{MIN_RELIABLE_RECEIVED} PO diterima)
+          Hanya supplier langganan (≥{MIN_RELIABLE_RECEIVED} PO selesai)
         </label>
-        <p className="text-[11.5px] text-muted-foreground">
-          Lead time = tanggal order sampai barang diterima. Selisih = dipesan tapi tidak masuk stok, bukan rusak.
-        </p>
       </div>
 
       {chartRows.length > 0 && (
         <div className="rounded-xl bg-card p-3 ring-1 ring-border shadow-xs">
           <div className="mb-2 flex items-baseline justify-between gap-3">
-            <p className="text-[12px] font-bold text-foreground">Median lead time, paling lambat di atas</p>
-            <p className="text-[11px] text-muted-foreground">{chartRows.length} supplier dengan ≥{MIN_RELIABLE_RECEIVED} PO</p>
+            <p className="text-[12px] font-bold text-foreground">Estimasi Lama Kirim (Paling Lambat di Atas)</p>
+            <p className="text-[11px] text-muted-foreground">{chartRows.length} supplier langganan (≥{MIN_RELIABLE_RECEIVED} PO)</p>
           </div>
           <div className="max-h-[280px] space-y-1 overflow-auto overscroll-y-auto pr-1">
             {chartRows.map((row) => {
@@ -206,17 +203,24 @@ export function SupplierPanel({
           <thead>
             <tr className="border-b bg-muted text-left text-xs font-medium text-muted-foreground">
               {([
-                ["name", "Supplier", "text-left"],
-                ["received", "PO diterima", "text-right"],
-                ["median", "Median", "text-right"],
-                ["mean", "Rata-rata", "text-right"],
-                ["poGap", "PO tidak utuh", "text-right"],
-                ["qtyGap", "Selisih qty", "text-right"],
-              ] as [SortKey, string, string][]).map(([key, label, align]) => (
+                ["name", "Supplier", "text-left", undefined],
+                ["received", "PO Selesai", "text-right", undefined],
+                ["median", "Estimasi Kirim", "text-right", "Lama kirim paling umum dari tanggal pesan sampai barang diterima di gudang."],
+                ["poGap", "Pesanan Kurang/Rusak", "text-right", "Persentase PO yang barangnya datang tidak utuh (kurang kirim atau rusak)."],
+                ["qtyGap", "% Barang Kurang", "text-right", "Persentase barang yang dipesan tetapi tidak masuk stok bagus."],
+              ] as [SortKey, string, string, string | undefined][]).map(([key, label, align, tip]) => (
                 <th key={key} className={`bg-muted px-3 py-2.5 ${align}`}>
-                  <button type="button" className="font-medium" onClick={() => toggleSort(key)}>
-                    {label}{sortMark(key)}
-                  </button>
+                  {tip ? (
+                    <InfoTip tip={tip} className="cursor-help">
+                      <button type="button" className="font-medium" onClick={() => toggleSort(key)}>
+                        {label}{sortMark(key)}
+                      </button>
+                    </InfoTip>
+                  ) : (
+                    <button type="button" className="font-medium" onClick={() => toggleSort(key)}>
+                      {label}{sortMark(key)}
+                    </button>
+                  )}
                 </th>
               ))}
               <th className="bg-muted px-3 py-2.5" />
@@ -225,7 +229,7 @@ export function SupplierPanel({
           <tbody>
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-3 py-10 text-center text-[13px] text-muted-foreground">
+                <td colSpan={6} className="px-3 py-10 text-center text-[13px] text-muted-foreground">
                   {search ? `Tidak ada supplier yang cocok dengan "${search}"` : "Tidak ada supplier di filter ini"}
                 </td>
               </tr>
@@ -243,14 +247,13 @@ export function SupplierPanel({
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold text-foreground">{row.name}</div>
                           {!row.reliable && (
-                            <span className="text-[11px] font-medium text-warning">Sampel kecil</span>
+                            <span className="text-[11px] font-medium text-warning">Data baru sedikit</span>
                           )}
                         </div>
                       </div>
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-[12px] tabular-nums">{row.receivedCount}</td>
                     <td className="px-3 py-2 text-right font-mono text-[12px] font-semibold tabular-nums">{hari(row.medianLeadDays)}</td>
-                    <td className="px-3 py-2 text-right font-mono text-[12px] text-muted-foreground tabular-nums">{hari(row.meanLeadDays)}</td>
                     <td className="px-3 py-2 text-right font-mono text-[12px] tabular-nums" title={`${row.posWithGap} dari ${row.receivedCount} PO`}>
                       {persen(row.posWithGapPct)}
                     </td>
@@ -273,7 +276,7 @@ export function SupplierPanel({
                   </tr>
                   {open && (
                     <tr className="border-b border-border/40 bg-muted/20">
-                      <td colSpan={7} className="px-4 py-3">
+                      <td colSpan={6} className="px-4 py-3">
                         <SupplierDetail row={row} />
                       </td>
                     </tr>
@@ -300,7 +303,7 @@ function SupplierDetail({ row }: { row: SupplierRow }) {
       )}
       {row.reliable && row.monthly.length > 0 ? (
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Lead time per bulan</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Riwayat lama kirim per bulan</p>
           <div className="max-w-xl space-y-1">
             {row.monthly.map((month) => (
               <div key={month.month} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2">
@@ -319,15 +322,15 @@ function SupplierDetail({ row }: { row: SupplierRow }) {
           </div>
         </div>
       ) : (
-        <p className="text-[12px] text-muted-foreground">Grafik bulanan disembunyikan — belum {MIN_RELIABLE_RECEIVED} PO diterima.</p>
+        <p className="text-[12px] text-muted-foreground">Grafik bulanan disembunyikan — belum {MIN_RELIABLE_RECEIVED} PO selesai.</p>
       )}
 
       {row.gapPos.length === 0 ? (
-        <p className="text-[12px] text-muted-foreground">Tidak ada PO yang qty-nya tidak utuh.</p>
+        <p className="text-[12px] text-muted-foreground">Semua PO dari supplier ini diterima utuh.</p>
       ) : (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-            PO tidak utuh ({row.gapPos.length})
+            Daftar PO yang kurang / rusak ({row.gapPos.length})
           </p>
           <table className="w-full text-[12px]">
             <thead>

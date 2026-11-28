@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { mergeOutboundWarehouse } from "@/lib/packing-scan-warehouse";
 import { reverseOutflowsInRange, upsertDailySales, processOutflowOrOutbound } from "@/lib/upload-helpers";
@@ -38,6 +39,8 @@ export async function POST(request: NextRequest) {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/upload/shopee", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const mode = (body.mode as string) ?? "both"; // "sales" | "outflow" | "both"
     const pendingScan = body.pendingScan as boolean | undefined;

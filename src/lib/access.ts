@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import {
@@ -5,6 +6,7 @@ import {
   isWarehouseScopedRole,
   type AppUserRole,
 } from "@/lib/roles";
+import { canAccessPath, effectiveFeatures } from "@/lib/features";
 
 export type AccessSession = {
   userId: string;
@@ -27,6 +29,21 @@ export async function getAccess(): Promise<AccessSession | null> {
     allowedFeatures: session.user.allowedFeatures ?? [],
     isActive: session.user.isActive,
   };
+}
+
+export async function requireApiAccess(
+  pathname: string,
+  method: string
+): Promise<{ access: AccessSession; response?: never } | { access?: never; response: NextResponse }> {
+  const access = await getAccess();
+  if (!access) {
+    return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  const features = effectiveFeatures(access.role, access.allowedFeatures);
+  if (!canAccessPath(features, pathname, method)) {
+    return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { access };
 }
 
 /**

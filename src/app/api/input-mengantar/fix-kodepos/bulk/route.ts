@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
@@ -13,7 +14,6 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const body = await request.json().catch(() => ({}));
     const edits: { scalevOrderId: string; postalCode: string }[] = Array.isArray(body.edits)
       ? body.edits

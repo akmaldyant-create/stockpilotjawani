@@ -28,6 +28,13 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { BucketTable, TAB_META, fmtDate, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
+import {
+  INPUT_MENGANTAR_PULL_PROFILE,
+  SyncJobProgressSlot,
+  type SyncJobClient,
+} from "@/features/packing-scan/sync-job-progress";
+import { formatInputMengantarPullToast } from "@/features/sync-job/sync-toasts";
+import { useSyncJobController } from "@/features/sync-job/use-sync-job";
 
 // Urutan tahap kerja yang sebenarnya (lihat pull/route.ts): stok/gudang dicek dulu, baru
 // kodepos, notes, lalu mapping CS — order berhenti di tahap pertama yang gagal. Ditampilkan sebagai
@@ -37,7 +44,7 @@ const ACTIVE_STAGES: Bucket[] = ["stok_kurang", "bad_kodepos", "needs_review", "
 export default function InputMengantarPage() {
   const [data, setData] = useState<ListResp | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pulling, setPulling] = useState(false);
+  const pull = useSyncJobController({ kind: "INPUT_MENGANTAR_PULL", endpoint: "/api/input-mengantar/pull" });
   const [sending, setSending] = useState(false);
   const [reprioritizing, setReprioritizing] = useState(false);
   const [sendReviewOpen, setSendReviewOpen] = useState(false);
@@ -89,23 +96,23 @@ export default function InputMengantarPage() {
     })();
   }, [load, reprioritizeThenLoad]);
 
-  async function handlePull() {
-    setPulling(true);
-    try {
-      const res = await fetch("/api/input-mengantar/pull", { method: "POST" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Gagal menarik order");
-      const c = json.counts ?? {};
-      toast.success(
-        `Ditarik ${json.pulled} order — Masalah stok ${c.stok_kurang ?? 0}, Kodepos bermasalah ${c.bad_kodepos ?? 0}, Perlu dicek ${c.needs_review ?? 0}, Siap ${c.ready ?? 0}`,
-      );
-      await load();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menarik order");
-    } finally {
-      setPulling(false);
+  const beginPull = useCallback(async () => {
+    const result = await pull.start();
+    if (result.ok) return;
+    if (result.error === "timeout") toast.error("Tarik order terlalu lama dan dihentikan. Coba lagi.");
+    else if (result.error === "network") toast.error("Gagal menarik order");
+    else toast.error(result.error);
+  }, [pull]);
+
+  const finishPull = useCallback((job: SyncJobClient) => {
+    pull.finish();
+    if (job.status === "FAILED") {
+      toast.error(job.error ? `Tarik order gagal: ${job.error}` : "Gagal menarik order");
+      return;
     }
-  }
+    toast.success(formatInputMengantarPullToast(job.result ?? {}));
+    void load();
+  }, [load, pull]);
 
   async function handleSendAll(dryRun = false) {
     const ready = data?.buckets.ready ?? [];
@@ -149,9 +156,10 @@ export default function InputMengantarPage() {
       if (json.dryRun) {
         await load();
       } else if (json.cycleClosed) {
-        // Kirim sukses menutup run aktif. Tarik ulang langsung membuka siklus baru dengan
-        // stok fisik dikurangi alokasi resi yang masih menunggu Packing.
-        await handlePull();
+        // Kirim sukses menutup run aktif. Muat ulang dulu supaya daftar siap tidak
+        // tertinggal, lalu tarik siklus baru di belakang.
+        await load();
+        await beginPull();
       } else {
         // Gagal sebagian/timeout: jangan reset atau tarik ulang secara buta.
         await load();
@@ -193,11 +201,13 @@ export default function InputMengantarPage() {
       <div className="flex items-start justify-between gap-6">
         <div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="min-w-0 text-[22px] font-semibold tracking-tight flex items-center gap-2">
-              <Truck className="h-5 w-5 shrink-0 text-primary" /> Input Mengantar
-            </h1>
-            <InfoTip label="Info Input Mengantar">
-              Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim.
+            <InfoTip
+              tip="Order diperiksa berurutan: stok → kodepos → notes → CS Mengantar → siap dikirim."
+              className="cursor-help"
+            >
+              <h1 className="min-w-0 text-[22px] font-semibold tracking-tight flex items-center gap-2">
+                <Truck className="h-5 w-5 shrink-0 text-primary" /> Input Mengantar
+              </h1>
             </InfoTip>
           </div>
           {data?.lastPulledAt ? (
@@ -205,16 +215,18 @@ export default function InputMengantarPage() {
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pulling} variant="outline">
+          <Button onClick={() => reprioritizeThenLoad(true)} disabled={reprioritizing || pull.syncing} variant="outline">
             <ArrowDownUp className="h-4 w-4" />
             {reprioritizing ? "Mengisi slot..." : "Isi Slot Stok Kosong"}
           </Button>
-          <Button onClick={handlePull} disabled={pulling}>
-            <RefreshCw className={`h-4 w-4 ${pulling ? "animate-spin" : ""}`} />
-            {pulling ? "Menarik..." : "Tarik Order dari Scalev"}
+          <Button onClick={() => { void beginPull(); }} disabled={pull.syncing}>
+            <RefreshCw className={`h-4 w-4 ${pull.syncing ? "animate-spin" : ""}`} />
+            {pull.syncing ? "Menarik..." : "Tarik Order dari Scalev"}
           </Button>
         </div>
       </div>
+
+      <SyncJobProgressSlot starting={pull.starting} jobId={pull.jobId} profile={INPUT_MENGANTAR_PULL_PROFILE} onDone={finishPull} />
 
       {/* Banner: produk belum dipetakan — tampil di tab manapun, gak cuma pas buka "Perlu Dicek" */}
       {unmappedCount > 0 && (
@@ -276,7 +288,7 @@ export default function InputMengantarPage() {
       {/* Action bar for ready bucket */}
       {tab === "ready" && (
         <div className="flex justify-end gap-2">
-          <Button onClick={() => setSendReviewOpen(true)} disabled={sending || rows.length === 0} variant="default">
+          <Button onClick={() => setSendReviewOpen(true)} disabled={sending || pull.syncing || rows.length === 0} variant="default">
             <Send className="h-4 w-4" />
             {sending ? "Mengirim..." : `Tinjau & Kirim ${rows.length} Order`}
           </Button>
@@ -378,14 +390,14 @@ export default function InputMengantarPage() {
           </div>
 
           <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
-            <Button variant="outline" onClick={() => setSendReviewOpen(false)} disabled={sending}>
+            <Button variant="outline" onClick={() => setSendReviewOpen(false)} disabled={sending || pull.syncing}>
               Batal
             </Button>
-            <Button variant="secondary" onClick={() => handleSendAll(true)} disabled={sending || readySummary.orders === 0}>
+            <Button variant="secondary" onClick={() => handleSendAll(true)} disabled={sending || pull.syncing || readySummary.orders === 0}>
               <Send className="h-4 w-4" />
               {sending ? "Menguji..." : `Uji ${readySummary.orders} tanpa kirim`}
             </Button>
-            <Button onClick={() => handleSendAll(false)} disabled={sending || readySummary.orders === 0}>
+            <Button onClick={() => handleSendAll(false)} disabled={sending || pull.syncing || readySummary.orders === 0}>
               <Send className="h-4 w-4" />
               {sending ? "Mengirim..." : `Kirim ${readySummary.orders} Order`}
             </Button>

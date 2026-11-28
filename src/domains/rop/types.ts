@@ -1,0 +1,60 @@
+export type GacorRopStage = "TESTING" | "WINNING" | "WATCH_BONCOS" | "IKLAN_MATI";
+
+export type RopStage = GacorRopStage | "NON_ADS";
+
+export type StockStatus =
+  | "REORDER"
+  | "HEALTHY"
+  | "SLOW_MOVING"
+  | "DEAD_STOCK"
+  | "INACTIVE";
+
+export interface GacorRopSignal {
+  parentSku: string;
+  stage: GacorRopStage;
+  settledAp7d: number | null;
+  settledIncomplete: boolean;
+  settledSpend7d: number;
+  spendRecent3d: number;
+  adAgeDays: number;
+  firstSpendDate: string;
+}
+
+export interface GacorSignalsResponse {
+  available: boolean;
+  asOfDate: string | null;
+  signals: Record<string, GacorRopSignal>;
+}
+
+export interface RopResult {
+  productId: string;
+  sku: string;
+  name: string;
+  category: string | null;
+  unit: string;
+  leadTimeDays: number;
+  effectiveLeadTimeDays: number;
+  smartAvg: number;
+  avg3d: number;
+  avg7d: number;
+  avg14d: number;
+  avg30d: number;
+  velocity: number;
+  rop: number;
+  orderQty: number;
+  poActiveQty: number;
+  poPendingQty: number;
+  targetDays: number;
+  totalStock: number;
+  stockByWarehouse: { warehouseName: string; quantity: number }[];
+  status: StockStatus;
+  isNewProduct: boolean;
+  isOutOfStock: boolean;
+  momentum: "rising" | "falling" | "stable";
+  stage: RopStage;
+  gacorSignal: GacorRopSignal | null;
+  reorderEnabled: boolean;
+  adOffHint: boolean;
+  resumeHint: boolean;
+  velocitySpikeHint: boolean;
+}

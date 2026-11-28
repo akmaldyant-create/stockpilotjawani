@@ -2,7 +2,6 @@ import {
   LayoutDashboard,
   Package,
   Warehouse,
-  ShoppingCart,
   ShoppingBag,
   Upload,
   Link2,
@@ -134,13 +133,6 @@ export const navSections: NavSection[] = [
   {
     title: "Transaksi",
     items: [
-      {
-        id: "penjualan",
-        href: "/sales",
-        label: "Penjualan",
-        icon: ShoppingCart,
-        routes: [{ href: "/sales", feature: "sales" }],
-      },
       {
         id: "pembelian",
         href: "/pembelian",
@@ -307,7 +299,6 @@ export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
   if (pathname === "/stock-opname") return { section: "Inventaris", items: [{ label: "Stock Opname" }] };
   if (pathname.startsWith("/stock-opname/")) return { section: "Inventaris", items: [{ label: "Stock Opname", href: "/stock-opname" }, { label: "Detail Opname" }] };
 
-  if (pathname === "/sales") return { section: "Transaksi", items: [{ label: "Penjualan" }] };
   if (pathname === "/pembelian") return { section: "Transaksi", items: [{ label: "Pembelian" }] };
   if (pathname === "/approval") return { section: "Transaksi", items: [{ label: "Pembelian", href: "/pembelian" }, { label: "Perlu Approval" }] };
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canViewCost } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -15,6 +16,8 @@ export async function GET() {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/suppliers/details-batch", "GET");
+    if (auth.response) return auth.response;
     const suppliers = await prisma.supplier.findMany({
       orderBy: { name: "asc" },
       include: {

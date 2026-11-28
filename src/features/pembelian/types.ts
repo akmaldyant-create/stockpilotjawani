@@ -102,12 +102,12 @@ export const sourceBadge: Record<string, { label: string }> = {
 };
 
 export const poStatusBadge: Record<string, { label: string; className: string }> = {
-  PENDING_APPROVAL: { label: "Menunggu Approval", className: "bg-muted text-foreground border-border" },
-  APPROVED: { label: "Siap Diorder", className: "bg-muted text-foreground border-border" },
-  ORDERED: { label: "Belum Bayar", className: "bg-muted text-foreground border-border" },
-  PAID: { label: "Sudah Bayar", className: "bg-muted text-foreground border-border" },
-  RECEIVED: { label: "Diterima", className: "bg-muted text-foreground border-border" },
-  CANCELLED: { label: "Batal", className: "bg-muted text-muted-foreground border-border" },
+  PENDING_APPROVAL: { label: "Menunggu Persetujuan", className: "bg-violet-muted text-violet border-violet-border" },
+  APPROVED: { label: "Siap Dipesan", className: "bg-indigo-muted text-indigo border-indigo-border" },
+  ORDERED: { label: "Belum Bayar", className: "bg-info-muted text-info border-info-border" },
+  PAID: { label: "Sudah Bayar", className: "bg-warning-muted text-warning border-warning-border" },
+  RECEIVED: { label: "Diterima", className: "bg-success-muted text-success border-success-border" },
+  CANCELLED: { label: "Dibatalkan", className: "bg-neutral-muted text-neutral border-neutral-border" },
 };
 
 export function extractShopeeUsername(url: string): string | null {

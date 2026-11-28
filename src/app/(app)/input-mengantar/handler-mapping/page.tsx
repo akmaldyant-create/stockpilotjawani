@@ -38,28 +38,48 @@ export default function HandlerMappingPage() {
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const [savingSuggestions, setSavingSuggestions] = useState(false);
 
+  const applyResponse = useCallback((next: MappingResponse) => {
+    setData(next);
+    setSelections(Object.fromEntries(next.handlers.map((handler) => [
+      handler.scalevHandlerId,
+      handler.mapping?.mengantarAssigneeId ?? handler.suggestedMengantarAssigneeId ?? "",
+    ])));
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const response = await fetch("/api/input-mengantar/handler-mappings", { cache: "no-store" });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(json.error ?? "Gagal memuat mapping handler");
-      const next = json as MappingResponse;
-      setData(next);
-      setSelections(Object.fromEntries(next.handlers.map((handler) => [
-        handler.scalevHandlerId,
-        handler.mapping?.mengantarAssigneeId ?? handler.suggestedMengantarAssigneeId ?? "",
-      ])));
+      applyResponse(json as MappingResponse);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal memuat mapping handler");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyResponse]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    fetch("/api/input-mengantar/handler-mappings", { cache: "no-store" })
+      .then(async (response) => {
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(json.error ?? "Gagal memuat mapping handler");
+        if (active) applyResponse(json as MappingResponse);
+      })
+      .catch((error) => {
+        if (active) {
+          toast.error(error instanceof Error ? error.message : "Gagal memuat mapping handler");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyResponse]);
 
   const mappedOwnerByAssigneeId = useMemo(() => {
     const map = new Map<string, string>();
@@ -154,11 +174,13 @@ export default function HandlerMappingPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-semibold tracking-tight">
-              <Link2 className="h-5 w-5 shrink-0 text-primary" /> Mapping Handler
-            </h1>
-            <InfoTip label="Info Mapping Handler">
-              Hubungkan ID handler Scalev ke ID user Mengantar. Nama dan email boleh berbeda dan hanya ditampilkan sebagai referensi.
+            <InfoTip
+              tip="Hubungkan ID handler Scalev ke ID user Mengantar. Nama dan email boleh berbeda dan hanya ditampilkan sebagai referensi."
+              className="cursor-help"
+            >
+              <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-semibold tracking-tight">
+                <Link2 className="h-5 w-5 shrink-0 text-primary" /> Mapping Handler
+              </h1>
             </InfoTip>
           </div>
         </div>

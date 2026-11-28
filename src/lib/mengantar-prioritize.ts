@@ -49,7 +49,11 @@ export type PriorityOrder = OrderForStockCheck & {
 export async function classifyWithAutoScore(
   prisma: PrismaClient,
   orders: PriorityOrder[],
-  opts: { maxScoreFetch?: number; stock?: StockCheckOptions } = {},
+  opts: {
+    maxScoreFetch?: number;
+    stock?: StockCheckOptions;
+    onScoreProgress?: (checked: number, total: number) => Promise<void> | void;
+  } = {},
 ): Promise<Map<string, StockClassification>> {
   return (await classifyWithAutoScoreDetailed(prisma, orders, opts)).classification;
 }
@@ -57,11 +61,18 @@ export async function classifyWithAutoScore(
 export async function classifyWithAutoScoreDetailed(
   prisma: PrismaClient,
   orders: PriorityOrder[],
-  opts: { maxScoreFetch?: number; stock?: StockCheckOptions } = {},
+  opts: {
+    maxScoreFetch?: number;
+    stock?: StockCheckOptions;
+    onScoreProgress?: (checked: number, total: number) => Promise<void> | void;
+  } = {},
 ): Promise<ClassifyDetailed> {
   const maxScoreFetch = opts.maxScoreFetch ?? Number.POSITIVE_INFINITY;
   const first = await classifyOrdersForSendDetailed(prisma, orders, opts.stock);
-  if (maxScoreFetch <= 0) return first;
+  if (maxScoreFetch <= 0) {
+    if (opts.onScoreProgress) await opts.onScoreProgress(0, 0);
+    return first;
+  }
 
   // Kandidat auto-cek: seluruh order yang lolos stok pada lintasan pertama, ditambah semua
   // order yang bersaing (calon pemenangnya bisa berubah setelah skor COD diketahui).
@@ -79,7 +90,10 @@ export async function classifyWithAutoScoreDetailed(
         o.courier,
     )
     .sort(comparePriority);
-  if (needScore.length === 0) return first;
+  if (needScore.length === 0) {
+    if (opts.onScoreProgress) await opts.onScoreProgress(0, 0);
+    return first;
+  }
 
   // Dedup per no HP (1 no HP bisa punya beberapa order), lalu batasi jumlah no HP per run.
   const byPhone = new Map<string, PriorityOrder[]>();
@@ -95,6 +109,8 @@ export async function classifyWithAutoScoreDetailed(
     console.log(`[prioritize] cek skor dibatasi: ${phones.length}/${allPhones.length} no HP run ini, sisanya menyusul.`);
   }
   const CONCURRENCY = 6;
+  let checkedPhones = 0;
+  if (opts.onScoreProgress) await opts.onScoreProgress(0, phones.length);
   for (let i = 0; i < phones.length; i += CONCURRENCY) {
     const slice = phones.slice(i, i + CONCURRENCY);
     await Promise.all(
@@ -129,6 +145,8 @@ export async function classifyWithAutoScoreDetailed(
         }
       }),
     );
+    checkedPhones += slice.length;
+    if (opts.onScoreProgress) await opts.onScoreProgress(checkedPhones, phones.length);
   }
 
   // Lintasan ke-2: klasifikasi ulang dengan skor yang sudah lengkap (mutasi in-memory di atas).

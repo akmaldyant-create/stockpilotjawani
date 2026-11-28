@@ -16,9 +16,13 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") ?? "1");
     const limit = parseInt(searchParams.get("limit") ?? "50");
+    const rawWarehouseId = searchParams.get("warehouseId");
     let warehouseId: string | null = null;
     try {
-      warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
+      warehouseId = scopedWarehouseId(
+        access,
+        rawWarehouseId && rawWarehouseId !== "all" ? rawWarehouseId : null
+      );
     } catch {
       return NextResponse.json({ movements: [], total: 0, page: 1, totalPages: 0 });
     }
@@ -26,7 +30,7 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get("type");
 
     const where = {
-      ...(warehouseId && warehouseId !== "all" && { warehouseId }),
+      ...(warehouseId && { warehouseId }),
       ...(productId && { productId }),
       ...(type && type !== "all" && { type: type as "IN" | "OUT" | "ADJUSTMENT" | "IMPORT" | "SNAPSHOT" }),
     };

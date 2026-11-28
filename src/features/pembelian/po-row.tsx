@@ -195,7 +195,7 @@ export function PORow({
                     <th className="text-right py-1.5 font-medium">Jumlah</th>
                     {showCost && <th className="text-right py-1.5 font-medium">Harga Satuan</th>}
                     {showCost && <th className="text-right py-1.5 font-medium">Subtotal</th>}
-                    {showCost && selisih != null && (
+                    {showCost && selisih != null && totalBuy > 0 && (
                       <th className="text-right py-1.5 font-medium">
                         <InfoTip
                           tip="Harga satuan akhir setelah ongkir atau diskon pada total tagihan dibagi rata ke tiap produk."
@@ -210,9 +210,11 @@ export function PORow({
                 <tbody>
                   {po.items.map((item) => {
                     const subtotal = item.buyPrice * item.quantity;
-                    const adjustedPrice = selisih != null && totalBuy > 0
-                      ? item.buyPrice + (selisih * (subtotal / totalBuy)) / item.quantity
-                      : null;
+                    const showAdjusted = selisih != null && totalBuy > 0;
+                    const adjustedPrice =
+                      showAdjusted && item.quantity > 0
+                        ? item.buyPrice + (selisih * (subtotal / totalBuy)) / item.quantity
+                        : null;
                     return (
                       <tr key={item.id} className="border-b border-border/20">
                         <td className="py-1.5 font-mono text-xs text-primary">{item.product.sku}</td>
@@ -220,8 +222,10 @@ export function PORow({
                         <td className="py-1.5 text-right">{item.quantity}</td>
                         {showCost && <td className="py-1.5 text-right">Rp {formatRp(item.buyPrice)}</td>}
                         {showCost && <td className="py-1.5 text-right">Rp {formatRp(subtotal)}</td>}
-                        {showCost && adjustedPrice != null && (
-                          <td className="py-1.5 text-right font-semibold">Rp {formatRp(adjustedPrice)}</td>
+                        {showCost && showAdjusted && (
+                          <td className="py-1.5 text-right font-semibold">
+                            {adjustedPrice != null ? `Rp ${formatRp(adjustedPrice)}` : "—"}
+                          </td>
                         )}
                       </tr>
                     );

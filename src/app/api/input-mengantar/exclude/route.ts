@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { excludeAndRefillInputMengantar } from "@/lib/input-mengantar-cycle";
 import { canManageInputMengantar } from "@/lib/roles";
@@ -12,7 +13,6 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const body = await request.json().catch(() => ({}));
     const scalevOrderId = String(body.scalevOrderId ?? "");
     if (!scalevOrderId) return NextResponse.json({ error: "scalevOrderId wajib" }, { status: 400 });

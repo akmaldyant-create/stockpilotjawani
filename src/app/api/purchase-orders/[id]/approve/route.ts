@@ -99,6 +99,8 @@ export async function POST(
     }, { timeout: 60_000, maxWait: 5_000 });
 
     const order = await prisma.purchaseOrder.findUnique({ where: { id }, include: includeAll });
+    const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    invalidateRopCache();
     return NextResponse.json({
       ok: true,
       approvedCount,

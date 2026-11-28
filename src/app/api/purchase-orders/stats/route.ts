@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
@@ -26,7 +27,6 @@ export async function GET(request: NextRequest) {
     if (isStaff && !access.warehouseId) {
       return NextResponse.json({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
     }
-
     const { searchParams } = new URL(request.url);
     const dateFrom = searchParams.get("dateFrom"); // YYYY-MM-DD
     const dateTo = searchParams.get("dateTo"); // YYYY-MM-DD

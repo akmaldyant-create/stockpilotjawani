@@ -54,12 +54,12 @@ export function usePembelianData(role?: string) {
 
   const roleInitRef = useRef(false);
   useEffect(() => {
-    if ((isFinance || isStaff) && !roleInitRef.current) {
+    if (role && role !== "OWNER" && !roleInitRef.current) {
       roleInitRef.current = true;
       setTab("sudah-beli");
-      setActiveStatusFilter(isFinance ? "ORDERED" : "PAID");
+      setActiveStatusFilter(isFinance ? "ORDERED" : isStaff ? "PAID" : "all");
     }
-  }, [isFinance, isStaff]);
+  }, [role, isFinance, isStaff]);
 
   const fetchPoStats = useCallback(async () => {
     try {
@@ -175,22 +175,27 @@ export function usePembelianData(role?: string) {
 
   const refreshRop = useCallback(() => {
     if (isFinance || !canReadCost) return;
-    fetch("/api/rop")
-      .then((r) => r.json())
+    fetch("/api/rop?refresh=1")
+      .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && Array.isArray(d.items)) setRopData(d.items);
         if (d?.hppMap && typeof d.hppMap === "object") setHppMap(d.hppMap);
-      });
+      })
+      .catch(() => {});
   }, [isFinance, canReadCost]);
 
+  const needToBuyAll = useMemo(
+    () => ropData.filter((r) => r.orderQty > 0).sort((a, b) => b.orderQty - a.orderQty),
+    [ropData],
+  );
+
   const needToBuy = useMemo(() => {
-    let data = ropData.filter((r) => r.orderQty > 0);
-    if (search) {
-      const q = search.toLowerCase();
-      data = data.filter((r) => r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
-    }
-    return data.sort((a, b) => b.orderQty - a.orderQty);
-  }, [ropData, search]);
+    if (!search) return needToBuyAll;
+    const q = search.toLowerCase();
+    return needToBuyAll.filter(
+      (r) => r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q),
+    );
+  }, [needToBuyAll, search]);
 
   const groupedNeedToBuy = useMemo(() => {
     const groups = new Map<string, { supplierId: string | null; supplierName: string; items: RopItem[] }>();
@@ -212,7 +217,7 @@ export function usePembelianData(role?: string) {
 
   return {
     tab, setTab,
-    ropData, hppMap, needToBuy, groupedNeedToBuy,
+    ropData, hppMap, needToBuy, needToBuyAll, groupedNeedToBuy,
     orders, ordersPage, setOrdersPage, ordersTotalPages, ordersTotal, ordersLoading,
     poStats, poStatsFiltered,
     activeStatusFilter, setActiveStatusFilter,

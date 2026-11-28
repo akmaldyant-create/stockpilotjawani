@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { canAdjustWarehouse, getAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { isOpsOrAbove } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -10,14 +11,20 @@ export async function DELETE(
   try {
     const auth = await requireRole(isOpsOrAbove);
     if (auth.response) return auth.response;
-
+    const { access } = auth;
     const { id } = await params;
     const order = await prisma.outboundOrder.findUnique({
       where: { id },
-      select: { id: true, status: true, resi: true },
+      select: { id: true, status: true, resi: true, warehouseId: true },
     });
     if (!order) {
       return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
+    }
+    const allowed =
+      access.role === "OWNER" ||
+      (order.warehouseId !== null && canAdjustWarehouse(access, order.warehouseId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (order.status === "SCANNED") {
       return NextResponse.json(

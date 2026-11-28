@@ -61,10 +61,10 @@ test("canAccessWarehouse fail-closed untuk role non-warehouse dan staff tanpa gu
   assert.equal(canAccessWarehouse(access("STOCK_VIEWER", null), "gudang-a"), false);
 });
 
-test("PACKER boleh sync Mengantar & RTS, sedangkan STOCK_VIEWER ditolak di mutasi/movements", () => {
+test("PACKER boleh sync Mengantar & baca progres sync, sedangkan STOCK_VIEWER ditolak di mutasi/movements", () => {
   const packerFeatures = effectiveFeatures("PACKER" as UserRole, undefined);
   assert.equal(canAccessPath(packerFeatures, "/api/mengantar/sync", "POST"), true);
-  assert.equal(canAccessPath(packerFeatures, "/api/mengantar/returns/sync", "POST"), true);
+  assert.equal(canAccessPath(packerFeatures, "/api/mengantar/returns/sync", "POST"), false);
 
   const viewerFeatures = effectiveFeatures("STOCK_VIEWER" as UserRole, undefined);
   assert.equal(canAccessPath(viewerFeatures, "/api/stock-mutations", "GET"), false);

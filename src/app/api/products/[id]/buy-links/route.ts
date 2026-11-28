@@ -45,16 +45,19 @@ export async function POST(
   }
 }
 
-export async function DELETE(request: NextRequest) {
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   const auth = await requireRole(canManageMasterData);
   if (auth.response) return auth.response;
-
   try {
+    const { id } = await params;
     const { searchParams } = new URL(request.url);
     const linkId = searchParams.get("linkId");
     if (!linkId) return NextResponse.json({ error: "linkId required" }, { status: 400 });
 
-    await prisma.productBuyLink.delete({ where: { id: linkId } });
+    await prisma.productBuyLink.delete({ where: { id: linkId, productId: id } });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Gagal menghapus link" }, { status: 500 });

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -38,6 +39,8 @@ export async function POST(request: NextRequest) {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/upload/gudang", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const rows = body.rows as Record<string, string>[];
     const headers = body.headers as string[];

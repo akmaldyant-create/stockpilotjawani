@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatRp } from "@/lib/format";
 import { PurchaseOrder, WarehouseOption, poTotalBuy } from "./types";
 
@@ -73,14 +74,14 @@ export function ReceivePoDialog({ po, warehouses, onClose, onSuccess }: ReceiveP
         {!po.warehouseId && (
           <div className="space-y-1.5 mb-4">
             <Label className="text-xs font-medium">Gudang Tujuan *</Label>
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={warehouseId}
-              onChange={(e) => setWarehouseId(e.target.value)}
-            >
-              <option value="">Pilih gudang</option>
-              {warehouses.map((wh) => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
-            </select>
+            <Select value={warehouseId || "__none__"} onValueChange={(v) => setWarehouseId(!v || v === "__none__" ? "" : v)}>
+              <SelectTrigger className="h-9 w-full" aria-label="Gudang Tujuan">
+                <SelectValue>{() => warehouses.find((w) => w.id === warehouseId)?.name ?? "Pilih gudang"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {warehouses.map((wh) => <SelectItem key={wh.id} value={wh.id}>{wh.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
         )}
         {po.warehouse && (
@@ -146,7 +147,7 @@ export function ReceivePoDialog({ po, warehouses, onClose, onSuccess }: ReceiveP
 
         {invalid && (
           <div className="bg-danger-muted border border-danger-border rounded-lg px-3 py-2 mb-3 text-xs text-danger">
-            Bagus + rusak tidak boleh melebihi qty pesan.
+            Jumlah bagus + rusak tidak boleh melebihi jumlah pesan.
           </div>
         )}
 
@@ -231,7 +232,7 @@ export function OrderDetailsDialog({ po, onClose, onSuccess }: OrderDetailsDialo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
       <div className="bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold mb-1">Detail Order</h3>
+        <h3 className="text-lg font-bold mb-1">Lengkapi Detail Pesanan</h3>
         <p className="text-sm text-muted-foreground">PO: <span className="font-mono text-primary">{po.poNumber}</span> · {po.source === "shopee" ? "Shopee" : "WA Langganan"}</p>
         <p className="text-sm text-muted-foreground mb-4">Gudang Tujuan: <span className="font-medium text-foreground">{po.warehouse?.name ?? "-"}</span></p>
 
@@ -247,8 +248,8 @@ export function OrderDetailsDialog({ po, onClose, onSuccess }: OrderDetailsDialo
             <thead>
               <tr className="border-b text-xs text-muted-foreground">
                 <th className="text-left py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">SKU</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">Qty</th>
-                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b w-32">Harga Beli</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b">Jumlah</th>
+                <th className="text-right py-2 px-3 font-medium sticky top-0 z-10 bg-muted border-b w-32">Harga Satuan</th>
               </tr>
             </thead>
             <tbody>
@@ -281,17 +282,17 @@ export function OrderDetailsDialog({ po, onClose, onSuccess }: OrderDetailsDialo
         </div>
 
         <div className="flex justify-between text-sm mb-3">
-          <span className="text-muted-foreground">Total Harga Beli:</span>
+          <span className="text-muted-foreground">Total Harga Barang:</span>
           <span className="font-semibold">Rp {formatRp(totalHarga)}</span>
         </div>
         <div className="space-y-1.5 mb-4">
-          <Label className="text-xs">Total Invoice <span className="text-muted-foreground font-normal">(dari supplier)</span></Label>
+          <Label className="text-xs">Total Tagihan Supplier <span className="text-muted-foreground font-normal">(termasuk ongkir/diskon)</span></Label>
           <Input type="number" min={0} value={invoice} onChange={(e) => setInvoice(e.target.value)} placeholder="Total tagihan supplier" className="h-9" />
         </div>
 
         <div className="flex gap-2">
           <Button onClick={handleSubmit} disabled={submitting} className="flex-1">
-            {submitting ? "Menyimpan..." : "Tandai Diorder → Belum Bayar"}
+            {submitting ? "Menyimpan..." : "Simpan → Masuk Belum Bayar"}
           </Button>
           <Button variant="outline" onClick={onClose}>Batal</Button>
         </div>
@@ -370,7 +371,7 @@ export function PayPoDialog({ po, onClose, onSuccess }: PayPoDialogProps) {
 
         {po.source === "wa" ? (
           <div className="space-y-1.5 mb-4">
-            <Label className="text-xs">Bukti Bayar ke Stokin (wajib utk WA) *</Label>
+            <Label className="text-xs">Bukti Transfer (wajib untuk WA) *</Label>
             <Input
               type="file"
               accept="image/png,image/jpeg,image/jpg,image/webp"
@@ -388,7 +389,7 @@ export function PayPoDialog({ po, onClose, onSuccess }: PayPoDialogProps) {
             <p className="text-[10px] text-muted-foreground">JPG/PNG/WebP, maks 5MB.</p>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground mb-4">Pembayaran via Shopee — bukti gak wajib. Klik tandai lunas kalau pesanan sudah dibayar.</p>
+          <p className="text-sm text-muted-foreground mb-4">Pembayaran via Shopee tidak wajib unggah bukti. Klik Tandai Lunas jika pesanan sudah dibayar.</p>
         )}
 
         <div className="flex gap-2">

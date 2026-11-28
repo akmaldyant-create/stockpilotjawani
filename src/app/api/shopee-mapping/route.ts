@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { flushPendingShopeeOrdersForItem } from "@/lib/upload-helpers";
 import { canManageMasterData } from "@/lib/roles";
@@ -9,6 +10,8 @@ export async function GET(request: NextRequest) {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/shopee-mapping", "GET");
+    if (auth.response) return auth.response;
     const { searchParams } = new URL(request.url);
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
@@ -53,6 +56,8 @@ export async function POST(request: NextRequest) {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/shopee-mapping", "POST");
+    if (auth.response) return auth.response;
     const body = await request.json();
     const { skuInduk, namaVariasi, productId, warehouseId, qtyPerOrder } = body;
     const cleanWarehouseId = typeof warehouseId === "string" && warehouseId.trim() ? warehouseId.trim() : null;

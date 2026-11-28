@@ -138,10 +138,13 @@ test("penyebab di dalam error Prisma tetap diulang, timeout pool tidak", async (
   assert.deepEqual(delays, [200]);
 });
 
-test("klien Prisma tetap singleton dan memakai retry koneksi", () => {
+test("sumber prisma memasang retry koneksi pada createDb dan getDb", () => {
   const source = readFileSync(new URL("./prisma.ts", import.meta.url), "utf8");
   assert.match(source, /withConnectionRetry\(\(\) => query\(args\)\)/);
-  assert.match(source, /globalForPrisma\.prisma \?\? createPrismaClient\(\)/);
+  assert.match(source, /export function getDb\(/);
+  assert.match(source, /export function createDb\(/);
+  assert.match(source, /new AsyncLocalStorage<PrismaClient>\(\)/);
   assert.match(source, /process\.env\.NODE_ENV !== "production"/);
+  assert.match(source, /new Proxy/);
   assert.doesNotMatch(source, /includes\("timeout"\)|includes\("pool"\)|includes\("connect"\)/);
 });

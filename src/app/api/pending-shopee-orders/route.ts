@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -10,6 +11,8 @@ export async function GET() {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/pending-shopee-orders", "GET");
+    if (auth.response) return auth.response;
     const grouped = await prisma.pendingShopeeOrder.groupBy({
       by: ["skuInduk", "namaVariasi"],
       _count: { _all: true },

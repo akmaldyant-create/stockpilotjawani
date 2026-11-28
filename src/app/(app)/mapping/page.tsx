@@ -9,6 +9,7 @@ import { ScalevHistoryScopeDialog } from "@/components/scalev-history-scope-dial
 import { useMappingData } from "@/features/mapping/use-mapping-data";
 import { useMappingActions } from "@/features/mapping/use-mapping-actions";
 import { MappingHeader } from "@/features/mapping/mapping-header";
+import { SCALEV_SYNC_PROFILE, SyncJobProgressSlot } from "@/features/packing-scan/sync-job-progress";
 import { ShopeeUnmappedTable } from "@/features/mapping/shopee-unmapped-table";
 import { ShopeeMappedTable } from "@/features/mapping/shopee-mapped-table";
 import { UnmappedItemsTable } from "@/features/mapping/unmapped-items-table";
@@ -38,6 +39,8 @@ export default function MappingPage() {
         onPullToday={() => void data.handlePullToday()}
         onFileUpload={data.handleFileUpload}
       />
+
+      <SyncJobProgressSlot starting={data.pullStarting} jobId={data.pullJobId} profile={SCALEV_SYNC_PROFILE} onDone={data.finishClosing} />
 
       {data.loadError ? (
         <Card className="border-danger/40">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import {
   listPickupAddresses,
@@ -11,19 +12,12 @@ import {
   createBatchOrder,
   buildMengantarPayment,
   formatMengantarParcelContent,
-  normalizeMengantarPhone,
-  type MengantarOrderPayload,
-  type PickupTimeSlot,
+  normalizeMengantarPhone, type MengantarOrderPayload, type PickupTimeSlot,
 } from "@/lib/mengantar-create";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 import { validateKodeposBatch } from "@/lib/kodepos";
-import {
-  closeActiveInputMengantarRun,
-  getActiveInputMengantarRun,
-  markAllocationAwaitingPacking,
-  markAllocationUncertain,
-} from "@/lib/input-mengantar-cycle";
+import { closeActiveInputMengantarRun, getActiveInputMengantarRun, markAllocationAwaitingPacking, markAllocationUncertain } from "@/lib/input-mengantar-cycle";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 import { scalevOrderIdsEligibleForShipped } from "@/lib/input-mengantar-shipping";
 import { changeScalevOrdersToShipped } from "@/lib/scalev-client";
@@ -77,7 +71,6 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const body = await request.json().catch(() => ({}));
     const ids: string[] = Array.isArray(body.scalevOrderIds) ? body.scalevOrderIds.map(String) : [];
     // GERBANG KEAMANAN: create order sungguhan hanya aktif kalau env di-set eksplisit.

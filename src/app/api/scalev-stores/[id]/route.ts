@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -13,6 +14,8 @@ export async function PATCH(
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/scalev-stores/item", "PATCH");
+    if (auth.response) return auth.response;
     const { id } = await params;
     const body = await request.json();
 

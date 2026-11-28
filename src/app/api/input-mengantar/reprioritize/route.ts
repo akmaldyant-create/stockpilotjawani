@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
 import { canManageInputMengantar } from "@/lib/roles";
@@ -12,7 +13,6 @@ export async function POST() {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const result = await reprioritizeInputMengantar(prisma);
     return NextResponse.json({ success: true, ...result });
   } catch (error) {

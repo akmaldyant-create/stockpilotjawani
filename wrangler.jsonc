@@ -1,0 +1,198 @@
+{
+  // Cutover S6. Cron top-level dan production sama dengan jadwal Vercel sebelumnya (UTC):
+  // "0 20 * * *" SCALEV_SYNC (03:00 WIB), "15 20 * * *" MENGANTAR_PICKUP_SYNC (03:15 WIB),
+  // "0 0 * * *" RTS_SYNC (07:00 WIB).
+  // Preview tetap kosong: cron preview memakai Hyperdrive branch dan tidak menembak Scalev atau Mengantar.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stockpilot",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "limits": { "cpu_ms": 300000 },
+  // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
+  // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
+  // menerima `region` tanpa mode (format targeted).
+  "placement": { "region": "aws:ap-southeast-1" },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+  },
+  // /manifest.json lewat worker dulu supaya proxy Next sama dengan Vercel.
+  // html_handling none diwajibkan OpenNext saat run_worker_first punya pola positif.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/manifest.json"]
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "7897d3422ce44775acb54d00a7cfaf36",
+      "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
+  ],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+  "workflows": [
+    { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
+    { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+    { "binding": "ScalevSyncWorkflow", "name": "stockpilot-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+    { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+  ],
+  "triggers": {
+    "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *"]
+  },
+  "vars": {
+    "NEXTAUTH_URL": "https://stockpilot.my.id",
+    "SCALEV_API_URL": "https://api.scalev.com/v3",
+    "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
+    "SUPABASE_URL": "https://zxwvupdpgiqfkolsdkti.supabase.co",
+    "INPUT_MENGANTAR_SEND_ENABLED": "1",
+    "STOCKPILOT_JDM_WRITE_MODE": "live"
+  },
+  "env": {
+    "preview": {
+      "name": "stockpilot-preview",
+      "workers_dev": true,
+      "limits": { "cpu_ms": 300000 },
+  // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
+  // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
+  // menerima `region` tanpa mode (format targeted).
+  "placement": { "region": "aws:ap-southeast-1" },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+      },
+      // /manifest.json lewat worker dulu supaya proxy Next sama dengan Vercel.
+  // html_handling none diwajibkan OpenNext saat run_worker_first punya pola positif.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/manifest.json"]
+  },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "37fa2fa9907e47f197de784b91960947",
+          "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-preview-apac" }
+      ],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot-preview" }],
+      "workflows": [
+        { "binding": "RtsSyncWorkflow", "name": "stockpilot-preview-rts-sync", "class_name": "RtsSyncWorkflow" },
+        { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-preview-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+        { "binding": "ScalevSyncWorkflow", "name": "stockpilot-preview-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+        { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-preview-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+      ],
+      // Namespace tag cache baru supaya instance preview dibuat lagi dekat SIN.
+      // v1 tetap: class lama tidak dihapus. Top-level dan production tidak ikut.
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCacheApac" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] },
+        { "tag": "v2", "new_sqlite_classes": ["DOShardedTagCacheApac"] }
+      ],
+      "triggers": {
+        "crons": []
+      },
+      "vars": {
+        "NEXTAUTH_URL": "https://stockpilot-preview.jawanimendunia.workers.dev",
+        "SCALEV_API_URL": "https://api.scalev.com/v3",
+        "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
+        "SUPABASE_URL": "https://ltouteulrkrmqtrjnkgj.supabase.co",
+        "INPUT_MENGANTAR_SEND_ENABLED": "0",
+        "STOCKPILOT_JDM_WRITE_MODE": "dry-run"
+      }
+    },
+    "production": {
+      "name": "stockpilot",
+      "workers_dev": false,
+      "preview_urls": false,
+      "limits": { "cpu_ms": 300000 },
+  // Region eksplisit dekat DB Supabase ap-southeast-1. Bukan smart placement:
+  // smart butuh trafik untuk belajar dan kurang deterministik. Wrangler 4.168
+  // menerima `region` tanpa mode (format targeted).
+  "placement": { "region": "aws:ap-southeast-1" },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": false, "head_sampling_rate": 0, "persist": false }
+      },
+      // /manifest.json lewat worker dulu supaya proxy Next sama dengan Vercel.
+  // html_handling none diwajibkan OpenNext saat run_worker_first punya pola positif.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/manifest.json"]
+  },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "7897d3422ce44775acb54d00a7cfaf36",
+          "localConnectionString": "postgresql://placeholder:placeholder@127.0.0.1:5432/stockpilot"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
+      ],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+      "workflows": [
+        { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
+        { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
+        { "binding": "ScalevSyncWorkflow", "name": "stockpilot-scalev-sync", "class_name": "ScalevSyncWorkflow" },
+        { "binding": "MengantarPickupSyncWorkflow", "name": "stockpilot-mengantar-pickup-sync", "class_name": "MengantarPickupSyncWorkflow" }
+      ],
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
+      ],
+      "triggers": {
+        "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *"]
+      },
+      "vars": {
+        "NEXTAUTH_URL": "https://stockpilot.my.id",
+        "SCALEV_API_URL": "https://api.scalev.com/v3",
+        "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
+        "SUPABASE_URL": "https://zxwvupdpgiqfkolsdkti.supabase.co",
+        "INPUT_MENGANTAR_SEND_ENABLED": "1",
+        "STOCKPILOT_JDM_WRITE_MODE": "live"
+      }
+    }
+  }
+}

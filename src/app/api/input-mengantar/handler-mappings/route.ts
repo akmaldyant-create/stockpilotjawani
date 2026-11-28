@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { listMengantarAssignees } from "@/lib/mengantar-create";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
@@ -27,7 +28,6 @@ export async function GET() {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const [activeRun, latestHandlers, mappings, mengantarAssignees] = await Promise.all([
       prisma.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } }),
       prisma.inputMengantarOrder.findMany({
@@ -142,7 +142,6 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const body = await request.json().catch(() => ({}));
     const rawMappings = Array.isArray(body.mappings) ? body.mappings : [body];
     const entries: MappingInput[] = rawMappings.map((entry: Record<string, unknown>) => ({

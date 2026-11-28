@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { suggestKodeposCandidates } from "@/lib/kodepos";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
@@ -16,7 +17,6 @@ export async function GET() {
   try {
     const auth = await requireRole(canManageInputMengantar);
     if (auth.response) return auth.response;
-
     const [rows, activeRun] = await Promise.all([
       prisma.inputMengantarOrder.findMany({ orderBy: { pulledAt: "desc" } }),
       prisma.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } }),

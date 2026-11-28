@@ -69,11 +69,10 @@ export function MappingHeader({
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
-              {CHANNEL_LABELS[channel]} Mapping
-            </h1>
-            <InfoTip label={`Info ${CHANNEL_LABELS[channel]} Mapping`}>
-              {CHANNEL_DESCRIPTIONS[channel]}
+            <InfoTip tip={CHANNEL_DESCRIPTIONS[channel]} className="cursor-help">
+              <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
+                {CHANNEL_LABELS[channel]} Mapping
+              </h1>
             </InfoTip>
           </div>
         </div>

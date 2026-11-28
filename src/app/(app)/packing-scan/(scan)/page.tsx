@@ -18,6 +18,8 @@ import { PendingPackingView, type PendingPackingOrder } from "@/features/packing
 import { ScanFeedbackCard, type ScanSuccessData } from "@/features/packing-scan/scan-feedback-card";
 import { playScanErrorSound, playScanSuccessSound } from "@/features/packing-scan/scan-sound";
 import { SyncMengantarButton } from "@/features/packing-scan/sync-mengantar-button";
+import { useMengantarPickupJob } from "@/features/packing-scan/use-mengantar-pickup-job";
+import { SyncJobProgressSlot } from "@/features/packing-scan/sync-job-progress";
 
 function asErrorText(value: unknown, fallback: string) {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -53,14 +55,12 @@ export default function PackingScanPage() {
   const [soundOn, setSoundOn] = useState(true);
   const [scanning, setScanning] = useState(false);
   const scanningRef = useRef(false);
-  const syncingRef = useRef(false);
   const deletingRef = useRef(false);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [lastSuccess, setLastSuccess] = useState<ScanSuccessData | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [syncing, setSyncing] = useState(false);
 
   // Pending list state
   const [showPending, setShowPending] = useState(false);
@@ -165,30 +165,7 @@ export default function PackingScanPage() {
           : `${pendingTotal} order ditemukan`
   );
 
-  const syncMengantar = useCallback(async () => {
-    if (syncingRef.current) return;
-    syncingRef.current = true;
-    setSyncing(true);
-    try {
-      const res = await fetch("/api/mengantar/sync", { method: "POST" });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        toast.error(
-          withRecovery(asErrorText(data?.error, "Sinkron gagal"), "Periksa koneksi lalu coba sinkron lagi."),
-          errorToastOptions,
-        );
-        return;
-      }
-      toast.success(`Sinkron Mengantar selesai — ${data.upserted} baru, ${data.deleted} dihapus, ${data.fetched} total`);
-      void fetchStats();
-      if (showPending) void fetchPending();
-    } catch {
-      toast.error("Server tidak terjangkau. Periksa koneksi lalu coba sinkron lagi.", errorToastOptions);
-    } finally {
-      syncingRef.current = false;
-      setSyncing(false);
-    }
-  }, [fetchStats, showPending, fetchPending]);
+  const pickup = useMengantarPickupJob({ fetchStats, fetchPending, showPending });
 
   const cancelOrder = useCallback(async (id: string, resi: string) => {
     if (deletingRef.current) return;
@@ -345,9 +322,10 @@ export default function PackingScanPage() {
           >
             {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
           </Button>
-          <SyncMengantarButton syncing={syncing} onConfirm={() => { void syncMengantar(); }} />
+          <SyncMengantarButton syncing={pickup.syncing} onConfirm={() => { void pickup.start(); }} />
         </div>
       </div>
+      <SyncJobProgressSlot starting={pickup.starting} jobId={pickup.jobId} profile={pickup.profile} onDone={pickup.finish} />
 
       {/* Ringkasan antrian & progres hari ini */}
       <div className="grid grid-cols-2 gap-2">

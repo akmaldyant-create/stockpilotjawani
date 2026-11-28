@@ -33,7 +33,7 @@ export default function PembelianPage() {
 
   const {
     tab, setTab,
-    ropData, hppMap, needToBuy, groupedNeedToBuy,
+    ropData, hppMap, needToBuy, needToBuyAll, groupedNeedToBuy,
     orders, ordersPage, setOrdersPage, ordersTotalPages, ordersTotal, ordersLoading,
     poStats, poStatsFiltered,
     activeStatusFilter, setActiveStatusFilter,
@@ -196,7 +196,7 @@ export default function PembelianPage() {
 
       <PembelianSummaryStrip
         canManage={canManage} canViewApproval={canViewApproval} showCost={showCost}
-        activeTab={tab} activeStatusFilter={activeStatusFilter} needToBuy={needToBuy}
+        activeTab={tab} activeStatusFilter={activeStatusFilter} needToBuy={needToBuyAll}
         hppMap={hppMap} poStats={poStats}
         onSelectNeedToBuy={() => setTab("perlu-beli")}
         onSelectPoStatus={(st) => { setTab("sudah-beli"); setActiveStatusFilter(st); }}

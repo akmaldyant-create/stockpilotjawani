@@ -1,6 +1,12 @@
 export const BOSBOT_SSO_COOKIE = "bosbot_sso";
 export const BOSBOT_HQ_URL = "https://app.bosbot.id";
 export const BOSBOT_APP_ID = "stokin";
+export const BOSBOT_SSO_INVALID_ROLE = "invalid_role";
+export const BOSBOT_SSO_MISSING_WAREHOUSE = "missing_warehouse";
+
+const MAX_SSO_TOKEN_LENGTH = 4096;
+const MAX_SSO_TOKEN_AGE_SECONDS = 30 * 86400 + 60;
+const SSO_IAT_FUTURE_SKEW_SECONDS = 60;
 
 export const VALID_STOKIN_ROLES = [
   "OWNER",
@@ -28,7 +34,7 @@ export type BosbotSsoPayload = {
 };
 
 export type BosbotSsoResult =
-  | { status: "ok"; payload: BosbotSsoPayload; role: StokinRole }
+  | { status: "ok"; payload: BosbotSsoPayload }
   | { status: "missing" }
   | { status: "invalid" }
   | { status: "forbidden"; payload: BosbotSsoPayload };
@@ -62,14 +68,14 @@ function stripPort(hostHeader: string): string {
 }
 
 export function getRequestHostname(headers: Headers, fallbackHostname: string): string {
-  const forwarded = headers.get("x-forwarded-host");
-  if (forwarded) {
-    const parsed = stripPort(forwarded);
-    if (parsed) return parsed.toLowerCase();
-  }
   const host = headers.get("host");
   if (host) {
     const parsed = stripPort(host);
+    if (parsed) return parsed.toLowerCase();
+  }
+  const forwarded = headers.get("x-forwarded-host");
+  if (forwarded) {
+    const parsed = stripPort(forwarded);
     if (parsed) return parsed.toLowerCase();
   }
   return fallbackHostname.toLowerCase();
@@ -107,12 +113,38 @@ export function readBosbotCookieFromHeader(cookieHeader: string | null | undefin
   return null;
 }
 
-export function resolveStokinRole(payload: BosbotSsoPayload): StokinRole {
+export function readStokinAppRole(payload: Pick<BosbotSsoPayload, "app_roles">): StokinRole | null {
   const candidate = payload.app_roles?.stokin;
-  if (candidate && (VALID_STOKIN_ROLES as readonly string[]).includes(candidate)) {
-    return candidate as StokinRole;
+  if (typeof candidate !== "string") return null;
+  const role = candidate.trim();
+  if (!(VALID_STOKIN_ROLES as readonly string[]).includes(role)) return null;
+  return role as StokinRole;
+}
+
+export function isBosbotSsoSessionStale(input: {
+  ssoEmail: string | null;
+  ssoSub: string | null;
+  ssoRole: string | null;
+  sessionEmail: string | null;
+  sessionSub: string | null;
+  sessionRole: string | null;
+  sessionWarehouseId: string | null;
+}): boolean {
+  if (!input.ssoEmail && !input.ssoSub) return false;
+
+  if (input.ssoEmail) {
+    const ssoEmail = input.ssoEmail.trim().toLowerCase();
+    const sessionEmail = (input.sessionEmail ?? "").trim().toLowerCase();
+    if (sessionEmail !== ssoEmail) return true;
   }
-  return payload.role === "admin" ? "OWNER" : "STOCK_VIEWER";
+
+  const ssoSub = input.ssoSub?.trim() ?? "";
+  const sessionSub = input.sessionSub?.trim() ?? "";
+  if (ssoSub && sessionSub && ssoSub !== sessionSub) return true;
+
+  if (!input.ssoRole || input.sessionRole !== input.ssoRole) return true;
+  if (input.ssoRole === "WAREHOUSE_STAFF" && !input.sessionWarehouseId) return true;
+  return false;
 }
 
 export async function verifyBosbotSsoToken(
@@ -122,6 +154,7 @@ export async function verifyBosbotSsoToken(
   nowSeconds = Math.floor(Date.now() / 1000)
 ): Promise<BosbotSsoResult> {
   if (!secret || !token) return { status: "missing" };
+  if (token.length > MAX_SSO_TOKEN_LENGTH) return { status: "invalid" };
 
   const parts = token.split(".");
   if (parts.length !== 3) return { status: "invalid" };
@@ -148,7 +181,16 @@ export async function verifyBosbotSsoToken(
     if (!ok) return { status: "invalid" };
 
     const payload = JSON.parse(dec.decode(fromBase64Url(parts[1]))) as BosbotSsoPayload;
-    if (!Number.isFinite(payload.exp) || payload.exp < nowSeconds) {
+    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp) || payload.exp <= nowSeconds) {
+      return { status: "invalid" };
+    }
+    if (typeof payload.iat !== "number" || !Number.isFinite(payload.iat)) {
+      return { status: "invalid" };
+    }
+    if (payload.iat > nowSeconds + SSO_IAT_FUTURE_SKEW_SECONDS) {
+      return { status: "invalid" };
+    }
+    if (payload.exp - payload.iat > MAX_SSO_TOKEN_AGE_SECONDS) {
       return { status: "invalid" };
     }
     if (payload.iss !== BOSBOT_HQ_URL) {
@@ -166,11 +208,7 @@ export async function verifyBosbotSsoToken(
       return { status: "forbidden", payload };
     }
 
-    return {
-      status: "ok",
-      payload,
-      role: resolveStokinRole(payload),
-    };
+    return { status: "ok", payload };
   } catch {
     return { status: "invalid" };
   }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canScanPacking, isOpsOrAbove } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -8,6 +9,8 @@ export async function GET() {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/packers", "GET");
+    if (auth.response) return auth.response;
     const packers = await prisma.packer.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -24,6 +27,8 @@ export async function POST(request: NextRequest) {
   if (auth.response) return auth.response;
 
   try {
+    const auth = await requireApiAccess("/api/packers", "POST");
+    if (auth.response) return auth.response;
     const { name } = await request.json();
     const cleanName = (name ?? "").trim();
     if (!cleanName) {

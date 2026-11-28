@@ -5,8 +5,7 @@ import { toast } from "sonner";
 import type { ReturnItem, ReturnPreview, ProductSearchResult } from "./retur-preview-card";
 import type { ScanSuccessData } from "./scan-feedback-card";
 import { playScanErrorSound, playScanSuccessSound } from "./scan-sound";
-
-const RTS_SYNC_TIMEOUT_MS = 310_000;
+import { useRtsSyncJob } from "./use-rts-sync-job";
 
 export interface ReturnStats {
   pendingRts: number;
@@ -26,7 +25,6 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
   const [condition, setCondition] = useState<"GOOD" | "DAMAGED" | "DIFFERENT">("GOOD");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   const [stats, setStats] = useState<ReturnStats | null>(null);
   const [lastSuccess, setLastSuccess] = useState<ScanSuccessData | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -46,6 +44,8 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
       if (res.ok) setStats(await res.json());
     } catch { /* ignore */ }
   }, []);
+
+  const rtsSync = useRtsSyncJob(fetchStats);
 
   useEffect(() => {
     let active = true;
@@ -212,43 +212,6 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
     });
   }, [preview, condition, differentItems]);
 
-  const syncRTS = useCallback(async () => {
-    if (syncing) return;
-    setSyncing(true);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), RTS_SYNC_TIMEOUT_MS);
-    try {
-      const res = await fetch("/api/mengantar/returns/sync", {
-        method: "POST",
-        signal: controller.signal,
-      });
-      const data = await res.json().catch(() => null) as {
-        error?: unknown; fetchComplete?: boolean; upserted?: number; deleted?: number; fetched?: number;
-      } | null;
-      if (!res.ok) {
-        toast.error(typeof data?.error === "string" ? data.error : "Sync RTS gagal");
-        return;
-      }
-      if (data?.fetchComplete === false) {
-        toast.warning("Sync RTS belum lengkap. Data yang sudah terambil tetap disimpan.");
-        void fetchStats();
-        return;
-      }
-      const detail = `${data?.upserted ?? 0} di-upsert, ${data?.deleted ?? 0} dihapus, ${data?.fetched ?? 0} dari API`;
-      toast.success(`Sync RTS Mengantar selesai — ${detail}`);
-      void fetchStats();
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        toast.error("Sync RTS terlalu lama dan dihentikan. Coba lagi.");
-        return;
-      }
-      toast.error("Gagal menghubungi server");
-    } finally {
-      clearTimeout(timer);
-      setSyncing(false);
-    }
-  }, [syncing, fetchStats]);
-
   const cancelPreview = useCallback(() => {
     setPreview(null);
     setNotes("");
@@ -338,7 +301,10 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
     notes,
     setNotes,
     submitting,
-    syncing,
+    syncing: rtsSync.syncing,
+    syncStarting: rtsSync.starting,
+    syncJobId: rtsSync.jobId,
+    finishSyncJob: rtsSync.finish,
     stats,
     lastSuccess,
     lastError,
@@ -352,7 +318,7 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
     addProduct,
     removeProduct,
     updateQty,
-    syncRTS,
+    syncRTS: rtsSync.start,
     cancelPreview,
     submitReturn,
   };

@@ -19,7 +19,10 @@ export async function DELETE(
     if (!order) {
       return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
     }
-    if (!canAdjustWarehouse(access, order.warehouseId)) {
+    const allowed =
+      access.role === "OWNER" ||
+      (order.warehouseId !== null && canAdjustWarehouse(access, order.warehouseId));
+    if (!allowed) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (order.status === "SCANNED") {

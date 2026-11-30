@@ -33,6 +33,7 @@ interface UserRow {
   name: string;
   email: string;
   role: Role;
+  roleKey?: string | null;
   warehouseId: string | null;
   warehouse: { id: string; name: string } | null;
   isActive: boolean;
@@ -177,14 +178,15 @@ export default function UsersPage() {
 
     setSaving(true);
     try {
+      const storedKey = editing?.roleKey?.trim() || editing?.role;
       const payload: Record<string, unknown> = {
         name: name.trim(),
         email: email.trim(),
-        role,
         warehouseId: warehouseId || null,
-        allowedFeatures: userFeatureMode(role) === "editable" ? Array.from(features) : [],
+        allowedFeatures: userFeatureMode(storedKey || role) === "editable" ? Array.from(features) : [],
         isActive,
       };
+      if (!editing || !storedKey || storedKey === role) payload.role = role;
       if (password) payload.password = password;
 
       const res = editing

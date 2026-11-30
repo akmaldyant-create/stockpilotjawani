@@ -11,6 +11,7 @@ const userSelect = {
   name: true,
   email: true,
   role: true,
+  roleKey: true,
   warehouseId: true,
   warehouse: { select: { id: true, name: true } },
   isActive: true,

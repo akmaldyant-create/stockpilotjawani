@@ -4,7 +4,6 @@ import { authOptions } from "@/lib/auth";
 import { can, toSubject } from "@/lib/permissions";
 import {
   isOpsOrAbove,
-  isOwnWarehouseOperator,
   isWarehouseScopedRole,
   type AppUserRole,
 } from "@/lib/roles";
@@ -86,11 +85,12 @@ export function canAccessWarehouse(
   return false;
 }
 
-/** Hanya Super Admin, Admin Ops, atau Staff Gudang di gudangnya sendiri yang boleh adjust stok. */
+/** Adjust butuh stock.adjust. warehouse.all boleh semua gudang; selain itu hanya gudang sendiri. */
 export function canAdjustWarehouse(
   access: AccessSession,
   warehouseId: string
 ): boolean {
+  if (!can(access, "stock.adjust")) return false;
   if (can(access, "warehouse.all")) return true;
-  return isOwnWarehouseOperator(access, "stock.adjust") && access.warehouseId === warehouseId;
+  return Boolean(access.warehouseId) && access.warehouseId === warehouseId;
 }

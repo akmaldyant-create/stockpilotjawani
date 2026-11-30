@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
-import { isEffectiveOwner, isSuperAdmin, isWarehouseScopedRole, OWNER_ROLE_KEY, userFeatureMode } from "@/lib/roles";
+import { isSuperAdmin, OWNER_ROLE_KEY } from "@/lib/roles";
+import { planUserUpdate } from "@/lib/user-admin-patch";
 import { userUpdateSchema } from "@/lib/validators";
 
 const userSelect = {
@@ -11,6 +12,7 @@ const userSelect = {
   name: true,
   email: true,
   role: true,
+  roleKey: true,
   warehouseId: true,
   warehouse: { select: { id: true, name: true } },
   isActive: true,
@@ -40,9 +42,7 @@ export async function PATCH(
   });
   if (!target) return NextResponse.json({ error: "User tidak ditemukan" }, { status: 404 });
 
-  const finalRole = p.role ?? target.role;
-  const finalActive = p.isActive ?? target.isActive;
-  const finalWarehouse = p.warehouseId !== undefined ? p.warehouseId : target.warehouseId;
+  const plan = planUserUpdate(target, p);
 
   // Guard: gak bisa nonaktifin diri sendiri
   if (id === access.userId && p.isActive === false) {
@@ -50,8 +50,7 @@ export async function PATCH(
   }
 
   // Guard: lindungi OWNER aktif terakhir (gak bisa dinonaktif / diturunkan)
-  const willLoseOwner = isEffectiveOwner(target.roleKey, target.role) && target.isActive && (finalActive === false || finalRole !== OWNER_ROLE_KEY);
-  if (willLoseOwner) {
+  if (plan.willLoseOwner) {
     const activeOwners = await prisma.user.count({
       where: {
         isActive: true,
@@ -66,29 +65,13 @@ export async function PATCH(
     }
   }
 
-  // Guard: role gudang wajib punya gudang
-  if (isWarehouseScopedRole(finalRole) && !finalWarehouse) {
+  if (plan.missingWarehouse) {
     return NextResponse.json({ error: "Staff Gudang / Staff Packing wajib punya gudang" }, { status: 400 });
   }
 
-  const data: Prisma.UserUncheckedUpdateInput = {};
-  if (p.name !== undefined) data.name = p.name;
-  if (p.email !== undefined) data.email = p.email;
-  if (p.role !== undefined) {
-    data.role = p.role;
-    data.roleKey = p.role;
-  }
-  if (p.warehouseId !== undefined) data.warehouseId = p.warehouseId;
-  if (p.allowedFeatures !== undefined) data.allowedFeatures = p.allowedFeatures;
-  if (p.isActive !== undefined) data.isActive = p.isActive;
+  const data: Prisma.UserUncheckedUpdateInput = { ...plan.data };
   if (p.password) {
     data.hashedPassword = await hash(p.password, 10); // kosong = tidak diubah
-  }
-  if (!isWarehouseScopedRole(finalRole)) {
-    data.warehouseId = null;
-  }
-  if (userFeatureMode(finalRole) !== "editable") {
-    data.allowedFeatures = [];
   }
 
   try {

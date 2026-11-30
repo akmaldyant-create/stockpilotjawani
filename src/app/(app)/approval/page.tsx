@@ -42,7 +42,7 @@ type Decision = { mode: "approve" | "reject"; reason: string };
 
 export default function ApprovalPage() {
   const { data: session } = useSession();
-  const canApprove = canApprovePo(session?.user?.role);
+  const canApprove = canApprovePo(session?.user);
 
   const [orders, setOrders] = useState<PO[]>([]);
   const [loading, setLoading] = useState(true);

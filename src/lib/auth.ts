@@ -14,8 +14,14 @@ import { enumRoleForKey } from "@/lib/roles";
 
 function isMissingRbacSchema(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const code = (error as { code?: unknown }).code;
-  return code === "P2021" || code === "P2022";
+  const code = "code" in error ? String((error as { code?: unknown }).code) : "";
+  if (code === "P2021" || code === "P2022") return true;
+  // $queryRaw melaporkan tabel atau kolom yang belum ada sebagai P2010.
+  if (code === "P2010") {
+    const pg = (error as { meta?: { code?: unknown } }).meta?.code;
+    return pg === "42P01" || pg === "42703";
+  }
+  return false;
 }
 
 function legacyCatalog(key: string): RoleCatalogRecord | null {
@@ -47,23 +53,6 @@ const ssoUserSelectLegacy = {
   warehouseId: true,
   allowedFeatures: true,
   isActive: true,
-} as const;
-
-const userTokenSelect = {
-  email: true,
-  name: true,
-  role: true,
-  roleKey: true,
-  warehouseId: true,
-  allowedFeatures: true,
-  isActive: true,
-  roleDefinition: {
-    select: {
-      active: true,
-      warehouseScoped: true,
-      permissions: { select: { permission: true } },
-    },
-  },
 } as const;
 
 const userTokenSelectLegacy = {
@@ -157,28 +146,67 @@ const prismaSsoUserStore: BosbotSsoUserStore = {
   },
 };
 
-async function loadUserForToken(id: string) {
+type TokenUserRow = {
+  email: string;
+  name: string;
+  role: string;
+  roleKey: string | null;
+  warehouseId: string | null;
+  allowedFeatures: string[];
+  isActive: boolean;
+  definitionActive: boolean | null;
+  definitionWarehouseScoped: boolean | null;
+  permissions: string[] | null;
+};
+
+/** Satu query: peran efektif = roleKey kalau terisi, selain itu role enum. */
+export async function loadUserForToken(id: string) {
   try {
-    const row = await prisma.user.findUnique({
-      where: { id },
-      select: userTokenSelect,
-    });
+    const rows = await prisma.$queryRaw<TokenUserRow[]>`
+      SELECT
+        u."email",
+        u."name",
+        u."role"::text AS "role",
+        u."roleKey",
+        u."warehouseId",
+        u."allowedFeatures",
+        u."isActive",
+        rd."active" AS "definitionActive",
+        rd."warehouseScoped" AS "definitionWarehouseScoped",
+        COALESCE(
+          ARRAY_AGG(rp."permission") FILTER (WHERE rp."permission" IS NOT NULL),
+          ARRAY[]::text[]
+        ) AS "permissions"
+      FROM "User" u
+      LEFT JOIN "RoleDefinition" rd
+        ON rd."key" = COALESCE(NULLIF(BTRIM(u."roleKey"), ''), u."role"::text)
+      LEFT JOIN "RolePermission" rp
+        ON rp."roleKey" = rd."key"
+      WHERE u."id" = ${id}
+      GROUP BY
+        u."id",
+        rd."key",
+        rd."active",
+        rd."warehouseScoped"
+    `;
+    const row = rows[0];
     if (!row) return null;
+    const permissions = Array.isArray(row.permissions) ? row.permissions : [];
     return {
       email: row.email,
       name: row.name,
       role: row.role,
       roleKey: row.roleKey,
       warehouseId: row.warehouseId,
-      allowedFeatures: row.allowedFeatures,
+      allowedFeatures: row.allowedFeatures ?? [],
       isActive: row.isActive,
-      definition: row.roleDefinition
-        ? {
-            active: row.roleDefinition.active,
-            warehouseScoped: row.roleDefinition.warehouseScoped,
-            permissions: row.roleDefinition.permissions.map((item) => item.permission),
-          }
-        : null,
+      definition: row.definitionActive === null
+        ? null
+        : {
+            active: row.definitionActive,
+            warehouseScoped: row.definitionWarehouseScoped === true,
+            permissions,
+          },
     };
   } catch (error) {
     if (!isMissingRbacSchema(error)) throw error;
@@ -287,7 +315,7 @@ export const authOptions: NextAuthOptions = {
             definition: db.definition,
           });
           token.email = db.email;
-          token.role = db.role;
+          token.role = db.role as UserRole;
           token.roleKey = grant.roleKey;
           token.permissions = [...grant.permissions];
           token.warehouseScoped = grant.warehouseScoped;

@@ -396,15 +396,22 @@ Perintah `wrangler rollback` dan `wrangler versions deploy` tidak muncul di repo
 
 ### Migrasi production
 
-File `.github/workflows/prisma-migrate-prod.yml` menjalankan `prisma migrate deploy` ke database production. Trigger-nya hanya `workflow_dispatch`. Push dan pull request tidak menjalankannya.
+File `.github/workflows/prisma-migrate-prod.yml` menjalankan `prisma migrate deploy` ke database production. Workflow ini jalan pada `push` ke branch `main` bila commit menyentuh `prisma/migrations/**` atau `prisma/schema.prisma`, dan pada `workflow_dispatch` sebagai cadangan manual. Pull request tidak menjalankannya. Push yang tidak menyentuh path itu juga tidak menjalankannya. Migrasi yang sudah ada di `main` tetapi belum diterapkan baru jalan pada push berikutnya yang menyentuh path itu, atau lewat dispatch manual.
 
 Cara pakai:
 
-1. Di GitHub, buka Settings → Environments. Buat environment bernama `production`, aktifkan required reviewers, dan batasi deployment branches ke `main`. Reviewer dan batas branch diatur di Settings, bukan di file workflow. Tanpa batas branch itu, `workflow_dispatch` menjalankan file workflow dari branch yang dipilih, termasuk salinan yang menghapus syarat di file ini.
-2. Pada environment itu, isi secret `DIRECT_URL` dengan connection string Postgres langsung yang dipakai Prisma sebagai `directUrl`. Jangan menulis nilainya di Git, log, atau dokumen ini.
-3. Buka Actions → Prisma migrate production → Run workflow, pilih branch `main`, dan pada input konfirmasi ketik persis `migrate-prod`. Ref selain `refs/heads/main` menggagalkan job sebelum approval environment diminta. Checkout di-pin ke `main`.
-4. Setujui environment `production` saat GitHub meminta review. Tanpa persetujuan itu, job tidak mulai.
+1. Di GitHub, buka Settings → Environments. Buat environment bernama `production` dan batasi deployment branches ke `main`. Batas branch diatur di Settings, bukan di file workflow. Tanpa batas itu, `workflow_dispatch` menjalankan file workflow dari branch yang dipilih, termasuk salinan yang menghapus syarat di file ini. Paket GitHub owner tidak punya required reviewers. Pengaman workflow ini adalah ref `refs/heads/main`, input `migrate-prod` pada dispatch, dan batas deployment branch environment.
+2. Pada environment itu, isi secret `DIRECT_URL` dengan connection string Postgres langsung yang dipakai Prisma sebagai `directUrl`. Jangan menulis nilainya di Git, log, atau dokumen ini. Langkah paling awal job migrate gagal bila secret itu kosong, dengan pesan `DIRECT_URL secret belum diatur di environment production`. Nilai secret tidak dicetak ke log.
+3. Push ke `main` pada path di atas menjalankan workflow tanpa input konfirmasi. Job tetap menolak ref selain `refs/heads/main`. Checkout memakai SHA push itu (`github.sha`).
+4. Cadangan manual: buka Actions → Prisma migrate production → Run workflow, pilih branch `main`, dan pada input konfirmasi ketik persis `migrate-prod`. Ref selain `refs/heads/main` menggagalkan job sebelum environment production diminta. Checkout pada dispatch di-pin ke `main`.
 5. Setelah job selesai, unduh artefak schema (retensi 7 hari) dan baca log verifikasi. Log menampilkan 10 baris terakhir `_prisma_migrations` dan `prisma migrate status`. Status itu harus menyatakan schema sudah mutakhir. Job gagal bila ada migrasi yang gagal atau belum diterapkan.
+
+Aturan migrasi ke depan (expand-first):
+
+- Saat ada push ke `main`, Workers Build (deploy kode) dan workflow migrate jalan paralel. Urutan keduanya tidak dijamin.
+- Karena itu migrasi selalu expand-first: migrasi yang dibutuhkan kode masuk PR terpisah dan di-merge lebih dulu. Kode yang memakainya baru di-merge setelah workflow migrasinya sukses.
+- Kode harus tetap jalan sebelum maupun sesudah migrasi diterapkan.
+- PR yang hanya mengubah `schema.prisma` tanpa folder migrasi baru tetap memicu `migrate deploy`, tapi hasilnya no-op kalau semua migrasi sudah diterapkan.
 
 `prisma/schema.prisma` mendeklarasikan `url = env("DATABASE_URL")` dan `directUrl = env("DIRECT_URL")`. Prisma CLI berhenti jika salah satu variabel itu kosong. Perintah migrate memakai `directUrl`. Workflow mengisi `DIRECT_URL` dan `DATABASE_URL` dari secret environment yang sama, yaitu `DIRECT_URL`. Tidak ada secret GitHub kedua.
 

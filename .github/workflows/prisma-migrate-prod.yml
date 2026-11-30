@@ -1,28 +1,44 @@
-# Migrasi Prisma ke database production. Hanya jalan manual.
-# Jangan menambah trigger push, pull_request, atau schedule.
+# Migrasi Prisma ke database production.
+# Push ke main yang menyentuh prisma/migrations/** atau prisma/schema.prisma
+# menjalankan workflow ini. workflow_dispatch tetap cadangan manual.
+# Jangan menambah trigger pull_request atau schedule.
+#
+# Saat push ke main, Workers Build (deploy kode) dan workflow ini jalan
+# paralel. Urutan keduanya tidak dijamin. Migrasi baru harus expand-first:
+# merge file migrasi lebih dulu, kode yang memakainya menyusul setelah
+# workflow ini sukses. Kode harus tetap jalan sebelum dan sesudah migrasi.
 #
 # Secret: environment GitHub `production` punya DIRECT_URL (connection string
 # langsung, bukan pooler). prisma/schema.prisma memakai url = env("DATABASE_URL")
 # dan directUrl = env("DIRECT_URL"). Perintah migrate menolak jalan kalau salah
 # satunya kosong. migrate deploy memakai directUrl. Keduanya diisi dari secret
-# yang sama, DIRECT_URL. Tidak ada nama secret lain.
+# yang sama, DIRECT_URL. Tidak ada nama secret lain. Jangan set -x dan jangan
+# echo connection string. Debug Prisma dimatikan karena log debug bisa memuat URL.
 #
 # Backup hanya schema. Jangan dump data: tabel yang disentuh migrasi bisa
 # berisi data sensitif (User.hashedPassword, User.plainPassword, dan sejenisnya).
 # Artefak schema-only pun jangan dicetak ke log.
 #
-# Jangan set -x dan jangan echo connection string. Debug Prisma dimatikan
-# karena log debug bisa memuat URL.
-#
+# Push memakai file workflow dan SQL di SHA yang di-push (github.sha).
 # workflow_dispatch memakai file workflow dari branch yang dipilih operator.
-# Job migrate hanya jalan bila ref adalah refs/heads/main, dan checkout di-pin
-# ke main supaya SQL yang di-deploy adalah isi main. Salinan workflow di branch
-# lain bisa menghapus syarat ini, jadi environment production di Settings juga
-# harus membatasi deployment branches ke main. Required reviewers tetap di Settings.
+# Kedua event menolak ref selain refs/heads/main. Checkout dispatch di-pin ke
+# main supaya SQL yang di-deploy adalah isi main. Input migrate-prod hanya
+# dicek pada dispatch. Salinan workflow di branch lain bisa menghapus syarat
+# ini, jadi environment production di Settings juga harus membatasi deployment
+# branches ke main. Paket GitHub ini tidak punya required reviewers; pengaman
+# ada di ref, input dispatch, dan batas branch environment.
+#
+# Jangan memakai prisma migrate reset, prisma db push, atau --accept-data-loss.
 
 name: Prisma migrate production
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "prisma/migrations/**"
+      - "prisma/schema.prisma"
   workflow_dispatch:
     inputs:
       confirm:
@@ -60,9 +76,23 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Cek konfirmasi
+      # Secret environment baru tersedia di job ini. Cek kosong lewat env,
+      # tanpa mencetak nilainya. ::error:: saja tidak menggagalkan step.
+      - name: Cek DIRECT_URL
         env:
-          CONFIRM: ${{ inputs.confirm }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::error::DIRECT_URL secret belum diatur di environment production"
+            exit 1
+          fi
+
+      - name: Cek konfirmasi
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
         run: |
           set -euo pipefail
           set +x
@@ -71,7 +101,15 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout
+      - name: Checkout SHA push
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Checkout main
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v4
         with:
           ref: main

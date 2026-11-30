@@ -87,17 +87,20 @@ jobs:
       # postinstall menjalankan prisma generate. Pada Prisma 6.19.2 generate
       # tidak membuka koneksi dan tidak membutuhkan DATABASE_URL/DIRECT_URL.
       # Secret production tidak dimasukkan ke langkah ini.
+      # --include=dev memaksa prisma (devDependency) terpasang walau NODE_ENV=production.
       - name: Install dependencies
         run: |
           set -euo pipefail
           set +x
           unset DEBUG
-          npm ci
+          npm ci --include=dev
 
       # Keluar non-zero karena migrasi pending tidak menggagalkan job.
-      # Error koneksi, migrasi gagal, dan riwayat yang menyimpang tetap gagal.
-      # Teks "have not yet been applied" / "have failed" mengikuti Prisma 6.19
-      # (kata have dipakai juga untuk satu migrasi).
+      # Error koneksi dan riwayat yang menyimpang tetap gagal.
+      # Prisma 6.19.2, bila migrasi gagal dan pending ada bersamaan, hanya menulis
+      # "not yet been applied" lalu exit 1. Langkah ini lalu lolos. Gerbang
+      # fail-closed untuk baris gagal ada di langkah psql sebelum backup.
+      # --no-install menolak mengunduh Prisma di luar node_modules.
       - name: Status migrasi sebelum deploy
         env:
           NO_COLOR: "1"
@@ -110,7 +113,7 @@ jobs:
           unset DEBUG
           status_file="$(mktemp)"
           set +e
-          npx prisma migrate status >"$status_file" 2>&1
+          npx --no-install prisma migrate status >"$status_file" 2>&1
           code=$?
           set -e
           cat "$status_file"
@@ -174,6 +177,45 @@ jobs:
               exit 1
               ;;
           esac
+          case "$("$psql" --version)" in
+            *" 17."*) ;;
+            *)
+              echo "psql yang terpasang bukan major 17."
+              exit 1
+              ;;
+          esac
+
+      # Prisma 6.19.2 hanya menulis "not yet been applied" bila migrasi gagal
+      # dan pending ada bersamaan, jadi langkah status di atas bisa lolos.
+      # Query ini read-only dan fail-closed sebelum backup serta deploy.
+      # to_regclass kosong berarti tabel belum ada; migrate status sudah
+      # menangani database yang belum dikelola Prisma, jadi langkah ini lanjut.
+      - name: Tolak migrasi gagal sebelum backup
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          PGCONNECT_TIMEOUT: "30"
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          psql=/usr/lib/postgresql/17/bin/psql
+          table_state="$("$psql" "$DIRECT_URL" --no-psqlrc -v ON_ERROR_STOP=1 -tA \
+            -c "SELECT CASE WHEN to_regclass('_prisma_migrations') IS NULL THEN 'missing' ELSE 'present' END")"
+          if [ "$table_state" = "missing" ]; then
+            echo "Tabel _prisma_migrations belum ada. Lanjut; prisma migrate status sudah memeriksa database yang belum dikelola Prisma."
+            exit 0
+          fi
+          if [ "$table_state" != "present" ]; then
+            echo "Cek _prisma_migrations tidak memberi hasil yang dikenali. Backup dan deploy tidak dijalankan."
+            exit 1
+          fi
+          failed="$("$psql" "$DIRECT_URL" --no-psqlrc -v ON_ERROR_STOP=1 -tA \
+            -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL")"
+          if [ -n "$failed" ]; then
+            echo "Ada migrasi gagal (finished_at kosong dan belum di-rollback). Backup dan deploy tidak dijalankan."
+            printf '%s\n' "$failed"
+            exit 1
+          fi
 
       - name: Backup schema sebelum deploy
         env:
@@ -225,7 +267,7 @@ jobs:
           set -euo pipefail
           set +x
           unset DEBUG
-          npx prisma migrate deploy
+          npx --no-install prisma migrate deploy
 
       - name: Verifikasi _prisma_migrations
         env:
@@ -258,7 +300,7 @@ jobs:
           unset DEBUG
           status_file="$(mktemp)"
           set +e
-          npx prisma migrate status >"$status_file" 2>&1
+          npx --no-install prisma migrate status >"$status_file" 2>&1
           code=$?
           set -e
           cat "$status_file"

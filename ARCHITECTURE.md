@@ -408,7 +408,9 @@ Cara pakai:
 
 `prisma/schema.prisma` mendeklarasikan `url = env("DATABASE_URL")` dan `directUrl = env("DIRECT_URL")`. Prisma CLI berhenti jika salah satu variabel itu kosong. Perintah migrate memakai `directUrl`. Workflow mengisi `DIRECT_URL` dan `DATABASE_URL` dari secret environment yang sama, yaitu `DIRECT_URL`. Tidak ada secret GitHub kedua.
 
-Sebelum deploy, workflow menyimpan `pg_dump --schema-only --no-owner --no-privileges`, lalu mengunggah file itu. Data baris tidak di-dump. Tabel yang disentuh migrasi dapat berisi data sensitif, termasuk `User.hashedPassword` dan `User.plainPassword`. Client yang dipasang adalah `postgresql-client` major 17, sama dengan engine Postgres proyek Supabase Stockpilot (dicek 30 Nov 2026). `pg_dump` menolak server yang major-nya lebih baru daripada client. Kalau dump gagal, deploy tidak dijalankan.
+Sebelum deploy, workflow memasang `postgresql-client` major 17, sama dengan engine Postgres proyek Supabase Stockpilot (dicek 30 Nov 2026). Lalu ada cek read-only `SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL` lewat `psql` 17. Kalau ada baris, job gagal sebelum backup dan deploy. Prisma 6.19.2, bila migrasi gagal dan pending ada bersamaan, hanya menulis `not yet been applied`, jadi `prisma migrate status` saja tidak menutup kasus itu. Kalau `to_regclass('_prisma_migrations')` kosong, tabel belum ada dan langkah itu lanjut. Setelah itu workflow menyimpan `pg_dump --schema-only --no-owner --no-privileges`, lalu mengunggah file itu. Data baris tidak di-dump. Tabel yang disentuh migrasi dapat berisi data sensitif, termasuk `User.hashedPassword` dan `User.plainPassword`. `pg_dump` menolak server yang major-nya lebih baru daripada client. Kalau dump gagal, deploy tidak dijalankan.
+
+`npm ci --include=dev` memasang Prisma walau `NODE_ENV=production`. Perintah migrate memakai `npx --no-install prisma`, jadi runner tidak mengunduh versi Prisma lain.
 
 Node di workflow adalah 20. Repo tidak punya `.nvmrc` dan `package.json` tidak punya field `engines`. `@types/node` bernilai `^20`, dan Next.js 16 membutuhkan Node 20.
 

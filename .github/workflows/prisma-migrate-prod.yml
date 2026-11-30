@@ -1,0 +1,317 @@
+# Migrasi Prisma ke database production. Hanya jalan manual.
+# Jangan menambah trigger push, pull_request, atau schedule.
+#
+# Secret: environment GitHub `production` punya DIRECT_URL (connection string
+# langsung, bukan pooler). prisma/schema.prisma memakai url = env("DATABASE_URL")
+# dan directUrl = env("DIRECT_URL"). Perintah migrate menolak jalan kalau salah
+# satunya kosong. migrate deploy memakai directUrl. Keduanya diisi dari secret
+# yang sama, DIRECT_URL. Tidak ada nama secret lain.
+#
+# Backup hanya schema. Jangan dump data: tabel yang disentuh migrasi bisa
+# berisi data sensitif (User.hashedPassword, User.plainPassword, dan sejenisnya).
+# Artefak schema-only pun jangan dicetak ke log.
+#
+# Jangan set -x dan jangan echo connection string. Debug Prisma dimatikan
+# karena log debug bisa memuat URL.
+#
+# workflow_dispatch memakai file workflow dari branch yang dipilih operator.
+# Job migrate hanya jalan bila ref adalah refs/heads/main, dan checkout di-pin
+# ke main supaya SQL yang di-deploy adalah isi main. Salinan workflow di branch
+# lain bisa menghapus syarat ini, jadi environment production di Settings juga
+# harus membatasi deployment branches ke main. Required reviewers tetap di Settings.
+
+name: Prisma migrate production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Ketik migrate-prod untuk menjalankan migrasi production"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prisma-migrate-prod
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Hanya branch main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tolak ref selain main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "Workflow ini hanya boleh dijalankan dari branch main. Ref lain ditolak sebelum environment production diminta."
+            exit 1
+          fi
+
+  migrate:
+    name: Migrate production
+    needs: guard
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Cek konfirmasi
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ "$CONFIRM" != "migrate-prod" ]; then
+            echo "Konfirmasi ditolak. Ketik persis migrate-prod pada input workflow."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      # Repo tidak punya .nvmrc dan package.json tidak punya engines.
+      # @types/node adalah ^20. Next.js 16 butuh Node 20.9+.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # postinstall menjalankan prisma generate. Pada Prisma 6.19.2 generate
+      # tidak membuka koneksi dan tidak membutuhkan DATABASE_URL/DIRECT_URL.
+      # Secret production tidak dimasukkan ke langkah ini.
+      # --include=dev memaksa prisma (devDependency) terpasang walau NODE_ENV=production.
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          npm ci --include=dev
+
+      # Keluar non-zero karena migrasi pending tidak menggagalkan job.
+      # Error koneksi dan riwayat yang menyimpang tetap gagal.
+      # Prisma 6.19.2, bila migrasi gagal dan pending ada bersamaan, hanya menulis
+      # "not yet been applied" lalu exit 1. Langkah ini lalu lolos. Gerbang
+      # fail-closed untuk baris gagal ada di langkah psql sebelum backup.
+      # --no-install menolak mengunduh Prisma di luar node_modules.
+      - name: Status migrasi sebelum deploy
+        env:
+          NO_COLOR: "1"
+          TERM: dumb
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          status_file="$(mktemp)"
+          set +e
+          npx --no-install prisma migrate status >"$status_file" 2>&1
+          code=$?
+          set -e
+          cat "$status_file"
+          if [ "$code" -eq 0 ]; then
+            rm -f "$status_file"
+            exit 0
+          fi
+          if grep -F -q "have failed" "$status_file" || grep -F -q "has failed" "$status_file"; then
+            echo "Ada migrasi gagal. Deploy tidak dijalankan."
+            rm -f "$status_file"
+            exit 1
+          fi
+          if grep -F -q "not managed by Prisma Migrate" "$status_file"; then
+            echo "Database tidak dikelola Prisma Migrate. Deploy tidak dijalankan."
+            rm -f "$status_file"
+            exit 1
+          fi
+          if grep -F -q "are different" "$status_file" || grep -F -q "are not found locally" "$status_file"; then
+            echo "Riwayat migrasi lokal dan database berbeda. Deploy tidak dijalankan."
+            rm -f "$status_file"
+            exit 1
+          fi
+          if grep -E -q "P1000|P1001|P1002|P1003|P1008|P1010|P1011|P1013|P1017|Can't reach database server|Environment variable not found|ECONNREFUSED|ETIMEDOUT" "$status_file"; then
+            echo "prisma migrate status gagal karena koneksi atau konfigurasi."
+            rm -f "$status_file"
+            exit 1
+          fi
+          if grep -F -q "not yet been applied" "$status_file"; then
+            echo "Ada migrasi pending. Ini tidak menggagalkan job."
+            rm -f "$status_file"
+            exit 0
+          fi
+          echo "prisma migrate status keluar dengan kode ${code} dan bukan status pending yang dikenali."
+          rm -f "$status_file"
+          exit 1
+
+      # Server production (proyek Supabase Stockpilot) engine Postgres 17,
+      # dicek 30 Nov 2026 dari metadata proyek. pg_dump menolak server yang
+      # major-nya lebih baru, jadi client dipasang major 17, bukan client
+      # bawaan image yang bisa lebih lama. Kalau dump gagal, deploy tidak jalan.
+      - name: Install postgresql-client 17
+        run: |
+          set -euo pipefail
+          set +x
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          pg_dump=/usr/lib/postgresql/17/bin/pg_dump
+          psql=/usr/lib/postgresql/17/bin/psql
+          "$pg_dump" --version
+          "$psql" --version
+          case "$("$pg_dump" --version)" in
+            *" 17."*) ;;
+            *)
+              echo "pg_dump yang terpasang bukan major 17."
+              exit 1
+              ;;
+          esac
+          case "$("$psql" --version)" in
+            *" 17."*) ;;
+            *)
+              echo "psql yang terpasang bukan major 17."
+              exit 1
+              ;;
+          esac
+
+      # Prisma 6.19.2 hanya menulis "not yet been applied" bila migrasi gagal
+      # dan pending ada bersamaan, jadi langkah status di atas bisa lolos.
+      # Query ini read-only dan fail-closed sebelum backup serta deploy.
+      # to_regclass kosong berarti tabel belum ada; migrate status sudah
+      # menangani database yang belum dikelola Prisma, jadi langkah ini lanjut.
+      - name: Tolak migrasi gagal sebelum backup
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          PGCONNECT_TIMEOUT: "30"
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          psql=/usr/lib/postgresql/17/bin/psql
+          table_state="$("$psql" "$DIRECT_URL" --no-psqlrc -v ON_ERROR_STOP=1 -tA \
+            -c "SELECT CASE WHEN to_regclass('_prisma_migrations') IS NULL THEN 'missing' ELSE 'present' END")"
+          if [ "$table_state" = "missing" ]; then
+            echo "Tabel _prisma_migrations belum ada. Lanjut; prisma migrate status sudah memeriksa database yang belum dikelola Prisma."
+            exit 0
+          fi
+          if [ "$table_state" != "present" ]; then
+            echo "Cek _prisma_migrations tidak memberi hasil yang dikenali. Backup dan deploy tidak dijalankan."
+            exit 1
+          fi
+          failed="$("$psql" "$DIRECT_URL" --no-psqlrc -v ON_ERROR_STOP=1 -tA \
+            -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL")"
+          if [ -n "$failed" ]; then
+            echo "Ada migrasi gagal (finished_at kosong dan belum di-rollback). Backup dan deploy tidak dijalankan."
+            printf '%s\n' "$failed"
+            exit 1
+          fi
+
+      - name: Backup schema sebelum deploy
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          PGCONNECT_TIMEOUT: "30"
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          mkdir -p backup
+          dump_file="backup/schema-only.sql"
+          /usr/lib/postgresql/17/bin/pg_dump \
+            --schema-only \
+            --no-owner \
+            --no-privileges \
+            --dbname="$DIRECT_URL" \
+            --file="$dump_file"
+          if [ ! -s "$dump_file" ]; then
+            echo "Dump schema kosong. Deploy tidak dijalankan."
+            exit 1
+          fi
+          if grep -E -q '^(COPY |INSERT INTO )' "$dump_file"; then
+            echo "Dump memuat data tabel. Deploy tidak dijalankan."
+            rm -f "$dump_file"
+            exit 1
+          fi
+          if grep -F -q "$DIRECT_URL" "$dump_file"; then
+            echo "Dump memuat connection string. File tidak diunggah."
+            rm -f "$dump_file"
+            exit 1
+          fi
+
+      # upload-artifact v4 memakai token runtime Actions, bukan permissions actions:write.
+      - name: Unggah artefak schema
+        uses: actions/upload-artifact@v4
+        with:
+          name: prisma-schema-only
+          path: backup/schema-only.sql
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Prisma migrate deploy
+        env:
+          NO_COLOR: "1"
+          TERM: dumb
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          npx --no-install prisma migrate deploy
+
+      - name: Verifikasi _prisma_migrations
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          PGCONNECT_TIMEOUT: "30"
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          psql=/usr/lib/postgresql/17/bin/psql
+          "$psql" "$DIRECT_URL" --no-psqlrc -v ON_ERROR_STOP=1 \
+            -c "SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations ORDER BY started_at DESC LIMIT 10"
+          failed="$("$psql" "$DIRECT_URL" --no-psqlrc -v ON_ERROR_STOP=1 -tA \
+            -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL")"
+          if [ -n "$failed" ]; then
+            echo "Ada migrasi yang gagal (finished_at kosong dan belum di-rollback):"
+            printf '%s\n' "$failed"
+            exit 1
+          fi
+
+      - name: Status migrasi sesudah deploy
+        env:
+          NO_COLOR: "1"
+          TERM: dumb
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          status_file="$(mktemp)"
+          set +e
+          npx --no-install prisma migrate status >"$status_file" 2>&1
+          code=$?
+          set -e
+          cat "$status_file"
+          if [ "$code" -ne 0 ] || ! grep -F -q "Database schema is up to date!" "$status_file"; then
+            echo "Status migrasi setelah deploy tidak bersih."
+            rm -f "$status_file"
+            exit 1
+          fi
+          if grep -F -q "not yet been applied" "$status_file" || grep -F -q "have failed" "$status_file" || grep -F -q "has failed" "$status_file"; then
+            echo "Masih ada migrasi gagal atau belum diterapkan."
+            rm -f "$status_file"
+            exit 1
+          fi
+          rm -f "$status_file"

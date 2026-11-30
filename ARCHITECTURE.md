@@ -264,7 +264,7 @@ File SQL baru ditaruh sebagai folder di `prisma/migrations/`. Jangan mengedit fo
 | `npm run build` | `prisma migrate deploy` hanya jika `VERCEL_ENV=production`, lalu `next build` |
 | field `prisma.seed` | `tsx prisma/seed.ts` |
 
-Script npm untuk membuat file migrasi (`prisma migrate dev`) tidak ada. `npm run cf:build` tidak menjalankan migrate. Seed akun terpisah yang bukan `prisma.seed`: `scripts/seed-finance.ts`, `scripts/seed-head-advertiser.ts`, `scripts/seed-warehouse-staff.ts`, `scripts/seed-preview.ts`.
+Script npm untuk membuat file migrasi (`prisma migrate dev`) tidak ada. `npm run cf:build` tidak menjalankan migrate. Seed akun terpisah yang bukan `prisma.seed`: `scripts/seed-finance.ts`, `scripts/seed-head-advertiser.ts`, `scripts/seed-warehouse-staff.ts`, `scripts/seed-preview.ts`. Cara menjalankan migrasi di database production ada di bagian 7, Migrasi production.
 
 ## 5. Auth
 
@@ -393,6 +393,28 @@ Blok `env.preview` masih ada di file itu. Per 30 Nov 2026 resource preview sudah
 - Production, setelah worker ada: `npx wrangler versions upload --env production`. Bring-up pertama yang tertulis di dokumen itu adalah `npx wrangler deploy --env production`.
 
 Perintah `wrangler rollback` dan `wrangler versions deploy` tidak muncul di repo (pencarian di markdown, json, dan TypeScript). Yang tertulis untuk unggah versi berikutnya adalah `wrangler versions upload`. Dokumen yang sama masih bilang cron kosong sampai cutover dan produksi tetap di Vercel. `wrangler.jsonc` sekarang sudah mengisi tiga cron production. Anggap `wrangler.jsonc` yang benar untuk jadwal.
+
+### Migrasi production
+
+File `.github/workflows/prisma-migrate-prod.yml` menjalankan `prisma migrate deploy` ke database production. Trigger-nya hanya `workflow_dispatch`. Push dan pull request tidak menjalankannya.
+
+Cara pakai:
+
+1. Di GitHub, buka Settings → Environments. Buat environment bernama `production`, aktifkan required reviewers, dan batasi deployment branches ke `main`. Reviewer dan batas branch diatur di Settings, bukan di file workflow. Tanpa batas branch itu, `workflow_dispatch` menjalankan file workflow dari branch yang dipilih, termasuk salinan yang menghapus syarat di file ini.
+2. Pada environment itu, isi secret `DIRECT_URL` dengan connection string Postgres langsung yang dipakai Prisma sebagai `directUrl`. Jangan menulis nilainya di Git, log, atau dokumen ini.
+3. Buka Actions → Prisma migrate production → Run workflow, pilih branch `main`, dan pada input konfirmasi ketik persis `migrate-prod`. Ref selain `refs/heads/main` menggagalkan job sebelum approval environment diminta. Checkout di-pin ke `main`.
+4. Setujui environment `production` saat GitHub meminta review. Tanpa persetujuan itu, job tidak mulai.
+5. Setelah job selesai, unduh artefak schema (retensi 7 hari) dan baca log verifikasi. Log menampilkan 10 baris terakhir `_prisma_migrations` dan `prisma migrate status`. Status itu harus menyatakan schema sudah mutakhir. Job gagal bila ada migrasi yang gagal atau belum diterapkan.
+
+`prisma/schema.prisma` mendeklarasikan `url = env("DATABASE_URL")` dan `directUrl = env("DIRECT_URL")`. Prisma CLI berhenti jika salah satu variabel itu kosong. Perintah migrate memakai `directUrl`. Workflow mengisi `DIRECT_URL` dan `DATABASE_URL` dari secret environment yang sama, yaitu `DIRECT_URL`. Tidak ada secret GitHub kedua.
+
+Sebelum deploy, workflow memasang `postgresql-client` major 17, sama dengan engine Postgres proyek Supabase Stockpilot (dicek 30 Nov 2026). Lalu ada cek read-only `SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL` lewat `psql` 17. Kalau ada baris, job gagal sebelum backup dan deploy. Prisma 6.19.2, bila migrasi gagal dan pending ada bersamaan, hanya menulis `not yet been applied`, jadi `prisma migrate status` saja tidak menutup kasus itu. Kalau `to_regclass('_prisma_migrations')` kosong, tabel belum ada dan langkah itu lanjut. Setelah itu workflow menyimpan `pg_dump --schema-only --no-owner --no-privileges`, lalu mengunggah file itu. Data baris tidak di-dump. Tabel yang disentuh migrasi dapat berisi data sensitif, termasuk `User.hashedPassword` dan `User.plainPassword`. `pg_dump` menolak server yang major-nya lebih baru daripada client. Kalau dump gagal, deploy tidak dijalankan.
+
+`npm ci --include=dev` memasang Prisma walau `NODE_ENV=production`. Perintah migrate memakai `npx --no-install prisma`, jadi runner tidak mengunduh versi Prisma lain.
+
+Node di workflow adalah 20. Repo tidak punya `.nvmrc` dan `package.json` tidak punya field `engines`. `@types/node` bernilai `^20`, dan Next.js 16 membutuhkan Node 20.
+
+Job migrate memakai environment `production`, syarat `github.ref == refs/heads/main`, `permissions` hanya `contents: read`, dan concurrency `prisma-migrate-prod` tanpa membatalkan run yang sedang berjalan.
 
 ## 8. Env dan secret
 

@@ -146,9 +146,8 @@ export function isBosbotSsoSessionStale(input: {
   const sessionSub = input.sessionSub?.trim() ?? "";
   if (ssoSub && sessionSub && ssoSub !== sessionSub) return true;
 
-  if (!input.ssoRole) return true;
+  if (!input.ssoRole || input.sessionRole !== input.ssoRole) return true;
   if (stokinRoleRequiresWarehouse(input.ssoRole) && !input.sessionWarehouseId) return true;
-  if (stokinRoleRequiresWarehouse(input.sessionRole) && !input.sessionWarehouseId) return true;
   return false;
 }
 

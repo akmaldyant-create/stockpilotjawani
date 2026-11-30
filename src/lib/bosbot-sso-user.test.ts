@@ -133,7 +133,7 @@ test("empty or unknown HQ role is rejected and does not fall back to STOCK_VIEWE
   assert.deepEqual(creates, []);
 });
 
-test("existing user keeps stored data when the HQ role or name differs", async () => {
+test("existing active user with a different HQ role updates only the role", async () => {
   const original = user({ role: "STOCK_VIEWER", name: "Rina Lama" });
   const { store, updates, creates, users } = makeStore([original]);
   const result = await resolveBosbotSsoUser(
@@ -141,14 +141,17 @@ test("existing user keeps stored data when the HQ role or name differs", async (
     store,
   );
 
-  assert.deepEqual(result, {
-    ...original,
-    allowedFeatures: ["inventory", "packing"],
-  });
-  assert.equal(users.get("staff@jawani.id")?.role, "STOCK_VIEWER");
-  assert.equal(users.get("staff@jawani.id")?.name, "Rina Lama");
-  assert.deepEqual(updates, []);
+  assert.ok(result && "id" in result);
+  assert.equal(result.role, "HEAD_ADVERTISER");
+  assert.equal(result.name, "Rina Lama");
+  assert.equal(result.warehouseId, "wh-kediri");
+  assert.deepEqual(result.allowedFeatures, ["inventory", "packing"]);
+  assert.equal(result.isActive, true);
+  assert.deepEqual(updates, [{ id: "u-1", role: "HEAD_ADVERTISER" }]);
   assert.deepEqual(creates, []);
+  assert.equal(users.get("staff@jawani.id")?.role, "HEAD_ADVERTISER");
+  assert.equal(users.get("staff@jawani.id")?.name, "Rina Lama");
+  assert.equal(users.get("staff@jawani.id")?.warehouseId, "wh-kediri");
 });
 
 test("WAREHOUSE_STAFF without a warehouse is rejected without a role write", async () => {
@@ -180,14 +183,18 @@ test("PACKER without a warehouse is rejected for existing and new users", async 
   assert.equal(existing.users.get("staff@jawani.id")?.role, "PACKER");
 
   const storedPacker = makeStore([
-    user({ role: "PACKER", warehouseId: null, allowedFeatures: [] }),
+    user({ role: "PACKER", warehouseId: null, name: "Rina Lama", allowedFeatures: ["packing"] }),
   ]);
   const storedResult = await resolveBosbotSsoUser(
-    payload({ app_roles: { stokin: "FINANCE" } }),
+    payload({ app_roles: { stokin: "FINANCE" }, name: "Nama Dari HQ" }),
     storedPacker.store,
   );
-  assert.deepEqual(storedResult, { status: "missing_warehouse" });
-  assert.deepEqual(storedPacker.updates, []);
+  assert.ok(storedResult && "id" in storedResult);
+  assert.equal(storedResult.role, "FINANCE");
+  assert.equal(storedResult.name, "Rina Lama");
+  assert.equal(storedResult.warehouseId, null);
+  assert.deepEqual(storedResult.allowedFeatures, ["packing"]);
+  assert.deepEqual(storedPacker.updates, [{ id: "u-1", role: "FINANCE" }]);
   assert.deepEqual(storedPacker.creates, []);
 
   const fresh = makeStore([]);
@@ -266,14 +273,20 @@ test("new user without a usable name falls back to the email local part", async 
   assert.equal(creates[0]?.isActive, true);
 });
 
-test("inactive user is rejected and is not created again", async () => {
-  const { store, updates, creates, users } = makeStore([user({ isActive: false, role: "FINANCE" })]);
-  const result = await resolveBosbotSsoUser(payload(), store);
+test("inactive user is rejected and is not created or reactivated", async () => {
+  const { store, updates, creates, users } = makeStore([
+    user({ isActive: false, role: "FINANCE" }),
+  ]);
+  const result = await resolveBosbotSsoUser(
+    payload({ app_roles: { stokin: "HEAD_ADVERTISER" } }),
+    store,
+  );
 
   assert.equal(result, null);
   assert.deepEqual(updates, []);
   assert.deepEqual(creates, []);
   assert.equal(users.get("staff@jawani.id")?.isActive, false);
+  assert.equal(users.get("staff@jawani.id")?.role, "FINANCE");
 });
 
 test("email lookup is trimmed and case-insensitive", async () => {
@@ -297,7 +310,7 @@ test("blank email does not create a user", async () => {
   assert.deepEqual(lookups, []);
 });
 
-test("unique email race re-reads the existing user and does not overwrite them", async () => {
+test("unique email race re-reads the existing user and syncs only the role", async () => {
   const raced = user({
     id: "u-race",
     email: "baru@jawani.id",
@@ -331,10 +344,10 @@ test("unique email race re-reads the existing user and does not overwrite them",
 
   assert.equal(lookups, 2);
   assert.equal(creates.length, 1);
-  assert.deepEqual(updates, []);
+  assert.deepEqual(updates, [{ id: "u-race", role: "FINANCE" }]);
   assert.ok(result && "id" in result);
   assert.equal(result.id, "u-race");
-  assert.equal(result.role, "STOCK_VIEWER");
+  assert.equal(result.role, "FINANCE");
   assert.equal(result.name, "Sudah Ada");
   assert.equal(result.warehouseId, "wh-bogor");
   assert.deepEqual(result.allowedFeatures, ["inventory"]);
@@ -342,7 +355,7 @@ test("unique email race re-reads the existing user and does not overwrite them",
 });
 
 test("unique email race follows the normal rules for inactive users and packers", async () => {
-  async function race(found: LocalStokinUser) {
+  async function race(found: LocalStokinUser, hqRole: StokinRole) {
     let lookups = 0;
     const updates: { id: string; role: StokinRole }[] = [];
     const store: BosbotSsoUserStore = {
@@ -359,23 +372,26 @@ test("unique email race follows the normal rules for inactive users and packers"
       },
     };
     const result = await resolveBosbotSsoUser(
-      payload({ email: found.email, app_roles: { stokin: "FINANCE" } }),
+      payload({ email: found.email, app_roles: { stokin: hqRole } }),
       store,
     );
     return { result, updates, lookups };
   }
 
-  const inactive = await race(user({ email: "nonaktif@jawani.id", isActive: false, role: "FINANCE" }));
+  const inactive = await race(
+    user({ email: "nonaktif@jawani.id", isActive: false, role: "FINANCE" }),
+    "HEAD_ADVERTISER",
+  );
   assert.equal(inactive.result, null);
   assert.deepEqual(inactive.updates, []);
   assert.equal(inactive.lookups, 2);
 
   const packer = await race(user({
     email: "packer@jawani.id",
-    role: "PACKER",
+    role: "FINANCE",
     warehouseId: null,
     allowedFeatures: [],
-  }));
+  }), "PACKER");
   assert.deepEqual(packer.result, { status: "missing_warehouse" });
   assert.deepEqual(packer.updates, []);
 });

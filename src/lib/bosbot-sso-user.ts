@@ -63,21 +63,24 @@ async function hashUnstoredPassword(): Promise<string> {
   return hash(secret, BCRYPT_ROUNDS);
 }
 
-function missingWarehouse(role: string, warehouseId: string | null): boolean {
-  return stokinRoleRequiresWarehouse(role) && !warehouseId;
-}
-
-function settleExisting(
+async function settleExisting(
   existing: LocalStokinUser,
   role: StokinRole,
-): LocalStokinUser | BosbotSsoRoleRejection | null {
+  store: BosbotSsoUserStore,
+): Promise<LocalStokinUser | BosbotSsoRoleRejection | null> {
   if (!existing.isActive) return null;
-  const incomingNeedsWarehouse = missingWarehouse(role, existing.warehouseId);
-  const storedNeedsWarehouse = missingWarehouse(existing.role, existing.warehouseId);
-  if (incomingNeedsWarehouse || storedNeedsWarehouse) {
+  if (stokinRoleRequiresWarehouse(role) && !existing.warehouseId) {
     return { status: BOSBOT_SSO_MISSING_WAREHOUSE };
   }
-  return existing;
+  if (existing.role === role) return existing;
+
+  const updated = await store.updateRole(existing.id, role);
+  return {
+    ...updated,
+    name: existing.name,
+    warehouseId: existing.warehouseId,
+    allowedFeatures: existing.allowedFeatures,
+  };
 }
 
 export async function resolveBosbotSsoUser(
@@ -91,7 +94,7 @@ export async function resolveBosbotSsoUser(
   if (!role) return { status: BOSBOT_SSO_INVALID_ROLE };
 
   const existing = await store.findByEmail(email);
-  if (existing) return settleExisting(existing, role);
+  if (existing) return settleExisting(existing, role, store);
 
   if (stokinRoleRequiresWarehouse(role)) {
     return { status: BOSBOT_SSO_MISSING_WAREHOUSE };
@@ -113,6 +116,6 @@ export async function resolveBosbotSsoUser(
     if (!isEmailUniqueConflict(error)) throw error;
     const raced = await store.findByEmail(email);
     if (!raced) throw error;
-    return settleExisting(raced, role);
+    return settleExisting(raced, role, store);
   }
 }

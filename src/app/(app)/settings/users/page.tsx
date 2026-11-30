@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sheet";
 import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
+import { defaultPageFeatures, FEATURES } from "@/lib/features";
 import {
   ALL_USER_ROLES,
   NEW_USER_ROLE,
@@ -99,7 +99,7 @@ export default function UsersPage() {
     setEditing(null);
     setName(""); setEmail(""); setPassword("");
     setRole(NEW_USER_ROLE); setWarehouseId("");
-    setFeatures(new Set(ROLE_DEFAULT_FEATURES.WAREHOUSE_STAFF));
+    setFeatures(new Set(defaultPageFeatures(NEW_USER_ROLE)));
     setIsActive(true);
     setOpen(true);
   }
@@ -107,14 +107,14 @@ export default function UsersPage() {
     setEditing(u);
     setName(u.name); setEmail(u.email); setPassword("");
     setRole(u.role); setWarehouseId(u.warehouseId ?? "");
-    setFeatures(new Set(u.allowedFeatures.length > 0 ? u.allowedFeatures : ROLE_DEFAULT_FEATURES[u.role]));
+    setFeatures(new Set(u.allowedFeatures.length > 0 ? u.allowedFeatures : defaultPageFeatures(u.role)));
     setIsActive(u.isActive);
     setOpen(true);
   }
   function changeRole(r: Role) {
     setRole(r);
     if (!isWarehouseScopedRole(r)) setWarehouseId("");
-    setFeatures(new Set(ROLE_DEFAULT_FEATURES[r])); // prefill default role saat ganti role
+    setFeatures(new Set(defaultPageFeatures(r))); // prefill halaman page.* saat ganti peran
   }
   function toggleFeature(k: string) {
     setFeatures((prev) => {
@@ -375,7 +375,7 @@ export default function UsersPage() {
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">Fitur yang bisa diakses</Label>
                   <button type="button" className="text-[11px] text-primary hover:underline"
-                    onClick={() => setFeatures(new Set(ROLE_DEFAULT_FEATURES[role]))}>
+                    onClick={() => setFeatures(new Set(defaultPageFeatures(role)))}>
                     Reset ke default role
                   </button>
                 </div>

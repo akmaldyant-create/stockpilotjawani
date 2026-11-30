@@ -96,7 +96,7 @@ export async function handlePoAttachmentRequest(input: {
 }): Promise<NextResponse> {
   if (!input.access) return json({ error: "Unauthorized" }, 401);
 
-  const features = effectiveFeatures(input.access.role, input.access.allowedFeatures);
+  const features = effectiveFeatures(input.access, input.access.allowedFeatures);
   if (!canAccessPath(features, "/api/purchase-orders", "GET")) {
     return json({ error: "Forbidden" }, 403);
   }

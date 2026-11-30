@@ -171,3 +171,49 @@ test("8 peran lama identik: predikat, gate, gudang, dan override fitur", () => {
   assert.equal(diffs.length, 0, diffs.slice(0, 12).join("\n"));
   assert.ok(compared > 1000);
 });
+
+test("default halaman peran lama mengikuti page.*, override tetap menang", () => {
+  const ops: PermissionSubject = {
+    roleKey: "OPS_ADMIN",
+    permissions: [
+      ...LEGACY_ROLE_PERMISSIONS.OPS_ADMIN.filter((permission) => permission !== "page.dashboard"),
+      "page.approval",
+    ],
+    warehouseScoped: false,
+    warehouseId: null,
+    roleActive: true,
+  };
+  const changed = effectiveFeaturesNow(ops, []);
+  assert.equal(changed.includes("dashboard"), false);
+  assert.equal(changed.includes("approval"), true);
+  assert.equal(changed.includes("inventory"), true);
+  assert.deepEqual(effectiveFeaturesNow(ops, ["inventory"]), ["inventory"]);
+
+  const viewer: PermissionSubject = {
+    roleKey: "STOCK_VIEWER",
+    permissions: ["page.inventory", "page.dashboard"],
+    warehouseScoped: false,
+    warehouseId: null,
+    roleActive: true,
+  };
+  assert.deepEqual(effectiveFeaturesNow(viewer, ["products", "pembelian"]), ["inventory", "dashboard"]);
+
+  const owner: PermissionSubject = {
+    roleKey: "OWNER",
+    permissions: ["page.inventory"],
+    warehouseScoped: false,
+    warehouseId: null,
+    roleActive: true,
+  };
+  assert.deepEqual(effectiveFeaturesNow(owner, ["inventory"]), effectiveFeaturesNow("OWNER", []));
+  assert.equal(effectiveFeaturesNow(owner, ["inventory"]).includes("dashboard"), true);
+
+  const custom: PermissionSubject = {
+    roleKey: "CS",
+    permissions: ["page.dashboard", "page.inventory", "catalog.view"],
+    warehouseScoped: false,
+    warehouseId: null,
+    roleActive: true,
+  };
+  assert.deepEqual(effectiveFeaturesNow(custom, ["products"]), ["dashboard", "inventory"]);
+});

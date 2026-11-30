@@ -96,13 +96,9 @@ export async function resolveBosbotSsoUser(
   const existing = await store.findByEmail(email);
   if (existing) return settleExisting(existing, role, store);
 
-  if (stokinRoleRequiresWarehouse(role)) {
-    return { status: BOSBOT_SSO_MISSING_WAREHOUSE };
-  }
-
   const hashedPassword = await hashUnstoredPassword();
   try {
-    return await store.create({
+    const created = await store.create({
       email,
       name: nameFromClaim(payload, email),
       role,
@@ -112,6 +108,10 @@ export async function resolveBosbotSsoUser(
       isActive: true,
       warehouseId: null,
     });
+    if (stokinRoleRequiresWarehouse(role)) {
+      return { status: BOSBOT_SSO_MISSING_WAREHOUSE };
+    }
+    return created;
   } catch (error) {
     if (!isEmailUniqueConflict(error)) throw error;
     const raced = await store.findByEmail(email);

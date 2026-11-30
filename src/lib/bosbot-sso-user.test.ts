@@ -199,19 +199,31 @@ test("PACKER without a warehouse is rejected for existing and new users", async 
 
   const fresh = makeStore([]);
   const freshResult = await resolveBosbotSsoUser(
-    payload({ email: "packer.baru@jawani.id", app_roles: { stokin: "PACKER" } }),
+    payload({ email: "packer.baru@jawani.id", name: "Packer Baru", app_roles: { stokin: "PACKER" } }),
     fresh.store,
   );
   assert.deepEqual(freshResult, { status: "missing_warehouse" });
-  assert.deepEqual(fresh.creates, []);
+  assert.equal(fresh.creates.length, 1);
+  assert.equal(fresh.creates[0]?.role, "PACKER");
+  assert.equal(fresh.creates[0]?.warehouseId, null);
+  assert.equal(fresh.creates[0]?.isActive, true);
+  assert.deepEqual(fresh.creates[0]?.allowedFeatures, []);
+  assert.equal(fresh.creates[0]?.createdById, null);
+  assert.equal(fresh.creates[0]?.name, "Packer Baru");
 
   const staff = makeStore([]);
   const staffResult = await resolveBosbotSsoUser(
-    payload({ email: "gudang.baru@jawani.id", app_roles: { stokin: "WAREHOUSE_STAFF" } }),
+    payload({ email: "gudang.baru@jawani.id", name: "Staff Gudang", app_roles: { stokin: "WAREHOUSE_STAFF" } }),
     staff.store,
   );
   assert.deepEqual(staffResult, { status: "missing_warehouse" });
-  assert.deepEqual(staff.creates, []);
+  assert.equal(staff.creates.length, 1);
+  assert.equal(staff.creates[0]?.role, "WAREHOUSE_STAFF");
+  assert.equal(staff.creates[0]?.warehouseId, null);
+  assert.equal(staff.creates[0]?.isActive, true);
+  assert.deepEqual(staff.creates[0]?.allowedFeatures, []);
+  assert.equal(staff.creates[0]?.createdById, null);
+  assert.equal(staff.creates[0]?.name, "Staff Gudang");
 });
 
 test("PACKER with a warehouse still logs in and is not rewritten", async () => {

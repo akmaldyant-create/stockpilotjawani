@@ -278,10 +278,10 @@ Alur:
 
 1. `src/proxy.ts`, bila `BOSBOT_SSO_SECRET` terisi dan host Bosbot, membaca cookie dan `verifyBosbotSsoToken(..., "stokin")`. Token hilang/tidak valid: halaman diarahkan ke login HQ, API mendapat 401. Payload tanpa akses Stokin: 403 atau redirect `/login?error=forbidden`.
 2. `src/app/(auth)/login/page.tsx` memanggil `GET` `src/app/api/auth/bosbot-sso/route.ts`. Kalau status `ok`, `signIn("bosbot-sso")`. Di host Bosbot tanpa cookie, halaman mengarahkan ke HQ. Kalau SSO tidak diaktifkan (secret kosong), halaman menampilkan form password.
-3. Provider `bosbot-sso` di `src/lib/auth.ts` memverifikasi cookie yang sama, lalu `resolveBosbotSsoUser` di `src/lib/bosbot-sso-user.ts`. User harus sudah ada dan `isActive`. Role Stokin diambil dari `app_roles`. Role `WAREHOUSE_STAFF` tanpa `warehouseId` ditolak (`missing_warehouse`). Role lokal yang berbeda diperbarui.
+3. Provider `bosbot-sso` di `src/lib/auth.ts` memverifikasi cookie yang sama, lalu `resolveBosbotSsoUser` di `src/lib/bosbot-sso-user.ts`. Peran Stokin hanya dari `app_roles.stokin` dan harus persis nilai enum `UserRole`. Kosong atau tidak dikenal ditolak (`invalid_role`). User yang sudah ada dan `isActive=false` ditolak, tanpa diaktifkan lagi. `WAREHOUSE_STAFF` dan `PACKER` tanpa `warehouseId` ditolak (`missing_warehouse`), baik akun baru maupun lama. Email yang belum ada dibuat sebagai user aktif (`allowedFeatures` kosong, `createdById` null, `warehouseId` null karena klaim tidak membawa gudang). `hashedPassword` adalah bcrypt dari rahasia acak yang tidak disimpan. Bentrok email unik (`P2002`) membaca ulang user lalu memakai aturan akun yang sudah ada. Akun yang sudah ada tidak diubah saat login, termasuk role.
 4. `DELETE` `src/app/api/auth/bosbot-sso/route.ts` menghapus cookie SSO.
 
-SSO tidak membuat user baru. Akun harus sudah ada di tabel `User`.
+SSO membuat user lokal hanya bila email belum ada. Akun yang sudah ada tidak ditulis ulang. Sesi tidak dianggap basi hanya karena peran di database berbeda dari peran HQ, supaya login tidak berputar. Peran HQ yang kosong, serta `WAREHOUSE_STAFF` atau `PACKER` tanpa gudang, tetap membuat sesi basi.
 
 ### Login password
 

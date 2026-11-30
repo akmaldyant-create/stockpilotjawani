@@ -34,6 +34,21 @@ const prismaSsoUserStore: BosbotSsoUserStore = {
       select: ssoUserSelect,
     });
   },
+  async create(input) {
+    return prisma.user.create({
+      data: {
+        email: input.email,
+        name: input.name,
+        role: input.role,
+        hashedPassword: input.hashedPassword,
+        allowedFeatures: input.allowedFeatures,
+        createdById: input.createdById,
+        isActive: input.isActive,
+        warehouseId: input.warehouseId,
+      },
+      select: ssoUserSelect,
+    });
+  },
 };
 
 export const authOptions: NextAuthOptions = {

@@ -400,9 +400,9 @@ File `.github/workflows/prisma-migrate-prod.yml` menjalankan `prisma migrate dep
 
 Cara pakai:
 
-1. Di GitHub, buka Settings → Environments. Buat environment bernama `production` dan aktifkan required reviewers. Reviewer diatur di Settings, bukan di file workflow.
+1. Di GitHub, buka Settings → Environments. Buat environment bernama `production`, aktifkan required reviewers, dan batasi deployment branches ke `main`. Reviewer dan batas branch diatur di Settings, bukan di file workflow. Tanpa batas branch itu, `workflow_dispatch` menjalankan file workflow dari branch yang dipilih, termasuk salinan yang menghapus syarat di file ini.
 2. Pada environment itu, isi secret `DIRECT_URL` dengan connection string Postgres langsung yang dipakai Prisma sebagai `directUrl`. Jangan menulis nilainya di Git, log, atau dokumen ini.
-3. Buka Actions → Prisma migrate production → Run workflow. Pada input konfirmasi, ketik persis `migrate-prod`.
+3. Buka Actions → Prisma migrate production → Run workflow, pilih branch `main`, dan pada input konfirmasi ketik persis `migrate-prod`. Ref selain `refs/heads/main` menggagalkan job sebelum approval environment diminta. Checkout di-pin ke `main`.
 4. Setujui environment `production` saat GitHub meminta review. Tanpa persetujuan itu, job tidak mulai.
 5. Setelah job selesai, unduh artefak schema (retensi 7 hari) dan baca log verifikasi. Log menampilkan 10 baris terakhir `_prisma_migrations` dan `prisma migrate status`. Status itu harus menyatakan schema sudah mutakhir. Job gagal bila ada migrasi yang gagal atau belum diterapkan.
 
@@ -412,7 +412,7 @@ Sebelum deploy, workflow menyimpan `pg_dump --schema-only --no-owner --no-privil
 
 Node di workflow adalah 20. Repo tidak punya `.nvmrc` dan `package.json` tidak punya field `engines`. `@types/node` bernilai `^20`, dan Next.js 16 membutuhkan Node 20.
 
-Job memakai environment `production`, `permissions` hanya `contents: read`, dan concurrency `prisma-migrate-prod` tanpa membatalkan run yang sedang berjalan.
+Job migrate memakai environment `production`, syarat `github.ref == refs/heads/main`, `permissions` hanya `contents: read`, dan concurrency `prisma-migrate-prod` tanpa membatalkan run yang sedang berjalan.
 
 ## 8. Env dan secret
 

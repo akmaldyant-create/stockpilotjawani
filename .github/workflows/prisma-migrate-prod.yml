@@ -13,6 +13,12 @@
 #
 # Jangan set -x dan jangan echo connection string. Debug Prisma dimatikan
 # karena log debug bisa memuat URL.
+#
+# workflow_dispatch memakai file workflow dari branch yang dipilih operator.
+# Job migrate hanya jalan bila ref adalah refs/heads/main, dan checkout di-pin
+# ke main supaya SQL yang di-deploy adalah isi main. Salinan workflow di branch
+# lain bisa menghapus syarat ini, jadi environment production di Settings juga
+# harus membatasi deployment branches ke main. Required reviewers tetap di Settings.
 
 name: Prisma migrate production
 
@@ -32,8 +38,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  guard:
+    name: Hanya branch main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tolak ref selain main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "Workflow ini hanya boleh dijalankan dari branch main. Ref lain ditolak sebelum environment production diminta."
+            exit 1
+          fi
+
   migrate:
     name: Migrate production
+    needs: guard
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -51,6 +74,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
 
       # Repo tidak punya .nvmrc dan package.json tidak punya engines.

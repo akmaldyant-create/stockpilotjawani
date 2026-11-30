@@ -25,6 +25,7 @@ import {
   userFeatureMode,
   type AppUserRole,
 } from "@/lib/roles";
+import { userFormSaveFields } from "@/lib/user-admin-patch";
 
 type Role = AppUserRole;
 
@@ -178,15 +179,19 @@ export default function UsersPage() {
 
     setSaving(true);
     try {
-      const storedKey = editing?.roleKey?.trim() || editing?.role;
+      const fields = userFormSaveFields({
+        editing: editing ? { role: editing.role, roleKey: editing.roleKey } : null,
+        role,
+        features: Array.from(features),
+      });
       const payload: Record<string, unknown> = {
         name: name.trim(),
         email: email.trim(),
         warehouseId: warehouseId || null,
-        allowedFeatures: userFeatureMode(storedKey || role) === "editable" ? Array.from(features) : [],
+        allowedFeatures: fields.allowedFeatures,
         isActive,
       };
-      if (!editing || !storedKey || storedKey === role) payload.role = role;
+      if (fields.role) payload.role = fields.role;
       if (password) payload.password = password;
 
       const res = editing

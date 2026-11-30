@@ -23,6 +23,26 @@ export type UserUpdateFields = {
   isActive?: boolean;
 };
 
+/**
+ * Field peran pada simpan form user.
+ * `role` ikut terkirim untuk user baru dan saat dropdown berbeda dari kolom enum.
+ * `role` tidak dikirim hanya saat user custom dan dropdown masih menampilkan bayangan enum.
+ * `allowedFeatures` dihitung dari peran yang akan tersimpan.
+ */
+export function userFormSaveFields(input: {
+  editing: { role: string; roleKey?: string | null } | null;
+  role: string;
+  features: readonly string[];
+}): { role?: string; allowedFeatures: string[] } {
+  const editing = input.editing;
+  const storedKey = editing?.roleKey?.trim() ?? "";
+  const customShadow = Boolean(editing && storedKey && storedKey !== editing.role && input.role === editing.role);
+  const sendRole = !customShadow && (!editing || input.role !== editing.role);
+  const savedRole = sendRole ? input.role : (editing?.roleKey?.trim() || editing?.role || input.role);
+  const allowedFeatures = userFeatureMode(savedRole) === "editable" ? [...input.features] : [];
+  return sendRole ? { role: input.role, allowedFeatures } : { allowedFeatures };
+}
+
 /** Peran efektif tersimpan: roleKey kalau terisi, selain itu kolom enum. */
 export function storedRoleKey(user: { role: string; roleKey?: string | null }): string {
   const key = user.roleKey?.trim();

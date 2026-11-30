@@ -114,7 +114,7 @@ export default function ProductsPage() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <SearchInput
           containerClassName="flex-1 min-w-[140px] max-w-sm"
           aria-label="Cari SKU atau nama produk"
@@ -124,7 +124,7 @@ export default function ProductsPage() {
           onClear={() => setSearch("")}
         />
         <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
-          <SelectTrigger className="w-[150px] h-8 text-[12px]">
+          <SelectTrigger size="sm" aria-label="Kategori" className="w-[150px] text-[12.5px]">
             <SelectValue placeholder="Kategori" />
           </SelectTrigger>
           <SelectContent>

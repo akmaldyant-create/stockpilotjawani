@@ -121,6 +121,10 @@ export function readStokinAppRole(payload: Pick<BosbotSsoPayload, "app_roles">):
   return role as StokinRole;
 }
 
+export function stokinRoleRequiresWarehouse(role: string | null | undefined): boolean {
+  return role === "WAREHOUSE_STAFF" || role === "PACKER";
+}
+
 export function isBosbotSsoSessionStale(input: {
   ssoEmail: string | null;
   ssoSub: string | null;
@@ -143,7 +147,7 @@ export function isBosbotSsoSessionStale(input: {
   if (ssoSub && sessionSub && ssoSub !== sessionSub) return true;
 
   if (!input.ssoRole || input.sessionRole !== input.ssoRole) return true;
-  if (input.ssoRole === "WAREHOUSE_STAFF" && !input.sessionWarehouseId) return true;
+  if (stokinRoleRequiresWarehouse(input.ssoRole) && !input.sessionWarehouseId) return true;
   return false;
 }
 

@@ -278,10 +278,10 @@ Alur:
 
 1. `src/proxy.ts`, bila `BOSBOT_SSO_SECRET` terisi dan host Bosbot, membaca cookie dan `verifyBosbotSsoToken(..., "stokin")`. Token hilang/tidak valid: halaman diarahkan ke login HQ, API mendapat 401. Payload tanpa akses Stokin: 403 atau redirect `/login?error=forbidden`.
 2. `src/app/(auth)/login/page.tsx` memanggil `GET` `src/app/api/auth/bosbot-sso/route.ts`. Kalau status `ok`, `signIn("bosbot-sso")`. Di host Bosbot tanpa cookie, halaman mengarahkan ke HQ. Kalau SSO tidak diaktifkan (secret kosong), halaman menampilkan form password.
-3. Provider `bosbot-sso` di `src/lib/auth.ts` memverifikasi cookie yang sama, lalu `resolveBosbotSsoUser` di `src/lib/bosbot-sso-user.ts`. User harus sudah ada dan `isActive`. Role Stokin diambil dari `app_roles`. Role `WAREHOUSE_STAFF` tanpa `warehouseId` ditolak (`missing_warehouse`). Role lokal yang berbeda diperbarui.
+3. Provider `bosbot-sso` di `src/lib/auth.ts` memverifikasi cookie yang sama, lalu `resolveBosbotSsoUser` di `src/lib/bosbot-sso-user.ts`. Peran Stokin hanya dari `app_roles.stokin` dan harus persis nilai enum `UserRole`. Kosong atau tidak dikenal ditolak (`invalid_role`). User yang sudah ada dan `isActive=false` ditolak, tanpa diaktifkan lagi dan tanpa menulis role. `WAREHOUSE_STAFF` dan `PACKER` yang sudah ada tanpa `warehouseId` ditolak (`missing_warehouse`) sebelum peran ditulis, berdasarkan peran HQ dan gudang akun yang ada. User lama yang aktif dan perannya berbeda dari HQ hanya memperbarui kolom `role`; nama, gudang, fitur, dan status tidak diubah. Email yang belum ada selalu dibuat sebagai user aktif (`allowedFeatures` kosong, `createdById` null, `warehouseId` null karena klaim tidak membawa gudang). User baru `WAREHOUSE_STAFF` atau `PACKER` tetap dibuat tanpa gudang, lalu login ditolak `missing_warehouse` sampai Owner mengisi gudang. `hashedPassword` adalah bcrypt dari rahasia acak yang tidak disimpan. Bentrok email unik (`P2002`) membaca ulang user lalu memakai aturan akun yang sudah ada.
 4. `DELETE` `src/app/api/auth/bosbot-sso/route.ts` menghapus cookie SSO.
 
-SSO tidak membuat user baru. Akun harus sudah ada di tabel `User`.
+SSO membuat user lokal hanya bila email belum ada. Untuk akun yang sudah ada dan aktif, hanya kolom `role` yang diselaraskan dengan HQ. Sesi dianggap basi bila peran sesi berbeda dari peran HQ, peran HQ kosong, atau `WAREHOUSE_STAFF` / `PACKER` tanpa gudang.
 
 ### Login password
 

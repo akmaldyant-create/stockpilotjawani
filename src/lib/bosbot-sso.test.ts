@@ -149,7 +149,7 @@ test("readStokinAppRole only accepts a StockPilot role and does not fall back", 
   assert.equal(readStokinAppRole({}), null);
 });
 
-test("proxy treats email, sub, or role changes as a stale session", () => {
+test("proxy treats email, sub, role changes, a missing role, or a warehouse role without a warehouse as stale", () => {
   const current = {
     ssoEmail: "budi@jawani.id",
     ssoSub: "hq-1",
@@ -177,6 +177,24 @@ test("proxy treats email, sub, or role changes as a stale session", () => {
     ...current,
     ssoRole: "WAREHOUSE_STAFF",
     sessionRole: "WAREHOUSE_STAFF",
+    sessionWarehouseId: "wh-kediri",
+  }), false);
+  assert.equal(isBosbotSsoSessionStale({
+    ...current,
+    ssoRole: "PACKER",
+    sessionRole: "PACKER",
+    sessionWarehouseId: null,
+  }), true);
+  assert.equal(isBosbotSsoSessionStale({
+    ...current,
+    ssoRole: "FINANCE",
+    sessionRole: "PACKER",
+    sessionWarehouseId: null,
+  }), true);
+  assert.equal(isBosbotSsoSessionStale({
+    ...current,
+    ssoRole: "PACKER",
+    sessionRole: "PACKER",
     sessionWarehouseId: "wh-kediri",
   }), false);
   assert.equal(isBosbotSsoSessionStale({

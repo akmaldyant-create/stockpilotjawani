@@ -74,6 +74,8 @@ INSERT INTO "RoleDefinition" (
   ('STOCK_VIEWER', 'Viewer Stok (lama)', '', true, true, true, true, false);
 
 -- Seed izin. Peran lama mengikuti predikat yang ada di kode. Peran baru mengikuti daftar yang disetujui.
+-- stock.mutate = POST /api/stock-mutations (isOpsOrAbove). opname.correct = koreksi SO satu kali (isOpsOrAbove).
+-- Keduanya hanya OWNER dan OPS_ADMIN. Kolom permission tidak punya CHECK.
 INSERT INTO "RolePermission" ("roleKey", "permission") VALUES
   ('OWNER', 'page.dashboard'),
   ('OWNER', 'page.packing-scan'),
@@ -105,7 +107,9 @@ INSERT INTO "RolePermission" ("roleKey", "permission") VALUES
   ('OWNER', 'transfer.manage'),
   ('OWNER', 'transfer.delete'),
   ('OWNER', 'opname.manage'),
+  ('OWNER', 'opname.correct'),
   ('OWNER', 'stock.adjust'),
+  ('OWNER', 'stock.mutate'),
   ('OWNER', 'mengantar.input'),
   ('OWNER', 'master.manage'),
   ('OWNER', 'catalog.view'),
@@ -170,7 +174,9 @@ INSERT INTO "RolePermission" ("roleKey", "permission") VALUES
   ('OPS_ADMIN', 'packing.scan'),
   ('OPS_ADMIN', 'transfer.manage'),
   ('OPS_ADMIN', 'opname.manage'),
+  ('OPS_ADMIN', 'opname.correct'),
   ('OPS_ADMIN', 'stock.adjust'),
+  ('OPS_ADMIN', 'stock.mutate'),
   ('OPS_ADMIN', 'mengantar.input'),
   ('OPS_ADMIN', 'master.manage'),
   ('OPS_ADMIN', 'catalog.view'),

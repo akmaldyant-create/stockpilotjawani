@@ -76,7 +76,7 @@ export default function PanduanPage() {
   }
 
   return (
-    <div className="flex gap-6 h-full">
+    <div className="flex flex-col gap-6 md:h-full md:flex-row">
       {/* Sidebar navigation */}
       <div className="w-64 shrink-0 hidden md:block">
         <h2 className="text-lg font-bold mb-4">Panduan</h2>
@@ -148,7 +148,7 @@ export default function PanduanPage() {
                         <li>• <strong>Upload data barang keluar</strong> — Quick Upload &gt; tab Barang Keluar &gt; upload data mengantar</li>
                         <li>• <strong>Buat PO baru</strong> — Pembelian &gt; tab Perlu Beli &gt; centang produk &gt; klik Beli &gt; isi supplier, gudang, no pesanan, harga beli</li>
                         <li>• <strong>Mapping produk baru</strong> — Mapping &gt; tab Scalev/Mengantar &gt; hubungkan nama produk ke SKU</li>
-                        <li>• <strong>Monitoring dashboard</strong> — Cek produk slow moving, stok habis, follow up PO belum bayar ke Finance</li>
+                        <li>• <strong>Monitoring dashboard</strong> — Cek produk Perlu beli dan Lambat laku, follow up PO belum bayar ke Finance</li>
                       </ul>
                     </div>
                     <div className="bg-warning-muted rounded-lg p-3 border border-warning-border">
@@ -270,38 +270,48 @@ export default function PanduanPage() {
         {/* ===== DASHBOARD ===== */}
         {active === "dashboard" && (
           <div className="space-y-4">
-            <p className="text-sm">Dashboard menampilkan ringkasan inventory dan status produk. Hover di header kolom untuk penjelasan.</p>
+            <p className="text-sm">Dashboard menampilkan lima status stok. Satu produk hanya punya satu status. Label di bawah sama dengan yang tampil di layar.</p>
 
             <Card className="border-border/60"><CardContent className="py-4">
-              <h3 className="font-semibold mb-3">Istilah Penting</h3>
-              <Term label="WMA">Weighted Moving Average — rata-rata penjualan per hari. 7 hari terakhir diberi bobot lebih besar.</Term>
-              <Term label="ROP">Reorder Point — titik stok minimum. Jika stok di bawah ROP, sistem sarankan untuk beli.</Term>
-              <Term label="DOI">Days of Inventory — stok cukup untuk berapa hari. Merah jika ≤3 hari, kuning jika &gt;20 hari (overstocked).</Term>
-              <Term label="Order Qty">Jumlah yang disarankan untuk dibeli. Rumus: WMA &times; Target Days - Stok - PO Aktif.</Term>
-              <Term label="PO Aktif">Jumlah unit yang sudah dipesan tapi belum diterima di gudang.</Term>
-            </CardContent></Card>
-
-            <Card className="border-border/60"><CardContent className="py-4">
-              <h3 className="font-semibold mb-3">Status Produk</h3>
+              <h3 className="font-semibold mb-3">Status stok</h3>
               <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger-solid text-white">Habis</span> Stok 0, ada data penjualan. Perlu beli segera.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-danger-muted text-danger">Reorder</span> Order Qty &gt; 0. Stok tidak cukup untuk target days.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-warning-muted text-warning">Slow Moving</span> Demand turun (falling) + DOI &gt; 20 hari. Jangan beli, awasi.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-muted text-orange">Overstock</span> DOI &gt; 30 hari. Stok terlalu banyak dibanding demand.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-success-muted text-success">Aman</span> Stok cukup, tidak perlu aksi.</div>
-                <div className="flex items-center gap-2"><span className="px-2 py-0.5 rounded text-xs font-medium bg-neutral-muted text-muted-foreground">No Data</span> Belum ada data penjualan. Belum bisa dihitung.</div>
+                <div className="flex items-start gap-2"><span className="mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium bg-danger-muted text-danger border-danger-border">Perlu beli</span><span>Saran beli lebih dari 0. Stok ditambah PO berstatus Belum Bayar atau Sudah Bayar masih belum melewati titik beli.</span></div>
+                <div className="flex items-start gap-2"><span className="mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium bg-success-muted text-success border-success-border">Lancar</span><span>Tidak perlu beli sekarang. Termasuk stok yang masih menutup kebutuhan, produk baru dalam masa tenggang, dan stok 0 yang sudah ada PO Belum Bayar atau Sudah Bayar tetapi belum ada penjualan.</span></div>
+                <div className="flex items-start gap-2"><span className="mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium bg-warning-muted text-warning border-warning-border">Lambat laku</span><span>Ada penjualan dan saran beli 0, tetapi stok mengendap: sisa hari lebih dari 30 hari, atau penjualan turun dan sisa hari lebih dari 20 hari.</span></div>
+                <div className="flex items-start gap-2"><span className="mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium bg-neutral-muted text-neutral border-neutral-border">Dead stock</span><span>Masih ada stok, tidak ada penjualan dalam 30 hari terakhir maupun hari ini, dan sudah lewat masa tenggang produk baru.</span></div>
+                <div className="flex items-start gap-2"><span className="mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium bg-secondary text-muted-foreground border-border">Tidak aktif</span><span>Stok 0 atau minus, tidak ada PO Belum Bayar atau Sudah Bayar, dan sistem tidak menyarankan beli. Stok kosong yang masih diminta beli tetap Perlu beli.</span></div>
               </div>
+              <p className="text-sm mt-3">Produk yang belum ada penjualannya dalam 30 hari terakhir maupun hari ini, dan stoknya masih ada, tetap <strong>Lancar</strong> selama 14 hari atau kurang sejak barang pertama diterima. Kalau belum pernah diterima, hitungan dimulai dari tanggal produk dibuat. Lewat 14 hari tanpa penjualan di jendela itu, statusnya menjadi <strong>Dead stock</strong>. Selama masa tenggang, dashboard juga menandai Produk baru.</p>
             </CardContent></Card>
 
             <Card className="border-border/60"><CardContent className="py-4">
-              <h3 className="font-semibold mb-3">Target Days berdasarkan Momentum</h3>
-              <p className="text-sm text-muted-foreground mb-2">Momentum dihitung dari perbandingan rata-rata 7 hari vs 14 hari terakhir.</p>
-              <div className="text-sm space-y-1">
-                <p><strong>Rising</strong> (demand naik &gt;20%) &rarr; target 10 hari stok</p>
-                <p><strong>Stable</strong> (normal) &rarr; target 7 hari stok</p>
-                <p><strong>Falling</strong> (demand turun &gt;20%) &rarr; target 5 hari stok — minimalisir dead stock</p>
-                <p><strong>New</strong> (belum ada data) &rarr; target 3 hari stok</p>
+              <h3 className="font-semibold mb-3">Saran beli dan fase iklan</h3>
+              <p className="text-sm text-muted-foreground mb-2">Angka saran beli mengikuti fase iklan dari Gacor. Kalau tidak ada sinyal iklan, fasenya non-iklan. Saran beli mengisi selisih kebutuhan terhadap stok sekarang dan PO Belum Bayar atau Sudah Bayar, lalu dibulatkan ke atas. Kalau stok ditambah PO itu sudah melewati titik beli, atau belum ada penjualan sama sekali, saran beli 0. PO Menunggu Persetujuan atau Siap Dipesan tidak mengurangi saran beli.</p>
+              <div className="text-sm space-y-2">
+                <p><strong>Menang</strong> (di layar: Winning). Iklan yang untung. Kebutuhan = kecepatan jual × (lama sampai + 1 hari cadangan + stok jaga). Stok jaga: 5 hari jika penjualan naik, 4 hari jika stabil, 1 hari jika turun. Tiga hari sepi tidak otomatis membuat saran beli 0.</p>
+                <p><strong>Non-iklan</strong> (di layar: Non-Ads). Tidak ada iklan. Jika penjualan pertama belum 10 hari, perlakuannya sama dengan Testing. Jika sudah 10 hari atau lebih, perhitungannya seperti Menang, tetapi stok jaganya lebih kecil: 4 hari jika naik, 3 hari jika stabil, 1 hari jika turun.</p>
+                <p><strong>Testing</strong> (di layar: Testing). Iklan masih dicoba. Saran beli hanya muncul jika ada penjualan hari ini atau dalam 3 hari sebelumnya, untuk menutup stok 4 hari. Kecepatannya memakai angka yang lebih tinggi antara rata-rata 3 hari sebelumnya dan laju harian. Kalau periode itu sepi, saran beli 0.</p>
+                <p><strong>Boncos</strong> (di layar: Watch Boncos). Iklan yang rugi. Saran beli hanya jika ada penjualan hari ini atau dalam 3 hari sebelumnya, dan hanya untuk stok 3 hari. Kalau sepi, saran beli 0.</p>
+                <p><strong>Iklan mati</strong> (di layar: Iklan Mati). Iklan sudah berhenti. Jika masih ada penjualan hari ini atau dalam 3 hari sebelumnya, saran beli tipis untuk 2 hari. Kecepatannya memakai angka yang lebih kecil antara rata-rata 3 hari sebelumnya dan laju harian. Kalau sepi, saran beli 0.</p>
               </div>
+              <p className="text-sm mt-3">Penjualan naik bila rata-rata 7 hari lebih dari 1,25 kali rata-rata 14 hari, dan turun bila kurang dari 0,75 kali. Syaratnya umur penjualan minimal 10 hari dan ada penjualan di minimal 4 hari dalam 14 hari terakhir. Selain itu dihitung stabil.</p>
+            </CardContent></Card>
+
+            <Card className="border-border/60"><CardContent className="py-4">
+              <h3 className="font-semibold mb-2">Lama barang sampai</h3>
+              <p className="text-sm">Lama sampai diambil dari PO yang sudah diterima dalam 90 hari terakhir: jarak hari dari tanggal pesan ke tanggal terima. Tiap PO dihitung sekali. Jarak lebih dari 45 hari tidak dipakai. Jika ada minimal 2 PO, yang dipakai nilai tengahnya, dibulatkan, paling cepat 2 hari dan paling lama 30 hari. Jika sampel belum cukup, dipakai angka lama sampai di data produk. Angka kosong, nol, atau masih 5 (bawaan lama) diganti 3 hari. Angka produk selain itu dipakai setelah dibulatkan, paling cepat 1 hari dan paling lama 60 hari.</p>
+            </CardContent></Card>
+
+            <Card className="border-border/60"><CardContent className="py-4">
+              <h3 className="font-semibold mb-2">Stop Restock</h3>
+              <p className="text-sm">Stop Restock membuat saran beli menjadi 0. Status stok tidak diganti menjadi label khusus: produk tetap dinilai Lancar, Lambat laku, Dead stock, atau Tidak aktif sesuai kondisi stoknya. Karena Perlu beli hanya muncul saat saran beli lebih dari 0, label itu tidak tampil selama restock dihentikan. Jika produk yang dihentikan masih laku hari ini atau dalam 3 hari sebelumnya, dashboard menandai Ada jualan.</p>
+            </CardContent></Card>
+
+            <Card className="border-border/60"><CardContent className="py-4">
+              <h3 className="font-semibold mb-3">Angka lain di tabel</h3>
+              <Term label="Laju harian">Rata-rata jual per hari. Tujuh hari terakhir berbobot 3, hari ke-8 sampai 14 berbobot 2, hari ke-15 sampai 30 berbobot 1. Pembaginya hari kalender sejak penjualan pertama (paling sedikit 3 hari, paling lama 30), bukan hanya hari yang ada order. Penjualan hari ini belum masuk, kecuali belum ada penjualan di hari-hari sebelumnya: kalau baru laku hari ini, jumlah hari ini dibagi 3.</Term>
+              <Term label="Sisa hari">Stok dibagi laju harian. Angka ini yang menentukan Lambat laku. Kalau belum ada laju tetapi stok masih ada, di layar tertulis tak terhingga.</Term>
+              <Term label="PO yang mengurangi saran beli">Hanya PO berstatus Belum Bayar atau Sudah Bayar. PO Menunggu Persetujuan atau Siap Dipesan tidak ikut mengurangi.</Term>
             </CardContent></Card>
           </div>
         )}

@@ -113,12 +113,15 @@ export function readBosbotCookieFromHeader(cookieHeader: string | null | undefin
   return null;
 }
 
-export function readStokinAppRole(payload: Pick<BosbotSsoPayload, "app_roles">): StokinRole | null {
+/** Format key peran Stokin. Keanggotaan katalog dicek ke RoleDefinition, bukan di sini. */
+const STOKIN_ROLE_KEY = /^[A-Z][A-Z0-9_]{1,31}$/;
+
+export function readStokinAppRole(payload: Pick<BosbotSsoPayload, "app_roles">): string | null {
   const candidate = payload.app_roles?.stokin;
   if (typeof candidate !== "string") return null;
   const role = candidate.trim();
-  if (!(VALID_STOKIN_ROLES as readonly string[]).includes(role)) return null;
-  return role as StokinRole;
+  if (!STOKIN_ROLE_KEY.test(role)) return null;
+  return role;
 }
 
 export function stokinRoleRequiresWarehouse(role: string | null | undefined): boolean {
@@ -131,8 +134,14 @@ export function isBosbotSsoSessionStale(input: {
   ssoRole: string | null;
   sessionEmail: string | null;
   sessionSub: string | null;
+  /** Peran efektif sesi (`roleKey ?? role`). */
   sessionRole: string | null;
   sessionWarehouseId: string | null;
+  /**
+   * Flag gudang dari token. Kalau belum ada (cookie sebelum 1b), kembali ke
+   * nama peran SSO supaya Staff Gudang / Packer tanpa gudang tetap dianggap basi.
+   */
+  sessionWarehouseScoped?: boolean | null;
 }): boolean {
   if (!input.ssoEmail && !input.ssoSub) return false;
 
@@ -147,7 +156,10 @@ export function isBosbotSsoSessionStale(input: {
   if (ssoSub && sessionSub && ssoSub !== sessionSub) return true;
 
   if (!input.ssoRole || input.sessionRole !== input.ssoRole) return true;
-  if (stokinRoleRequiresWarehouse(input.ssoRole) && !input.sessionWarehouseId) return true;
+  const needsWarehouse = typeof input.sessionWarehouseScoped === "boolean"
+    ? input.sessionWarehouseScoped
+    : stokinRoleRequiresWarehouse(input.ssoRole);
+  if (needsWarehouse && !input.sessionWarehouseId) return true;
   return false;
 }
 

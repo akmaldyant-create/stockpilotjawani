@@ -105,7 +105,7 @@ export default function ApprovalPage() {
   }
 
   const hasPembelian = effectiveFeatures(
-    session?.user?.role,
+    session?.user,
     session?.user?.allowedFeatures
   ).includes("pembelian");
 

@@ -8,20 +8,20 @@ export async function GET() {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canScanPacking(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const warehouseScoped = isWarehouseScopedRole(access.role);
+    const warehouseScoped = isWarehouseScopedRole(access);
     const pendingWhere = packingListWarehouseWhere({
-      role: access.role,
+      role: access,
       staffWarehouseId: warehouseScoped ? access.warehouseId : null,
       requestedWarehouseId: null,
       status: "PENDING",
     });
     const scannedWhere = packingListWarehouseWhere({
-      role: access.role,
+      role: access,
       staffWarehouseId: warehouseScoped ? access.warehouseId : null,
       requestedWarehouseId: null,
       status: "SCANNED",

@@ -8,6 +8,7 @@ import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
 import { ROLE_LABEL, type AppUserRole } from "@/lib/roles";
+import { can } from "@/lib/permissions";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
 
@@ -40,12 +41,12 @@ function roleLabel(role?: string) {
 export function Sidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const role = session?.user?.role;
+  const role = session?.user?.roleKey ?? session?.user?.role;
   const alerts = useSidebarAlerts(
-    Boolean(session?.user) && role !== "STOCK_VIEWER" && role !== "PACKER" && role !== "INPUT_STAFF"
+    Boolean(session?.user) && can(session?.user, "catalog.view")
   );
   const { sections, footerItems } = filterNavForRole(
-    session?.user?.role,
+    session?.user,
     session?.user?.allowedFeatures
   );
   const allItems = [...sections.flatMap((s) => s.items), ...footerItems];
@@ -112,7 +113,7 @@ export function Sidebar() {
         </div>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-[13px] font-medium text-foreground">{session?.user?.name ?? ""}</div>
-          <div className="text-[11.5px] text-muted-foreground">{roleLabel(session?.user?.role)}</div>
+          <div className="text-[11.5px] text-muted-foreground">{roleLabel(role)}</div>
         </div>
         <button
           type="button"

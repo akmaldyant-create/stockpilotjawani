@@ -9,7 +9,7 @@ export async function GET(
 ) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canViewCost(access.role)) {
+  if (!canViewCost(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

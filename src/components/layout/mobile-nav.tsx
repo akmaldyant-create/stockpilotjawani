@@ -7,6 +7,7 @@ import { LogOut } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
+import { can } from "@/lib/permissions";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
 
@@ -33,12 +34,11 @@ function resolveAlertCount(
 export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const role = session?.user?.role;
   const alerts = useSidebarAlerts(
-    Boolean(session?.user) && role !== "STOCK_VIEWER" && role !== "PACKER" && role !== "INPUT_STAFF"
+    Boolean(session?.user) && can(session?.user, "catalog.view")
   );
   const { sections, footerItems } = filterNavForRole(
-    session?.user?.role,
+    session?.user,
     session?.user?.allowedFeatures
   );
   const allItems = [...sections.flatMap((s) => s.items), ...footerItems];

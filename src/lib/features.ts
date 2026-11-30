@@ -1,12 +1,12 @@
 import type { UserRole } from "@prisma/client";
+import { isLegacyRoleKey, pageFeatureKeys, toSubject, type LegacyRoleKey, type RoleLike } from "@/lib/permissions";
 
 /**
  * Sumber kebenaran tunggal untuk akses HALAMAN/route (dipakai proxy.ts + nav-items.ts).
  * Model hybrid: tiap role punya default fitur; user bisa override (allowedFeatures non-empty).
  *
- * PENTING: fitur cuma ngatur AKSES HALAMAN + route. Aksi sensitif tetap role-based di
- * masing-masing route (PO create=OWNER, approve=HEAD_ADVERTISER, warehouse scoping=staff) —
- * TIDAK di-bypass lewat grant fitur.
+ * PENTING: fitur cuma ngatur AKSES HALAMAN + route. Aksi sensitif memakai izin
+ * (bukan nama peran) di masing-masing route dan tidak di-bypass lewat grant fitur.
  */
 
 export type FeatureKey =
@@ -96,15 +96,31 @@ export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   STOCK_VIEWER: ["inventory"],
 };
 
-/** Fitur efektif: override per-user kalau di-set, kalau kosong pakai default role. */
-export function effectiveFeatures(role: UserRole | undefined, allowedFeatures: string[] | undefined): FeatureKey[] {
+function legacyEffectiveFeatures(role: LegacyRoleKey, allowedFeatures: string[] | null | undefined): FeatureKey[] {
   // Super Admin selalu penuh; Viewer Stok adalah kontrak read-only tetap.
   if (role === "OWNER") return ROLE_DEFAULT_FEATURES.OWNER;
   if (role === "STOCK_VIEWER") return ROLE_DEFAULT_FEATURES.STOCK_VIEWER;
   if (allowedFeatures && allowedFeatures.length > 0) {
     return allowedFeatures.filter((f): f is FeatureKey => FEATURE_BY_KEY.has(f));
   }
-  return role ? ROLE_DEFAULT_FEATURES[role] ?? [] : [];
+  return ROLE_DEFAULT_FEATURES[role] ?? [];
+}
+
+/**
+ * Fitur halaman efektif.
+ * Delapan peran lama: override `allowedFeatures` persis seperti sebelumnya.
+ * Peran lain: halaman dari izin `page.*`, override per user diabaikan.
+ */
+export function effectiveFeatures(
+  roleOrSubject: UserRole | RoleLike,
+  allowedFeatures?: string[] | null,
+): FeatureKey[] {
+  const subject = toSubject(roleOrSubject as RoleLike);
+  if (!subject?.roleKey) return [];
+  if (isLegacyRoleKey(subject.roleKey)) {
+    return legacyEffectiveFeatures(subject.roleKey, allowedFeatures);
+  }
+  return pageFeatureKeys(subject.permissions).filter((key): key is FeatureKey => FEATURE_BY_KEY.has(key));
 }
 
 function prefixMatch(prefixes: string[] | undefined, pathname: string): boolean {

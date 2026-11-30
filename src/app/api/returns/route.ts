@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canScanPacking(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json() as {
       resi?: string;
@@ -219,7 +219,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canScanPacking(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const scopeWh = scopedWarehouseId(access, searchParams.get("warehouseId"));
@@ -239,7 +239,7 @@ export async function GET(request: NextRequest) {
 
     let receivedRows: MergedRow[] = [];
     let pendingRows: MergedRow[] = [];
-    const showCost = canViewCost(access.role);
+    const showCost = canViewCost(access);
     // Total HPP point-in-time barang retur yang sudah masuk stok lagi (GOOD + DIFFERENT),
     // pakai HPP saat tanggal retur. DAMAGED & pending tidak dihitung.
     let totalHpp: number | null = showCost ? 0 : null;

@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { hash } from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import type { AccessSession } from "@/lib/access";
+import { isSuperAdmin } from "@/lib/roles";
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const GENERATED_PASSWORD_LENGTH = 20;
@@ -63,7 +64,7 @@ export async function handlePasswordReset(
 ): Promise<NextResponse> {
   const access = await deps.getAccess();
   if (!access) return json({ error: "Unauthorized" }, 401);
-  if (access.role !== "OWNER") return json({ error: "Forbidden" }, 403);
+  if (!isSuperAdmin(access)) return json({ error: "Forbidden" }, 403);
 
   let body: unknown = {};
   const raw = await request.text();

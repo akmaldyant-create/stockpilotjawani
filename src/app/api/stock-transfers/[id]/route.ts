@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
-import { canManageTransfers, isOpsOrAbove, isSuperAdmin } from "@/lib/roles";
+import { canDeleteTransfer, canManageTransfers, isOpsOrAbove, isOwnWarehouseOperator } from "@/lib/roles";
 
 const includeAll = {
   fromWarehouse: { select: { id: true, name: true } },
@@ -18,7 +18,7 @@ export async function GET(
 ) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canManageTransfers(access.role)) {
+  if (!canManageTransfers(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -28,7 +28,7 @@ export async function GET(
 
   // STAFF cuma boleh lihat transfer yang menyangkut gudangnya.
   if (
-    access.role === "WAREHOUSE_STAFF" &&
+    isOwnWarehouseOperator(access, "transfer.manage") &&
     access.warehouseId !== transfer.fromWarehouseId &&
     access.warehouseId !== transfer.toWarehouseId
   ) {
@@ -60,8 +60,8 @@ export async function PATCH(
     if (action === "receive") {
       // Authz: Super Admin / Admin Ops atau STAFF gudang tujuan.
       const allowed =
-        isOpsOrAbove(access.role) ||
-        (access.role === "WAREHOUSE_STAFF" && access.warehouseId === current.toWarehouseId);
+        isOpsOrAbove(access) ||
+        (isOwnWarehouseOperator(access, "transfer.manage") && access.warehouseId === current.toWarehouseId);
       if (!allowed) {
         return NextResponse.json(
           { error: "Hanya gudang tujuan, Super Admin, atau Admin Ops yang bisa menerima transfer ini" },
@@ -118,8 +118,8 @@ export async function PATCH(
     if (action === "cancel") {
       // Authz: Super Admin / Admin Ops atau STAFF gudang asal.
       const allowed =
-        isOpsOrAbove(access.role) ||
-        (access.role === "WAREHOUSE_STAFF" && access.warehouseId === current.fromWarehouseId);
+        isOpsOrAbove(access) ||
+        (isOwnWarehouseOperator(access, "transfer.manage") && access.warehouseId === current.fromWarehouseId);
       if (!allowed) {
         return NextResponse.json(
           { error: "Hanya gudang asal, Super Admin, atau Admin Ops yang bisa membatalkan transfer ini" },
@@ -177,7 +177,7 @@ export async function DELETE(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canDeleteTransfer(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { id } = await params;
     const t = await prisma.stockTransfer.findUnique({ where: { id }, select: { status: true } });

@@ -76,9 +76,9 @@ export default function InventoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
-  const role = session?.user?.role;
-  const canToggleGate = isOpsOrAbove(role);
-  const canOpenProduct = effectiveFeatures(role, session?.user?.allowedFeatures).includes("products");
+  const subject = session?.user;
+  const canToggleGate = isOpsOrAbove(subject);
+  const canOpenProduct = effectiveFeatures(subject, subject?.allowedFeatures).includes("products");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [warehouseId, setWarehouseId] = useState(searchParams.get("wh") ?? "all");
@@ -253,7 +253,7 @@ export default function InventoryPage() {
 
   const searchQuery = debouncedSearch.trim();
   const hasActiveFilter = searchQuery.length > 0 || warehouseId !== "all";
-  const canUpload = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures).includes("upload");
+  const canUpload = effectiveFeatures(session?.user, session?.user?.allowedFeatures).includes("upload");
 
   const columns: { key: SortKey; label: string; align: string; hide?: string; width?: string }[] = [
     { key: "sku", label: "SKU", align: "text-left", width: "max-md:w-[22%]" },

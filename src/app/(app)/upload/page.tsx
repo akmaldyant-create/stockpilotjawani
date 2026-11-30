@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { parseFile, type ParseResult } from "@/lib/import-parser";
 import { InfoTip } from "@/components/info-tip";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { canResetData } from "@/lib/roles";
 
 type UploadTab = "sales" | "stok" | "outflow";
 type UploadStep = "upload" | "preview" | "mapping" | "result";
@@ -48,7 +49,7 @@ interface UploadResult {
 
 export default function QuickUploadPage() {
   const { data: session } = useSession();
-  const isOwner = session?.user?.role === "OWNER";
+  const isOwner = canResetData(session?.user);
   const [activeTab, setActiveTab] = useState<UploadTab>("sales");
   const [step, setStep] = useState<UploadStep>("upload");
   const [parseResult, setParseResult] = useState<ParseResult | null>(null);

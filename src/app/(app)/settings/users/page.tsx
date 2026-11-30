@@ -18,9 +18,11 @@ import { toast } from "sonner";
 import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
 import {
   ALL_USER_ROLES,
+  NEW_USER_ROLE,
   ROLE_LABEL,
   isSuperAdmin,
   isWarehouseScopedRole,
+  userFeatureMode,
   type AppUserRole,
 } from "@/lib/roles";
 
@@ -52,7 +54,7 @@ const ROLE_BADGE: Record<Role, string> = {
 export default function UsersPage() {
   const { data: session } = useSession();
   const meId = session?.user?.id;
-  const isOwner = isSuperAdmin(session?.user?.role);
+  const isOwner = isSuperAdmin(session?.user);
 
   const [users, setUsers] = useState<UserRow[]>([]);
   const [warehouses, setWarehouses] = useState<Wh[]>([]);
@@ -66,7 +68,7 @@ export default function UsersPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("WAREHOUSE_STAFF");
+  const [role, setRole] = useState<Role>(NEW_USER_ROLE);
   const [warehouseId, setWarehouseId] = useState("");
   const [features, setFeatures] = useState<Set<string>>(new Set());
   const [isActive, setIsActive] = useState(true);
@@ -96,7 +98,7 @@ export default function UsersPage() {
   function openCreate() {
     setEditing(null);
     setName(""); setEmail(""); setPassword("");
-    setRole("WAREHOUSE_STAFF"); setWarehouseId("");
+    setRole(NEW_USER_ROLE); setWarehouseId("");
     setFeatures(new Set(ROLE_DEFAULT_FEATURES.WAREHOUSE_STAFF));
     setIsActive(true);
     setOpen(true);
@@ -180,7 +182,7 @@ export default function UsersPage() {
         email: email.trim(),
         role,
         warehouseId: warehouseId || null,
-        allowedFeatures: role === "OWNER" || role === "STOCK_VIEWER" ? [] : Array.from(features),
+        allowedFeatures: userFeatureMode(role) === "editable" ? Array.from(features) : [],
         isActive,
       };
       if (password) payload.password = password;
@@ -364,9 +366,9 @@ export default function UsersPage() {
               </div>
             )}
 
-            {role === "OWNER" ? (
+            {userFeatureMode(role) === "full" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Super Admin punya akses penuh ke semua fitur.</p>
-            ) : role === "STOCK_VIEWER" ? (
+            ) : userFeatureMode(role) === "locked" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>
             ) : (
               <div className="space-y-1.5">

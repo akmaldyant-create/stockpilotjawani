@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { deniesProductApi } from "@/lib/roles";
 import { paginationMeta, parsePositiveInt } from "@/lib/pagination";
 
 export const maxDuration = 10;
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (access.role === "STOCK_VIEWER" || access.role === "INPUT_STAFF") {
+    if (deniesProductApi(access, "GET", "/api/products/lite")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

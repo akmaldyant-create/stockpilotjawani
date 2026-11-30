@@ -13,7 +13,7 @@ import { ArrowLeftRight, Plus, X, Trash2, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 import { InfoTip } from "@/components/info-tip";
-import { isOpsOrAbove, isSuperAdmin } from "@/lib/roles";
+import { isOpsOrAbove, isOwnWarehouseOperator, isSuperAdmin } from "@/lib/roles";
 
 type Warehouse = { id: string; name: string };
 
@@ -54,11 +54,11 @@ function hasDiscrepancy(t: Transfer): boolean {
 
 export default function TransferStokPage() {
   const { data: session } = useSession();
-  const role = session?.user?.role;
-  const myWarehouseId = session?.user?.warehouseId ?? null;
-  const isOps = isOpsOrAbove(role);
-  const isOwner = isSuperAdmin(role);
-  const isStaff = role === "WAREHOUSE_STAFF";
+  const subject = session?.user;
+  const myWarehouseId = subject?.warehouseId ?? null;
+  const isOps = isOpsOrAbove(subject);
+  const isOwner = isSuperAdmin(subject);
+  const isStaff = isOwnWarehouseOperator(subject, "transfer.manage");
 
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);

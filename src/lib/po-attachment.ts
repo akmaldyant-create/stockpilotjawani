@@ -65,8 +65,8 @@ export function canViewPurchaseOrder(
   access: AccessSession,
   po: { warehouseId: string | null },
 ): boolean {
-  if (!canViewCost(access.role)) return false;
-  const features = effectiveFeatures(access.role, access.allowedFeatures);
+  if (!canViewCost(access)) return false;
+  const features = effectiveFeatures(access, access.allowedFeatures);
   if (!canAccessPath(features, "/api/purchase-orders", "GET")) return false;
   void po;
   return true;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse } from "@/lib/access";
-import { canManageOpname, isOpsOrAbove } from "@/lib/roles";
+import { canCorrectOpname, canManageOpname } from "@/lib/roles";
 import { ONE_TIME_CORRECTION_OPNAME_ID } from "@/lib/opname-correction";
 import {
   buildBulkOpnameItemUpdate,
@@ -21,7 +21,7 @@ export async function GET(
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!canManageOpname(access.role)) {
+  if (!canManageOpname(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -42,7 +42,7 @@ export async function GET(
   }
 
   const canCorrectOnce =
-    isOpsOrAbove(access.role) &&
+    canCorrectOpname(access) &&
     opname.id === ONE_TIME_CORRECTION_OPNAME_ID &&
     opname.status === "COMPLETED" &&
     opname.correctionUsedAt === null;
@@ -143,11 +143,11 @@ export async function PUT(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -219,11 +219,11 @@ export async function DELETE(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -3,7 +3,7 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
-import { canViewCost } from "@/lib/roles";
+import { canViewCost, isOwnWarehouseOperator } from "@/lib/roles";
 
 export const maxDuration = 10;
 
@@ -19,8 +19,8 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const allowCost = canViewCost(access.role);
-    const isStaff = access.role === "WAREHOUSE_STAFF";
+    const allowCost = canViewCost(access);
+    const isStaff = isOwnWarehouseOperator(access, "po.receive");
     if (!allowCost && !isStaff) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

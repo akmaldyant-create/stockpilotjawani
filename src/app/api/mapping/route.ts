@@ -292,7 +292,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageMasterData(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canManageMasterData(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     if (searchParams.get("view") === "summary") return NextResponse.json(await mappingSummary());

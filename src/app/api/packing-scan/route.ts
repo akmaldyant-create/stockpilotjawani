@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canScanPacking(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { resi, packedByName, swaps } = await request.json() as {
       resi?: string;
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     const accountWarehouse = await loadAccountPackingWarehouse(access);
     const decision = resolveScanWarehouse({
-      role: access.role,
+      role: access,
       accountWarehouseId: accountWarehouse?.id ?? null,
       accountWarehouseName: accountWarehouse?.name ?? null,
       orderWarehouseId: order.warehouseId,
@@ -244,7 +244,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canScanPacking(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") ?? "PENDING";
@@ -259,9 +259,9 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get("limit") ?? "50");
 
     const where: Record<string, unknown> = { status };
-    const warehouseScoped = isWarehouseScopedRole(access.role);
+    const warehouseScoped = isWarehouseScopedRole(access);
     const warehouseWhere = packingListWarehouseWhere({
-      role: access.role,
+      role: access,
       staffWarehouseId: warehouseScoped ? access.warehouseId : null,
       requestedWarehouseId: warehouseScoped ? null : warehouseId,
       status,

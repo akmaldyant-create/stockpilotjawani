@@ -115,7 +115,7 @@ export default function LoginPage() {
             return;
           }
           const session = await getSession();
-          router.replace(callbackPath ?? homePathForRole(session?.user?.role));
+          router.replace(callbackPath ?? homePathForRole(session?.user));
           router.refresh();
           return;
         }
@@ -163,7 +163,7 @@ export default function LoginPage() {
       const params = new URLSearchParams(window.location.search);
       const callbackPath = sanitizeCallbackPath(params.get("callbackUrl"));
       const session = await getSession();
-      router.push(callbackPath ?? homePathForRole(session?.user?.role));
+      router.push(callbackPath ?? homePathForRole(session?.user));
       router.refresh();
     }
   }

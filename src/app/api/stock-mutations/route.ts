@@ -2,16 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
 import { getAccess, scopedWarehouseId } from "@/lib/access";
-import { canViewCost, isOpsOrAbove } from "@/lib/roles";
+import { canMutateStock, canViewMovements, canViewCost } from "@/lib/roles";
 import { getHppAsOfResolver } from "@/lib/hpp";
 
 export async function GET(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canViewCost(access.role) && access.role !== "WAREHOUSE_STAFF") {
+  if (!canViewMovements(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const showCost = canViewCost(access.role);
+  const showCost = canViewCost(access);
 
   const { searchParams } = new URL(request.url);
   let warehouseId: string | null = null;
@@ -114,7 +114,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isOpsOrAbove(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!canMutateStock(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   try {
     const body = await request.json();

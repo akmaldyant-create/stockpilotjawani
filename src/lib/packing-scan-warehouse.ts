@@ -1,4 +1,4 @@
-import type { AccessSession } from "@/lib/access";
+import type { RoleLike } from "@/lib/permissions";
 import { canScanPacking, isOpsOrAbove, isWarehouseScopedRole } from "@/lib/roles";
 
 /** Super Admin / Admin Ops packing hanya di gudang ini. Tidak ada pilihan gudang di layar scan. */
@@ -16,7 +16,7 @@ export type ScanWarehouseDecision =
  * Pesanan Shopee tanpa gudang memakai gudang akun (Super Admin/Admin Ops = Kediri).
  */
 export function resolveScanWarehouse(input: {
-  role: AccessSession["role"];
+  role: RoleLike;
   accountWarehouseId: string | null;
   accountWarehouseName: string | null;
   orderWarehouseId: string | null;
@@ -62,7 +62,7 @@ export function mergeOutboundWarehouse(current: string | null, next: string | nu
  * Super Admin & Admin Ops melihat semua, kecuali sedang memfilter satu gudang.
  */
 export function packingListWarehouseWhere(input: {
-  role: AccessSession["role"];
+  role: RoleLike;
   staffWarehouseId: string | null;
   requestedWarehouseId: string | null;
   status: string;

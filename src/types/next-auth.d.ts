@@ -8,6 +8,9 @@ declare module "next-auth" {
       name: string;
       email: string;
       role: UserRole;
+      roleKey?: string;
+      permissions?: string[];
+      warehouseScoped?: boolean;
       warehouseId: string | null;
       allowedFeatures: string[];
       isActive: boolean;
@@ -19,6 +22,9 @@ declare module "next-auth" {
     name: string;
     email: string;
     role: UserRole;
+    roleKey?: string;
+    permissions?: string[];
+    warehouseScoped?: boolean;
     warehouseId: string | null;
     allowedFeatures: string[];
     isActive: boolean;
@@ -30,6 +36,9 @@ declare module "next-auth/jwt" {
   interface JWT {
     id: string;
     role: UserRole;
+    roleKey?: string;
+    permissions?: string[];
+    warehouseScoped?: boolean;
     warehouseId: string | null;
     allowedFeatures: string[];
     isActive: boolean;

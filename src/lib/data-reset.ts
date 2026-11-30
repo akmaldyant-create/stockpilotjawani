@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { AccessSession } from "@/lib/access";
+import { canResetData } from "@/lib/roles";
 
 export const DATA_RESET_CONFIRMATION = "HAPUS";
 
@@ -24,7 +25,7 @@ export async function handleDataReset(
   try {
     const access = await deps.getAccess();
     if (!access) return json({ error: "Unauthorized" }, 401);
-    if (access.role !== "OWNER") return json({ error: "Forbidden" }, 403);
+    if (!canResetData(access)) return json({ error: "Forbidden" }, 403);
 
     let body: unknown;
     try {

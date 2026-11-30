@@ -24,7 +24,9 @@ Aplikasi adalah Next.js 16 (`package.json`, `next`) yang dijalankan sebagai Clou
 
 Cache R2 dan Durable Object dikonfigurasi, tetapi route ROP saat ini tidak memakai ISR. `src/app/api/rop/route.ts` mengekspor `dynamic = "force-dynamic"` dan komentarnya melarang `revalidate` di route terproteksi. Cache 60 detik ROP ada di memori proses: `src/domains/rop/rop-cache.ts` (`CACHE_TTL_MS`). Pencarian `revalidatePath` / `revalidateTag` di `src/` tidak menemukan pemanggilan. Komentar di `open-next.config.ts` yang menyebut `revalidate = 60` dan `revalidatePath` tidak cocok dengan route itu. Tes `src/app/api/rop/route.test.ts` memastikan route tidak mengekspor `revalidate`.
 
-Preview memakai class tag cache `DOShardedTagCacheApac` (`worker.ts`) dan migrasi Durable Object `v2`. Top-level dan production tetap `DOShardedTagCache` plus migrasi `v1`. Bucket R2: `stockpilot-inc-cache-preview-apac` (preview) dan `stockpilot-inc-cache-production-apac` (top-level dan production).
+Blok `env.preview` masih ada di `wrangler.jsonc` (nama worker `stockpilot-preview`, cron kosong, class tag cache `DOShardedTagCacheApac` di `worker.ts`, migrasi Durable Object `v2`, bucket `stockpilot-inc-cache-preview-apac`). Top-level dan production tetap `DOShardedTagCache` plus migrasi `v1`, dengan bucket `stockpilot-inc-cache-production-apac`.
+
+Per 30 Nov 2026 resource preview itu sudah dihapus, meskipun blok config-nya tidak: worker `stockpilot-preview`, empat workflow preview, Hyperdrive preview, bucket R2 preview, dan branch Supabase `s4-preview`. Jangan menjalankan `wrangler deploy --env preview`. Perintah itu akan membuat ulang resource yang sudah dihapus.
 
 ### Vercel (legacy, masih ada di repo)
 
@@ -42,7 +44,7 @@ Pemetaan jadwal ke jenis job ada di `src/lib/cloudflare/types.ts` (`CRON_TO_KIND
 
 `INPUT_MENGANTAR_PULL` punya workflow, tetapi tidak ada di `CRON_TO_KIND`. Job itu hanya dari permintaan manual (bagian 3).
 
-Preview tidak punya cron. Komentar `wrangler.jsonc`: cron preview memakai Hyperdrive branch dan tidak menembak Scalev atau Mengantar.
+Di dalam config, `env.preview` tidak punya cron. Komentar `wrangler.jsonc` mengatakan cron preview memakai Hyperdrive branch dan tidak menembak Scalev atau Mengantar. Resource preview yang disebut komentar itu sudah tidak ada (paragraf di atas). Diagram di bawah tidak memuat resource preview.
 
 ```mermaid
 flowchart TB
@@ -224,9 +226,9 @@ Sumber: `prisma/schema.prisma`. Provider PostgreSQL. `url` = env `DATABASE_URL`,
 
 ### Enum `UserRole`
 
-`OWNER`, `OPS_ADMIN`, `WAREHOUSE_STAFF`, `PACKER`, `INPUT_STAFF`, `HEAD_ADVERTISER`, `FINANCE`, `STOCK_VIEWER`.
+Schema dan kode punya 8 nilai. Sumbernya `prisma/schema.prisma`, `src/lib/roles.ts` (`ALL_USER_ROLES`), dan `src/lib/bosbot-sso.ts` (`VALID_STOKIN_ROLES`): `OWNER`, `OPS_ADMIN`, `WAREHOUSE_STAFF`, `PACKER`, `INPUT_STAFF`, `HEAD_ADVERTISER`, `FINANCE`, `STOCK_VIEWER`. Label UI ada di `ROLE_LABEL` pada `src/lib/roles.ts`.
 
-Daftar yang sama ada di `src/lib/roles.ts` (`ALL_USER_ROLES`) dan `src/lib/bosbot-sso.ts` (`VALID_STOKIN_ROLES`). Label UI ada di `ROLE_LABEL` pada `src/lib/roles.ts`.
+Postgres produksi, per 30 Nov 2026, hanya punya 5 nilai: `OWNER`, `WAREHOUSE_STAFF`, `HEAD_ADVERTISER`, `FINANCE`, `STOCK_VIEWER`. `OPS_ADMIN`, `PACKER`, dan `INPUT_STAFF` belum ada di database produksi. Migrasi yang menambah ketiganya ada di repo, folder `prisma/migrations/20261128053500_add_ops_packer_input_roles` dan file `prisma/migrations/20261128053500_add_ops_packer_input_roles/migration.sql` (`ALTER TYPE "UserRole" ADD VALUE`), tetapi migrasi itu belum dijalankan di produksi. Menyetel user ke salah satu dari tiga role itu akan error di produksi.
 
 ### Model utama dan hubungan
 
@@ -351,11 +353,13 @@ Didefinisikan di `worker.ts` dan diikat di `wrangler.jsonc`. `src/lib/cloudflare
 | `ScalevSyncWorkflow` | `ScalevSyncWorkflow` | `stockpilot-scalev-sync` | `stockpilot-preview-scalev-sync` |
 | `MengantarPickupSyncWorkflow` | `MengantarPickupSyncWorkflow` | `stockpilot-mengantar-pickup-sync` | `stockpilot-preview-mengantar-pickup-sync` |
 
+Nama di kolom preview adalah teks yang masih tertulis di `wrangler.jsonc`. Per 30 Nov 2026 keempat workflow preview itu sudah dihapus, bersama worker, Hyperdrive, bucket R2, dan branch Supabase preview (bagian 1).
+
 `stepConfigFor` di `src/lib/cloudflare/workflow-run.ts`: timeout step `15 minutes`. Retry `INPUT_MENGANTAR_PULL` mengikuti `src/lib/jobs/retries.ts`. Tiga kind lain retry limit 0.
 
 ### Cron
 
-Hanya tiga jadwal di bagian 1, dan hanya di top-level serta `env.production`. Preview kosong. Tidak ada cron lain di `wrangler.jsonc`. `vercel.json` `crons` kosong.
+Hanya tiga jadwal di bagian 1, dan hanya di top-level serta `env.production`. Di dalam config, `env.preview` cron-nya kosong. Tidak ada cron lain di `wrangler.jsonc`. `vercel.json` `crons` kosong.
 
 ## 7. Build, tes, deploy, rollback
 
@@ -377,14 +381,16 @@ Script di `package.json`:
 
 Script npm `deploy` tidak ada.
 
-Env Wrangler: top-level (sama dengan production untuk cron, Hyperdrive, workflow, dan vars), `env.preview`, dan `env.production`. Perbedaan yang ada di config: nama worker, `workers_dev`, cron kosong di preview, bucket R2, id Hyperdrive, nama workflow, class tag cache preview, serta vars `INPUT_MENGANTAR_SEND_ENABLED` dan `STOCKPILOT_JDM_WRITE_MODE` (preview mati / dry-run, production nyala / live). `limits.cpu_ms` 300000 di ketiganya.
+Env Wrangler yang masih tertulis di `wrangler.jsonc`: top-level (sama dengan production untuk cron, Hyperdrive, workflow, dan vars), `env.preview`, dan `env.production`. Perbedaan di dalam file config: nama worker, `workers_dev`, cron kosong di preview, bucket R2, id Hyperdrive, nama workflow, class tag cache preview, serta vars `INPUT_MENGANTAR_SEND_ENABLED` dan `STOCKPILOT_JDM_WRITE_MODE` (di config, preview mati / dry-run, production nyala / live). `limits.cpu_ms` 300000 di ketiganya.
+
+Blok `env.preview` masih ada di file itu. Per 30 Nov 2026 resource preview sudah dihapus: worker `stockpilot-preview`, empat workflow preview, Hyperdrive preview, bucket R2 preview, dan branch Supabase `s4-preview`. Jangan menjalankan `wrangler deploy --env preview`. Perintah itu akan membuat ulang resource yang sudah dihapus.
 
 `docs/migration/cloudflare-setup.md` menulis urutan yang pernah dipakai:
 
 - Build: `npx opennextjs-cloudflare build` (sama dengan `npm run cf:build`). Jangan memakai `npm run build` untuk Workers, karena script itu bisa menjalankan migrate bila `VERCEL_ENV=production`.
 - Cek: `npx wrangler deploy --dry-run` (sama dengan `npm run cf:dry-run`).
-- Worker belum ada: `npx wrangler deploy --env preview` lalu `--env production`.
-- Worker sudah ada: `npx wrangler versions upload --env preview` dan `--env production`.
+- Dokumen itu juga menyebut `npx wrangler deploy --env preview` dan `npx wrangler versions upload --env preview`. Jangan menjalankan perintah preview itu. Resource preview sudah dihapus.
+- Production, setelah worker ada: `npx wrangler versions upload --env production`. Bring-up pertama yang tertulis di dokumen itu adalah `npx wrangler deploy --env production`.
 
 Perintah `wrangler rollback` dan `wrangler versions deploy` tidak muncul di repo (pencarian di markdown, json, dan TypeScript). Yang tertulis untuk unggah versi berikutnya adalah `wrangler versions upload`. Dokumen yang sama masih bilang cron kosong sampai cutover dan produksi tetap di Vercel. `wrangler.jsonc` sekarang sudah mengisi tiga cron production. Anggap `wrangler.jsonc` yang benar untuk jadwal.
 
@@ -434,6 +440,8 @@ Nama di `.env.example` (tanpa nilai): `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_SE
 
 ## 9. Gotcha dan konvensi
 
+- Per 30 Nov 2026, Postgres produksi hanya punya 5 nilai `UserRole`: `OWNER`, `WAREHOUSE_STAFF`, `HEAD_ADVERTISER`, `FINANCE`, `STOCK_VIEWER`. Schema dan kode sudah punya 8, termasuk `OPS_ADMIN`, `PACKER`, dan `INPUT_STAFF`. Migrasi `prisma/migrations/20261128053500_add_ops_packer_input_roles/migration.sql` belum dijalankan di produksi. Menyetel user ke salah satu dari tiga role itu akan error di produksi.
+- Per 30 Nov 2026, blok `env.preview` masih ada di `wrangler.jsonc`, tetapi resource preview sudah dihapus: worker `stockpilot-preview`, empat workflow preview, Hyperdrive preview, bucket R2 preview, dan branch Supabase `s4-preview`. Jangan menjalankan `wrangler deploy --env preview`. Perintah itu akan membuat ulang resource yang sudah dihapus.
 - Klien Prisma di Workers satu per request. `src/lib/prisma.ts` `createAdapterDb` memakai `PrismaPg` dengan `max: 1`. Request HTTP menyimpan klien di ctx lewat `clientForRequest` di `src/lib/cloudflare/pg-pools.ts`. Workflow dan cron membuka klien sendiri (`own`) dan memanggil `$disconnect` di `finally`. Di luar request, `getDb` melempar bila runtime Cloudflare tidak punya ctx.
 - Timeout transaksi interaktif di klien Workers: `workersInteractiveTransaction` di `src/lib/prisma.ts` adalah `maxWait` 3000 ms dan `timeout` 8000 ms. Komentar di file itu: jalur Vercel tidak mengisi opsi ini. Route approve PO mengirim timeout sendiri 60000 ms ke `$transaction`.
 - Jangan menyusun `include` atau `IN (...)` besar di Workers. Komentar `src/lib/prisma.ts`: di atas ambang, satu pesan pg bisa putus (sekitar 64 KB aman, 124 KB gagal). `PRISMA_PARAMETER_WARN_AT` = 1000 hanya memperingatkan, tidak menolak query. Query datar ada di `src/lib/rop.ts`, `src/domains/rop/calculate-rop.ts`, dan `src/lib/supplier-performance-load.ts` (chunk id produk 1000, filter lewat relasi, bukan daftar id).

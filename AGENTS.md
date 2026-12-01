@@ -22,6 +22,7 @@ Aturan wajib untuk agent/AI yang bekerja di repositori **Stokin** (manajemen sto
 | [docs/PRODUCT-CONTEXT.md](docs/PRODUCT-CONTEXT.md) | Aturan bisnis gudang, PO, opname, transfer, packing/retur, Input Mengantar, ROP v4-D Hybrid, RBAC 42 izin |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deploy Cloudflare Workers, migrasi Prisma production (`prisma-migrate-prod.yml`), nama env var, rollback |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Keputusan arsitektur & produk (Hyperdrive per-request, RBAC catalog, S6 cutover), status batasan |
+| [HANDOFF.md](HANDOFF.md) | Status terbaru di `main`, item terbuka, dan checklist mulai sesi baru AI |
 
 ---
 

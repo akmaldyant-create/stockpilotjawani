@@ -53,3 +53,4 @@ npm run smoke
 - [docs/PRODUCT-CONTEXT.md](docs/PRODUCT-CONTEXT.md) — Aturan bisnis gudang, PO, opname, transfer, Mengantar, ROP v4-D, integrasi JDM, & RBAC
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) — Deploy Cloudflare Workers, migrasi produksi (`prisma-migrate-prod.yml`), cron, daftar nama env var, & rollback
 - [docs/DECISIONS.md](docs/DECISIONS.md) — Keputusan teknis & produk terkini (Hyperdrive, RBAC Fase 1a–1c, cutover Cloudflare, batasan terbuka)
+- [HANDOFF.md](HANDOFF.md) — Status estafet sesi terbaru, cadangan stash lokal, dan checklist mulai kerja AI

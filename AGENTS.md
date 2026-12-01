@@ -8,42 +8,49 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# AGENTS.md — StockPilot
+# AGENTS.md — Stokin (`stockpilotjawani`)
 
-Instruksi ini berlaku untuk seluruh repository. Tujuannya menjaga perubahan kecil, aman, dapat diverifikasi, dan sesuai operasi inventory Jawani.
+Aturan wajib untuk agent/AI yang bekerja di repositori **Stokin** (manajemen stok gudang, HPP, PO, packing, retur, dan ROP ekosistem Bosbot).
 
-## Cara kerja dan scope
+## Peta Dokumentasi Inti
 
-- Gunakan bahasa Indonesia yang ringkas dan mudah dipahami pengguna nonteknis. Jadilah partner kritis; verifikasi asumsi dari source dan state aktual.
-- Sebelum mengubah file, baca source of truth relevan, `git status`, dan diff yang sudah ada. Pertahankan perubahan user yang tidak terkait.
-- Lakukan perubahan terkecil yang menyelesaikan akar masalah. Jangan menambah refactor, upgrade dependency, formatting massal, atau generated output di luar scope.
-- Satu task memiliki satu outcome koheren dan branch task. Jangan menulis langsung ke `main` kecuali diminta eksplisit dan risikonya rendah.
-- Jangan memakai `git reset --hard`, force-push, atau command destruktif tanpa instruksi eksplisit.
-- Commit, push, PR, merge, deployment, migration production, perubahan secret, dan write ke sistem eksternal adalah izin yang berbeda.
-- Jika fakta penting belum terbukti, laporkan `belum terverifikasi`; log lama, toast, atau build sukses bukan bukti state live.
+| Dokumen | Isi |
+| :--- | :--- |
+| [README.md](README.md) | Ringkasan fungsi aplikasi, stack, perintah dev/tes, kontrak API JDM ADS, & indeks dokumen |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Peta layer, OpenNext Cloudflare Workers + Hyperdrive, Workflows/cron, skema Prisma, RBAC |
+| [DESIGN.md](DESIGN.md) | Kontrak UI Bosbot Unified Design System (`#F6F7F9` + Stokin `#0284C7`), token semantik, status PO |
+| [docs/PRODUCT-CONTEXT.md](docs/PRODUCT-CONTEXT.md) | Aturan bisnis gudang, PO, opname, transfer, packing/retur, Input Mengantar, ROP v4-D Hybrid, RBAC 42 izin |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deploy Cloudflare Workers, migrasi Prisma production (`prisma-migrate-prod.yml`), nama env var, rollback |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Keputusan arsitektur & produk (Hyperdrive per-request, RBAC catalog, S6 cutover), status batasan |
 
-## Source of truth dan kontrak inventory
+---
 
-- Perilaku yang diimplementasikan dibuktikan oleh source, test, schema, dan migration. Data tersimpan dibuktikan lewat readback database/API; production dibuktikan lewat Git SHA, deployment aktif, dan flow UI aktual.
-- `Product.sku` dan kombinasi `Inventory(productId, warehouseId)` adalah identitas stok. Nilai stok nol adalah data valid dan tidak boleh dianggap hilang.
-- Semua mutasi stok harus server-side, tercatat, dan memeriksa role serta cakupan gudang dekat query database. Menyembunyikan tombol atau mengandalkan Proxy saja bukan otorisasi.
-- `WAREHOUSE_STAFF` hanya boleh menulis gudang yang ditugaskan. `STOCK_VIEWER` selalu read-only untuk seluruh gudang dan tidak boleh menerima HPP, harga beli, password, atau endpoint produk sensitif.
-- Sinkronisasi, upload, packing, retur, opname, transfer, dan integrasi JDM harus idempotent atau memiliki duplicate guard. Timeout/hasil ambigu harus dipulihkan dengan readback, bukan retry write secara buta.
-- StockPilot, JDM ADS, Scalev, Shopee, Mengantar, dan Supabase adalah source berbeda. Keberhasilan satu sistem tidak membuktikan sistem lain sudah berubah.
+## Guardrail Wajib (Jangan Dilanggar)
 
-## Database, auth, dan secret
+1. **Identitas & Integritas Stok:**
+   - `Product.sku` dan kombinasi `Inventory(productId, warehouseId)` adalah identitas stok. Nilai stok `0` adalah data valid dan tidak boleh dianggap hilang.
+   - Semua mutasi stok wajib server-side, tercatat (`StockMovement`/`StockMutation`), dan memakai guard role + cakupan gudang dekat query database (`getAccess` / `requireApiAccess` / `can`). Menyembunyikan tombol UI atau mengandalkan `src/proxy.ts` saja bukan otorisasi.
+   - Sinkronisasi, upload, packing, retur, opname, transfer, dan provisioning JDM harus idempotent atau punya duplicate guard. Timeout/respons ambigu dipulihkan via readback, bukan retry write buta.
+2. **RBAC, Masking HPP & Cakupan Gudang:**
+   - Otorisasi berbasis izin di `src/lib/permissions.ts` (`RoleDefinition` + `RolePermission` dengan fallback `LEGACY_ROLE_PERMISSIONS` untuk 8 key lama).
+   - `cost.view` (`canViewCost`) wajib melindungi seluruh data HPP, harga beli, dan supplier pada API produk, PO, supplier, sales, mutasi, opname, retur, dan ROP (`sanitizeRopForRole`).
+   - Peran ber-cakupan gudang (`warehouseScoped` / `WAREHOUSE_STAFF` / `PACKER`) tanpa `warehouse.all` hanya boleh membaca/menulis gudang yang ditugaskan (`warehouseId`). `STOCK_VIEWER` selalu read-only (`inventory` saja) dan ditolak di `/api/products`.
+3. **Arsitektur & Batas Modul (`npm run check:arch`):**
+   - Zero circular imports. `src/lib/` tidak mengimpor `app`/`domains`/`features`/`components`; `src/domains/` tidak mengimpor `app`/`features`/`components`; `src/components/ui/` tidak mengimpor `app`/`domains`/`features`; `src/features/` tidak mengimpor `app`.
+   - Batas file non-test `.ts`/`.tsx`: soft `350` baris, hard `450` baris. File baseline di `scripts/arch-baseline.json` hanya boleh menyusut, tidak boleh bertambah.
+   - Jangan menyusun `include` atau `IN (...)` besar di Cloudflare Workers (chunk id per 1000 atau query datar agar tidak memutus pesan Postgres).
+4. **Database, Migrasi & Secret:**
+   - Migrasi `prisma/migrations/` harus append-only, berurutan, dan **expand-first** (karena deploy Workers dan `.github/workflows/prisma-migrate-prod.yml` jalan paralel saat push ke `main` — merge migrasi dulu, baru kode pemakainya).
+   - Dilarang memakai `prisma db push`, `prisma migrate reset`, atau `--accept-data-loss` ke produksi. Jangan mengedit migrasi lama yang sudah jalan.
+   - `observability.traces.enabled` di `wrangler.jsonc` **wajib `false`** (API key Mengantar berada di path URL).
+   - Jangan membaca `.env.local` atau menulis secret/password/token ke source, Git, log, atau `.md`.
 
-- Migration append-only, berurutan, kompatibel dengan data lama, dan diterapkan sebelum kode yang membutuhkannya. Jangan mengedit migration lama yang mungkin sudah berjalan.
-- Sebelum migration, cocokkan schema source, file migration, dan ledger database target. Jangan memakai `db push` production untuk menyamarkan drift.
-- Authorization wajib ditegakkan di Route Handler/DAL dekat data. Proxy hanya lapisan optimistis; response memakai DTO/`select` minimal.
-- Jangan memasukkan secret, password, PIN, service-role key, token, atau nilai `.env.local` ke source, Git, screenshot, log, test fixture, atau jawaban. Key istimewa selalu server-side dan tidak memakai prefix `NEXT_PUBLIC_`.
-- Jangan membaca `.env.local`, menjalankan migration remote, membuat akun production, atau menulis data production tanpa scope dan izin yang jelas.
+## Verifikasi Wajib
 
-## Verifikasi dan definition of done
-
-- Baca `docs/ARCHITECTURE.md` sebelum menambah halaman, endpoint API, atau logika bisnis baru; jaga file non-test ≤ 450 baris dan ikuti batas layer.
-- Mulai dari test paling sempit, lalu jalankan `npm run check:arch`, `npx tsc --noEmit`, `npm run lint`, `npm test`, dan `npm run build` sesuai risiko perubahan.
-- Untuk auth/inventory, uji happy path, tanpa login, role salah, gudang salah, stok nol/minus, request langsung ke endpoint tulis, dan kegagalan refresh.
-- Perubahan UI wajib dirender dan dilihat pada desktop: loading, data, kosong, error, filter, scroll, dan kontrol yang harus tersembunyi. DOM atau typecheck saja bukan bukti visual.
-- Setelah deployment, ulangi readback pada URL deployment dan cocokkan sampel penting dengan API/database. Jangan menyebut `live` tanpa bukti ini.
-- Laporan akhir memisahkan status code, test, database/migration, Git, deployment, dan sistem eksternal; sebutkan `tidak dilakukan` jika di luar scope.
+```bash
+npm run check:arch
+npx tsc --noEmit
+npm run lint
+npm test
+npm run cf:dry-run   # bila menyentuh worker/config Cloudflare
+```

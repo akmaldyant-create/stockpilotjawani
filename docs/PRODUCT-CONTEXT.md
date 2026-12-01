@@ -1,0 +1,75 @@
+# PRODUCT-CONTEXT.md — Stokin (`stockpilotjawani`)
+
+Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan model peran RBAC di **Stokin**.
+
+---
+
+## 1. Aturan Stok, Mutasi, Opname & Transfer
+
+- **Gudang Aktif:** **Kediri**, **Bogor**, **Depok**.
+- **Identitas & Pemotongan Stok:**
+  - Stok disimpan per `(productId, warehouseId)`. Kuantitas `0` adalah kondisi valid.
+  - Mutasi utama memakai `recordOutflow` & `recordInflow` di `src/lib/stock-mutation.ts` yang memperbarui `Inventory` sekaligus mencatat `StockMutation` (agregat HPP harian) & `StockMovement` (jurnal).
+  - **Hard Stock-Gate (`src/lib/stock-gate.ts`):** Pemotongan stok ditolak bila saldo gudang tidak mencukupi (`InsufficientStockError`), kecuali `STOCK_GATE === "off"`.
+  - **Kapan Stok Fisik Dipotong:** Stok fisik baru berkurang saat **Scan Packing** (`POST /api/packing-scan`) atau **Sync Pickup Mengantar** (`processOutflowOrOutbound`), bukan saat order baru masuk di Scalev.
+- **Scan Retur (`POST /api/returns`):**
+  - Kondisi `GOOD` dan `DIFFERENT` memanggil `recordInflow` (menambah stok kembali); kondisi `DAMAGED` hanya dicatat ke log tanpa menambah stok siap jual. Resi yang cocok otomatis tertaut ke `PendingReturn`.
+- **Stock Opname (`DRAFT` → `COMPLETED`):** Menyimpan jumlah fisik aktual (`setInventoryQuantities`), menulis jurnal `ADJUSTMENT`, dan mendukung koreksi 1× setelah selesai (`correct-once`).
+- **Transfer Stok (`IN_TRANSIT` → `RECEIVED` / `CANCELLED`):** Mengurangi gudang asal saat dibuat dan menambah gudang tujuan saat diterima oleh staf gudang tujuan / OPS_ADMIN / OWNER. Transfer **hanya** mengubah `Inventory` per gudang dan **tidak** menulis `StockMutation`.
+
+---
+
+## 2. Purchase Order (PO) & Prioritas HPP
+
+- **Alur PO:**
+  1. Buat PO (`PENDING_APPROVAL`, nomor `PO-YYYYMMDD-XXX`) oleh pemilik izin `po.create`.
+  2. Approval (`POST /api/purchase-orders/[id]/approve` oleh `po.approve`): item yang disetujui ditandai `APPROVED` (item ditolak dihapus), dan header langsung berpindah ke **`ORDERED`** (melewati status `APPROVED` yang tetap disimpan di enum). Jika semua item ditolak, status menjadi `CANCELLED`.
+  3. Bayar (`PUT` status `PAID` oleh `po.pay`, sumber `wa` wajib punya `paymentProofUrl`).
+  4. Terima (`PUT` status `RECEIVED` oleh `po.receive`): mencatat `receivedQty` / `damagedQty` dan langsung memanggil `recordInflow` per item.
+- **Prioritas HPP Saat Ini (untuk `sku-search` & reporting):**
+  1. `manualHpp` (override manual Finance),
+  2. Rata-rata tertimbang PO (`RECEIVED`, atau PO aktif selain `CANCELLED` jika belum ada penerimaan),
+  3. `initialHpp`.
+  *(Kosong/`0` dilewati; ketiganya kosong → `null`, bukan `0`.)*
+- **Rekonstruksi HPP Historis (`view=ads-reporting-costs&asOf=YYYY-MM-DD`):**
+  - Urutan: weighted PO `RECEIVED` hingga akhir hari `asOf` (WIB, baris `receivedQty=0` diabaikan) → `manual_current` → PO `committed` → `initial`.
+  - Kualitas: `received` berstatus `reconstructed`, fallback bernilai berstatus `estimated`, tanpa biaya berstatus `missing` (`value: null`) lengkap dengan hash deterministik `sourceRef`.
+
+---
+
+## 3. Input Mengantar, Scalev & Shopee Sync
+
+- **Mapping Bundle:** `ScalevMapping` dan `ShopeeMapping` mendukung 1 item/varian jualan dipetakan ke banyak `Product` fisik (`qtyPerOrder`).
+- **Input Mengantar:** Menarik order `in_process` Scalev (`pull`), mengecek alokasi stok, validasi kode pos (`KodeposRef`), catatan & CS handler (`InputMengantarHandlerMapping`), lalu mengirim order ke Mengantar (`send/route.ts` hanya aktif bila `INPUT_MENGANTAR_SEND_ENABLED === "1"`, selain itu dry-run).
+- **Upload CSV/Excel (`upload-helpers.ts`):** Pembalikan outflow (`reverseOutflowsInRange`) berjalan per chunk 50 baris. Unggah Scalev hanya mengizinkan mode `sales` (outflow ditolak).
+
+---
+
+## 4. Mesin ROP v4-D Hybrid (`src/domains/rop/rop-v4-engine.ts`)
+
+- **Calendar WMA (Hari Selesai `1..30`):** Menghitung rata-rata berbobot harian berdasarkan jumlah hari kalender sejak `firstSaleDate` (jendela `daysAgo 1..30` agar hari berjalan tidak memicu *off-by-one*).
+- **Lead Time Efektif (`resolveEffectiveLeadTimeDays`):** Memakai median lead time aktual PO diterima dalam 90 hari terakhir (clamp `2..30` hari), atau fallback `3` hari bila master masih default `5`.
+- **Integrasi Sinyal Gacor (`/api/ads-reporting/rop-signals`):** Mencocokkan `parentSku` produk (atau prefix SKU multi-segmen terpanjang ke terpendek — PR #76) ke 4 fase iklan (`TESTING`, `WINNING`, `WATCH_BONCOS`, `IKLAN_MATI`) + `NON_ADS`:
+  - `WINNING`: buffer 5/4/1 hari (naik/stabil/turun) + 1 hari safety lead time.
+  - `NON_ADS`: buffer 4/3/1 hari + 1 hari safety lead time.
+  - `TESTING`: target 4 hari.
+  - `WATCH_BONCOS`: target 3 hari.
+  - `IKLAN_MATI`: target ekor 2 hari (`IKLAN_MATI_TAIL_TARGET_DAYS`).
+- **5 Status MECE:** `REORDER`, `HEALTHY`, `SLOW_MOVING`, `DEAD_STOCK`, `INACTIVE` + sinyal peringatan (`adOffHint`, `resumeHint`, `velocitySpikeHint`).
+- Bila Gacor tidak terhubung (`GACOR_BASE_URL` / `GACOR_ROP_SIGNALS_TOKEN` kosong), ROP tetap berjalan dengan klasifikasi `NON_ADS` / fallback aman.
+
+---
+
+## 5. Kontrak Integrasi JDM ADS (Gacor)
+
+- **Baca Katalog SKU (`GET /api/products?view=sku-catalog` & `view=sku-search`):** Dijaga `STOCKPILOT_READONLY_TOKEN`. Mengembalikan SKU aktif maupun nonaktif agar tidak terjadi penggunaan ulang SKU lama.
+- **Provisioning Produk (`POST|DELETE /api/integrations/jdm/product-provisioning`):** Dijaga `STOCKPILOT_JDM_WRITE_TOKEN`, idempotency key, duplicate guard transaksional, dan sakelar `STOCKPILOT_JDM_WRITE_MODE` (hanya `live` yang menulis; lainnya dry-run). Kode offer Scalev bersifat virtual dan tidak dibuat sebagai `Product` fisik.
+
+---
+
+## 6. Model RBAC & Peran (Fase 1a–1c)
+
+Sistem menggunakan **42 izin granular** (`RoleDefinition` + `RolePermission` di `src/lib/permissions.ts`):
+- **7 Peran Katalog Utama (Bosbot HQ):** `OWNER` (Admin penuh), `INVENTORY_CONTROL`, `HEAD_ADVERTISER`, `FINANCE`, `OPS_ADMIN`, `CS`, `GUDANG_LUAR`.
+- **4 Peran Lama (ditandai `legacy`):** `WAREHOUSE_STAFF`, `PACKER`, `INPUT_STAFF`, `STOCK_VIEWER`.
+- **Masking HPP (`cost.view`):** Peran tanpa `cost.view` (termasuk `WAREHOUSE_STAFF`, `STOCK_VIEWER`, `PACKER`, `CS`) tidak boleh menerima kolom HPP, harga beli, atau `gacorSignal` dari API maupun UI.

@@ -1,0 +1,28 @@
+# DECISIONS.md — Stokin (`stockpilotjawani`)
+
+Catatan keputusan arsitektur, produk, dan status terkini di **Stokin** (`stockpilotjawani`).
+
+---
+
+## 1. Keputusan Teknis & Produk
+
+| Keputusan | Alasan | Yang Harus Dipertahankan |
+| :--- | :--- | :--- |
+| **Cloudflare Workers + OpenNext + Hyperdrive (Menggantikan Vercel)** | Mengatasi batas waktu eksekusi 60 detik Vercel Hobby untuk sync RTS/Scalev/Mengantar lewat 4 Cloudflare Workflows (`15m` per step). | `vercel.json` dan `vercel-runner.ts` hanya peninggalan transisi. Deploy & cron resmi ada di `wrangler.jsonc`. |
+| **Per-Request Hyperdrive URL + `max: 1` Pool + Socket Destroy** | OpenNext menyimpan secret cold-start di `process.env` dan `workerd` tidak selalu memicu event `close` pada `stream.end()`. | `currentHyperdriveUrl()` (`pg-pools.ts`) harus selalu dipakai untuk HTTP request; workflow memakai koneksi `own` dengan `$disconnect` di `finally`. |
+| **`observability.traces.enabled: false`** | API Mengantar meletakkan `MENGANTAR_API_KEY` langsung di path URL request keluar. | Jangan pernah menyalakan tracing Cloudflare (dijaga unit test `worker-handlers.test.ts`). |
+| **Query Datar & Chunk 1000 di Workers** | Payload parameter/pesan Postgres > ~64–124 KB dapat memutus koneksi `pg` di `workerd`. | Gunakan query datar tanpa nested `include` atau `IN (...)` raksasa di `rop`, `calculate-rop`, dan `supplier-performance-load`. |
+| **RBAC Berbasis 42 Izin (`RoleDefinition` / `RolePermission`) + SoD** | Menggantikan pengecekan nama peran hardcoded sekaligus mendukung peran baru yang dikelola dari `/settings/roles` dan Bosbot HQ. | `validateRolePolicy` mengunci aturan SoD PO (`approve` vs `create`/`pay`) dan `cost.view`. Override `allowedFeatures` dibatasi hanya untuk 8 key peran lama. |
+| **ROP v4-D Hybrid + Sinyal Gacor** | Backtest 60 hari produksi menunjukkan pembagi kalender + median lead time aktual (fallback 3h) + status Gacor jauh lebih akurat membedakan SKU `TESTING`/`WINNING`/`WATCH_BONCOS`/`IKLAN_MATI`. | Jika endpoint Gacor tidak tersedia, mesin fallback aman ke `NON_ADS` tanpa memblokir dashboard. |
+| **Transfer Stok Tidak Menulis `StockMutation`** | Transfer antar-gudang internal memindahkan posisi `Inventory`, bukan pembelian/penjualan HPP baru. | Jangan ubah kontrak `stock-transfers` untuk menulis `StockMutation`. |
+| **Approve PO Langsung ke `ORDERED`** | Mempercepat alur tim: begitu Head Advertiser/Owner menyetujui item di `/approval`, PO siap dibayar Finance tanpa tahap klik kedua. | Enum `APPROVED` tetap ada di schema Prisma untuk kompatibilitas mundur. |
+| **Migrasi Expand-First via GitHub Actions** | Deploy Worker dan `prisma migrate deploy` berjalan paralel saat push ke `main`. | Selalu pisahkan PR migrasi schema dari PR kode yang mengandalkannya. |
+
+---
+
+## 2. Status & Catatan Terbuka
+
+- **Kesenjangan Endpoint Cron `GET`:** `GET /api/mengantar/returns/sync` memakai helper `isAuthorized` lokal yang fail-open bila `CRON_SECRET` kosong, berbeda dengan `GET` Scalev & pickup (`isCronAuthorized` di `heavy-sync-http.ts`) yang menolak bila `CRON_SECRET` kosong. Pastikan `CRON_SECRET` selalu terpasang di produksi.
+- **Chunk Upload Tanpa Rollback Lintas-Chunk:** `reverseOutflowsInRange` di `src/lib/upload-helpers.ts` melakukan commit per chunk 50 baris; bila chunk di tengah gagal, chunk sebelumnya tetap tersimpan.
+- **Pengecekan Ledger Enum `UserRole`:** Pastikan migrasi `20261128053500_add_ops_packer_input_roles` dan `20261130203000_rbac_role_catalog` telah sukses di `_prisma_migrations` produksi sebelum menetapkan role baru ke user live (dilindungi otomatis oleh `.github/workflows/prisma-migrate-prod.yml`).
+- **Baseline Ukuran File:** Beberapa file legacy masih > 450 baris dan dipantau oleh `scripts/arch-baseline.json` (hanya boleh menyusut saat direfaktor).

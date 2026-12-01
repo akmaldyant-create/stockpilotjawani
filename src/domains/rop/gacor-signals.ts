@@ -1,7 +1,8 @@
 import type { GacorRopSignal, GacorRopStage, GacorSignalsResponse } from "./types";
 
-const FETCH_TIMEOUT_MS = 4000;
+const FETCH_TIMEOUT_MS = 6000;
 const CACHE_TTL_MS = 60_000;
+const STALE_FALLBACK_MAX_AGE_MS = 30 * 60_000;
 const VALID_STAGES = new Set<GacorRopStage>([
   "TESTING",
   "WINNING",
@@ -9,9 +10,15 @@ const VALID_STAGES = new Set<GacorRopStage>([
   "IKLAN_MATI",
 ]);
 
-let cachedSuccess: { expiresAt: number; data: GacorSignalsResponse } | null = null;
+let cachedSuccess: {
+  fetchedAt: number;
+  expiresAt: number;
+  data: GacorSignalsResponse;
+} | null = null;
+let cacheClearGeneration = 0;
 
 export function clearGacorSignalsCache(): void {
+  cacheClearGeneration += 1;
   cachedSuccess = null;
 }
 
@@ -59,9 +66,10 @@ export function resolveGacorSignalForProduct(
     return signals[skuKey];
   }
 
-  if (skuKey.includes("-")) {
-    const prefix = skuKey.split("-")[0];
-    if (prefix && signals[prefix]) {
+  const parts = skuKey.split("-").filter(Boolean);
+  for (let len = parts.length; len >= 1; len -= 1) {
+    const prefix = parts.slice(0, len).join("-");
+    if (signals[prefix]) {
       return signals[prefix];
     }
   }
@@ -69,8 +77,21 @@ export function resolveGacorSignalForProduct(
   return null;
 }
 
+function staleOrEmptyGacorResponse(now: number): GacorSignalsResponse {
+  if (
+    cachedSuccess
+    && now >= cachedSuccess.fetchedAt
+    && now - cachedSuccess.fetchedAt <= STALE_FALLBACK_MAX_AGE_MS
+  ) {
+    return cachedSuccess.data;
+  }
+  return { available: false, asOfDate: null, signals: {} };
+}
+
 export async function fetchGacorRopSignals(options?: {
   bypassCache?: boolean;
+  fetchImpl?: typeof fetch;
+  now?: number;
 }): Promise<GacorSignalsResponse> {
   const baseUrl = process.env.GACOR_BASE_URL?.trim().replace(/\/+$/, "");
   const token = process.env.GACOR_ROP_SIGNALS_TOKEN?.trim();
@@ -79,16 +100,18 @@ export async function fetchGacorRopSignals(options?: {
     return { available: false, asOfDate: null, signals: {} };
   }
 
-  const now = Date.now();
-  if (!options?.bypassCache && cachedSuccess && cachedSuccess.expiresAt > now) {
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const startNow = options?.now ?? Date.now();
+  if (!options?.bypassCache && cachedSuccess && cachedSuccess.expiresAt > startNow) {
     return cachedSuccess.data;
   }
 
+  const clearGen = cacheClearGeneration;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${baseUrl}/api/ads-reporting/rop-signals`, {
+    const response = await fetchFn(`${baseUrl}/api/ads-reporting/rop-signals`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -99,8 +122,9 @@ export async function fetchGacorRopSignals(options?: {
     });
 
     if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
       console.warn(`Gacor ROP signals unavailable: HTTP ${response.status}`);
-      return { available: false, asOfDate: null, signals: {} };
+      return staleOrEmptyGacorResponse(options?.now ?? Date.now());
     }
 
     const payload = (await response.json()) as {
@@ -109,7 +133,7 @@ export async function fetchGacorRopSignals(options?: {
     };
 
     if (!payload || typeof payload.signals !== "object" || payload.signals === null || Array.isArray(payload.signals)) {
-      return { available: false, asOfDate: null, signals: {} };
+      return staleOrEmptyGacorResponse(options?.now ?? Date.now());
     }
 
     const data: GacorSignalsResponse = {
@@ -118,15 +142,20 @@ export async function fetchGacorRopSignals(options?: {
       signals: sanitizeGacorSignalsMap(payload.signals),
     };
 
-    // Hanya cache respons sukses; jangan pernah cache fallback timeout/error
-    cachedSuccess = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+    // Hanya cache respons sukses bila clearGacorSignalsCache() tidak dipanggil selama fetch
+    if (clearGen === cacheClearGeneration) {
+      const settledAt = options?.now ?? Date.now();
+      if (!cachedSuccess || settledAt >= cachedSuccess.fetchedAt) {
+        cachedSuccess = { fetchedAt: settledAt, expiresAt: settledAt + CACHE_TTL_MS, data };
+      }
+    }
     return data;
   } catch (error) {
     console.warn(
-      "Gacor ROP signals fetch failed (fallback ke NON_ADS):",
+      "Gacor ROP signals fetch failed (fallback ke cache/NON_ADS):",
       error instanceof Error ? error.message : String(error),
     );
-    return { available: false, asOfDate: null, signals: {} };
+    return staleOrEmptyGacorResponse(options?.now ?? Date.now());
   } finally {
     clearTimeout(timeoutId);
   }

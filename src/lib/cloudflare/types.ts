@@ -10,6 +10,7 @@ export interface HyperdriveBinding {
 
 export interface WorkerEnv {
   HYPERDRIVE: HyperdriveBinding;
+  DATABASE_URL?: string;
   RtsSyncWorkflow: WorkflowInstanceBinding;
   InputMengantarPullWorkflow: WorkflowInstanceBinding;
   ScalevSyncWorkflow: WorkflowInstanceBinding;

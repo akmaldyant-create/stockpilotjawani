@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { clientForRequest, currentExecutionContext, preparePgClient } from "@/lib/cloudflare/pg-pools";
+import { clientForRequest, currentExecutionContext, currentHyperdriveUrl, preparePgClient } from "@/lib/cloudflare/pg-pools";
 import { withConnectionRetry } from "@/lib/prisma-retry";
 
 const globalForPrisma = globalThis as unknown as {
@@ -143,7 +143,7 @@ function singleton(): PrismaClient {
     if (!ctx) {
       throw new Error("Klien DB Workers hanya hidup di dalam request");
     }
-    return clientForRequest(ctx, () => createDb(process.env.DATABASE_URL));
+    return clientForRequest(ctx, () => createDb(currentHyperdriveUrl() ?? process.env.DATABASE_URL));
   }
   if (localClient) return localClient;
   if (globalForPrisma.prisma) {

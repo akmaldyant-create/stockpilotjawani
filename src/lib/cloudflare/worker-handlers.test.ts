@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
-import { clientForRequest, currentExecutionContext, peekRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
+import { clientForRequest, currentExecutionContext, currentHyperdriveUrl, peekRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
 import { createCloudflareJobRunner, isCloudflareWorker } from "@/lib/cloudflare/job-runner";
 import { launchQueuedScalev } from "@/lib/cloudflare/scalev-follow-up";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
@@ -14,7 +14,7 @@ import { startCloudflareWorkflow } from "@/lib/cloudflare/start-workflow";
 import { CRON_TO_KIND, CRON_TO_PATH, WORKFLOW_BINDING } from "@/lib/cloudflare/types";
 import type { WorkerEnv } from "@/lib/cloudflare/types";
 import { toRtsStepOutput } from "@/lib/cloudflare/rts-chunk";
-import { runInputMengantarWorkflow, runRtsWorkflow, stepConfigFor } from "@/lib/cloudflare/workflow-run";
+import { markWorkflowJobFailed, runInputMengantarWorkflow, runRtsWorkflow, stepConfigFor } from "@/lib/cloudflare/workflow-run";
 import { INPUT_MENGANTAR_PULL_RETRIES } from "@/lib/jobs/run-heavy-sync";
 import { markJobFailed, startJob } from "@/lib/jobs/sync-job";
 import type { SyncJobKind, SyncJobRecord, SyncJobStore } from "@/lib/jobs/types";
@@ -780,4 +780,204 @@ test("cron Scalev mengantre saat tanggal lain berjalan, lalu workflow dibuat sek
   assert.equal(store.rows.find((row) => row.id === queued?.id)?.status, "RUNNING");
   await launchQueuedScalev(env, store);
   assert.equal(calls.length, 1);
+});
+
+test("currentHyperdriveUrl membaca HYPERDRIVE dari __cloudflare-context__ meski DATABASE_URL berbeda", () => {
+  const symbol = Symbol.for("__cloudflare-context__");
+  const previousDesc = Object.getOwnPropertyDescriptor(globalThis, symbol);
+  const previousDbUrl = process.env.DATABASE_URL;
+  let store: { env?: { HYPERDRIVE?: { connectionString?: string } } } | undefined;
+  Object.defineProperty(globalThis, symbol, {
+    configurable: true,
+    get() {
+      return store;
+    },
+  });
+  try {
+    assert.equal(currentHyperdriveUrl(), undefined);
+    process.env.DATABASE_URL = "postgresql://secret-user:secret-pass@db.example/postgres";
+    store = { env: { HYPERDRIVE: { connectionString: "postgresql://postgres:hd@id.hyperdrive.local:5432/postgres" } } };
+    assert.equal(currentHyperdriveUrl(), "postgresql://postgres:hd@id.hyperdrive.local:5432/postgres");
+    store = { env: {} };
+    assert.equal(currentHyperdriveUrl(), undefined);
+  } finally {
+    if (previousDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDbUrl;
+    if (previousDesc) Object.defineProperty(globalThis, symbol, previousDesc);
+    else delete (globalThis as Record<symbol, unknown>)[symbol];
+  }
+});
+
+test("runRtsWorkflow memakai fallback DATABASE_URL saat markJobFailed lewat Hyperdrive gagal", async () => {
+  const { env } = workflowEnv();
+  env.DATABASE_URL = "postgresql://fallback:pass@db.example/postgres";
+  const now = new Date();
+  const updates: Array<Record<string, unknown>> = [];
+  const scratchDeletes: string[] = [];
+  const openedUrls: string[] = [];
+  let disconnectedCount = 0;
+
+  const openDb = (connectionString: string) => {
+    openedUrls.push(connectionString);
+    const isHyperdrive = connectionString === env.HYPERDRIVE.connectionString;
+    return {
+      syncJob: {
+        findUnique: async ({ where }: { where: { id: string } }) => {
+          if (isHyperdrive) throw new Error("Authentication failed against database server");
+          return {
+            id: where.id,
+            kind: "RTS_SYNC",
+            status: "RUNNING",
+            trigger: "MANUAL",
+            triggeredById: null,
+            progress: {},
+            result: null,
+            error: null,
+            startedAt: now,
+            finishedAt: null,
+            heartbeatAt: now,
+          };
+        },
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          updates.push(data);
+          return {
+            id: "job-fallback-1",
+            kind: "RTS_SYNC",
+            status: "FAILED",
+            trigger: "MANUAL",
+            triggeredById: null,
+            progress: {},
+            result: null,
+            error: typeof data.error === "string" ? data.error : null,
+            startedAt: now,
+            finishedAt: now,
+            heartbeatAt: now,
+          };
+        },
+      },
+      mengantarSyncState: {
+        deleteMany: async ({ where }: { where: { key: { startsWith: string } } }) => {
+          if (isHyperdrive) throw new Error("Hyperdrive tidak bisa cleanup");
+          scratchDeletes.push(where.key.startsWith);
+          return { count: 1 };
+        },
+      },
+      $disconnect: async () => {
+        disconnectedCount += 1;
+        if (isHyperdrive) throw new Error("disconnect error tidak boleh menutupi error asli");
+      },
+    };
+  };
+
+  await assert.rejects(
+    () =>
+      runRtsWorkflow(
+        {
+          async do<T>(_name: string, _config: unknown, callback: () => Promise<T>): Promise<T> {
+            return callback();
+          },
+        },
+        env,
+        "job-fallback-1",
+        async () => {
+          throw new Error("Scalev API /orders timeout setelah 25000ms");
+        },
+        openDb,
+      ),
+    /Scalev API \/orders timeout setelah 25000ms/,
+  );
+
+  assert.deepEqual(openedUrls, [env.HYPERDRIVE.connectionString, env.DATABASE_URL]);
+  assert.equal(disconnectedCount, 2);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0]?.status, "FAILED");
+  assert.equal(updates[0]?.error, "Scalev API /orders timeout setelah 25000ms");
+  assert.deepEqual(scratchDeletes, ["rts-scratch:job-fallback-1:"]);
+});
+
+test("runInputMengantarWorkflow tetap menandai FAILED via fallback bila setup openDb Hyperdrive melempar", async () => {
+  const { env } = workflowEnv();
+  env.DATABASE_URL = "postgresql://fallback:pass@db.example/postgres";
+  const now = new Date();
+  const updates: Array<Record<string, unknown>> = [];
+
+  await assert.rejects(
+    () =>
+      runInputMengantarWorkflow(
+        {
+          async do<T>(_name: string, _config: unknown, callback: () => Promise<T>): Promise<T> {
+            return callback();
+          },
+        },
+        env,
+        "job-setup-fail",
+        (connectionString) => {
+          if (connectionString === env.HYPERDRIVE.connectionString) {
+            throw new Error("Hyperdrive init gagal");
+          }
+          return {
+            syncJob: {
+              findUnique: async ({ where }: { where: { id: string } }) => ({
+                id: where.id,
+                kind: "INPUT_MENGANTAR_PULL",
+                status: "RUNNING",
+                trigger: "MANUAL",
+                triggeredById: null,
+                progress: {},
+                result: null,
+                error: null,
+                startedAt: now,
+                finishedAt: null,
+                heartbeatAt: now,
+              }),
+              update: async ({ data }: { data: Record<string, unknown> }) => {
+                updates.push(data);
+                return {
+                  id: "job-setup-fail",
+                  kind: "INPUT_MENGANTAR_PULL",
+                  status: "FAILED",
+                  trigger: "MANUAL",
+                  triggeredById: null,
+                  progress: {},
+                  result: null,
+                  error: typeof data.error === "string" ? data.error : null,
+                  startedAt: now,
+                  finishedAt: now,
+                  heartbeatAt: now,
+                };
+              },
+            },
+            $disconnect: async () => undefined,
+          };
+        },
+      ),
+    /Hyperdrive init gagal/,
+  );
+
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0]?.status, "FAILED");
+  assert.equal(updates[0]?.error, "Hyperdrive init gagal");
+});
+
+test("markWorkflowJobFailed tidak melempar saat Hyperdrive dan fallback sama-sama gagal", async () => {
+  const { env } = workflowEnv();
+  env.DATABASE_URL = "postgresql://fallback:pass@db.example/postgres";
+  const previousDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = "";
+  const brokenDb = {
+    syncJob: {
+      findUnique: async () => {
+        throw new Error("DB down");
+      },
+    },
+    $disconnect: async () => undefined,
+  };
+  try {
+    await dbContext.run(brokenDb as unknown as import("@prisma/client").PrismaClient, async () => {
+      await markWorkflowJobFailed(env, "job-x", new Error("original error"), () => brokenDb);
+    });
+  } finally {
+    if (previousDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDbUrl;
+  }
 });

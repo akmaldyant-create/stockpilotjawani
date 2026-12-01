@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  clearGacorSignalsCache,
+  fetchGacorRopSignals,
   resolveGacorSignalForProduct,
   sanitizeGacorSignalsMap,
 } from "./gacor-signals";
@@ -274,14 +276,154 @@ test("resolveGacorSignalForProduct tidak fall-through dari parentSku eksplisit k
   const signals: Record<string, GacorRopSignal> = {
     KRS: makeSignal({ parentSku: "KRS" }),
     "OTM-STL": makeSignal({ parentSku: "OTM-STL" }),
+    "PKN-VLF": makeSignal({ parentSku: "PKN-VLF" }),
+    "KCM-BXO": makeSignal({ parentSku: "KCM-BXO" }),
+    "A-B-C": makeSignal({ parentSku: "A-B-C" }),
   };
 
   assert.equal(resolveGacorSignalForProduct({ parentSku: "krs", sku: "X-1" }, signals)?.parentSku, "KRS");
   // parentSku eksplisit KRS-PRO tidak boleh mencuri sinyal milik KRS!
   assert.equal(resolveGacorSignalForProduct({ parentSku: "KRS-PRO", sku: "KRS-PRO-L" }, signals), null);
   assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "OTM-STL" }, signals)?.parentSku, "OTM-STL");
+  assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "OTM--STL-" }, signals)?.parentSku, "OTM-STL");
+  assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "PKN-VLF-Cream,L" }, signals)?.parentSku, "PKN-VLF");
+  assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "KCM-BXO-CM-3040" }, signals)?.parentSku, "KCM-BXO");
+  assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "A-B-C-XL" }, signals)?.parentSku, "A-B-C");
   assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "KRS-XL" }, signals)?.parentSku, "KRS");
   assert.equal(resolveGacorSignalForProduct({ parentSku: null, sku: "UNKNOWN" }, signals), null);
+});
+
+test("fetchGacorRopSignals memakai cache segar 60 detik dan stale fallback maksimal 30 menit saat gagal", async () => {
+  const prevUrl = process.env.GACOR_BASE_URL;
+  const prevToken = process.env.GACOR_ROP_SIGNALS_TOKEN;
+  process.env.GACOR_BASE_URL = "https://gacor.example.com";
+  process.env.GACOR_ROP_SIGNALS_TOKEN = "test-token";
+  clearGacorSignalsCache();
+
+  try {
+    let fetchCalls = 0;
+    const t0 = 1_700_000_000_000;
+    const okRes = await fetchGacorRopSignals({
+      now: t0,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response(
+          JSON.stringify({
+            asOfDate: "2026-12-01",
+            signals: { "PKN-VLF": makeSignal({ parentSku: "PKN-VLF", stage: "WINNING" }) },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    assert.equal(okRes.available, true);
+    assert.equal(okRes.signals["PKN-VLF"]?.stage, "WINNING");
+    assert.equal(fetchCalls, 1);
+
+    // Dalam 60 detik -> pakai cache segar tanpa memanggil fetchImpl lagi
+    const cachedRes = await fetchGacorRopSignals({
+      now: t0 + 30_000,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        throw new Error("should not be called");
+      },
+    });
+    assert.equal(cachedRes.available, true);
+    assert.equal(fetchCalls, 1);
+
+    // bypassCache -> memaksa fetch ulang meski masih dalam TTL 60 detik
+    const bypassedRes = await fetchGacorRopSignals({
+      now: t0 + 40_000,
+      bypassCache: true,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response(
+          JSON.stringify({
+            asOfDate: "2026-12-01",
+            signals: { "PKN-VLF": makeSignal({ parentSku: "PKN-VLF", stage: "TESTING" }) },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    assert.equal(bypassedRes.signals["PKN-VLF"]?.stage, "TESTING");
+    assert.equal(fetchCalls, 2);
+
+    // Gagal (HTTP 503) pada +5 menit -> fallback ke cache terakhir tanpa memperpanjang expiresAt
+    const staleRes = await fetchGacorRopSignals({
+      now: t0 + 40_000 + 5 * 60_000,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response("error", { status: 503 });
+      },
+    });
+    assert.equal(staleRes.available, true);
+    assert.equal(staleRes.signals["PKN-VLF"]?.stage, "TESTING");
+    assert.equal(fetchCalls, 3);
+
+    // Panggilan berikutnya (+6 menit) tetap mencoba fetch lagi karena expiresAt tidak diperpanjang
+    const retryRes = await fetchGacorRopSignals({
+      now: t0 + 40_000 + 6 * 60_000,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response("error", { status: 503 });
+      },
+    });
+    assert.equal(retryRes.available, true);
+    assert.equal(fetchCalls, 4);
+
+    // Jika env belum terkonfigurasi, jangan layani stale cache
+    delete process.env.GACOR_BASE_URL;
+    const unconfiguredRes = await fetchGacorRopSignals({ now: t0 + 40_000 + 7 * 60_000 });
+    assert.equal(unconfiguredRes.available, false);
+    assert.deepEqual(unconfiguredRes.signals, {});
+    process.env.GACOR_BASE_URL = "https://gacor.example.com";
+
+    // Gagal setelah > 30 menit -> fallback ke kosong (NON_ADS)
+    const expiredRes = await fetchGacorRopSignals({
+      now: t0 + 40_000 + 31 * 60_000,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        throw new Error("timeout");
+      },
+    });
+    assert.equal(expiredRes.available, false);
+    assert.deepEqual(expiredRes.signals, {});
+    assert.equal(fetchCalls, 5);
+
+    // Panggilan paralel: Request A sukses lebih dulu sementara Request B gagal belakangan
+    // harus tetap menyimpan cache A dan membuat B fallback ke cache A (bukan kosong)
+    clearGacorSignalsCache();
+    let resolveFail!: (res: Response) => void;
+    const failPromise = new Promise<Response>((resolve) => {
+      resolveFail = resolve;
+    });
+    const reqA = fetchGacorRopSignals({
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            asOfDate: "2026-12-01",
+            signals: { "PKN-VLF": makeSignal({ parentSku: "PKN-VLF", stage: "WINNING" }) },
+          }),
+          { status: 200 },
+        ),
+    });
+    const reqB = fetchGacorRopSignals({
+      fetchImpl: () => failPromise,
+    });
+    const resA = await reqA;
+    resolveFail(new Response("error", { status: 503 }));
+    const resB = await reqB;
+    assert.equal(resA.available, true);
+    assert.equal(resB.available, true);
+    assert.equal(resB.signals["PKN-VLF"]?.stage, "WINNING");
+  } finally {
+    clearGacorSignalsCache();
+    if (prevUrl === undefined) delete process.env.GACOR_BASE_URL;
+    else process.env.GACOR_BASE_URL = prevUrl;
+    if (prevToken === undefined) delete process.env.GACOR_ROP_SIGNALS_TOKEN;
+    else process.env.GACOR_ROP_SIGNALS_TOKEN = prevToken;
+  }
 });
 
 test("sanitizeGacorSignalsMap menolak array dan menyaring stage tidak valid", () => {

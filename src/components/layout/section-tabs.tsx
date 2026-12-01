@@ -10,6 +10,7 @@ import {
   Package,
   ScanBarcode,
   ShieldAlert,
+  Shield,
   Store,
   Truck,
   Undo2,
@@ -17,6 +18,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { effectiveFeatures } from "@/lib/features";
+import { can } from "@/lib/permissions";
 import { PageTabs, type PageTabItem } from "./page-tabs";
 
 export function PackingReturTabs() {
@@ -149,10 +151,11 @@ export function ProdukTabs() {
   return <PageTabs items={items} ariaLabel="Navigasi Produk" />;
 }
 
-export function SettingsTabs() {
+export function SettingsTabs({ showRoles = false }: { showRoles?: boolean }) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const features = effectiveFeatures(session?.user, session?.user?.allowedFeatures);
+  const canManageRoles = showRoles || can(session?.user, "roles.manage");
 
   const items: PageTabItem[] = [];
   if (features.includes("scalev-stores")) {
@@ -171,6 +174,15 @@ export function SettingsTabs() {
       href: "/settings/users",
       icon: Users,
       active: pathname === "/settings/users",
+    });
+  }
+  if (canManageRoles) {
+    items.push({
+      key: "roles",
+      label: "Peran",
+      href: "/settings/roles",
+      icon: Shield,
+      active: pathname === "/settings/roles",
     });
   }
   return <PageTabs items={items} ariaLabel="Navigasi Pengaturan" />;

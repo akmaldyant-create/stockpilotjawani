@@ -156,6 +156,7 @@ type TokenUserRow = {
   isActive: boolean;
   definitionActive: boolean | null;
   definitionWarehouseScoped: boolean | null;
+  definitionLabel: string | null;
   permissions: string[] | null;
 };
 
@@ -173,6 +174,7 @@ export async function loadUserForToken(id: string) {
         u."isActive",
         rd."active" AS "definitionActive",
         rd."warehouseScoped" AS "definitionWarehouseScoped",
+        rd."label" AS "definitionLabel",
         COALESCE(
           ARRAY_AGG(rp."permission") FILTER (WHERE rp."permission" IS NOT NULL),
           ARRAY[]::text[]
@@ -187,7 +189,8 @@ export async function loadUserForToken(id: string) {
         u."id",
         rd."key",
         rd."active",
-        rd."warehouseScoped"
+        rd."warehouseScoped",
+        rd."label"
     `;
     const row = rows[0];
     if (!row) return null;
@@ -207,6 +210,7 @@ export async function loadUserForToken(id: string) {
             warehouseScoped: row.definitionWarehouseScoped === true,
             permissions,
           },
+      roleLabel: row.definitionLabel?.trim() || null,
     };
   } catch (error) {
     if (!isMissingRbacSchema(error)) throw error;
@@ -219,6 +223,7 @@ export async function loadUserForToken(id: string) {
       ...row,
       roleKey: null,
       definition: null,
+      roleLabel: null,
     };
   }
 }
@@ -319,6 +324,7 @@ export const authOptions: NextAuthOptions = {
           token.roleKey = grant.roleKey;
           token.permissions = [...grant.permissions];
           token.warehouseScoped = grant.warehouseScoped;
+          token.roleLabel = db.roleLabel ?? undefined;
           token.warehouseId = db.warehouseId;
           token.allowedFeatures = db.allowedFeatures;
           token.isActive = db.isActive;
@@ -336,6 +342,7 @@ export const authOptions: NextAuthOptions = {
         if (typeof token.roleKey === "string") session.user.roleKey = token.roleKey;
         if (Array.isArray(token.permissions)) session.user.permissions = token.permissions as string[];
         if (typeof token.warehouseScoped === "boolean") session.user.warehouseScoped = token.warehouseScoped;
+        if (typeof token.roleLabel === "string") session.user.roleLabel = token.roleLabel;
         session.user.warehouseId = (token.warehouseId as string | null) ?? null;
         session.user.allowedFeatures = (token.allowedFeatures as string[] | undefined) ?? [];
         session.user.isActive = token.isActive !== false;

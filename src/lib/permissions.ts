@@ -348,3 +348,98 @@ export function pageFeatureKeys(permissions: readonly string[]): string[] {
   }
   return keys;
 }
+
+/** Kunci peran: huruf besar, 2–32 karakter. Sama dengan CHECK di katalog. */
+export const ROLE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,31}$/;
+
+/** 11 peran bawaan. Custom tidak boleh memakai kunci ini walau barisnya hilang. */
+export const BUILTIN_ROLE_KEYS = [
+  "OWNER", "INVENTORY_CONTROL", "HEAD_ADVERTISER", "FINANCE", "OPS_ADMIN", "CS", "GUDANG_LUAR",
+  "WAREHOUSE_STAFF", "PACKER", "INPUT_STAFF", "STOCK_VIEWER",
+] as const;
+
+/** Aksi gudang. Peran custom wajib warehouseScoped atau warehouse.all. */
+export const WAREHOUSE_ACTION_PERMISSIONS = [
+  "packing.scan", "opname.manage", "opname.correct", "stock.adjust", "stock.mutate", "transfer.manage", "po.receive",
+] as const;
+
+const OWNER_ONLY_PERMISSIONS = ["users.manage", "roles.manage", "data.reset", "po.delete", "transfer.delete"] as const;
+
+export function isRoleKeyFormat(key: string): boolean {
+  return ROLE_KEY_PATTERN.test(key);
+}
+
+/** Pratinjau kunci dari label. Kosong bila hasilnya tidak lolos format. */
+export function roleKeyFromLabel(label: string): string {
+  let key = label.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (!/^[A-Z]/.test(key)) key = key ? `R_${key}` : "";
+  key = key.slice(0, 32).replace(/_+$/g, "");
+  return isRoleKeyFormat(key) ? key : "";
+}
+
+export type RolePolicyInput = {
+  key: string;
+  permissions: readonly string[];
+  assignableFromHq: boolean;
+  warehouseScoped: boolean;
+  active: boolean;
+  builtin: boolean;
+};
+
+export type RolePolicyIssue = { code: string; message: string };
+
+const POLICY_MESSAGE: Record<string, string> = {
+  invalid_key: "Kunci peran harus diawali huruf besar dan berisi 2–32 huruf, angka, atau garis bawah.",
+  reserved_key: "Kunci ini milik peran bawaan.",
+  duplicate_key: "Kunci peran sudah dipakai.",
+  invalid_permission: "Ada izin yang tidak dikenal.",
+  owner_only_permission: "Izin ini hanya boleh di peran Admin.",
+  owner_lock: "Peran Admin tidak boleh kehilangan kelola peran atau kelola pengguna.",
+  sod_approve_pay: "Peran selain Admin tidak boleh memegang setujui dan bayar sekaligus.",
+  sod_create_approve: "Peran selain Admin tidak boleh memegang buat PO dan setujui sekaligus.",
+  external_forbidden: "Peran yang tidak di-assign dari HQ tidak boleh memegang HPP, semua gudang, PO, atau kelola akses.",
+  builtin_inactive: "Peran bawaan tidak bisa dinonaktifkan.",
+  builtin_delete: "Peran bawaan tidak bisa dihapus.",
+  warehouse_scope: "Aksi gudang wajib terikat satu gudang atau memegang akses semua gudang.",
+};
+
+function policyIssue(code: string): RolePolicyIssue {
+  return { code, message: POLICY_MESSAGE[code] ?? code };
+}
+
+/** Kunci server saat simpan peran. Label dan deskripsi tidak dicek di sini. */
+export function validateRolePolicy(input: {
+  action: "create" | "update" | "delete";
+  next: RolePolicyInput;
+  existingKeys?: readonly string[];
+}): RolePolicyIssue[] {
+  const { next, action } = input;
+  if (action === "delete") return next.builtin ? [policyIssue("builtin_delete")] : [];
+
+  const issues: RolePolicyIssue[] = [];
+  const push = (code: string) => issues.push(policyIssue(code));
+  if (!isRoleKeyFormat(next.key)) push("invalid_key");
+  if (action === "create") {
+    if ((BUILTIN_ROLE_KEYS as readonly string[]).includes(next.key)) push("reserved_key");
+    else if (input.existingKeys?.includes(next.key)) push("duplicate_key");
+  }
+
+  const permissions = next.permissions;
+  if (permissions.some((item) => !(PERMISSION_KEYS as readonly string[]).includes(item))) push("invalid_permission");
+  const held = new Set(permissions);
+  if (next.key === "OWNER") {
+    if (!held.has("roles.manage") || !held.has("users.manage")) push("owner_lock");
+  } else {
+    if (OWNER_ONLY_PERMISSIONS.some((item) => held.has(item))) push("owner_only_permission");
+    if (held.has("po.approve") && held.has("po.pay")) push("sod_approve_pay");
+    if (held.has("po.create") && held.has("po.approve")) push("sod_create_approve");
+  }
+  if (!next.assignableFromHq && permissions.some((item) => item === "cost.view" || item === "warehouse.all" || item.startsWith("po.") || item === "users.manage" || item === "roles.manage")) {
+    push("external_forbidden");
+  }
+  if (next.builtin && next.active === false) push("builtin_inactive");
+  if (!next.builtin && !next.warehouseScoped && !held.has("warehouse.all")) {
+    if (WAREHOUSE_ACTION_PERMISSIONS.some((item) => held.has(item))) push("warehouse_scope");
+  }
+  return issues;
+}

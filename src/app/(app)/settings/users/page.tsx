@@ -20,6 +20,7 @@ import {
   ALL_USER_ROLES,
   NEW_USER_ROLE,
   ROLE_LABEL,
+  displayRoleLabel,
   isSuperAdmin,
   isWarehouseScopedRole,
   userFeatureMode,
@@ -41,6 +42,7 @@ interface UserRow {
   allowedFeatures: string[];
 }
 interface Wh { id: string; name: string }
+interface RoleOption { key: string; label: string; active: boolean; warehouseScoped: boolean }
 
 const ROLE_BADGE: Record<Role, string> = {
   OWNER: "bg-foreground text-background",
@@ -70,7 +72,8 @@ export default function UsersPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>(NEW_USER_ROLE);
+  const [role, setRole] = useState<string>(NEW_USER_ROLE);
+  const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [features, setFeatures] = useState<Set<string>>(new Set());
   const [isActive, setIsActive] = useState(true);
@@ -95,6 +98,9 @@ export default function UsersPage() {
   useEffect(() => {
     fetchUsers();
     fetch("/api/warehouses").then((r) => (r.ok ? r.json() : [])).then(setWarehouses).catch(() => {});
+    fetch("/api/roles").then((r) => (r.ok ? r.json() : null)).then((rows) => {
+      if (Array.isArray(rows)) setRoleOptions(rows);
+    }).catch(() => {});
   }, [fetchUsers]);
 
   function openCreate() {
@@ -108,16 +114,27 @@ export default function UsersPage() {
   function openEdit(u: UserRow) {
     setEditing(u);
     setName(u.name); setEmail(u.email); setPassword("");
-    setRole(u.role); setWarehouseId(u.warehouseId ?? "");
+    const key = u.roleKey?.trim() || u.role;
+    setRole(key); setWarehouseId(u.warehouseId ?? "");
     setFeatures(new Set(u.allowedFeatures.length > 0 ? u.allowedFeatures : defaultPageFeatures(u.role)));
     setIsActive(u.isActive);
     setOpen(true);
   }
-  function changeRole(r: Role) {
-    setRole(r);
-    if (!isWarehouseScopedRole(r)) setWarehouseId("");
-    setFeatures(new Set(defaultPageFeatures(r))); // prefill halaman page.* saat ganti peran
+  function changeRole(next: string) {
+    setRole(next);
+    const option = roleOptions.find((item) => item.key === next);
+    const scoped = option ? option.warehouseScoped : isWarehouseScopedRole(next);
+    if (!scoped) setWarehouseId("");
+    if (userFeatureMode(next) === "editable") setFeatures(new Set(defaultPageFeatures(next)));
   }
+
+  const roleChoices = (roleOptions.length > 0 ? roleOptions : ALL_USER_ROLES.map((key) => ({
+    key,
+    label: ROLE_LABEL[key],
+    active: true,
+    warehouseScoped: isWarehouseScopedRole(key),
+  }))).filter((item) => item.active || item.key === role);
+  const selectedRole = roleChoices.find((item) => item.key === role);
   function toggleFeature(k: string) {
     setFeatures((prev) => {
       const n = new Set(prev);
@@ -175,7 +192,8 @@ export default function UsersPage() {
     if (!name.trim() || !email.trim()) { toast.error("Nama & email wajib diisi"); return; }
     if (!editing && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
     if (editing && password && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
-    if (isWarehouseScopedRole(role) && !warehouseId) { toast.error("Staff Gudang / Staff Packing wajib pilih gudang"); return; }
+    const needsWarehouse = selectedRole ? selectedRole.warehouseScoped : isWarehouseScopedRole(role);
+    if (needsWarehouse && !warehouseId) { toast.error("Peran yang terikat gudang wajib pilih gudang"); return; }
 
     setSaving(true);
     try {
@@ -255,7 +273,11 @@ export default function UsersPage() {
                 <TableRow key={u.id} className={u.isActive ? "" : "opacity-55"}>
                   <TableCell className="font-medium">{u.name}{u.id === meId && <span className="text-[10px] text-muted-foreground ml-1">(kamu)</span>}</TableCell>
                   <TableCell className="text-muted-foreground">{u.email}</TableCell>
-                  <TableCell><Badge className={`text-[10px] ${ROLE_BADGE[u.role]}`}>{ROLE_LABEL[u.role]}</Badge></TableCell>
+                  <TableCell>
+                    <Badge className={`text-[10px] ${ROLE_BADGE[u.role] ?? ""}`}>
+                      {roleOptions.find((item) => item.key === (u.roleKey?.trim() || u.role))?.label || displayRoleLabel(u.roleKey || u.role)}
+                    </Badge>
+                  </TableCell>
                   <TableCell>{u.warehouse?.name ?? "-"}</TableCell>
                   <TableCell>
                     {u.isActive
@@ -355,14 +377,14 @@ export default function UsersPage() {
             )}
             <div className="space-y-1.5">
               <Label className="text-xs">Role</Label>
-              <select value={role} onChange={(e) => changeRole(e.target.value as Role)}
+              <select value={role} onChange={(e) => changeRole(e.target.value)}
                 className="w-full h-9 rounded-md border border-border bg-background px-2 text-sm">
-                {ALL_USER_ROLES.map((r) => (
-                  <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                {roleChoices.map((item) => (
+                  <option key={item.key} value={item.key}>{item.label || displayRoleLabel(item.key)}</option>
                 ))}
               </select>
             </div>
-            {isWarehouseScopedRole(role) && (
+            {(selectedRole ? selectedRole.warehouseScoped : isWarehouseScopedRole(role)) && (
               <div className="space-y-1.5">
                 <Label className="text-xs">Gudang</Label>
                 <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}
@@ -377,7 +399,7 @@ export default function UsersPage() {
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Super Admin punya akses penuh ke semua fitur.</p>
             ) : userFeatureMode(role) === "locked" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>
-            ) : (
+            ) : userFeatureMode(role) === "editable" ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">Fitur yang bisa diakses</Label>
@@ -396,7 +418,7 @@ export default function UsersPage() {
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
 
             {editing && (
               <label className={`flex items-center gap-2 text-sm ${editing.id === meId ? "opacity-50" : "cursor-pointer"}`}>

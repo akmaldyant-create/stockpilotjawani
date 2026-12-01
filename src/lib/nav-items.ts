@@ -174,6 +174,7 @@ export const navSections: NavSection[] = [
         routes: [
           { href: "/settings/scalev-stores", feature: "scalev-stores" },
           { href: "/settings/users", feature: "user-management" },
+          { href: "/settings/roles", feature: "user-management", labelOverride: "Peran" },
         ],
         matchPaths: ["/settings"],
       },
@@ -307,6 +308,7 @@ export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
   if (pathname === "/upload") return { section: "Integrasi & Sistem", items: [{ label: "Upload Data" }] };
   if (pathname === "/settings/scalev-stores") return { section: "Integrasi & Sistem", items: [{ label: "Pengaturan", href: "/settings/scalev-stores" }, { label: "Toko Scalev" }] };
   if (pathname === "/settings/users") return { section: "Integrasi & Sistem", items: [{ label: "Pengaturan", href: "/settings/scalev-stores" }, { label: "Pengguna" }] };
+  if (pathname === "/settings/roles") return { section: "Integrasi & Sistem", items: [{ label: "Pengaturan", href: "/settings/scalev-stores" }, { label: "Peran" }] };
 
   if (pathname === "/panduan") return { items: [{ label: "Panduan" }] };
 

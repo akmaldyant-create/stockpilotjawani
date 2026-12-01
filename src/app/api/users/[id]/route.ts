@@ -4,7 +4,7 @@ import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
 import { isSuperAdmin, OWNER_ROLE_KEY } from "@/lib/roles";
-import { planUserUpdate } from "@/lib/user-admin-patch";
+import { planUserUpdate, storedRoleKey } from "@/lib/user-admin-patch";
 import { userUpdateSchema } from "@/lib/validators";
 
 const userSelect = {
@@ -42,7 +42,12 @@ export async function PATCH(
   });
   if (!target) return NextResponse.json({ error: "User tidak ditemukan" }, { status: 404 });
 
-  const plan = planUserUpdate(target, p);
+  const nextKey = p.role ?? storedRoleKey(target);
+  const roleDef = await prisma.roleDefinition.findUnique({
+    where: { key: nextKey },
+    select: { key: true, active: true, warehouseScoped: true },
+  });
+  const plan = planUserUpdate(target, p, roleDef);
 
   // Guard: gak bisa nonaktifin diri sendiri
   if (id === access.userId && p.isActive === false) {
@@ -65,8 +70,11 @@ export async function PATCH(
     }
   }
 
+  if (plan.invalidRole) {
+    return NextResponse.json({ error: "Peran tidak aktif atau tidak ada" }, { status: 400 });
+  }
   if (plan.missingWarehouse) {
-    return NextResponse.json({ error: "Staff Gudang / Staff Packing wajib punya gudang" }, { status: 400 });
+    return NextResponse.json({ error: "Peran yang terikat gudang wajib punya gudang" }, { status: 400 });
   }
 
   const data: Prisma.UserUncheckedUpdateInput = { ...plan.data };

@@ -11,6 +11,7 @@ declare module "next-auth" {
       roleKey?: string;
       permissions?: string[];
       warehouseScoped?: boolean;
+      roleLabel?: string;
       warehouseId: string | null;
       allowedFeatures: string[];
       isActive: boolean;
@@ -25,6 +26,7 @@ declare module "next-auth" {
     roleKey?: string;
     permissions?: string[];
     warehouseScoped?: boolean;
+    roleLabel?: string;
     warehouseId: string | null;
     allowedFeatures: string[];
     isActive: boolean;
@@ -39,6 +41,7 @@ declare module "next-auth/jwt" {
     roleKey?: string;
     permissions?: string[];
     warehouseScoped?: boolean;
+    roleLabel?: string;
     warehouseId: string | null;
     allowedFeatures: string[];
     isActive: boolean;

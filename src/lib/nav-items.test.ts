@@ -98,6 +98,7 @@ test("isNavActive menyalakan item gabungan pada semua sub-route terkait", () => 
   assert.equal(isNavActive("/import", byId("produk"), allItems), true);
   assert.equal(isNavActive("/approval", byId("pembelian"), allItems), true);
   assert.equal(isNavActive("/settings/users", byId("pengaturan"), allItems), true);
+  assert.equal(isNavActive("/settings/roles", byId("pengaturan"), allItems), true);
   assert.equal(isNavActive("/mutasi", byId("produk"), allItems), false);
 });
 

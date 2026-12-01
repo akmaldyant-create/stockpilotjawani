@@ -8,6 +8,7 @@ import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
 import { can } from "@/lib/permissions";
+import { displayRoleLabel } from "@/lib/roles";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
 
@@ -75,7 +76,12 @@ export function MobileNav({ onNavigate }: { onNavigate?: () => void }) {
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 items-center gap-2.5 mx-4 border-b border-sidebar-border">
         <LogoMark className="h-8 w-8 rounded-[9px]" />
-        <span className="font-semibold text-[16px] tracking-tight text-foreground">Stokin</span>
+        <div className="min-w-0 leading-tight">
+          <div className="font-semibold text-[16px] tracking-tight text-foreground">Stokin</div>
+          <div className="truncate text-[11px] text-muted-foreground">
+            {displayRoleLabel(session?.user?.roleKey ?? session?.user?.role, session?.user?.roleLabel)}
+          </div>
+        </div>
       </div>
 
       <nav aria-label="Navigasi seluler" className="flex-1 overflow-auto overscroll-contain px-4 py-3">

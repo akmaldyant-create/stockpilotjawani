@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { planUserUpdate, userFormSaveFields } from "./user-admin-patch";
+
+const custom = {
+  role: "STOCK_VIEWER",
+  roleKey: "ADMIN_RETUR",
+  isActive: true,
+  warehouseId: "wh-bogor",
+};
+
+test("edit nama saja tidak menimpa roleKey custom dan tidak mengosongkan gudang", () => {
+  const plan = planUserUpdate(custom, { name: "Nama Baru" });
+  assert.equal(plan.nextKey, "ADMIN_RETUR");
+  assert.equal(plan.missingWarehouse, false);
+  assert.deepEqual(plan.data, { name: "Nama Baru" });
+  assert.equal("roleKey" in plan.data, false);
+  assert.equal("role" in plan.data, false);
+  assert.equal("warehouseId" in plan.data, false);
+});
+
+test("menyimpan ulang bayangan enum tidak menimpa roleKey custom", () => {
+  const plan = planUserUpdate(custom, { name: "Nama Baru", role: "STOCK_VIEWER", warehouseId: "wh-bogor" });
+  assert.equal(plan.nextKey, "ADMIN_RETUR");
+  assert.equal(plan.data.roleKey, undefined);
+  assert.equal(plan.data.role, undefined);
+  assert.equal(plan.data.warehouseId, "wh-bogor");
+});
+
+test("user lama yang ganti peran mengirim role dan tersimpan", () => {
+  const editing = { role: "OPS_ADMIN", roleKey: null };
+  const fields = userFormSaveFields({ editing, role: "FINANCE", features: ["dashboard", "inventory"] });
+  assert.equal(fields.role, "FINANCE");
+  assert.deepEqual(fields.allowedFeatures, ["dashboard", "inventory"]);
+
+  const plan = planUserUpdate(
+    { role: "OPS_ADMIN", roleKey: null, isActive: true, warehouseId: null },
+    { name: "Nama Baru", role: fields.role, allowedFeatures: fields.allowedFeatures },
+  );
+  assert.equal(plan.data.role, "FINANCE");
+  assert.equal(plan.data.roleKey, "FINANCE");
+  assert.deepEqual(plan.data.allowedFeatures, ["dashboard", "inventory"]);
+});
+
+test("ganti ke OWNER mengosongkan allowedFeatures karena peran yang akan disimpan terkunci", () => {
+  const fields = userFormSaveFields({
+    editing: { role: "OPS_ADMIN", roleKey: "OPS_ADMIN" },
+    role: "OWNER",
+    features: ["dashboard"],
+  });
+  assert.equal(fields.role, "OWNER");
+  assert.deepEqual(fields.allowedFeatures, []);
+});
+
+test("user custom yang hanya diedit namanya tidak kehilangan roleKey", () => {
+  const fields = userFormSaveFields({
+    editing: custom,
+    role: "STOCK_VIEWER",
+    features: ["inventory"],
+  });
+  assert.equal(fields.role, undefined);
+  assert.deepEqual(fields.allowedFeatures, ["inventory"]);
+
+  const plan = planUserUpdate(custom, { name: "Nama Baru", allowedFeatures: fields.allowedFeatures });
+  assert.equal(plan.nextKey, "ADMIN_RETUR");
+  assert.equal(plan.data.roleKey, undefined);
+  assert.equal(plan.data.role, undefined);
+  assert.equal(plan.data.warehouseId, undefined);
+  assert.deepEqual(plan.data.allowedFeatures, ["inventory"]);
+});
+
+test("ganti peran enum menulis role dan roleKey, lalu melepas gudang bila peran tidak terikat", () => {
+  const plan = planUserUpdate(custom, { role: "FINANCE" });
+  assert.equal(plan.nextKey, "FINANCE");
+  assert.equal(plan.data.role, "FINANCE");
+  assert.equal(plan.data.roleKey, "FINANCE");
+  assert.equal(plan.data.warehouseId, null);
+  assert.equal(plan.data.allowedFeatures, undefined);
+});

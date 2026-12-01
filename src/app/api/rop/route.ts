@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
         { status: 401, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    const features = effectiveFeatures(access.role, access.allowedFeatures);
+    const features = effectiveFeatures(access, access.allowedFeatures);
     if (!canAccessPath(features, "/api/rop", "GET")) {
       return NextResponse.json(
         { error: "Forbidden" },
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     const bypassGacorCache = request.nextUrl.searchParams.has("refresh");
     const snapshot = await getCachedRopSnapshot({ forceRefresh: bypassGacorCache });
-    const canReadCost = canViewCost(access.role);
+    const canReadCost = canViewCost(access);
 
     return NextResponse.json(sanitizeRopForRole(snapshot, canReadCost), {
       headers: { "Cache-Control": "private, no-store" },

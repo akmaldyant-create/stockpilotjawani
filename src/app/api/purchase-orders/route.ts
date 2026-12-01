@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
-import { canManagePo, canViewCost } from "@/lib/roles";
+import { canManagePo, canViewCost, isOwnWarehouseOperator } from "@/lib/roles";
 
 const VALID_STATUSES = new Set(["PENDING_APPROVAL", "APPROVED", "ORDERED", "PAID", "RECEIVED", "CANCELLED"]);
 
@@ -10,8 +10,8 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const allowCost = canViewCost(access.role);
-    const isStaff = access.role === "WAREHOUSE_STAFF";
+    const allowCost = canViewCost(access);
+    const isStaff = isOwnWarehouseOperator(access, "po.receive");
     if (!allowCost && !isStaff) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManagePo(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canManagePo(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json();
     const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, totalInvoice, items } = body;

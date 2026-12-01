@@ -2,17 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 import { getAccess } from "@/lib/access";
-import { canManageMasterData, canViewCost } from "@/lib/roles";
+import { canManageMasterData, canViewCost, deniesProductApi } from "@/lib/roles";
 import { invalidateRopCache } from "@/domains/rop/rop-cache";
 
 async function requireProductRead() {
   const access = await getAccess();
   if (!access) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (
-    access.role === "STOCK_VIEWER" ||
-    access.role === "PACKER" ||
-    access.role === "INPUT_STAFF"
-  ) {
+  if (deniesProductApi(access)) {
     return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
   return { access };
@@ -21,7 +17,7 @@ async function requireProductRead() {
 async function requireProductWrite() {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canManageMasterData(access.role)) {
+  if (!canManageMasterData(access)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   return null;
@@ -49,7 +45,7 @@ export async function GET(
     return NextResponse.json({ error: "Produk tidak ditemukan" }, { status: 404 });
   }
 
-  if (!canViewCost(auth.access.role)) {
+  if (!canViewCost(auth.access)) {
     return NextResponse.json({ ...product, manualHpp: null, initialHpp: null });
   }
 

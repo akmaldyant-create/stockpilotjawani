@@ -15,14 +15,17 @@ import {
 } from "@/components/ui/sheet";
 import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { FEATURES, ROLE_DEFAULT_FEATURES } from "@/lib/features";
+import { defaultPageFeatures, FEATURES } from "@/lib/features";
 import {
   ALL_USER_ROLES,
+  NEW_USER_ROLE,
   ROLE_LABEL,
   isSuperAdmin,
   isWarehouseScopedRole,
+  userFeatureMode,
   type AppUserRole,
 } from "@/lib/roles";
+import { userFormSaveFields } from "@/lib/user-admin-patch";
 
 type Role = AppUserRole;
 
@@ -31,6 +34,7 @@ interface UserRow {
   name: string;
   email: string;
   role: Role;
+  roleKey?: string | null;
   warehouseId: string | null;
   warehouse: { id: string; name: string } | null;
   isActive: boolean;
@@ -52,7 +56,7 @@ const ROLE_BADGE: Record<Role, string> = {
 export default function UsersPage() {
   const { data: session } = useSession();
   const meId = session?.user?.id;
-  const isOwner = isSuperAdmin(session?.user?.role);
+  const isOwner = isSuperAdmin(session?.user);
 
   const [users, setUsers] = useState<UserRow[]>([]);
   const [warehouses, setWarehouses] = useState<Wh[]>([]);
@@ -66,7 +70,7 @@ export default function UsersPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("WAREHOUSE_STAFF");
+  const [role, setRole] = useState<Role>(NEW_USER_ROLE);
   const [warehouseId, setWarehouseId] = useState("");
   const [features, setFeatures] = useState<Set<string>>(new Set());
   const [isActive, setIsActive] = useState(true);
@@ -96,8 +100,8 @@ export default function UsersPage() {
   function openCreate() {
     setEditing(null);
     setName(""); setEmail(""); setPassword("");
-    setRole("WAREHOUSE_STAFF"); setWarehouseId("");
-    setFeatures(new Set(ROLE_DEFAULT_FEATURES.WAREHOUSE_STAFF));
+    setRole(NEW_USER_ROLE); setWarehouseId("");
+    setFeatures(new Set(defaultPageFeatures(NEW_USER_ROLE)));
     setIsActive(true);
     setOpen(true);
   }
@@ -105,14 +109,14 @@ export default function UsersPage() {
     setEditing(u);
     setName(u.name); setEmail(u.email); setPassword("");
     setRole(u.role); setWarehouseId(u.warehouseId ?? "");
-    setFeatures(new Set(u.allowedFeatures.length > 0 ? u.allowedFeatures : ROLE_DEFAULT_FEATURES[u.role]));
+    setFeatures(new Set(u.allowedFeatures.length > 0 ? u.allowedFeatures : defaultPageFeatures(u.role)));
     setIsActive(u.isActive);
     setOpen(true);
   }
   function changeRole(r: Role) {
     setRole(r);
     if (!isWarehouseScopedRole(r)) setWarehouseId("");
-    setFeatures(new Set(ROLE_DEFAULT_FEATURES[r])); // prefill default role saat ganti role
+    setFeatures(new Set(defaultPageFeatures(r))); // prefill halaman page.* saat ganti peran
   }
   function toggleFeature(k: string) {
     setFeatures((prev) => {
@@ -175,14 +179,19 @@ export default function UsersPage() {
 
     setSaving(true);
     try {
+      const fields = userFormSaveFields({
+        editing: editing ? { role: editing.role, roleKey: editing.roleKey } : null,
+        role,
+        features: Array.from(features),
+      });
       const payload: Record<string, unknown> = {
         name: name.trim(),
         email: email.trim(),
-        role,
         warehouseId: warehouseId || null,
-        allowedFeatures: role === "OWNER" || role === "STOCK_VIEWER" ? [] : Array.from(features),
+        allowedFeatures: fields.allowedFeatures,
         isActive,
       };
+      if (fields.role) payload.role = fields.role;
       if (password) payload.password = password;
 
       const res = editing
@@ -364,16 +373,16 @@ export default function UsersPage() {
               </div>
             )}
 
-            {role === "OWNER" ? (
+            {userFeatureMode(role) === "full" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Super Admin punya akses penuh ke semua fitur.</p>
-            ) : role === "STOCK_VIEWER" ? (
+            ) : userFeatureMode(role) === "locked" ? (
               <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>
             ) : (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">Fitur yang bisa diakses</Label>
                   <button type="button" className="text-[11px] text-primary hover:underline"
-                    onClick={() => setFeatures(new Set(ROLE_DEFAULT_FEATURES[role]))}>
+                    onClick={() => setFeatures(new Set(defaultPageFeatures(role)))}>
                     Reset ke default role
                   </button>
                 </div>

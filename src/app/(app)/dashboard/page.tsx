@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { effectiveFeatures } from "@/lib/features";
+import { canManageReorder, dashboardCanBuildPo, dashboardLoadsAlerts, dashboardShowsCost } from "@/lib/roles";
 import { useLiveStatus } from "@/lib/live-status";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import {
@@ -52,19 +53,19 @@ function defaultSortForTab(
 
 export default function DashboardPage() {
   const { data: session } = useSession();
-  const role = session?.user?.role;
+  const subject = session?.user;
   const userFeatures = useMemo(
-    () => effectiveFeatures(role, session?.user?.allowedFeatures),
-    [role, session?.user?.allowedFeatures],
+    () => effectiveFeatures(subject, subject?.allowedFeatures),
+    [subject],
   );
-  const showCost = role !== "STOCK_VIEWER" && role !== "WAREHOUSE_STAFF";
-  const canBuildPo = role === "OWNER" && userFeatures.includes("pembelian");
-  const canToggleReorder = role === "OWNER";
+  const showCost = dashboardShowsCost(subject);
+  const canBuildPo = dashboardCanBuildPo(subject, userFeatures);
+  const canToggleReorder = canManageReorder(subject);
   const canViewProducts = userFeatures.includes("products");
   const canViewMapping = userFeatures.includes("mapping");
   const canUpload = userFeatures.includes("upload");
   const sidebarAlerts = useSidebarAlerts(
-    Boolean(session?.user) && role !== "STOCK_VIEWER",
+    Boolean(subject) && dashboardLoadsAlerts(subject),
   );
 
   const [ropData, setRopData] = useState<RopResult[]>([]);

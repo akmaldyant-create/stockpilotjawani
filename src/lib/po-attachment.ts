@@ -65,8 +65,8 @@ export function canViewPurchaseOrder(
   access: AccessSession,
   po: { warehouseId: string | null },
 ): boolean {
-  if (!canViewCost(access.role)) return false;
-  const features = effectiveFeatures(access.role, access.allowedFeatures);
+  if (!canViewCost(access)) return false;
+  const features = effectiveFeatures(access, access.allowedFeatures);
   if (!canAccessPath(features, "/api/purchase-orders", "GET")) return false;
   void po;
   return true;
@@ -96,7 +96,7 @@ export async function handlePoAttachmentRequest(input: {
 }): Promise<NextResponse> {
   if (!input.access) return json({ error: "Unauthorized" }, 401);
 
-  const features = effectiveFeatures(input.access.role, input.access.allowedFeatures);
+  const features = effectiveFeatures(input.access, input.access.allowedFeatures);
   if (!canAccessPath(features, "/api/purchase-orders", "GET")) {
     return json({ error: "Forbidden" }, 403);
   }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma, TransferStatus } from "@prisma/client";
 import { getAccess } from "@/lib/access";
-import { canManageTransfers } from "@/lib/roles";
+import { canManageTransfers, isOwnWarehouseOperator } from "@/lib/roles";
 
 const VALID_STATUSES = new Set<TransferStatus>(["IN_TRANSIT", "RECEIVED", "CANCELLED"]);
 
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageTransfers(access.role)) {
+    if (!canManageTransfers(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     const and: Prisma.StockTransferWhereInput[] = [];
 
     // STAFF cuma boleh lihat transfer yang menyangkut gudangnya (fail-closed jika belum punya gudang).
-    if (access.role === "WAREHOUSE_STAFF") {
+    if (isOwnWarehouseOperator(access, "transfer.manage")) {
       if (!access.warehouseId) {
         return NextResponse.json({ data: [], total: 0, page, limit, totalPages: 0 });
       }
@@ -104,11 +104,11 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageTransfers(access.role)) {
+    if (!canManageTransfers(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     // Transfer = operasi gudang → Super Admin, Admin Ops, atau Staff Gudang.
-    if (!canManageTransfers(access.role)) {
+    if (!canManageTransfers(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
       );
     }
     // STAFF cuma boleh kirim DARI gudangnya sendiri.
-    if (access.role === "WAREHOUSE_STAFF" && access.warehouseId !== fromWarehouseId) {
+    if (isOwnWarehouseOperator(access, "transfer.manage") && access.warehouseId !== fromWarehouseId) {
       return NextResponse.json(
         { error: "Kamu hanya bisa membuat transfer dari gudangmu sendiri" },
         { status: 403 }

@@ -33,6 +33,35 @@ test("viewer stok tidak pernah boleh menyesuaikan inventory", () => {
   assert.equal(canAdjustWarehouse(access("FINANCE", "gudang-a"), "gudang-a"), false);
 });
 
+test("INVENTORY_CONTROL tidak boleh adjust hanya karena warehouse.all", () => {
+  const ic: AccessSession = {
+    userId: "ic",
+    role: "STOCK_VIEWER",
+    roleKey: "INVENTORY_CONTROL",
+    permissions: ["warehouse.all", "page.inventory", "catalog.view", "master.manage"],
+    warehouseScoped: false,
+    warehouseId: null,
+    allowedFeatures: [],
+    isActive: true,
+  };
+  assert.equal(canAdjustWarehouse(ic, "gudang-a"), false);
+
+  const owner: AccessSession = { ...ic, role: "OWNER", roleKey: "OWNER", permissions: ["stock.adjust", "warehouse.all"] };
+  const ops: AccessSession = { ...ic, role: "OPS_ADMIN", roleKey: "OPS_ADMIN", permissions: ["stock.adjust", "warehouse.all"] };
+  const staff: AccessSession = {
+    ...ic,
+    role: "WAREHOUSE_STAFF",
+    roleKey: "WAREHOUSE_STAFF",
+    permissions: ["stock.adjust"],
+    warehouseScoped: true,
+    warehouseId: "gudang-a",
+  };
+  assert.equal(canAdjustWarehouse(owner, "gudang-b"), true);
+  assert.equal(canAdjustWarehouse(ops, "gudang-b"), true);
+  assert.equal(canAdjustWarehouse(staff, "gudang-a"), true);
+  assert.equal(canAdjustWarehouse(staff, "gudang-b"), false);
+});
+
 test("penyesuaian inventory dibatasi untuk super admin, admin ops, dan staff gudang", () => {
   assert.equal(canAdjustWarehouse(access("OWNER", null), "gudang-b"), true);
   assert.equal(canAdjustWarehouse(access("OPS_ADMIN", null), "gudang-b"), true);

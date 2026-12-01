@@ -27,7 +27,7 @@ export async function POST(
       );
     }
 
-    if (!canUploadPoAttachment(access.role, kind)) {
+    if (!canUploadPoAttachment(access, kind)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

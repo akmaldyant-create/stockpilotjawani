@@ -89,7 +89,7 @@ export function InputMengantarTabs({ unmappedAssigneeCount }: { unmappedAssignee
 export function StokTabs() {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const features = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures);
+  const features = effectiveFeatures(session?.user, session?.user?.allowedFeatures);
 
   const items: PageTabItem[] = [];
   if (features.includes("inventory")) {
@@ -125,7 +125,7 @@ export function StokTabs() {
 export function ProdukTabs() {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const features = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures);
+  const features = effectiveFeatures(session?.user, session?.user?.allowedFeatures);
 
   const items: PageTabItem[] = [];
   if (features.includes("products")) {
@@ -152,7 +152,7 @@ export function ProdukTabs() {
 export function SettingsTabs() {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const features = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures);
+  const features = effectiveFeatures(session?.user, session?.user?.allowedFeatures);
 
   const items: PageTabItem[] = [];
   if (features.includes("scalev-stores")) {

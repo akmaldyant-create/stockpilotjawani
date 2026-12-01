@@ -43,9 +43,9 @@ interface Stats {
 
 export default function PackingScanPage() {
   const { data: session } = useSession();
-  const userFeatures = effectiveFeatures(session?.user?.role, session?.user?.allowedFeatures);
+  const userFeatures = effectiveFeatures(session?.user, session?.user?.allowedFeatures);
   const canUpload = userFeatures.includes("upload");
-  const canDeleteResi = isOpsOrAbove(session?.user?.role);
+  const canDeleteResi = isOpsOrAbove(session?.user);
   const canOpenProduct = userFeatures.includes("products");
   const accountName = session?.user?.name?.trim() || "";
 

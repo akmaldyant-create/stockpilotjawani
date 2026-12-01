@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
-import { canViewCost } from "@/lib/roles";
+import { canViewCost, deniesProductApi } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
 
 export const maxDuration = 10;
@@ -20,7 +20,7 @@ export async function GET() {
   try {
     const auth = await requireApiAccess("/api/products/last-suppliers", "GET");
     if (auth.response) return auth.response;
-    if (auth.access.role === "STOCK_VIEWER") {
+    if (deniesProductApi(auth.access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const rows = await prisma.$queryRaw<

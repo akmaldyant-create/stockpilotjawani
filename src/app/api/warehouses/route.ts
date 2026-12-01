@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     const all = new URL(request.url).searchParams.get("all") === "1";
 
     const where: Record<string, unknown> = { isActive: true };
-    if (!all && isWarehouseScopedRole(access.role)) {
+    if (!all && isWarehouseScopedRole(access)) {
       if (!access.warehouseId) return NextResponse.json([]);
       where.id = access.warehouseId;
     }

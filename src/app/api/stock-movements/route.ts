@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, scopedWarehouseId } from "@/lib/access";
-import { canViewCost } from "@/lib/roles";
+import { canViewMovements } from "@/lib/roles";
 
 export const maxDuration = 10;
 
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canViewCost(access.role) && access.role !== "WAREHOUSE_STAFF") {
+    if (!canViewMovements(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

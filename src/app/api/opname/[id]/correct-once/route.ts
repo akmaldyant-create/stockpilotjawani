@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessWarehouse, getAccess } from "@/lib/access";
-import { isOpsOrAbove } from "@/lib/roles";
+import { canCorrectOpname } from "@/lib/roles";
 import { ONE_TIME_CORRECTION_OPNAME_ID } from "@/lib/opname-correction";
 import {
   buildBulkOpnameItemUpdate,
@@ -29,7 +29,7 @@ export async function POST(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isOpsOrAbove(access.role)) {
+    if (!canCorrectOpname(access)) {
       return NextResponse.json({ error: "Koreksi SO hanya dapat dilakukan Super Admin atau Admin Ops" }, { status: 403 });
     }
 

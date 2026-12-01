@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSession } from "next-auth/react";
-import { isOpsOrAbove } from "@/lib/roles";
+import { canMutateStock } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -40,7 +40,7 @@ interface Summary {
 
 export default function MutasiPage() {
   const { data: session } = useSession();
-  const canManual = isOpsOrAbove(session?.user?.role);
+  const canManual = canMutateStock(session?.user);
   const [mutations, setMutations] = useState<Mutation[]>([]);
   const [summary, setSummary] = useState<Summary>({ totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: null });
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);

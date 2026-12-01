@@ -4,18 +4,28 @@ import {
   BOSBOT_SSO_INVALID_ROLE,
   BOSBOT_SSO_MISSING_WAREHOUSE,
   readStokinAppRole,
-  stokinRoleRequiresWarehouse,
   type BosbotSsoPayload,
   type StokinRole,
 } from "./bosbot-sso";
+import { isLegacyRoleKey, LEGACY_WAREHOUSE_SCOPED } from "./permissions";
+import { enumRoleForKey } from "./roles";
 
 const BCRYPT_ROUNDS = 10;
+
+export type RoleCatalogRecord = {
+  key: string;
+  active: boolean;
+  assignableFromHq: boolean;
+  warehouseScoped: boolean;
+};
 
 export type LocalStokinUser = {
   id: string;
   name: string;
   email: string;
   role: StokinRole;
+  /** Kosong pada akun yang belum ditulis ulang. Peran efektif = roleKey ?? role. */
+  roleKey?: string | null;
   warehouseId: string | null;
   allowedFeatures: string[];
   isActive: boolean;
@@ -25,6 +35,7 @@ export type BosbotSsoUserCreate = {
   email: string;
   name: string;
   role: StokinRole;
+  roleKey: string;
   hashedPassword: string;
   allowedFeatures: string[];
   createdById: null;
@@ -34,8 +45,9 @@ export type BosbotSsoUserCreate = {
 
 export type BosbotSsoUserStore = {
   findByEmail(email: string): Promise<LocalStokinUser | null>;
-  updateRole(id: string, role: StokinRole): Promise<LocalStokinUser>;
+  updateRole(id: string, roleKey: string): Promise<LocalStokinUser>;
   create(input: BosbotSsoUserCreate): Promise<LocalStokinUser>;
+  findRole(key: string): Promise<RoleCatalogRecord | null>;
 };
 
 export type BosbotSsoRoleRejection = {
@@ -63,18 +75,32 @@ async function hashUnstoredPassword(): Promise<string> {
   return hash(secret, BCRYPT_ROUNDS);
 }
 
+function needsWarehouse(roleKey: string, catalog: RoleCatalogRecord | null): boolean {
+  if (catalog?.active) return catalog.warehouseScoped;
+  if (isLegacyRoleKey(roleKey)) return LEGACY_WAREHOUSE_SCOPED[roleKey];
+  return false;
+}
+
+function effectiveStoredRole(user: LocalStokinUser): string {
+  const key = user.roleKey?.trim();
+  return key || user.role;
+}
+
 async function settleExisting(
   existing: LocalStokinUser,
-  role: StokinRole,
+  roleKey: string,
+  warehouseScoped: boolean,
   store: BosbotSsoUserStore,
 ): Promise<LocalStokinUser | BosbotSsoRoleRejection | null> {
   if (!existing.isActive) return null;
-  if (stokinRoleRequiresWarehouse(role) && !existing.warehouseId) {
+  if (warehouseScoped && !existing.warehouseId) {
     return { status: BOSBOT_SSO_MISSING_WAREHOUSE };
   }
-  if (existing.role === role) return existing;
+  if (effectiveStoredRole(existing) === roleKey && existing.role === enumRoleForKey(roleKey)) {
+    return existing;
+  }
 
-  const updated = await store.updateRole(existing.id, role);
+  const updated = await store.updateRole(existing.id, roleKey);
   return {
     ...updated,
     name: existing.name,
@@ -90,25 +116,33 @@ export async function resolveBosbotSsoUser(
   const email = payload.email.trim().toLowerCase();
   if (!email) return null;
 
-  const role = readStokinAppRole(payload);
-  if (!role) return { status: BOSBOT_SSO_INVALID_ROLE };
+  const roleKey = readStokinAppRole(payload);
+  if (!roleKey) return { status: BOSBOT_SSO_INVALID_ROLE };
+
+  const catalog = await store.findRole(roleKey);
+  const legacy = isLegacyRoleKey(roleKey);
+  if (!legacy && (!catalog || !catalog.active || !catalog.assignableFromHq)) {
+    return { status: BOSBOT_SSO_INVALID_ROLE };
+  }
+  const warehouseScoped = needsWarehouse(roleKey, catalog);
 
   const existing = await store.findByEmail(email);
-  if (existing) return settleExisting(existing, role, store);
+  if (existing) return settleExisting(existing, roleKey, warehouseScoped, store);
 
   const hashedPassword = await hashUnstoredPassword();
   try {
     const created = await store.create({
       email,
       name: nameFromClaim(payload, email),
-      role,
+      role: enumRoleForKey(roleKey),
+      roleKey,
       hashedPassword,
       allowedFeatures: [],
       createdById: null,
       isActive: true,
       warehouseId: null,
     });
-    if (stokinRoleRequiresWarehouse(role)) {
+    if (warehouseScoped) {
       return { status: BOSBOT_SSO_MISSING_WAREHOUSE };
     }
     return created;
@@ -116,6 +150,6 @@ export async function resolveBosbotSsoUser(
     if (!isEmailUniqueConflict(error)) throw error;
     const raced = await store.findByEmail(email);
     if (!raced) throw error;
-    return settleExisting(raced, role, store);
+    return settleExisting(raced, roleKey, warehouseScoped, store);
   }
 }

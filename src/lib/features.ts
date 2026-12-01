@@ -1,12 +1,18 @@
 import type { UserRole } from "@prisma/client";
+import {
+  isLegacyRoleKey,
+  LEGACY_ROLE_PERMISSIONS,
+  toSubject,
+  type PermissionSubject,
+  type RoleLike,
+} from "@/lib/permissions";
 
 /**
  * Sumber kebenaran tunggal untuk akses HALAMAN/route (dipakai proxy.ts + nav-items.ts).
- * Model hybrid: tiap role punya default fitur; user bisa override (allowedFeatures non-empty).
+ * Default halaman = izin `page.*`. Override allowedFeatures hanya untuk 8 peran lama.
  *
- * PENTING: fitur cuma ngatur AKSES HALAMAN + route. Aksi sensitif tetap role-based di
- * masing-masing route (PO create=OWNER, approve=HEAD_ADVERTISER, warehouse scoping=staff) —
- * TIDAK di-bypass lewat grant fitur.
+ * PENTING: fitur cuma ngatur AKSES HALAMAN + route. Aksi sensitif memakai izin
+ * (bukan nama peran) di masing-masing route dan tidak di-bypass lewat grant fitur.
  */
 
 export type FeatureKey =
@@ -96,15 +102,59 @@ export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   STOCK_VIEWER: ["inventory"],
 };
 
-/** Fitur efektif: override per-user kalau di-set, kalau kosong pakai default role. */
-export function effectiveFeatures(role: UserRole | undefined, allowedFeatures: string[] | undefined): FeatureKey[] {
-  // Super Admin selalu penuh; Viewer Stok adalah kontrak read-only tetap.
-  if (role === "OWNER") return ROLE_DEFAULT_FEATURES.OWNER;
-  if (role === "STOCK_VIEWER") return ROLE_DEFAULT_FEATURES.STOCK_VIEWER;
+/** Halaman dari izin `page.*`, urutan mengikuti daftar izin. */
+export function pagesFromPermissions(permissions: readonly string[]): FeatureKey[] {
+  const seen = new Set<string>();
+  const pages: FeatureKey[] = [];
+  for (const permission of permissions) {
+    if (!permission.startsWith("page.")) continue;
+    const key = permission.slice("page.".length);
+    if (!FEATURE_BY_KEY.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    pages.push(key as FeatureKey);
+  }
+  return pages;
+}
+
+/** Default halaman satu peran lama dari matriks statis (sama dengan seed). */
+export function defaultPageFeatures(role: string | null | undefined): FeatureKey[] {
+  if (!isLegacyRoleKey(role)) return [];
+  return pagesFromPermissions(LEGACY_ROLE_PERMISSIONS[role]);
+}
+
+function legacyEffectiveFeatures(
+  subject: PermissionSubject,
+  allowedFeatures: string[] | null | undefined,
+): FeatureKey[] {
+  // OWNER selalu penuh, termasuk bila page.* atau override disempitkan.
+  if (subject.roleKey === "OWNER") return ROLE_DEFAULT_FEATURES.OWNER;
+  const defaults = pagesFromPermissions(subject.permissions);
+  // STOCK_VIEWER selalu default halaman perannya. Override tidak berlaku.
+  if (subject.roleKey === "STOCK_VIEWER") return defaults;
   if (allowedFeatures && allowedFeatures.length > 0) {
     return allowedFeatures.filter((f): f is FeatureKey => FEATURE_BY_KEY.has(f));
   }
-  return role ? ROLE_DEFAULT_FEATURES[role] ?? [] : [];
+  return defaults;
+}
+
+/**
+ * Fitur halaman efektif.
+ * Semua peran, termasuk 8 peran lama, memakai izin `page.*`.
+ * Override `allowedFeatures` hanya untuk 8 key lama: OWNER selalu penuh,
+ * STOCK_VIEWER selalu default (`page.*`), override non-kosong menggantikan default.
+ * Peran lain mengabaikan override. Matriks statis hanya masuk lewat fallback
+ * saat katalog belum ada.
+ */
+export function effectiveFeatures(
+  roleOrSubject: UserRole | RoleLike,
+  allowedFeatures?: string[] | null,
+): FeatureKey[] {
+  const subject = toSubject(roleOrSubject as RoleLike);
+  if (!subject?.roleKey) return [];
+  if (isLegacyRoleKey(subject.roleKey)) {
+    return legacyEffectiveFeatures(subject, allowedFeatures);
+  }
+  return pagesFromPermissions(subject.permissions);
 }
 
 function prefixMatch(prefixes: string[] | undefined, pathname: string): boolean {

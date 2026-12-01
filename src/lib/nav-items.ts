@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, type FeatureKey } from "@/lib/features";
+import type { RoleLike } from "@/lib/permissions";
 
 export type NavAlertKey = "pembelian" | "approval" | "inventory" | "mapping";
 
@@ -213,7 +214,7 @@ function resolveEntry(entry: NavEntry, features: FeatureKey[]): ResolvedNavItem 
  * Seksi yang kosong setelah difilter otomatis dihilangkan.
  */
 export function filterNavForRole(
-  role: UserRole | undefined,
+  role: UserRole | RoleLike,
   allowedFeatures: string[] | undefined
 ): { sections: ResolvedNavSection[]; footerItems: ResolvedNavItem[] } {
   const features = effectiveFeatures(role, allowedFeatures);

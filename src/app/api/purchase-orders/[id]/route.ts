@@ -3,11 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
 import { getAccess } from "@/lib/access";
 import {
+  canDeletePo,
   canManagePo,
   canPayPo,
   canReceivePo,
   canViewCost,
-  isSuperAdmin,
+  isOwnWarehouseOperator,
 } from "@/lib/roles";
 
 const includeAll = {
@@ -26,8 +27,8 @@ export async function GET(
 ) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const allowCost = canViewCost(access.role);
-  const isStaff = access.role === "WAREHOUSE_STAFF";
+  const allowCost = canViewCost(access);
+  const isStaff = isOwnWarehouseOperator(access, "po.receive");
   if (!allowCost && !isStaff) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -85,16 +86,16 @@ export async function PUT(
     // - RECEIVED: Super Admin / Admin Ops lintas gudang, atau Staff Gudang khusus gudangnya
     // - Lainnya (ORDERED, CANCELLED, resi, edit harga): Super Admin / Admin Ops
     const allowed = status === "PAID"
-      ? canPayPo(access.role)
+      ? canPayPo(access)
       : status === "RECEIVED"
-        ? canReceivePo(access.role, access.warehouseId, current.warehouseId)
-        : canManagePo(access.role);
+        ? canReceivePo(access, access.warehouseId, current.warehouseId)
+        : canManagePo(access);
     if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    const canEditFinancials = canManagePo(access.role);
+    const canEditFinancials = canManagePo(access);
 
     if (trackingNo !== undefined && !status) {
-      if (!canManagePo(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!canManagePo(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       if (current.status !== "PAID" || current.source !== "wa") {
         return NextResponse.json({ error: "Resi hanya untuk PO WA yang sudah dibayar" }, { status: 400 });
       }
@@ -276,7 +277,7 @@ export async function PUT(
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
     invalidateRopCache();
     return NextResponse.json(
-      canViewCost(access.role)
+      canViewCost(access)
         ? order
         : {
             ...order,
@@ -299,7 +300,7 @@ export async function DELETE(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canDeletePo(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const { id } = await params;
     await prisma.purchaseOrder.delete({ where: { id } });
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");

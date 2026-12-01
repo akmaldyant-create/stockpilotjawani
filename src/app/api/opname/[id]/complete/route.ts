@@ -27,7 +27,7 @@ export async function POST(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

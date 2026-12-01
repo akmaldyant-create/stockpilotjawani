@@ -140,13 +140,43 @@ test("verifyBosbotSsoToken rejects wrong alg, alg none, wrong iss, wrong secret,
   assert.deepEqual(await verifyBosbotSsoToken(await signJwt(claims()), null, "stokin", NOW), { status: "missing" });
 });
 
-test("readStokinAppRole only accepts a StockPilot role and does not fall back", () => {
+test("readStokinAppRole only checks the role key format and does not fall back", () => {
   assert.equal(readStokinAppRole({ app_roles: { stokin: "FINANCE" } }), "FINANCE");
   assert.equal(readStokinAppRole({ app_roles: { stokin: " STOCK_VIEWER " } }), "STOCK_VIEWER");
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "INVENTORY_CONTROL" } }), "INVENTORY_CONTROL");
   assert.equal(readStokinAppRole({ app_roles: { stokin: "" } }), null);
-  assert.equal(readStokinAppRole({ app_roles: { stokin: "INVALID" } }), null);
   assert.equal(readStokinAppRole({ app_roles: { stokin: "owner" } }), null);
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "A" } }), null);
+  assert.equal(readStokinAppRole({ app_roles: { stokin: "BAD KEY" } }), null);
   assert.equal(readStokinAppRole({}), null);
+});
+
+test("session stale reads warehouse need from the token flag when it is present", () => {
+  const base = {
+    ssoEmail: "budi@jawani.id",
+    ssoSub: "hq-1",
+    ssoRole: "GUDANG_LUAR",
+    sessionEmail: "budi@jawani.id",
+    sessionSub: "hq-1",
+    sessionRole: "GUDANG_LUAR",
+    sessionWarehouseId: null as string | null,
+    sessionWarehouseScoped: true,
+  };
+  assert.equal(isBosbotSsoSessionStale(base), true);
+  assert.equal(isBosbotSsoSessionStale({ ...base, sessionWarehouseId: "wh-bogor" }), false);
+  assert.equal(isBosbotSsoSessionStale({
+    ...base,
+    ssoRole: "FINANCE",
+    sessionRole: "FINANCE",
+    sessionWarehouseScoped: false,
+    sessionWarehouseId: null,
+  }), false);
+  assert.equal(isBosbotSsoSessionStale({
+    ...base,
+    sessionRole: "OPS_ADMIN",
+    sessionWarehouseScoped: true,
+    sessionWarehouseId: "wh-bogor",
+  }), true);
 });
 
 test("proxy treats email, sub, role changes, a missing role, or a warehouse role without a warehouse as stale", () => {

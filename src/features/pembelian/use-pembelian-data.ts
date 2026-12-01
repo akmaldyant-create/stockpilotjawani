@@ -17,14 +17,15 @@ import {
   todayStr,
 } from "./types";
 
-import { canViewCost } from "@/lib/roles";
+import { canViewCost, pembelianInitialStatus } from "@/lib/roles";
+import type { RoleLike } from "@/lib/permissions";
 
 const PO_PAGE_SIZE = 50;
 
-export function usePembelianData(role?: string) {
-  const isFinance = role === "FINANCE";
-  const isStaff = role === "WAREHOUSE_STAFF";
-  const canReadCost = canViewCost(role);
+export function usePembelianData(role?: RoleLike) {
+  const initialStatus = pembelianInitialStatus(role ?? null);
+  const isFinance = initialStatus === "ORDERED";
+  const canReadCost = canViewCost(role ?? null);
   const [tab, setTab] = useState<Tab>("perlu-beli");
   const [ropData, setRopData] = useState<RopItem[]>([]);
   const [hppMap, setHppMap] = useState<Record<string, number>>({});
@@ -54,12 +55,12 @@ export function usePembelianData(role?: string) {
 
   const roleInitRef = useRef(false);
   useEffect(() => {
-    if (role && role !== "OWNER" && !roleInitRef.current) {
+    if (initialStatus && !roleInitRef.current) {
       roleInitRef.current = true;
       setTab("sudah-beli");
-      setActiveStatusFilter(isFinance ? "ORDERED" : isStaff ? "PAID" : "all");
+      setActiveStatusFilter(initialStatus);
     }
-  }, [role, isFinance, isStaff]);
+  }, [initialStatus]);
 
   const fetchPoStats = useCallback(async () => {
     try {

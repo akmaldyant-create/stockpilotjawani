@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAdjustWarehouse, getAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
-import { isOpsOrAbove } from "@/lib/roles";
+import { isOpsOrAbove, isSuperAdmin } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
 
 export async function DELETE(
@@ -21,7 +21,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
     }
     const allowed =
-      access.role === "OWNER" ||
+      isSuperAdmin(access) ||
       (order.warehouseId !== null && canAdjustWarehouse(access, order.warehouseId));
     if (!allowed) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

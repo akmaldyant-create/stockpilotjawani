@@ -8,10 +8,22 @@ import {
   type LocalStokinUser,
 } from "./bosbot-sso-user";
 import type { BosbotSsoPayload, StokinRole } from "./bosbot-sso";
+import { isLegacyRoleKey, LEGACY_WAREHOUSE_SCOPED } from "./permissions";
+import type { RoleCatalogRecord } from "./bosbot-sso-user";
+
+function catalogRole(key: string): RoleCatalogRecord | null {
+  if (!isLegacyRoleKey(key)) return null;
+  return {
+    key,
+    active: true,
+    assignableFromHq: true,
+    warehouseScoped: LEGACY_WAREHOUSE_SCOPED[key],
+  };
+}
 
 function makeStore(initial: LocalStokinUser[] = []) {
   const users = new Map<string, LocalStokinUser>(initial.map((u) => [u.email.toLowerCase(), { ...u }]));
-  const updates: { id: string; role: StokinRole }[] = [];
+  const updates: { id: string; role: string; roleKey: string }[] = [];
   const lookups: string[] = [];
   const creates: BosbotSsoUserCreate[] = [];
   let seq = 1;
@@ -22,16 +34,19 @@ function makeStore(initial: LocalStokinUser[] = []) {
       const found = users.get(email.toLowerCase());
       return found ? { ...found, allowedFeatures: [...found.allowedFeatures] } : null;
     },
-    async updateRole(id, role) {
-      updates.push({ id, role });
+    async updateRole(id, roleKey) {
+      updates.push({ id, role: roleKey, roleKey });
       for (const [key, user] of users.entries()) {
         if (user.id === id) {
-          const next = { ...user, role };
+          const next = { ...user, role: roleKey as StokinRole, roleKey };
           users.set(key, next);
           return { ...next, allowedFeatures: [...next.allowedFeatures] };
         }
       }
       throw new Error("not found");
+    },
+    async findRole(key) {
+      return catalogRole(key);
     },
     async create(input) {
       creates.push({ ...input, allowedFeatures: [...input.allowedFeatures] });
@@ -40,6 +55,7 @@ function makeStore(initial: LocalStokinUser[] = []) {
         email: input.email,
         name: input.name,
         role: input.role,
+        roleKey: input.roleKey,
         warehouseId: input.warehouseId,
         allowedFeatures: [...input.allowedFeatures],
         isActive: input.isActive,
@@ -102,6 +118,7 @@ function assertPasswordIsHashOnly(input: BosbotSsoUserCreate, result: LocalStoki
     "isActive",
     "name",
     "role",
+    "roleKey",
     "warehouseId",
   ]);
 }
@@ -147,7 +164,7 @@ test("existing active user with a different HQ role updates only the role", asyn
   assert.equal(result.warehouseId, "wh-kediri");
   assert.deepEqual(result.allowedFeatures, ["inventory", "packing"]);
   assert.equal(result.isActive, true);
-  assert.deepEqual(updates, [{ id: "u-1", role: "HEAD_ADVERTISER" }]);
+  assert.deepEqual(updates, [{ id: "u-1", role: "HEAD_ADVERTISER", roleKey: "HEAD_ADVERTISER" }]);
   assert.deepEqual(creates, []);
   assert.equal(users.get("staff@jawani.id")?.role, "HEAD_ADVERTISER");
   assert.equal(users.get("staff@jawani.id")?.name, "Rina Lama");
@@ -194,7 +211,7 @@ test("PACKER without a warehouse is rejected for existing and new users", async 
   assert.equal(storedResult.name, "Rina Lama");
   assert.equal(storedResult.warehouseId, null);
   assert.deepEqual(storedResult.allowedFeatures, ["packing"]);
-  assert.deepEqual(storedPacker.updates, [{ id: "u-1", role: "FINANCE" }]);
+  assert.deepEqual(storedPacker.updates, [{ id: "u-1", role: "FINANCE", roleKey: "FINANCE" }]);
   assert.deepEqual(storedPacker.creates, []);
 
   const fresh = makeStore([]);
@@ -333,15 +350,18 @@ test("unique email race re-reads the existing user and syncs only the role", asy
   });
   let lookups = 0;
   const creates: BosbotSsoUserCreate[] = [];
-  const updates: { id: string; role: StokinRole }[] = [];
+  const updates: { id: string; role: string; roleKey: string }[] = [];
   const store: BosbotSsoUserStore = {
     async findByEmail() {
       lookups += 1;
       return lookups === 1 ? null : { ...raced, allowedFeatures: [...raced.allowedFeatures] };
     },
-    async updateRole(id, role) {
-      updates.push({ id, role });
-      return { ...raced, role };
+    async updateRole(id, roleKey) {
+      updates.push({ id, role: roleKey, roleKey });
+      return { ...raced, role: roleKey as StokinRole, roleKey };
+    },
+    async findRole(key) {
+      return catalogRole(key);
     },
     async create(input) {
       creates.push(input);
@@ -356,7 +376,7 @@ test("unique email race re-reads the existing user and syncs only the role", asy
 
   assert.equal(lookups, 2);
   assert.equal(creates.length, 1);
-  assert.deepEqual(updates, [{ id: "u-race", role: "FINANCE" }]);
+  assert.deepEqual(updates, [{ id: "u-race", role: "FINANCE", roleKey: "FINANCE" }]);
   assert.ok(result && "id" in result);
   assert.equal(result.id, "u-race");
   assert.equal(result.role, "FINANCE");
@@ -369,15 +389,18 @@ test("unique email race re-reads the existing user and syncs only the role", asy
 test("unique email race follows the normal rules for inactive users and packers", async () => {
   async function race(found: LocalStokinUser, hqRole: StokinRole) {
     let lookups = 0;
-    const updates: { id: string; role: StokinRole }[] = [];
+    const updates: { id: string; role: string; roleKey: string }[] = [];
     const store: BosbotSsoUserStore = {
       async findByEmail() {
         lookups += 1;
         return lookups === 1 ? null : { ...found };
       },
-      async updateRole(id, role) {
-        updates.push({ id, role });
-        return { ...found, role };
+      async updateRole(id, roleKey) {
+        updates.push({ id, role: roleKey, roleKey });
+        return { ...found, role: roleKey as StokinRole, roleKey };
+      },
+      async findRole(key) {
+        return catalogRole(key);
       },
       async create() {
         throw uniqueEmailError();
@@ -419,6 +442,9 @@ test("create errors other than an email unique conflict propagate", async () => 
     async create() {
       throw new Error("db down");
     },
+    async findRole(key) {
+      return catalogRole(key);
+    },
   };
 
   await assert.rejects(
@@ -438,10 +464,88 @@ test("unique conflict with no user on re-read propagates", async () => {
     async create() {
       throw uniqueEmailError();
     },
+    async findRole(key) {
+      return catalogRole(key);
+    },
   };
 
   await assert.rejects(
     () => resolveBosbotSsoUser(payload({ email: "baru@jawani.id" }), store),
     (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002",
   );
+});
+
+test("roleKey custom aktif ditulis bersama bayangan STOCK_VIEWER", async () => {
+  const { store, creates } = makeStore([]);
+  store.findRole = async (key) => {
+    if (key !== "ADMIN_RETUR") return catalogRole(key);
+    return { key, active: true, assignableFromHq: true, warehouseScoped: false };
+  };
+  const result = await resolveBosbotSsoUser(
+    payload({ email: "retur@jawani.id", name: "Retur", app_roles: { stokin: "ADMIN_RETUR" } }),
+    store,
+  );
+  assert.ok(result && "id" in result);
+  assert.equal(result.role, "STOCK_VIEWER");
+  assert.equal(result.roleKey, "ADMIN_RETUR");
+  assert.equal(creates[0]?.role, "STOCK_VIEWER");
+  assert.equal(creates[0]?.roleKey, "ADMIN_RETUR");
+});
+
+test("roleKey tidak dikenal, nonaktif, atau tidak dari HQ ditolak", async () => {
+  const missing = makeStore([]);
+  const unknown = await resolveBosbotSsoUser(
+    payload({ app_roles: { stokin: "TIDAK_ADA" } }),
+    missing.store,
+  );
+  assert.deepEqual(unknown, { status: "invalid_role" });
+
+  const { store } = makeStore([]);
+  store.findRole = async (key) => {
+    if (key === "CS") return { key, active: false, assignableFromHq: true, warehouseScoped: false };
+    if (key === "GUDANG_LUAR") return { key, active: true, assignableFromHq: false, warehouseScoped: true };
+    return catalogRole(key);
+  };
+  assert.deepEqual(
+    await resolveBosbotSsoUser(payload({ app_roles: { stokin: "CS" } }), store),
+    { status: "invalid_role" },
+  );
+  assert.deepEqual(
+    await resolveBosbotSsoUser(payload({ app_roles: { stokin: "GUDANG_LUAR" } }), store),
+    { status: "invalid_role" },
+  );
+});
+
+test("roleKey lama tetap diterima walau katalog kosong, dan yang terikat gudang tanpa gudang ditolak", async () => {
+  const { store, creates } = makeStore([]);
+  store.findRole = async () => null;
+  const finance = await resolveBosbotSsoUser(
+    payload({ email: "finance.baru@jawani.id", app_roles: { stokin: "FINANCE" } }),
+    store,
+  );
+  assert.ok(finance && "id" in finance);
+  assert.equal(finance.role, "FINANCE");
+  assert.equal(finance.roleKey, "FINANCE");
+  assert.equal(creates[0]?.roleKey, "FINANCE");
+
+  const packer = await resolveBosbotSsoUser(
+    payload({ email: "packer.baru@jawani.id", name: "Packer", app_roles: { stokin: "PACKER" } }),
+    store,
+  );
+  assert.deepEqual(packer, { status: "missing_warehouse" });
+  assert.equal(creates[1]?.role, "PACKER");
+  assert.equal(creates[1]?.roleKey, "PACKER");
+});
+
+test("ganti peran menulis roleKey dan role enum", async () => {
+  const { store, updates, users } = makeStore([user({ role: "FINANCE", roleKey: "FINANCE" })]);
+  const result = await resolveBosbotSsoUser(
+    payload({ app_roles: { stokin: "OPS_ADMIN" } }),
+    store,
+  );
+  assert.ok(result && "id" in result);
+  assert.equal(result.role, "OPS_ADMIN");
+  assert.equal(result.roleKey, "OPS_ADMIN");
+  assert.deepEqual(updates, [{ id: "u-1", role: "OPS_ADMIN", roleKey: "OPS_ADMIN" }]);
+  assert.equal(users.get("staff@jawani.id")?.roleKey, "OPS_ADMIN");
 });

@@ -33,7 +33,7 @@ export async function POST(
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canApprovePo(access.role)) {
+    if (!canApprovePo(access)) {
       return NextResponse.json({ error: "Hanya Head Advertiser atau Super Admin yang bisa approve" }, { status: 403 });
     }
 

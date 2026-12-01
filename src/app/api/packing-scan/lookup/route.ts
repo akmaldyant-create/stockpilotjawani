@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canScanPacking(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!canScanPacking(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const resi = (searchParams.get("resi") ?? "").replace(/^'/, "").trim();
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
 
     const accountWarehouse = await loadAccountPackingWarehouse(access);
     const decision = resolveScanWarehouse({
-      role: access.role,
+      role: access,
       accountWarehouseId: accountWarehouse?.id ?? null,
       accountWarehouseName: accountWarehouse?.name ?? null,
       orderWarehouseId: order.warehouseId,

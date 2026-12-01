@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAccess } from "@/lib/access";
+import { deniesProductApi } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { loadSidebarAlertCounts } from "@/lib/sidebar-alerts";
 
@@ -12,11 +13,7 @@ export async function GET() {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (
-      access.role === "STOCK_VIEWER" ||
-      access.role === "PACKER" ||
-      access.role === "INPUT_STAFF"
-    ) {
+    if (deniesProductApi(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

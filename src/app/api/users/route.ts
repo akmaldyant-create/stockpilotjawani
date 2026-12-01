@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
-import { isSuperAdmin, isWarehouseScopedRole } from "@/lib/roles";
+import { isSuperAdmin, isWarehouseScopedRole, userFeatureMode } from "@/lib/roles";
 import { userCreateSchema } from "@/lib/validators";
 
 const userSelect = {
@@ -11,6 +11,7 @@ const userSelect = {
   name: true,
   email: true,
   role: true,
+  roleKey: true,
   warehouseId: true,
   warehouse: { select: { id: true, name: true } },
   isActive: true,
@@ -21,7 +22,7 @@ const userSelect = {
 export async function GET() {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!isSuperAdmin(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const users = await prisma.user.findMany({
     select: userSelect,
@@ -33,7 +34,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isSuperAdmin(access.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!isSuperAdmin(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();
   const parsed = userCreateSchema.safeParse(body);
@@ -53,8 +54,9 @@ export async function POST(request: NextRequest) {
         email,
         hashedPassword: await hash(password, 10),
         role,
+        roleKey: role,
         warehouseId: isWarehouseScopedRole(role) ? warehouseId || null : null,
-        allowedFeatures: role === "OWNER" || role === "STOCK_VIEWER" ? [] : allowedFeatures,
+        allowedFeatures: userFeatureMode(role) === "editable" ? allowedFeatures : [],
         createdById: access.userId,
       },
       select: userSelect,

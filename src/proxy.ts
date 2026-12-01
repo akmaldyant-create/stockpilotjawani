@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
-import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, canAccessPath, homePathForFeatures } from "@/lib/features";
+import { deniesProductApi } from "@/lib/roles";
 import {
   isCronBearerRequest,
   isJdmProductProvisioningRequest,
@@ -77,8 +77,11 @@ export async function proxy(req: NextRequest) {
     ssoRole,
     sessionEmail: typeof token?.email === "string" ? token.email : null,
     sessionSub: typeof token?.bosbotSub === "string" ? token.bosbotSub : null,
-    sessionRole: typeof token?.role === "string" ? token.role : null,
+    sessionRole: typeof token?.roleKey === "string" && token.roleKey
+      ? token.roleKey
+      : (typeof token?.role === "string" ? token.role : null),
     sessionWarehouseId: typeof token?.warehouseId === "string" ? token.warehouseId : null,
+    sessionWarehouseScoped: typeof token?.warehouseScoped === "boolean" ? token.warehouseScoped : undefined,
   });
 
   if (!token || ssoSessionStale) {
@@ -106,19 +109,20 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
+  const tokenSubject = {
+    role: typeof token.role === "string" ? token.role : null,
+    roleKey: typeof token.roleKey === "string" ? token.roleKey : null,
+    permissions: Array.isArray(token.permissions) ? token.permissions as string[] : undefined,
+    warehouseScoped: typeof token.warehouseScoped === "boolean" ? token.warehouseScoped : undefined,
+    warehouseId: typeof token.warehouseId === "string" ? token.warehouseId : null,
+  };
   const features = effectiveFeatures(
-    token.role as UserRole | undefined,
+    tokenSubject,
     (token.allowedFeatures as string[] | undefined) ?? []
   );
 
-  // Role non-katalog hanya menerima DTO inventory (PACKER boleh GET /api/products/lite tanpa HPP untuk retur).
-  const isProductsLiteGet = req.method === "GET" && pathname === "/api/products/lite";
-  if (
-    pathname.startsWith("/api/products") &&
-    (token.role === "STOCK_VIEWER" ||
-      token.role === "INPUT_STAFF" ||
-      (token.role === "PACKER" && !isProductsLiteGet))
-  ) {
+  // Katalog produk ditolak tanpa catalog.view. PACKER tetap boleh GET /api/products/lite.
+  if (pathname.startsWith("/api/products") && deniesProductApi(tokenSubject, req.method, pathname)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

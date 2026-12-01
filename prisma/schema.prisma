@@ -15,6 +15,7 @@ model User {
   hashedPassword  String
   plainPassword   String? // Legacy. Aplikasi tidak lagi menulis kolom ini. Kosongkan lewat langkah production terpisah.
   role            UserRole @default(OWNER)
+  roleKey         String?
   warehouseId     String?
   isActive        Boolean  @default(true)
   allowedFeatures String[] @default([])
@@ -22,6 +23,7 @@ model User {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  roleDefinition         RoleDefinition? @relation(fields: [roleKey], references: [key], onDelete: Restrict, onUpdate: Cascade)
   warehouse              Warehouse?      @relation(fields: [warehouseId], references: [id])
   stockMovements         StockMovement[]
   scannedOutbounds       OutboundOrder[]
@@ -30,6 +32,33 @@ model User {
   receivedTransfers      StockTransfer[] @relation("TransferReceivedBy")
 
   @@index([warehouseId])
+  @@index([roleKey])
+}
+
+/// Katalog peran Stokin. Key huruf besar, 2–32 karakter. Izin ada di RolePermission.
+model RoleDefinition {
+  key              String   @id
+  label            String
+  description      String   @default("")
+  builtin          Boolean  @default(false)
+  legacy           Boolean  @default(false)
+  active           Boolean  @default(true)
+  assignableFromHq Boolean  @default(true)
+  warehouseScoped  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  permissions RolePermission[]
+  users       User[]
+}
+
+/// Izin milik satu peran. Dihapus bersama peran (ON DELETE CASCADE).
+model RolePermission {
+  roleKey    String
+  permission String
+  role       RoleDefinition @relation(fields: [roleKey], references: [key], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([roleKey, permission])
 }
 
 enum UserRole {

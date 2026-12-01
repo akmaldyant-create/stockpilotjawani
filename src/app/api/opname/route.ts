@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess, canAccessWarehouse, scopedWarehouseId } from "@/lib/access";
-import { canManageOpname, canViewCost } from "@/lib/roles";
+import { canManageOpname, canViewCost, isOwnWarehouseOperator } from "@/lib/roles";
 import { getHppMap } from "@/lib/hpp";
 import { paginationMeta, parsePositiveInt } from "@/lib/pagination";
 import type { Prisma } from "@prisma/client";
@@ -15,10 +15,10 @@ export async function GET(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    const showCost = canViewCost(access.role);
+    const showCost = canViewCost(access);
 
     const status = searchParams.get("status");
     const warehouseId = scopedWarehouseId(access, searchParams.get("warehouseId"));
@@ -139,13 +139,13 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!canManageOpname(access.role)) {
+    if (!canManageOpname(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await request.json();
     const requestedWh: string | undefined = body.warehouseId;
-    const warehouseId = access.role === "WAREHOUSE_STAFF"
+    const warehouseId = isOwnWarehouseOperator(access, "opname.manage")
       ? access.warehouseId!
       : requestedWh;
 

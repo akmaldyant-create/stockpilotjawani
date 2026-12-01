@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { PageTabs, type PageTabItem } from "@/components/layout/page-tabs";
 import { effectiveFeatures } from "@/lib/features";
-import { canManagePo, canPayPo, canViewCost, isOpsOrAbove } from "@/lib/roles";
+import { canManagePo, canPayPo, canViewCost } from "@/lib/roles";
+import { can } from "@/lib/permissions";
 import { SupplierPanel } from "./supplier-panel";
 import { PurchaseOrder, RopItem, SupplierDetail, Tab, todayStr } from "@/features/pembelian/types";
 import { usePembelianData } from "@/features/pembelian/use-pembelian-data";
@@ -24,12 +25,12 @@ import { BuyLinksDialog, CancelPoDialog, EditSupplierDialog, ImagePreviewModal, 
 
 export default function PembelianPage() {
   const { data: session } = useSession();
-  const role = session?.user?.role;
-  const canManage = canManagePo(role);
-  const canPay = canPayPo(role);
-  const canReceive = isOpsOrAbove(role) || role === "WAREHOUSE_STAFF";
-  const showCost = canViewCost(role);
-  const canViewApproval = effectiveFeatures(role, session?.user?.allowedFeatures).includes("approval");
+  const subject = session?.user;
+  const canManage = canManagePo(subject);
+  const canPay = canPayPo(subject);
+  const canReceive = can(subject, "po.receive");
+  const showCost = canViewCost(subject);
+  const canViewApproval = effectiveFeatures(subject, subject?.allowedFeatures).includes("approval");
 
   const {
     tab, setTab,
@@ -44,7 +45,7 @@ export default function PembelianPage() {
     suppliers, setSuppliers,
     warehouses, lastSuppliers,
     fetchOrders, fetchPoStats, refreshRop,
-  } = usePembelianData(role);
+  } = usePembelianData(subject);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   usePreselectFromQuery({ canManage, loading, needToBuy, setTab, setSelected });

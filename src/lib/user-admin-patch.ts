@@ -100,7 +100,7 @@ export function planUserUpdate(
   const scopeKnown = catalogMatches || legacyNext;
   if (roleChange && scopeKnown && !scoped) {
     data.warehouseId = null;
-  } else if (!roleChange && legacyNext && !isWarehouseScopedRole(nextKey)) {
+  } else if (!roleChange && legacyNext && !scoped) {
     data.warehouseId = null;
   } else if (patch.warehouseId !== undefined) {
     data.warehouseId = patch.warehouseId;

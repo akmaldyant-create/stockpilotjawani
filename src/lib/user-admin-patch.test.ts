@@ -82,6 +82,28 @@ test("user custom yang hanya diedit namanya tidak kehilangan roleKey dan mengaba
   assert.equal(plan.data.allowedFeatures, undefined);
 });
 
+test("simpan nama peran lama mengikuti flag gudang katalog", () => {
+  const finance = { role: "FINANCE", roleKey: null, isActive: true, warehouseId: null };
+  const kept = planUserUpdate(
+    finance,
+    { name: "Nama Baru", warehouseId: "wh-kediri" },
+    { key: "FINANCE", active: true, warehouseScoped: true },
+  );
+  assert.equal(kept.nextKey, "FINANCE");
+  assert.equal(kept.data.role, undefined);
+  assert.equal(kept.data.roleKey, undefined);
+  assert.equal(kept.data.warehouseId, "wh-kediri");
+  assert.equal(kept.missingWarehouse, false);
+
+  const cleared = planUserUpdate(
+    { ...finance, warehouseId: "wh-kediri" },
+    { name: "Nama Baru", warehouseId: "wh-kediri" },
+    { key: "FINANCE", active: true, warehouseScoped: false },
+  );
+  assert.equal(cleared.data.warehouseId, null);
+  assert.equal(cleared.missingWarehouse, false);
+});
+
 test("ganti peran enum menulis role dan roleKey, lalu melepas gudang bila peran tidak terikat", () => {
   const plan = planUserUpdate(custom, { role: "FINANCE" });
   assert.equal(plan.nextKey, "FINANCE");

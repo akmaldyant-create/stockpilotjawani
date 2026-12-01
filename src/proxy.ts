@@ -4,6 +4,7 @@ import { getToken } from "next-auth/jwt";
 import { effectiveFeatures, canAccessPath, homePathForFeatures } from "@/lib/features";
 import { deniesProductApi } from "@/lib/roles";
 import {
+  isBosbotRolesRequest,
   isCronBearerRequest,
   isJdmProductProvisioningRequest,
   isStockpilotReadOnlyRequest,
@@ -31,7 +32,8 @@ export async function proxy(req: NextRequest) {
   // Bypass server-to-server dibatasi per method + path. Route tujuan tetap
   // melakukan pemeriksaan token sendiri sebelum membaca data atau menjalankan cron.
   if (
-    isStockpilotReadOnlyRequest(req)
+    isBosbotRolesRequest(req)
+    || isStockpilotReadOnlyRequest(req)
     || isJdmProductProvisioningRequest(req)
     || isCronBearerRequest(req)
   ) {

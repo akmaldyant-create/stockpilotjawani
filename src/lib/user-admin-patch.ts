@@ -35,10 +35,9 @@ export function userFormSaveFields(input: {
   features: readonly string[];
 }): { role?: string; allowedFeatures: string[] } {
   const editing = input.editing;
-  const storedKey = editing?.roleKey?.trim() ?? "";
-  const customShadow = Boolean(editing && storedKey && storedKey !== editing.role && input.role === editing.role);
-  const sendRole = !customShadow && (!editing || input.role !== editing.role);
-  const savedRole = sendRole ? input.role : (editing?.roleKey?.trim() || editing?.role || input.role);
+  const storedKey = editing ? (editing.roleKey?.trim() || editing.role) : "";
+  const sendRole = !editing || input.role !== storedKey;
+  const savedRole = sendRole ? input.role : storedKey;
   const allowedFeatures = userFeatureMode(savedRole) === "editable" ? [...input.features] : [];
   return sendRole ? { role: input.role, allowedFeatures } : { allowedFeatures };
 }
@@ -54,10 +53,21 @@ export function storedRoleKey(user: { role: string; roleKey?: string | null }): 
  * Edit tanpa ganti peran tidak menimpa roleKey custom dan tidak mengosongkan gudang
  * hanya karena kolom enum adalah bayangan STOCK_VIEWER.
  */
-export function planUserUpdate(target: StoredUserRole, patch: UserUpdateFields): {
+export type RoleAssignmentCatalog = {
+  key: string;
+  active: boolean;
+  warehouseScoped: boolean;
+} | null;
+
+export function planUserUpdate(
+  target: StoredUserRole,
+  patch: UserUpdateFields,
+  catalog?: RoleAssignmentCatalog,
+): {
   nextKey: string;
   willLoseOwner: boolean;
   missingWarehouse: boolean;
+  invalidRole: boolean;
   data: {
     name?: string;
     email?: string;
@@ -69,22 +79,28 @@ export function planUserUpdate(target: StoredUserRole, patch: UserUpdateFields):
   };
 } {
   const currentKey = storedRoleKey(target);
-  const roleChange = patch.role !== undefined && patch.role !== target.role;
+  const roleChange = patch.role !== undefined && patch.role !== currentKey;
   const nextKey = roleChange ? patch.role! : currentKey;
   const nextActive = patch.isActive ?? target.isActive;
   const data: ReturnType<typeof planUserUpdate>["data"] = {};
+  let invalidRole = false;
 
   if (patch.name !== undefined) data.name = patch.name;
   if (patch.email !== undefined) data.email = patch.email;
   if (patch.isActive !== undefined) data.isActive = patch.isActive;
   if (roleChange && patch.role) {
+    if (catalog !== undefined && (!catalog || !catalog.active || catalog.key !== patch.role)) invalidRole = true;
     data.role = enumRoleForKey(patch.role);
     data.roleKey = patch.role;
   }
 
   const legacyNext = isLegacyRoleKey(nextKey);
-  const scoped = legacyNext && isWarehouseScopedRole(nextKey);
-  if (legacyNext && !scoped) {
+  const catalogMatches = Boolean(catalog?.active && catalog.key === nextKey);
+  const scoped = catalogMatches ? catalog!.warehouseScoped : legacyNext && isWarehouseScopedRole(nextKey);
+  const scopeKnown = catalogMatches || legacyNext;
+  if (roleChange && scopeKnown && !scoped) {
+    data.warehouseId = null;
+  } else if (!roleChange && legacyNext && !scoped) {
     data.warehouseId = null;
   } else if (patch.warehouseId !== undefined) {
     data.warehouseId = patch.warehouseId;
@@ -92,8 +108,10 @@ export function planUserUpdate(target: StoredUserRole, patch: UserUpdateFields):
 
   if (legacyNext && userFeatureMode(nextKey) !== "editable") {
     data.allowedFeatures = [];
-  } else if (patch.allowedFeatures !== undefined) {
+  } else if (legacyNext && patch.allowedFeatures !== undefined) {
     data.allowedFeatures = patch.allowedFeatures;
+  } else if (!legacyNext && roleChange) {
+    data.allowedFeatures = [];
   }
 
   const nextWarehouse = data.warehouseId !== undefined ? data.warehouseId : target.warehouseId;
@@ -103,6 +121,7 @@ export function planUserUpdate(target: StoredUserRole, patch: UserUpdateFields):
       nextActive === false || nextKey !== OWNER_ROLE_KEY
     ),
     missingWarehouse: scoped && !nextWarehouse,
+    invalidRole,
     data,
   };
 }

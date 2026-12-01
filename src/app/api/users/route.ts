@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
-import { isSuperAdmin, isWarehouseScopedRole, userFeatureMode } from "@/lib/roles";
+import { enumRoleForKey, isSuperAdmin, userFeatureMode } from "@/lib/roles";
 import { userCreateSchema } from "@/lib/validators";
 
 const userSelect = {
@@ -42,9 +42,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
   }
   const { name, email, password, role, warehouseId, allowedFeatures } = parsed.data;
-
-  if (isWarehouseScopedRole(role) && !warehouseId) {
-    return NextResponse.json({ error: "Staff Gudang / Staff Packing wajib punya gudang" }, { status: 400 });
+  const roleDef = await prisma.roleDefinition.findUnique({
+    where: { key: role },
+    select: { active: true, warehouseScoped: true },
+  });
+  if (!roleDef?.active) {
+    return NextResponse.json({ error: "Peran tidak aktif atau tidak ada" }, { status: 400 });
+  }
+  if (roleDef.warehouseScoped && !warehouseId) {
+    return NextResponse.json({ error: "Peran yang terikat gudang wajib punya gudang" }, { status: 400 });
   }
 
   try {
@@ -53,9 +59,9 @@ export async function POST(request: NextRequest) {
         name,
         email,
         hashedPassword: await hash(password, 10),
-        role,
+        role: enumRoleForKey(role),
         roleKey: role,
-        warehouseId: isWarehouseScopedRole(role) ? warehouseId || null : null,
+        warehouseId: roleDef.warehouseScoped ? warehouseId || null : null,
         allowedFeatures: userFeatureMode(role) === "editable" ? allowedFeatures : [],
         createdById: access.userId,
       },

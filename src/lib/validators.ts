@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALL_USER_ROLES } from "@/lib/roles";
+import { ROLE_KEY_PATTERN } from "@/lib/permissions";
 
 export function normalizeProductSku(value: string) {
   return value.trim().toUpperCase();
@@ -28,7 +28,7 @@ export const userCreateSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi"),
   email: z.string().email("Email tidak valid"),
   password: z.string().min(8, "Password minimal 8 karakter"),
-  role: z.enum(ALL_USER_ROLES),
+  role: z.string().trim().regex(ROLE_KEY_PATTERN, "Peran tidak valid"),
   warehouseId: z.string().nullable().optional(),
   allowedFeatures: z.array(z.string()).default([]),
 });
@@ -37,7 +37,7 @@ export const userUpdateSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi").optional(),
   email: z.string().email("Email tidak valid").optional(),
   password: z.string().min(8, "Password minimal 8 karakter").optional().or(z.literal("")),
-  role: z.enum(ALL_USER_ROLES).optional(),
+  role: z.string().trim().regex(ROLE_KEY_PATTERN, "Peran tidak valid").optional(),
   warehouseId: z.string().nullable().optional(),
   allowedFeatures: z.array(z.string()).optional(),
   isActive: z.boolean().optional(),

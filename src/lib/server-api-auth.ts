@@ -64,3 +64,11 @@ export function isCronBearerRequest(request: ServerApiRequest): boolean {
     matchesConfiguredBearer(request, process.env.CRON_SECRET)
   );
 }
+
+/**
+ * Katalog peran Bosbot. Semua method dilewatkan supaya route yang menjawab:
+ * bearer salah 401 JSON, method selain GET 405 JSON, bukan redirect login.
+ */
+export function isBosbotRolesRequest(request: ServerApiRequest): boolean {
+  return requestPath(request) === "/api/bosbot/roles";
+}

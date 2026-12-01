@@ -67,7 +67,7 @@ export const FEATURES: Feature[] = [
   { key: "import", label: "Import Data", pagePrefixes: ["/import"], apiWritePrefixes: ["/api/import", "/api/mengantar", "/api/reset"], apiGetPrefixes: ["/api/sync-jobs"] },
   { key: "panduan", label: "Panduan", pagePrefixes: ["/panduan"] },
   { key: "audit", label: "Audit Warehouse", pagePrefixes: ["/audit"] },
-  { key: "user-management", label: "Manajemen Pengguna", pagePrefixes: ["/settings/users"], apiWritePrefixes: ["/api/users"] },
+  { key: "user-management", label: "Manajemen Pengguna", pagePrefixes: ["/settings/users", "/settings/roles"], apiWritePrefixes: ["/api/users", "/api/roles"] },
 ];
 
 const FEATURE_BY_KEY = new Map<string, Feature>(FEATURES.map((f) => [f.key, f]));

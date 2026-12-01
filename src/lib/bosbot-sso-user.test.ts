@@ -475,6 +475,54 @@ test("unique conflict with no user on re-read propagates", async () => {
   );
 });
 
+test("peran custom aktif bisa login, nonaktif atau tidak ada invalid_role, terikat gudang tanpa gudang missing_warehouse", async () => {
+  const active = makeStore([]);
+  active.store.findRole = async (key) => {
+    if (key === "ADMIN_RETUR") return { key, active: true, assignableFromHq: true, warehouseScoped: false };
+    return catalogRole(key);
+  };
+  const loggedIn = await resolveBosbotSsoUser(
+    payload({ email: "retur@jawani.id", name: "Retur", app_roles: { stokin: "ADMIN_RETUR" } }),
+    active.store,
+  );
+  assert.ok(loggedIn && "id" in loggedIn);
+  assert.equal(loggedIn.role, "STOCK_VIEWER");
+  assert.equal(loggedIn.roleKey, "ADMIN_RETUR");
+
+  const inactive = makeStore([]);
+  inactive.store.findRole = async (key) => {
+    if (key === "ADMIN_RETUR") return { key, active: false, assignableFromHq: true, warehouseScoped: false };
+    return catalogRole(key);
+  };
+  assert.deepEqual(
+    await resolveBosbotSsoUser(payload({ app_roles: { stokin: "ADMIN_RETUR" } }), inactive.store),
+    { status: "invalid_role" },
+  );
+
+  const missing = makeStore([]);
+  missing.store.findRole = async () => null;
+  assert.deepEqual(
+    await resolveBosbotSsoUser(payload({ app_roles: { stokin: "TIDAK_ADA" } }), missing.store),
+    { status: "invalid_role" },
+  );
+
+  const scoped = makeStore([]);
+  scoped.store.findRole = async (key) => {
+    if (key === "GUDANG_MITRA") return { key, active: true, assignableFromHq: true, warehouseScoped: true };
+    return catalogRole(key);
+  };
+  assert.deepEqual(
+    await resolveBosbotSsoUser(
+      payload({ email: "mitra@jawani.id", name: "Mitra", app_roles: { stokin: "GUDANG_MITRA" } }),
+      scoped.store,
+    ),
+    { status: "missing_warehouse" },
+  );
+  assert.equal(scoped.creates[0]?.role, "STOCK_VIEWER");
+  assert.equal(scoped.creates[0]?.roleKey, "GUDANG_MITRA");
+  assert.equal(scoped.creates[0]?.warehouseId, null);
+});
+
 test("roleKey custom aktif ditulis bersama bayangan STOCK_VIEWER", async () => {
   const { store, creates } = makeStore([]);
   store.findRole = async (key) => {

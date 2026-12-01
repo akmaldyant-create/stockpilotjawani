@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isBosbotRolesRequest,
   isCronBearerRequest,
   isJdmProductProvisioningRequest,
   isStockpilotReadOnlyRequest,
@@ -42,6 +43,14 @@ test("token write JDM hanya membuka POST dan DELETE endpoint provisioning khusus
   assert.equal(isJdmProductProvisioningRequest(request(path, "GET", "jdm-write-test")), false);
   assert.equal(isJdmProductProvisioningRequest(request("/api/products", "POST", "jdm-write-test")), false);
   assert.equal(isJdmProductProvisioningRequest(request(path, "POST", "wrong")), false);
+});
+
+test("katalog peran Bosbot hanya melewati path /api/bosbot/roles", () => {
+  assert.equal(isBosbotRolesRequest(request("/api/bosbot/roles", "GET")), true);
+  assert.equal(isBosbotRolesRequest(request("/api/bosbot/roles", "POST")), true);
+  assert.equal(isBosbotRolesRequest(request("/api/bosbot/roles", "DELETE")), true);
+  assert.equal(isBosbotRolesRequest(request("/api/bosbot/roles/extra", "GET")), false);
+  assert.equal(isBosbotRolesRequest(request("/api/roles", "GET")), false);
 });
 
 test("token yang belum dikonfigurasi selalu gagal tertutup", () => {

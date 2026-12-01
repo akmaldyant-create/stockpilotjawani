@@ -210,13 +210,27 @@ export function dashboardLoadsAlerts(input: RoleLike): boolean {
   return can(subject, "catalog.view");
 }
 
-export type UserFeatureMode = "full" | "locked" | "editable";
+export type UserFeatureMode = "full" | "locked" | "editable" | "hidden";
 
-/** Form user: OWNER selalu penuh, Viewer Stok tidak bisa diperluas, sisanya bisa override. */
+/**
+ * Form user: override halaman hanya untuk 8 peran lama.
+ * OWNER selalu penuh, Viewer Stok terkunci, peran lain di antara kedelapan itu bisa diubah.
+ * Peran custom mengabaikan override.
+ */
 export function userFeatureMode(roleKey: string | null | undefined): UserFeatureMode {
+  if (!isLegacyRoleKey(roleKey)) return "hidden";
   if (roleKey === "OWNER") return "full";
   if (roleKey === "STOCK_VIEWER") return "locked";
   return "editable";
+}
+
+/** Label tampilan. Katalog menang. ROLE_LABEL hanya bila katalog tidak punya label. */
+export function displayRoleLabel(roleKey?: string | null, catalogLabel?: string | null): string {
+  const fromCatalog = catalogLabel?.trim();
+  if (fromCatalog) return fromCatalog;
+  if (roleKey && isLegacyRoleKey(roleKey)) return ROLE_LABEL[roleKey];
+  if (!roleKey) return "";
+  return roleKey.charAt(0) + roleKey.slice(1).toLowerCase().replace(/_/g, " ");
 }
 
 /**

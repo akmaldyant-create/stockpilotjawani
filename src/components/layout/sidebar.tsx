@@ -7,7 +7,7 @@ import { Power } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { signOut, useSession } from "next-auth/react";
 import { filterNavForRole, isNavActive, type ResolvedNavItem } from "@/lib/nav-items";
-import { ROLE_LABEL, type AppUserRole } from "@/lib/roles";
+import { displayRoleLabel } from "@/lib/roles";
 import { can } from "@/lib/permissions";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import { BOSBOT_HQ_URL, isBosbotDomain } from "@/lib/bosbot-sso";
@@ -32,11 +32,6 @@ function resolveAlertCount(
   return 0;
 }
 
-function roleLabel(role?: string) {
-  if (!role) return "";
-  if (role in ROLE_LABEL) return ROLE_LABEL[role as AppUserRole];
-  return role.charAt(0) + role.slice(1).toLowerCase().replace(/_/g, " ");
-}
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -113,7 +108,7 @@ export function Sidebar() {
         </div>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-[13px] font-medium text-foreground">{session?.user?.name ?? ""}</div>
-          <div className="text-[11.5px] text-muted-foreground">{roleLabel(role)}</div>
+          <div className="text-[11.5px] text-muted-foreground">{displayRoleLabel(role, session?.user?.roleLabel)}</div>
         </div>
         <button
           type="button"

@@ -179,4 +179,11 @@ test("sanitizeJobError membuang URL", () => {
   assert.equal(message.includes("secret-token"), false);
   assert.equal(message.includes("api/public"), false);
   assert.match(message, /Mengantar API 500 \[url\]/);
+
+  const pgMessage = sanitizeJobError(
+    new Error("Koneksi gagal ke postgresql://postgres:super-secret-pass@db.example:5432/postgres"),
+  );
+  assert.equal(pgMessage.includes("postgres"), false);
+  assert.equal(pgMessage.includes("super-secret-pass"), false);
+  assert.match(pgMessage, /Koneksi gagal ke \[url\]/);
 });

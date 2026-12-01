@@ -42,3 +42,21 @@ test("perubahan status Scalev memakai endpoint bulk dengan status shipped", asyn
     globalThis.fetch = originalFetch;
   }
 });
+
+test("listInProcessForInput memakai batas timeout 25 detik per halaman", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => {
+      const err = new Error("The operation timed out");
+      err.name = "TimeoutError";
+      throw err;
+    };
+    const { listInProcessForInput } = await import("./scalev-client");
+    await assert.rejects(
+      () => listInProcessForInput(),
+      /Scalev API \/orders timeout setelah 25000ms/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

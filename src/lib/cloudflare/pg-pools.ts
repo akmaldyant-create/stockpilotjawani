@@ -41,7 +41,7 @@ const requestDbKey = Symbol.for("stockpilot.request-db");
 
 type ReleasableDb = { $disconnect: () => Promise<unknown> };
 
-type CfHolder = { ctx?: object };
+type CfHolder = { ctx?: object; env?: { HYPERDRIVE?: { connectionString?: string } } };
 
 /**
  * Konteks request OpenNext. Symbol ini getter AsyncLocalStorage per request,
@@ -52,6 +52,17 @@ export function currentExecutionContext(): object | undefined {
   const ctx = holder?.ctx;
   if (!ctx || typeof ctx !== "object") return undefined;
   return ctx;
+}
+
+/**
+ * URL Hyperdrive dari konteks Cloudflare request aktif. OpenNext `populateProcessEnv`
+ * menyalin secret `DATABASE_URL` dari `env` ke `process.env` saat isolate dingin,
+ * sehingga pembacaan dari konteks ini menjamin request HTTP tetap memakai Hyperdrive.
+ */
+export function currentHyperdriveUrl(): string | undefined {
+  const holder = (globalThis as Record<symbol, CfHolder | undefined>)[cloudflareContext];
+  const url = holder?.env?.HYPERDRIVE?.connectionString;
+  return typeof url === "string" && url.length > 0 ? url : undefined;
 }
 
 export function peekRequestDb<T>(ctx: object): T | undefined {

@@ -486,7 +486,7 @@ export async function listInProcessForInput(): Promise<ScalevInputOrderRaw[]> {
       status: "in_process",
       columns: INPUT_ORDER_COLUMNS,
       next_cursor: nextCursor,
-    });
+    }, 25_000);
     all.push(...page.data);
     if (!page.has_next || !page.next_cursor || page.data.length === 0) break;
     nextCursor = page.next_cursor;

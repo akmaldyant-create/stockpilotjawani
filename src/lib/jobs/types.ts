@@ -50,8 +50,8 @@ export function isStaleJob(
   return job.status === "RUNNING" && now - job.heartbeatAt.getTime() > STALE_AFTER_MS;
 }
 
-/** Pesan error yang boleh disimpan. URL (termasuk kunci di path) tidak ikut. */
+/** Pesan error yang boleh disimpan. URL dan kredensial koneksi tidak ikut. */
 export function sanitizeJobError(error: unknown): string {
   const raw = error instanceof Error ? error.message : "Unknown";
-  return raw.replace(/https?:\/\/\S+/gi, "[url]").slice(0, 500);
+  return raw.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "[url]").slice(0, 500);
 }

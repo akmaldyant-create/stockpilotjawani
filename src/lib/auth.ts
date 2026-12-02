@@ -4,6 +4,7 @@ import { compare } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import type { UserRole } from "@prisma/client";
 import {
+  BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED,
   getBosbotSsoSecret,
   isBosbotSsoEnabled,
   readBosbotCookieFromHeader,
@@ -306,7 +307,10 @@ export const authOptions: NextAuthOptions = {
 
         const hqCheck = await verifyHqSession(sso.payload.sub, sso.payload.ver ?? null);
         if (!hqCheck.verified) {
-          if (hqCheck.reason === "app_revoked" || hqCheck.reason === "password_change_required") {
+          if (hqCheck.reason === "password_change_required") {
+            throw new Error(BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED);
+          }
+          if (hqCheck.reason === "app_revoked") {
             throw new Error("forbidden");
           }
           return null;

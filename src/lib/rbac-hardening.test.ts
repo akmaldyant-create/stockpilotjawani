@@ -299,4 +299,81 @@ test("deniesProductApi, canViewSyncJobKind, validateRolePolicy, and audited rout
   assert.match(hqSyncSrc, /isUniqueConstraintError/);
   assert.match(userPatchSrc, /p\.allowedFeatures !== undefined/);
   assert.match(userPatchSrc, /!ssoInternalUser && p\.role !== undefined && roleDef\?\.assignableFromHq !== false/);
+
+  const loginPageSrc = readFileSync(new URL("../app/(auth)/login/page.tsx", import.meta.url), "utf8");
+  const roleAdminSrc = readFileSync(new URL("../domains/roles/role-admin.ts", import.meta.url), "utf8");
+  assert.match(loginPageSrc, /BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED/);
+  assert.match(loginPageSrc, /buildBosbotHqChangePasswordUrl/);
+  assert.match(roleAdminSrc, /NOT:\s*\{\s*legacy:\s*true,\s*active:\s*false\s*\}/);
+});
+
+test("GET /api/auth/bosbot-sso surfaces password_change_required and retired legacy roles are rejected", async () => {
+  const secret = "stokin-s2s-pw-change-secret";
+  process.env.BOSBOT_SSO_SECRET = secret;
+  const now = Math.floor(Date.now() / 1000);
+  configureBosbotHqForTest({
+    ssoSecret: secret,
+    service: {
+      async fetch() {
+        return Response.json({
+          active: true,
+          sub: "u-temp-pw",
+          email: "temp@bosbot.id",
+          name: "Temp Pw",
+          role: "member",
+          apps: ["stokin"],
+          app_roles: { stokin: "OPS_ADMIN" },
+          must_change_password: true,
+          token_version: 1,
+        });
+      },
+    },
+  });
+
+  const jwt = signJwt({
+    sub: "u-temp-pw",
+    email: "temp@bosbot.id",
+    iss: "https://app.bosbot.id",
+    apps: ["stokin"],
+    app_roles: { stokin: "OPS_ADMIN" },
+    iat: now,
+    exp: now + 3600,
+    ver: 1,
+  }, secret);
+
+  const res = await ssoGet(new Request("https://stokin.bosbot.id/api/auth/bosbot-sso", {
+    headers: { Cookie: `bosbot_sso=${jwt}` },
+  }));
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { enabled?: boolean; status?: string; reason?: string };
+  assert.equal(body.enabled, true);
+  assert.equal(body.status, "forbidden");
+  assert.equal(body.reason, "password_change_required");
+
+  const retiredCatalog = { key: "STOCK_VIEWER", active: false, assignableFromHq: false, warehouseScoped: false };
+  assert.equal(
+    canUseCredentialsLogin({
+      isActive: true,
+      warehouseId: null,
+      catalog: retiredCatalog,
+      roleKey: "STOCK_VIEWER",
+      ssoEnabled: true,
+    }),
+    false,
+  );
+
+  const retiredStore: BosbotSsoUserStore = {
+    async findRole() { return retiredCatalog; },
+    async findByEmail() { return null; },
+    async updateRole() { throw new Error("unexpected"); },
+    async create() { throw new Error("unexpected"); },
+  };
+  const ssoBlocked = await resolveBosbotSsoUser({
+    sub: "s-retired",
+    email: "retired@bosbot.id",
+    apps: ["stokin"],
+    app_roles: { stokin: "STOCK_VIEWER" },
+    exp: now + 60,
+  }, retiredStore);
+  assert.deepEqual(ssoBlocked, { status: "invalid_role" });
 });

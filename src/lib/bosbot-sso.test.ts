@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BOSBOT_HQ_URL,
   BOSBOT_SSO_COOKIE,
+  buildBosbotHqChangePasswordUrl,
   buildBosbotHqLoginUrl,
   buildClearBosbotCookieHeader,
   buildPublicRequestUrl,
@@ -275,6 +276,14 @@ test("cookie parsing, host precedence, redirect URL, and callback path sanitizat
   assert.equal(
     buildBosbotHqLoginUrl("https://stokin.bosbot.id/inventory"),
     "https://app.bosbot.id/login?next=https%3A%2F%2Fstokin.bosbot.id%2Finventory"
+  );
+  assert.equal(
+    buildBosbotHqChangePasswordUrl(),
+    "https://app.bosbot.id/?action=change-password"
+  );
+  assert.equal(
+    buildBosbotHqChangePasswordUrl("https://stokin.bosbot.id/inventory"),
+    "https://app.bosbot.id/?action=change-password&next=https%3A%2F%2Fstokin.bosbot.id%2Finventory"
   );
 
   assert.equal(sanitizeCallbackPath("/inventory?wh=1"), "/inventory?wh=1");

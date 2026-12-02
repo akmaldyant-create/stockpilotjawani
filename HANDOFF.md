@@ -18,6 +18,7 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
   - **PR #77 (Hyperdrive & Workflow Hardening):** `currentHyperdriveUrl()` (`pg-pools.ts`) memastikan request HTTP selalu memakai `HYPERDRIVE.connectionString`, ditambah `markWorkflowJobFailed` fail-fast fallback ke `DATABASE_URL` saat Hyperdrive gagal.
   - **PR #76 (ROP v4-D + Sinyal Gacor):** Pencocokan sinyal Gacor mendukung prefix SKU multi-segmen terpanjang-ke-terpendek.
   - **PR #71, #73, #75 (RBAC Fase 1a–1c):** Tabel `RoleDefinition` & `RolePermission`, mesin 42 izin (`src/lib/permissions.ts`), masking HPP (`cost.view`), UI `/settings/roles`, dan katalog `GET /api/bosbot/roles` untuk Bosbot HQ.
+  - **Pensiun Role Lama & Flow Ganti Password Awal:** Migrasi `20261203033000_retire_legacy_roles_and_migrate_external_warehouses` memensiunkan 4 peran lama (`WAREHOUSE_STAFF`, `PACKER`, `INPUT_STAFF`, `STOCK_VIEWER`), memindahkan akun eksternal Bogor & Depok ke `GUDANG_LUAR`, menonaktifkan akun lama yang tidak dipakai, serta mengarahkan pesan `password_change_required` di `/login` langsung ke modal ganti password Bosbot HQ.
   - **PR #69 & #72:** Workflow `.github/workflows/prisma-migrate-prod.yml` otomatis menjalankan `prisma migrate deploy` saat merge ke `main` menyentuh `prisma/migrations/**` atau `prisma/schema.prisma`.
 
 ---

@@ -3,6 +3,7 @@ export const BOSBOT_HQ_URL = "https://app.bosbot.id";
 export const BOSBOT_APP_ID = "stokin";
 export const BOSBOT_SSO_INVALID_ROLE = "invalid_role";
 export const BOSBOT_SSO_MISSING_WAREHOUSE = "missing_warehouse";
+export const BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED = "password_change_required";
 
 const MAX_SSO_TOKEN_LENGTH = 4096;
 const MAX_SSO_TOKEN_AGE_SECONDS = 30 * 86400 + 60;
@@ -260,6 +261,12 @@ export async function verifyBosbotSsoRequest(
 export function buildBosbotHqLoginUrl(nextUrl?: string | null): string {
   if (!nextUrl) return `${BOSBOT_HQ_URL}/login`;
   return `${BOSBOT_HQ_URL}/login?next=${encodeURIComponent(nextUrl)}`;
+}
+
+export function buildBosbotHqChangePasswordUrl(nextUrl?: string | null): string {
+  const base = `${BOSBOT_HQ_URL}/?action=change-password`;
+  if (!nextUrl) return base;
+  return `${base}&next=${encodeURIComponent(nextUrl)}`;
 }
 
 export function buildClearBosbotCookieHeader(hostname: string): string {

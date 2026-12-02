@@ -72,7 +72,11 @@ function uniquePermissions(permissions: readonly string[]): string[] {
 
 export async function listRoles(): Promise<RoleRecord[]> {
   const [rows, counts] = await Promise.all([
-    prisma.roleDefinition.findMany({ orderBy: { key: "asc" }, select: roleSelect }),
+    prisma.roleDefinition.findMany({
+      where: { NOT: { legacy: true, active: false } },
+      orderBy: { key: "asc" },
+      select: roleSelect,
+    }),
     memberCounts(prisma),
   ]);
   return rows.map((row) => toRecord(row, counts));

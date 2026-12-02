@@ -12,6 +12,8 @@ import {
   BOSBOT_HQ_URL,
   BOSBOT_SSO_INVALID_ROLE,
   BOSBOT_SSO_MISSING_WAREHOUSE,
+  BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED,
+  buildBosbotHqChangePasswordUrl,
   buildBosbotHqLoginUrl,
   isBosbotDomain,
   sanitizeCallbackPath,
@@ -25,6 +27,7 @@ type SsoViewState =
   | "checking"
   | "syncing"
   | "forbidden"
+  | "password_change_required"
   | "sync_error"
   | "invalid_role"
   | "missing_warehouse"
@@ -34,6 +37,7 @@ type SsoViewState =
 function isSsoBlock(state: SsoViewState): boolean {
   return (
     state === "forbidden"
+    || state === "password_change_required"
     || state === "sync_error"
     || state === "invalid_role"
     || state === "missing_warehouse"
@@ -41,6 +45,7 @@ function isSsoBlock(state: SsoViewState): boolean {
 }
 
 function ssoBlockTitle(state: SsoViewState): string {
+  if (state === "password_change_required") return "Ganti password awal terlebih dahulu";
   if (state === "forbidden") return "Akses Stokin belum aktif";
   if (state === "invalid_role") return "Peran Stokin tidak valid";
   if (state === "missing_warehouse") return "Gudang belum diatur";
@@ -48,6 +53,9 @@ function ssoBlockTitle(state: SsoViewState): string {
 }
 
 function ssoBlockMessage(state: SsoViewState, email: string): string {
+  if (state === "password_change_required") {
+    return "Akun Bosbot HQ Anda masih memakai password awal. Ganti password di Bosbot HQ terlebih dahulu, lalu masuk kembali ke Stokin.";
+  }
   if (state === "forbidden") {
     return "Akun Bosbot HQ Anda belum memiliki izin akses ke Stokin. Hubungi admin untuk mengaktifkan akses.";
   }
@@ -70,6 +78,7 @@ export default function LoginPage() {
   const [ssoState, setSsoState] = useState<SsoViewState>("checking");
   const [ssoEnabled, setSsoEnabled] = useState(false);
   const [ssoEmail, setSsoEmail] = useState("");
+  const [ssoNextUrl, setSsoNextUrl] = useState<string | null>(null);
   const loadingRef = useRef(false);
 
   useEffect(() => {
@@ -78,6 +87,8 @@ export default function LoginPage() {
     async function checkBosbotSso() {
       const params = new URLSearchParams(window.location.search);
       const callbackPath = sanitizeCallbackPath(params.get("callbackUrl"));
+      const nextUrl = callbackPath ? new URL(callbackPath, window.location.origin).toString() : `${window.location.origin}/`;
+      setSsoNextUrl(nextUrl);
       const errorParam = params.get("error");
 
       if (errorParam === "forbidden") {
@@ -88,7 +99,7 @@ export default function LoginPage() {
       try {
         const res = await fetch("/api/auth/bosbot-sso", { cache: "no-store" });
         if (!res.ok) throw new Error(`SSO check failed (${res.status})`);
-        const data = (await res.json()) as { enabled?: boolean; status?: string; email?: string };
+        const data = (await res.json()) as { enabled?: boolean; status?: string; reason?: string; email?: string };
         if (cancelled) return;
 
         if (!data.enabled) {
@@ -97,6 +108,11 @@ export default function LoginPage() {
           return;
         }
         setSsoEnabled(true);
+
+        if (data.reason === BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED) {
+          setSsoState("password_change_required");
+          return;
+        }
 
         if (data.status === "forbidden") {
           setSsoState("forbidden");
@@ -110,6 +126,10 @@ export default function LoginPage() {
           const result = await signIn("bosbot-sso", { redirect: false });
           if (cancelled) return;
           if (!result?.ok || result?.error) {
+            if (result?.error === BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED) {
+              setSsoState("password_change_required");
+              return;
+            }
             if (result?.error === BOSBOT_SSO_INVALID_ROLE) {
               setSsoState("invalid_role");
               return;
@@ -129,9 +149,6 @@ export default function LoginPage() {
 
         if (isBosbotDomain(window.location.hostname)) {
           setSsoState("redirecting");
-          const nextUrl = callbackPath
-            ? new URL(callbackPath, window.location.origin).toString()
-            : window.location.origin + "/";
           window.location.href = buildBosbotHqLoginUrl(nextUrl);
           return;
         }
@@ -226,11 +243,11 @@ export default function LoginPage() {
                 </Button>
               )}
               <a
-                href={`${BOSBOT_HQ_URL}/`}
+                href={ssoState === "password_change_required" ? buildBosbotHqChangePasswordUrl(ssoNextUrl) : `${BOSBOT_HQ_URL}/`}
                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Kembali ke Bosbot HQ
+                {ssoState === "password_change_required" ? "Ganti password di Bosbot HQ" : "Kembali ke Bosbot HQ"}
               </a>
             </div>
           </div>

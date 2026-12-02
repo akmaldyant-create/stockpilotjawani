@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { History } from "lucide-react";
 import { toast } from "sonner";
-import { BucketTable, TAB_META, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
+import { Card, CardContent } from "@/components/ui/card";
+import { TableSkeleton } from "@/components/input-mengantar/bucket-cells";
+import { BucketTable, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
+import { StageFunnelStrip } from "@/components/input-mengantar/stage-funnel-strip";
 
 const HISTORY_TABS: Bucket[] = ["sent", "failed", "excluded"];
 
@@ -13,8 +15,8 @@ export default function InputMengantarRiwayatPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Bucket>("sent");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (withSpinner = true) => {
+    if (withSpinner) setLoading(true);
     try {
       const res = await fetch("/api/input-mengantar/list");
       const json = await res.json();
@@ -28,8 +30,21 @@ export default function InputMengantarRiwayatPage() {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    fetch("/api/input-mengantar/list")
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error ?? "Gagal memuat");
+        if (active) setData(json);
+      })
+      .catch((e) => {
+        if (active) toast.error(e instanceof Error ? e.message : "Gagal memuat data");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const counts = data?.counts;
   const rows = data?.buckets[tab] ?? [];
@@ -37,43 +52,28 @@ export default function InputMengantarRiwayatPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight flex items-center gap-2">
-            <History className="h-5 w-5 text-primary" /> Riwayat Input Mengantar
-          </h1>
-        </div>
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Riwayat Input Mengantar</h1>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        {HISTORY_TABS.map((key) => {
-          const meta = TAB_META[key];
-          const Icon = meta.icon;
-          const active = tab === key;
-          return (
-            <button key={key} onClick={() => setTab(key)} className="text-left">
-              <Card className={`rounded-xl transition-colors ${active ? "ring-2 ring-primary" : "ring-1 ring-border"}`}>
-                <CardContent className="py-3 px-3.5">
-                  <Icon className={`h-4 w-4 ${meta.tone} mb-0.5`} />
-                  <p className="text-[22px] font-semibold tabular-nums leading-tight">{counts?.[key] ?? 0}</p>
-                  <p className="text-[11px] font-medium text-muted-foreground">{meta.label}</p>
-                </CardContent>
-              </Card>
-            </button>
-          );
-        })}
-      </div>
+      <StageFunnelStrip
+        stages={HISTORY_TABS}
+        activeStage={tab}
+        counts={counts}
+        onSelect={setTab}
+        showArrows={false}
+      />
 
-      <Card className="ring-1 ring-border">
+      <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="p-0">
           {loading ? (
-            <div className="py-12 text-center text-muted-foreground">Memuat data...</div>
+            <TableSkeleton />
           ) : rows.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground">
-              <History className="h-10 w-10 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">Belum ada order di keranjang ini</p>
+              <History className="mx-auto mb-2.5 h-8 w-8 opacity-40" />
+              <p className="text-[13px] font-medium text-foreground">Belum ada order di keranjang ini</p>
             </div>
           ) : (
-            <BucketTable bucket={tab} rows={rows} onFixed={load} />
+            <BucketTable key={tab} bucket={tab} rows={rows} onFixed={load} />
           )}
         </CardContent>
       </Card>

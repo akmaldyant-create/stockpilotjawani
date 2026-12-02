@@ -1,15 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Link2, RefreshCw, Save, Trash2, UserRound, UsersRound } from "lucide-react";
+import { CheckCircle2, Link2, RefreshCw, Save, Trash2, UserRound, UsersRound } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { InfoTip } from "@/components/info-tip";
+import { TableSkeleton } from "@/components/input-mengantar/bucket-cells";
+import { SummaryKpiStrip, type SummaryKpiItem } from "@/components/input-mengantar/stage-funnel-strip";
 
 type Assignee = { id: string; name: string; email: string | null };
 type HandlerRow = {
@@ -37,6 +49,7 @@ export default function HandlerMappingPage() {
   const [loading, setLoading] = useState(true);
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const [savingSuggestions, setSavingSuggestions] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<HandlerRow | null>(null);
 
   const applyResponse = useCallback((next: MappingResponse) => {
     setData(next);
@@ -69,16 +82,12 @@ export default function HandlerMappingPage() {
         if (active) applyResponse(json as MappingResponse);
       })
       .catch((error) => {
-        if (active) {
-          toast.error(error instanceof Error ? error.message : "Gagal memuat mapping handler");
-        }
+        if (active) toast.error(error instanceof Error ? error.message : "Gagal memuat mapping handler");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [applyResponse]);
 
   const mappedOwnerByAssigneeId = useMemo(() => {
@@ -146,9 +155,8 @@ export default function HandlerMappingPage() {
     }
   }
 
-  async function removeMapping(handler: HandlerRow) {
+  async function executeRemoveMapping(handler: HandlerRow) {
     if (!handler.mapping) return;
-    if (!window.confirm(`Hapus mapping ${handler.scalevHandlerName}? Order aktif yang siap akan dikembalikan ke Perlu Dicek.`)) return;
     setSavingIds((previous) => new Set(previous).add(handler.scalevHandlerId));
     try {
       const response = await fetch(`/api/input-mengantar/handler-mappings/${encodeURIComponent(handler.scalevHandlerId)}`, {
@@ -169,22 +177,25 @@ export default function HandlerMappingPage() {
     }
   }
 
+  const kpiItems: SummaryKpiItem[] = [
+    { key: "total", label: "Handler Scalev", value: data?.summary.total ?? 0, unit: "CS", dotTone: "bg-neutral-solid", icon: UsersRound, iconTone: "text-primary" },
+    { key: "mapped", label: "Sudah Dipetakan", value: data?.summary.mapped ?? 0, unit: "CS", dotTone: "bg-success-solid", icon: CheckCircle2, iconTone: "text-success" },
+    { key: "unmapped", label: "Belum Dipetakan", value: data?.summary.unmapped ?? 0, unit: "CS", dotTone: "bg-warning-solid", icon: Link2, iconTone: "text-warning" },
+    { key: "orders", label: "Order Aktif", value: data?.summary.activeOrders ?? 0, unit: "order", dotTone: "bg-info-solid", icon: UserRound, iconTone: "text-info" },
+  ];
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <InfoTip
-              tip="Hubungkan ID handler Scalev ke ID user Mengantar. Nama dan email boleh berbeda dan hanya ditampilkan sebagai referensi."
-              className="cursor-help"
-            >
-              <h1 className="flex min-w-0 items-center gap-2 text-[22px] font-semibold tracking-tight">
-                <Link2 className="h-5 w-5 shrink-0 text-primary" /> Mapping Handler
-              </h1>
-            </InfoTip>
-          </div>
+          <InfoTip
+            tip="Hubungkan ID handler Scalev ke ID user Mengantar. Nama dan email boleh berbeda dan hanya ditampilkan sebagai referensi."
+            className="cursor-help"
+          >
+            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Mapping Handler</h1>
+          </InfoTip>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={load} disabled={loading || savingSuggestions}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Muat Ulang
           </Button>
@@ -195,35 +206,32 @@ export default function HandlerMappingPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Card className="ring-1 ring-border"><CardContent className="p-3"><UsersRound className="mb-1 h-4 w-4 text-primary" /><p className="text-[11px] text-muted-foreground">Handler Scalev</p><p className="text-xl font-semibold tabular-nums">{data?.summary.total ?? 0}</p></CardContent></Card>
-        <Card className="ring-1 ring-border"><CardContent className="p-3"><CheckCircle2 className="mb-1 h-4 w-4 text-success" /><p className="text-[11px] text-muted-foreground">Sudah dipetakan</p><p className="text-xl font-semibold tabular-nums">{data?.summary.mapped ?? 0}</p></CardContent></Card>
-        <Card className="ring-1 ring-border"><CardContent className="p-3"><Link2 className="mb-1 h-4 w-4 text-warning" /><p className="text-[11px] text-muted-foreground">Belum dipetakan</p><p className="text-xl font-semibold tabular-nums">{data?.summary.unmapped ?? 0}</p></CardContent></Card>
-        <Card className="ring-1 ring-border"><CardContent className="p-3"><UserRound className="mb-1 h-4 w-4 text-info" /><p className="text-[11px] text-muted-foreground">Order aktif</p><p className="text-xl font-semibold tabular-nums">{data?.summary.activeOrders ?? 0}</p></CardContent></Card>
-      </div>
+      <SummaryKpiStrip items={kpiItems} />
 
-      <div className="rounded-xl border border-info-border bg-info-muted px-4 py-3 text-[12px] text-info">
+      <div className="rounded-2xl border border-info-border bg-info-muted px-4 py-2.5 text-[12.5px] text-info">
         Saran nama hanya membantu pengisian awal dan tidak pernah dipakai otomatis saat membuat order. Setelah disimpan, sistem selalu memakai pasangan ID yang tetap.
       </div>
 
-      <Card className="overflow-hidden ring-1 ring-border">
+      <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="p-0">
           {loading ? (
-            <div className="py-14 text-center text-[13px] text-muted-foreground">Memuat handler dan user Mengantar...</div>
+            <TableSkeleton withToolbar={false} />
           ) : !data || data.handlers.length === 0 ? (
-            <div className="py-14 text-center text-[13px] text-muted-foreground">
-              Belum ada handler Scalev. Tarik order sekali agar handler masuk ke daftar mapping.
+            <div className="py-12 text-center text-muted-foreground">
+              <Link2 className="mx-auto mb-2.5 h-8 w-8 opacity-40" />
+              <p className="text-[13px] font-medium text-foreground">Belum ada handler Scalev</p>
+              <p className="mt-0.5 text-[12px]">Tarik order sekali agar daftar handler masuk ke mapping.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
+              <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2.5 [&_th]:text-xs [&_th]:font-medium">
+                <TableHeader className="bg-muted [&_th]:border-b [&_th]:border-border [&_th]:bg-muted">
+                  <TableRow className="bg-muted hover:bg-muted">
                     <TableHead>Handler Scalev</TableHead>
-                    <TableHead className="w-[100px] text-right">Order aktif</TableHead>
-                    <TableHead className="min-w-[330px]">User Mengantar</TableHead>
+                    <TableHead className="w-[100px] text-right">Order Aktif</TableHead>
+                    <TableHead className="min-w-[300px]">User Mengantar</TableHead>
                     <TableHead className="w-[120px]">Status</TableHead>
-                    <TableHead className="w-[170px] text-right">Aksi</TableHead>
+                    <TableHead className="w-[140px] text-right">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -234,20 +242,22 @@ export default function HandlerMappingPage() {
                     return (
                       <TableRow key={handler.scalevHandlerId}>
                         <TableCell>
-                          <div className="flex flex-col">
-                            <span className="text-[13px] font-semibold">{handler.scalevHandlerName}</span>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[12.5px] font-semibold text-foreground">{handler.scalevHandlerName}</span>
                             <span className="text-[11px] text-muted-foreground">{handler.scalevHandlerEmail ?? "Email Scalev kosong"}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground/70">ID {handler.scalevHandlerId}</span>
+                            <span className="font-mono text-[10.5px] text-muted-foreground/80">ID {handler.scalevHandlerId}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">{handler.activeOrderCount}</TableCell>
-                        <TableCell>
+                        <TableCell className="text-right font-mono text-[12px] font-semibold tabular-nums">
+                          {handler.activeOrderCount}
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
                           <Select
                             value={selectedId}
                             onValueChange={(value) => setSelections((previous) => ({ ...previous, [handler.scalevHandlerId]: value ?? "" }))}
                             disabled={saving || savingSuggestions}
                           >
-                            <SelectTrigger className="h-auto min-h-9 w-full py-1.5">
+                            <SelectTrigger size="sm" className="w-full max-w-md text-[12.5px]">
                               <SelectValue placeholder="Pilih user Mengantar">
                                 {(() => {
                                   const selected = data.assignees.find((assignee) => assignee.id === selectedId);
@@ -255,7 +265,7 @@ export default function HandlerMappingPage() {
                                 })()}
                               </SelectValue>
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent align="start" alignItemWithTrigger={false}>
                               {data.assignees.map((assignee) => {
                                 const owner = mappedOwnerByAssigneeId.get(assignee.id);
                                 const usedElsewhere = Boolean(owner && owner !== handler.scalevHandlerId);
@@ -268,21 +278,42 @@ export default function HandlerMappingPage() {
                             </SelectContent>
                           </Select>
                           {!handler.mapping && handler.suggestedMengantarAssigneeId === selectedId && selectedId ? (
-                            <span className="mt-1 block text-[10px] text-info">Saran berdasarkan nama unik — periksa lalu simpan.</span>
+                            <span className="mt-1 block text-[11px] text-info">Saran berdasarkan nama unik — periksa lalu simpan.</span>
                           ) : null}
                         </TableCell>
                         <TableCell>
                           {handler.mapping ? <Badge variant="success">Terpetakan</Badge> : <Badge variant="warning">Belum</Badge>}
                         </TableCell>
                         <TableCell>
-                          <div className="flex justify-end gap-1.5">
+                          <div className="flex items-center justify-end gap-1.5">
                             {handler.mapping ? (
-                              <Button size="sm" variant="ghost" onClick={() => removeMapping(handler)} disabled={saving || savingSuggestions} aria-label={`Hapus mapping ${handler.scalevHandlerName}`}>
-                                <Trash2 className="h-4 w-4 text-danger" />
-                              </Button>
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <Button
+                                      size="icon-sm"
+                                      variant="ghost"
+                                      className="text-muted-foreground hover:bg-danger-muted hover:text-danger"
+                                      onClick={() => setDeleteTarget(handler)}
+                                      disabled={saving || savingSuggestions}
+                                      aria-label={`Hapus mapping ${handler.scalevHandlerName}`}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  }
+                                />
+                                <TooltipContent>Hapus mapping</TooltipContent>
+                              </Tooltip>
                             ) : null}
-                            <Button size="sm" onClick={() => saveOne(handler)} disabled={!selectedId || unchanged || saving || savingSuggestions}>
-                              <Save className="h-4 w-4" /> {saving ? "Menyimpan" : handler.mapping ? "Ubah" : "Simpan"}
+                            <Button
+                              size="sm"
+                              variant={handler.mapping ? "outline" : "default"}
+                              className="h-8 px-3 text-[12px]"
+                              onClick={() => saveOne(handler)}
+                              disabled={!selectedId || unchanged || saving || savingSuggestions}
+                            >
+                              <Save className="h-3.5 w-3.5" />
+                              {saving ? "Menyimpan" : handler.mapping ? "Ubah" : "Simpan"}
                             </Button>
                           </div>
                         </TableCell>
@@ -296,11 +327,29 @@ export default function HandlerMappingPage() {
         </CardContent>
       </Card>
 
-      <div className="flex justify-end">
-        <Link href="/input-mengantar" className={buttonVariants({ variant: "outline" })}>
-          <ArrowLeft className="h-4 w-4" /> Kembali ke Input Mengantar
-        </Link>
-      </div>
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus mapping {deleteTarget?.scalevHandlerName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Order aktif yang sudah siap di bawah handler ini akan dikembalikan ke tab Perlu Dicek agar resi tidak dibuat tanpa penugasan CS.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                const target = deleteTarget;
+                setDeleteTarget(null);
+                if (target) void executeRemoveMapping(target);
+              }}
+            >
+              Ya, Hapus Mapping
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

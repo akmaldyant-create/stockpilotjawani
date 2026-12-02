@@ -163,11 +163,11 @@ export function canManageReorder(input: RoleLike): boolean {
   return can(input, "reorder.manage");
 }
 
-/** DTO katalog produk. PACKER tetap boleh GET /api/products/lite. */
+/** DTO katalog produk. Peran berizin `packing.scan` tetap boleh GET /api/products/lite. */
 export function deniesProductApi(input: RoleLike, method?: string, pathname?: string): boolean {
   if (can(input, "catalog.view")) return false;
   const liteGet = method === "GET" && pathname === "/api/products/lite";
-  return !(liteGet && toSubject(input)?.roleKey === "PACKER");
+  return !(liteGet && (can(input, "packing.scan") || toSubject(input)?.roleKey === "PACKER"));
 }
 
 /**

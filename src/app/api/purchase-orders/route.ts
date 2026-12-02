@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
-import { canManagePo, canViewCost, isOwnWarehouseOperator } from "@/lib/roles";
+import { can } from "@/lib/permissions";
+import { canManagePo, canViewCost, isWarehouseScopedRole } from "@/lib/roles";
 
 const VALID_STATUSES = new Set(["PENDING_APPROVAL", "APPROVED", "ORDERED", "PAID", "RECEIVED", "CANCELLED"]);
 
@@ -11,8 +12,9 @@ export async function GET(request: NextRequest) {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const allowCost = canViewCost(access);
-    const isStaff = isOwnWarehouseOperator(access, "po.receive");
-    if (!allowCost && !isStaff) {
+    const allowReceive = can(access, "po.receive");
+    const warehouseOnly = isWarehouseScopedRole(access) && !can(access, "warehouse.all");
+    if (!allowCost && !allowReceive) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -28,12 +30,12 @@ export async function GET(request: NextRequest) {
     const includeStock = searchParams.get("includeStock") === "true"; // attach stok gudang tujuan per item (dipakai halaman approval)
     const warehouseId = searchParams.get("warehouseId");
 
-    if (isStaff && !access.warehouseId) {
+    if (warehouseOnly && !access.warehouseId) {
       return NextResponse.json({ data: [], total: 0, page, limit, totalPages: 0 });
     }
 
     const where: Prisma.PurchaseOrderWhereInput = {};
-    if (isStaff) where.warehouseId = access.warehouseId!;
+    if (warehouseOnly) where.warehouseId = access.warehouseId!;
     else if (warehouseId) where.warehouseId = warehouseId;
 
     // Status filter (multiple or single)
@@ -72,7 +74,7 @@ export async function GET(request: NextRequest) {
       where.OR = [
         { poNumber: { contains: search, mode: "insensitive" } },
         { shopeeOrderNo: { contains: search, mode: "insensitive" } },
-        { supplier: { name: { contains: search, mode: "insensitive" } } },
+        ...(allowCost ? [{ supplier: { name: { contains: search, mode: "insensitive" as const } } }] : []),
         {
           items: {
             some: {
@@ -89,7 +91,7 @@ export async function GET(request: NextRequest) {
     }
 
     const include = {
-      supplier: true,
+      supplier: allowCost,
       warehouse: { select: { id: true, name: true } },
       items: {
         include: {
@@ -134,6 +136,8 @@ export async function GET(request: NextRequest) {
     if (!allowCost) {
       responseData = (responseData as typeof data).map((po) => ({
         ...po,
+        supplierId: null,
+        supplier: null,
         totalInvoice: null,
         invoiceImageUrl: null,
         paymentProofUrl: null,

@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordInflow } from "@/lib/stock-mutation";
 import { getAccess } from "@/lib/access";
+import { can } from "@/lib/permissions";
 import {
   canDeletePo,
   canManagePo,
   canPayPo,
   canReceivePo,
   canViewCost,
-  isOwnWarehouseOperator,
+  isWarehouseScopedRole,
 } from "@/lib/roles";
 
 const includeAll = {
@@ -28,27 +29,33 @@ export async function GET(
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const allowCost = canViewCost(access);
-  const isStaff = isOwnWarehouseOperator(access, "po.receive");
-  if (!allowCost && !isStaff) {
+  const allowReceive = can(access, "po.receive");
+  const warehouseOnly = isWarehouseScopedRole(access) && !can(access, "warehouse.all");
+  if (!allowCost && !allowReceive) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { id } = await params;
   const order = await prisma.purchaseOrder.findUnique({
     where: { id },
-    include: includeAll,
+    include: {
+      ...includeAll,
+      supplier: allowCost,
+    },
   });
 
   if (!order) {
     return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
   }
-  if (isStaff && (!access.warehouseId || order.warehouseId !== access.warehouseId)) {
+  if (warehouseOnly && (!access.warehouseId || order.warehouseId !== access.warehouseId)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   if (!allowCost) {
     return NextResponse.json({
       ...order,
+      supplierId: null,
+      supplier: null,
       totalInvoice: null,
       invoiceImageUrl: null,
       paymentProofUrl: null,
@@ -281,6 +288,8 @@ export async function PUT(
         ? order
         : {
             ...order,
+            supplierId: null,
+            supplier: null,
             totalInvoice: null,
             invoiceImageUrl: null,
             paymentProofUrl: null,

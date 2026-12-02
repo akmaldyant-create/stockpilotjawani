@@ -107,16 +107,23 @@ export async function getSkuSearch(request: NextRequest) {
   }
 }
 
-export async function listActiveProducts(searchParams: URLSearchParams) {
+export async function listActiveProducts(
+  searchParams: URLSearchParams,
+  options?: { allowCostSort?: boolean },
+) {
   const page = positiveInteger(searchParams.get("page"), 1, 10_000);
   const limit = positiveInteger(searchParams.get("limit"), 50, 500);
   const search = searchParams.get("search") ?? "";
   const category = searchParams.get("category");
   const rawSortKey = searchParams.get("sortKey") ?? "name";
   const rawSortDir = searchParams.get("sortDir") ?? "asc";
-  const sortKey: SortKey = ALLOWED_SORT_KEYS.includes(rawSortKey as SortKey)
+  const candidateSortKey: SortKey = ALLOWED_SORT_KEYS.includes(rawSortKey as SortKey)
     ? (rawSortKey as SortKey)
     : "name";
+  const sortKey: SortKey =
+    candidateSortKey === "hpp" && options?.allowCostSort === false
+      ? "name"
+      : candidateSortKey;
   const sortDir: SortDir = rawSortDir === "desc" ? "desc" : "asc";
 
   const searchCondition = search

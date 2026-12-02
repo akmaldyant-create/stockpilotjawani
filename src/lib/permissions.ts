@@ -438,7 +438,7 @@ export function validateRolePolicy(input: {
     push("external_forbidden");
   }
   if (next.builtin && next.active === false) push("builtin_inactive");
-  if (!next.builtin && !next.warehouseScoped && !held.has("warehouse.all")) {
+  if (!next.warehouseScoped && !held.has("warehouse.all")) {
     if (WAREHOUSE_ACTION_PERMISSIONS.some((item) => held.has(item))) push("warehouse_scope");
   }
   return issues;

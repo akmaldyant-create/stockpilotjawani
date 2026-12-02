@@ -20,7 +20,9 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 ## 2. Sedang Berjalan / Hal Terbuka
 
-- **Cabang & Pekerjaan Lokal Sebelumnya:** Pekerjaan lokal dari cabang `feat/stokin-rbac-roles` sudah diamankan di `git stash` dengan nama `backup-before-docs-standardize-2026-12-02` (file duplikat iCloud lokal `* 2.*` sudah dibersihkan).
+- **Sedang Dikerjakan (Branch `feat/rbac-unified-hardening`):**
+  - Hardening RBAC & SSO menyeluruh: binding `BOSBOT_HQ`, verifikasi sesi HQ S2S (`verifyHqSession`, `revokeHqSession`), penutupan login password untuk peran internal (khusus mitra eksternal `assignableFromHq: false` seperti `GUDANG_LUAR`), sinkronisasi roster anggota HQ (`syncStokinUsersFromHq`) + kunci edit internal ke `warehouseId`, serta penutupan seluruh celah audit (`inventory`, `stock-mutations`, `purchase-orders`, `products`, `sync-jobs`, `validateRolePolicy`).
+- **Cabang & Pekerjaan Lokal Sebelumnya:** Pekerjaan lokal dari cabang `feat/stokin-rbac-roles` sudah diamankan di `git stash` dengan nama `backup-before-docs-standardize-2026-12-02` (file duplikat iCloud lokal `* 2.*` tetap dibiarkan untracked di working tree — jangan di-stage).
 - **Batasan / Item Terbuka (lihat [docs/DECISIONS.md](docs/DECISIONS.md)):**
   - Pastikan migrasi `20261128053500_add_ops_packer_input_roles` dan `20261130203000_rbac_role_catalog` sudah tercatat sukses di `_prisma_migrations` produksi sebelum menetapkan role baru ke user live.
   - Blok `env.preview` di `wrangler.jsonc` adalah peninggalan lama yang resource Cloudflare-nya sudah dihapus sejak 30 Nov 2026 — jangan jalankan `wrangler deploy --env preview`.

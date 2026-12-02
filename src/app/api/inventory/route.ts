@@ -4,6 +4,7 @@ import { getAccess } from "@/lib/access";
 import {
   inventoryListHeaders,
   loadInventoryList,
+  resolveScopedInventoryParams,
   type InventoryListDb,
 } from "@/lib/inventory-list";
 
@@ -19,8 +20,12 @@ export async function inventoryResponse(request: NextRequest, deps: InventoryDep
   try {
     const access = await deps.getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const scoped = resolveScopedInventoryParams(access, request.nextUrl.searchParams);
+    if (!scoped.ok) {
+      return NextResponse.json({ error: "Forbidden" }, { status: scoped.status });
+    }
 
-    const result = await loadInventoryList(deps.db, request.nextUrl.searchParams);
+    const result = await loadInventoryList(deps.db, scoped.params);
     if (result.mode === "rows") {
       return NextResponse.json(result.rows, { headers: inventoryListHeaders() });
     }

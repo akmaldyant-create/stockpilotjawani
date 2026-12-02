@@ -28,6 +28,7 @@ export type BosbotSsoPayload = {
   role?: "admin" | "member";
   apps?: string[];
   app_roles?: Record<string, string>;
+  ver?: number;
   iss?: string;
   iat?: number;
   exp: number;
@@ -218,7 +219,16 @@ export async function verifyBosbotSsoToken(
     if (!payload.email || typeof payload.email !== "string" || !payload.email.trim()) {
       return { status: "invalid" };
     }
+    if (
+      payload.ver !== undefined
+      && (typeof payload.ver !== "number" || !Number.isInteger(payload.ver) || payload.ver < 1)
+    ) {
+      return { status: "invalid" };
+    }
 
+    if (!requiredApp) {
+      return { status: "ok", payload };
+    }
     const apps = Array.isArray(payload.apps) ? payload.apps : [];
     if (!apps.includes(requiredApp)) {
       return { status: "forbidden", payload };

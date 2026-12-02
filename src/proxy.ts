@@ -73,6 +73,19 @@ export async function proxy(req: NextRequest) {
   }
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+  if (!enforceBosbotSso && ssoSecret && !isPublic && token?.bosbotSub) {
+    const ssoToken = readBosbotCookieFromHeader(req.headers.get("cookie"));
+    if (ssoToken) {
+      const sso = await verifyBosbotSsoToken(ssoToken, ssoSecret, "stokin");
+      if (sso.status !== "ok") {
+        ssoEmail = "__invalid__";
+      } else {
+        ssoEmail = sso.payload.email.trim().toLowerCase();
+        ssoSub = sso.payload.sub.trim();
+        ssoRole = readStokinAppRole(sso.payload);
+      }
+    }
+  }
   const ssoSessionStale = isBosbotSsoSessionStale({
     ssoEmail,
     ssoSub,

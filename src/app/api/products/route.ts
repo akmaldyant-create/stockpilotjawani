@@ -46,8 +46,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const result = await listActiveProducts(searchParams);
-    if (!canViewCost(access)) {
+    const allowCost = canViewCost(access);
+    const result = await listActiveProducts(searchParams, { allowCostSort: allowCost });
+    if (!allowCost) {
       return NextResponse.json({
         ...result,
         products: result.products.map((p) => ({
@@ -93,5 +94,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!canViewCost(access)) {
+    return NextResponse.json(
+      { ...result.product, manualHpp: null, initialHpp: null },
+      { status: 201 },
+    );
+  }
   return NextResponse.json(result.product, { status: 201 });
 }

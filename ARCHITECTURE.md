@@ -68,14 +68,13 @@ stockpilotjawani/
 
 ## 3. Autentikasi, Bosbot SSO & Mesin Izin RBAC
 
-1. **Login & Sesi (`src/lib/auth.ts`, `src/lib/bosbot-sso.ts`, `src/lib/bosbot-sso-user.ts`):**
-   - Mendukung **Bosbot HQ SSO** (cookie `bosbot_sso`, HS256 JWT, `iss: https://app.bosbot.id`, validasi `app_roles.stokin`) dan login password (`credentials` + `bcryptjs`).
-   - Pada login pertama SSO, user otomatis dibuat di `User`; pada login berikutnya, `role` / `roleKey` disinkronkan dari HQ. Role ber-cakupan gudang (`warehouseScoped`) tanpa `warehouseId` ditolak (`missing_warehouse`) sampai Owner menetapkan gudang.
+1. **Login & Sesi (`src/lib/auth.ts`, `src/lib/bosbot-sso.ts`, `src/lib/bosbot-hq-client.ts`, `src/lib/bosbot-sso-user.ts`):**
+   - Mendukung **Bosbot HQ SSO** (cookie `bosbot_sso`, HS256 JWT, `iss: https://app.bosbot.id`, `ver` integer ≥ 1, validasi `app_roles.stokin`) dengan verifikasi status sesi S2S live ke Bosbot HQ (`verifyHqSession`, cache 30 detik + grace 5 menit) serta pencabutan saat logout (`revokeHqSession`).
+   - Saat `BOSBOT_SSO_SECRET` aktif, login password lokal diblokir untuk peran internal (`assignableFromHq !== false`) dan **hanya** terbuka untuk peran mitra eksternal (`assignableFromHq === false`, mis. `GUDANG_LUAR`). Pada login SSO pertama maupun sinkronisasi `GET /api/users` (`src/lib/hq-member-sync.ts`), akun internal disinkronkan dari Bosbot HQ; `role`/`name`/`status`/`password` internal dikunci ke HQ sementara Stokin hanya menetapkan `warehouseId`.
    - `loadUserForToken` memuat izin dari `RoleDefinition` + `RolePermission` dalam 1 `$queryRaw` (dengan fallback aman bila tabel RBAC belum ada).
 2. **Mesin Izin RBAC (`src/lib/permissions.ts`, `src/domains/roles/role-admin.ts`):**
-   - Mendefinisikan **42 permission keys** (`page.*`, `cost.view`, `po.*`, `packing.scan`, `transfer.*`, `opname.*`, `stock.*`, `mengantar.input`, `master.manage`, `catalog.view`, `movements.view`, `warehouse.all`, `reorder.manage`, `users.manage`, `roles.manage`, `data.reset`).
-   - 8 peran lama memakai fallback matriks statis `LEGACY_ROLE_PERMISSIONS` dan masih mendukung override `User.allowedFeatures`; peran baru/custom membaca `RolePermission` secara penuh.
-   - `validateRolePolicy` menegakkan **Separation of Duties** (`po.approve` tidak boleh digabung dengan `po.create` atau `po.pay`, izin `owner_only` terkunci di `OWNER`, dan izin gudang wajib menyertakan `warehouseScoped` atau `warehouse.all`).
+   - Mendefinisikan **42 permission keys** dan menegakkan `warehouse_scope` serta SoD PO di `validateRolePolicy` untuk peran bawaan maupun custom.
+   - Seluruh endpoint sensitif (`inventory`, `stock-mutations`, `purchase-orders`, `products`, `sync-jobs`) menegakkan cakupan gudang (`scopedWarehouseId` / `canAccessWarehouse`), masking `supplier` & `manualHpp` (`cost.view`), `reorder.manage`, serta otorisasi jenis job (`canViewSyncJobKind`).
    - API katalog untuk Bosbot HQ: `GET /api/bosbot/roles` (HMAC bearer `BOSBOT_SSO_SECRET`), dan admin role CRUD di `/settings/roles` (`GET/POST/PATCH/DELETE /api/roles`).
 
 ---

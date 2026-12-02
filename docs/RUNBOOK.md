@@ -46,12 +46,12 @@ Panduan operasional, deployment Cloudflare Workers, migrasi Prisma produksi, jad
 > **Aturan Keras:** Jangan pernah menuliskan nilai secret, token, password, atau connection string ke `.md`, Git, atau log.
 
 ### A. Runtime Aplikasi & Prisma
-- **Database & Auth:** `DATABASE_URL` (di Workers otomatis diisi dari `HYPERDRIVE.connectionString` per request), `DIRECT_URL` (untuk `prisma migrate`), `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `BOSBOT_SSO_SECRET`, `STOCKPILOT_RUNTIME` (diset `"cloudflare"` oleh Worker), `NODE_ENV`, `VERCEL_ENV`.
+- **Database & Auth:** `DATABASE_URL` (di Workers otomatis diisi dari `HYPERDRIVE.connectionString` per request), `DIRECT_URL` (untuk `prisma migrate`), `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `BOSBOT_SSO_SECRET`, `BOSBOT_HQ_PUBLIC_URL`, `STOCKPILOT_RUNTIME` (diset `"cloudflare"` oleh Worker), `NODE_ENV`, `VERCEL_ENV`.
 - **Integrasi & Storage:** `SCALEV_API_URL`, `SCALEV_API_KEY`, `MENGANTAR_BASE_URL`, `MENGANTAR_API_KEY` *(di path URL — trace Cloudflare wajib tetap mati)*, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GACOR_BASE_URL`, `GACOR_ROP_SIGNALS_TOKEN`, `HEALTHCHECK_RETURNS_URL` *(perlakukan sebagai secret)*.
 - **Sakelar & Token S2S:** `CRON_SECRET`, `INPUT_MENGANTAR_SEND_ENABLED` (`"1"` untuk kirim live), `STOCKPILOT_READONLY_TOKEN`, `STOCKPILOT_JDM_WRITE_TOKEN`, `STOCKPILOT_JDM_WRITE_MODE` (`"live"` untuk tulis), `STOCK_GATE` (`"off"` untuk bypass darurat).
 
 ### B. Wrangler Bindings (`wrangler.jsonc`)
-`HYPERDRIVE`, `ASSETS`, `NEXT_INC_CACHE_R2_BUCKET`, `WORKER_SELF_REFERENCE`, `RtsSyncWorkflow`, `InputMengantarPullWorkflow`, `ScalevSyncWorkflow`, `MengantarPickupSyncWorkflow`, `NEXT_CACHE_DO_QUEUE`, `NEXT_TAG_CACHE_DO_SHARDED`.
+`HYPERDRIVE`, `ASSETS`, `NEXT_INC_CACHE_R2_BUCKET`, `WORKER_SELF_REFERENCE`, `BOSBOT_HQ` (`service: "bosbot-hq"`), `RtsSyncWorkflow`, `InputMengantarPullWorkflow`, `ScalevSyncWorkflow`, `MengantarPickupSyncWorkflow`, `NEXT_CACHE_DO_QUEUE`, `NEXT_TAG_CACHE_DO_SHARDED`.
 
 ### C. Khusus CI & Skrip Operasional (di luar runtime `src/`)
 GitHub Actions (`prisma-migrate-prod.yml`): `secrets.DIRECT_URL`. Skrip lokal/smoke (`scripts/`): `SMOKE_USER`, `SMOKE_PASS`, `SEED_TARGET`, `SEED_PASSWORD`, `SEED_TEST_DATABASE_URL`, `SEED_TEST_DIRECT_URL`, `SCALEV_MCP_URL`, `FONNTE_API_TOKEN`.

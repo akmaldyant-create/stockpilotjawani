@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
-import { canViewCost, isOwnWarehouseOperator } from "@/lib/roles";
+import { can } from "@/lib/permissions";
+import { canViewCost, isWarehouseScopedRole } from "@/lib/roles";
 
 export const maxDuration = 10;
 
@@ -20,11 +20,12 @@ export async function GET(request: NextRequest) {
     const access = await getAccess();
     if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const allowCost = canViewCost(access);
-    const isStaff = isOwnWarehouseOperator(access, "po.receive");
-    if (!allowCost && !isStaff) {
+    const allowReceive = can(access, "po.receive");
+    const warehouseOnly = isWarehouseScopedRole(access) && !can(access, "warehouse.all");
+    if (!allowCost && !allowReceive) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if (isStaff && !access.warehouseId) {
+    if (warehouseOnly && !access.warehouseId) {
       return NextResponse.json({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 });
     }
     const { searchParams } = new URL(request.url);
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     // Filter dasar (tanpa status) — disamakan dgn daftar PO biar angkanya konsisten
     const base: Prisma.PurchaseOrderWhereInput = {};
-    if (isStaff) base.warehouseId = access.warehouseId!;
+    if (warehouseOnly) base.warehouseId = access.warehouseId!;
     else if (warehouseId) base.warehouseId = warehouseId;
 
     if (dateFrom || dateTo) {
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest) {
       base.OR = [
         { poNumber: { contains: search, mode: "insensitive" } },
         { shopeeOrderNo: { contains: search, mode: "insensitive" } },
-        { supplier: { name: { contains: search, mode: "insensitive" } } },
+        ...(allowCost ? [{ supplier: { name: { contains: search, mode: "insensitive" as const } } }] : []),
         {
           items: {
             some: {

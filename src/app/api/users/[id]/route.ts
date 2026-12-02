@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
+import { isBosbotSsoEnabled } from "@/lib/bosbot-sso";
 import { isSuperAdmin, OWNER_ROLE_KEY } from "@/lib/roles";
 import { planUserUpdate, storedRoleKey } from "@/lib/user-admin-patch";
 import { userUpdateSchema } from "@/lib/validators";
@@ -35,18 +36,55 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
   }
   const p = parsed.data;
+  if (p.email !== undefined) {
+    p.email = p.email.trim().toLowerCase();
+  }
 
   const target = await prisma.user.findUnique({
     where: { id },
-    select: { role: true, roleKey: true, isActive: true, warehouseId: true },
+    select: { role: true, roleKey: true, isActive: true, warehouseId: true, name: true, email: true },
   });
   if (!target) return NextResponse.json({ error: "User tidak ditemukan" }, { status: 404 });
 
-  const nextKey = p.role ?? storedRoleKey(target);
+  const currentKey = storedRoleKey(target);
+  const currentRoleDef = await prisma.roleDefinition.findUnique({
+    where: { key: currentKey },
+    select: { assignableFromHq: true },
+  });
+  const ssoInternalUser = isBosbotSsoEnabled() && currentRoleDef?.assignableFromHq !== false;
+  if (ssoInternalUser) {
+    const editsProtectedField =
+      (p.role !== undefined && p.role !== currentKey)
+      || (p.name !== undefined && p.name.trim() !== target.name)
+      || (p.email !== undefined && p.email !== target.email.trim().toLowerCase())
+      || (p.isActive !== undefined && p.isActive !== target.isActive)
+      || p.allowedFeatures !== undefined
+      || Boolean(p.password);
+    if (editsProtectedField) {
+      return NextResponse.json(
+        { error: "Nama, email, peran, fitur, status, dan password akun internal dikelola di Bosbot HQ. Di Stokin hanya gudang yang dapat diatur." },
+        { status: 400 },
+      );
+    }
+    p.name = undefined;
+    p.email = undefined;
+    p.role = undefined;
+    p.isActive = undefined;
+    p.allowedFeatures = undefined;
+    p.password = undefined;
+  }
+
+  const nextKey = p.role ?? currentKey;
   const roleDef = await prisma.roleDefinition.findUnique({
     where: { key: nextKey },
-    select: { key: true, active: true, warehouseScoped: true },
+    select: { key: true, active: true, warehouseScoped: true, assignableFromHq: true },
   });
+  if (isBosbotSsoEnabled() && !ssoInternalUser && p.role !== undefined && roleDef?.assignableFromHq !== false) {
+    return NextResponse.json(
+      { error: "Peran internal dikelola di Bosbot HQ dan tidak dapat diberikan ke akun mitra eksternal di Stokin" },
+      { status: 400 },
+    );
+  }
   const plan = planUserUpdate(target, p, roleDef);
 
   // Guard: gak bisa nonaktifin diri sendiri

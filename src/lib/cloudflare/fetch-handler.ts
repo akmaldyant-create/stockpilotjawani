@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { configureBosbotHqRuntime, type HqServiceBinding } from "@/lib/bosbot-hq-client";
 import { adoptRequestDb, releaseRequestDb } from "@/lib/cloudflare/pg-pools";
 import type { WaitUntilCtx } from "@/lib/cloudflare/types";
 import { dbContext } from "@/lib/prisma";
@@ -58,7 +59,12 @@ function watchResponse(response: Response, request: Request): { response: Respon
   };
 }
 
-export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionString: string } }>(args: {
+export async function handleWorkerFetch<TEnv extends {
+  HYPERDRIVE: { connectionString: string };
+  BOSBOT_HQ?: HqServiceBinding;
+  BOSBOT_HQ_PUBLIC_URL?: string;
+  BOSBOT_SSO_SECRET?: string;
+}>(args: {
   request: Request;
   env: TEnv;
   ctx: WaitUntilCtx;
@@ -67,6 +73,11 @@ export async function handleWorkerFetch<TEnv extends { HYPERDRIVE: { connectionS
 }): Promise<Response> {
   process.env.DATABASE_URL = args.env.HYPERDRIVE.connectionString;
   process.env.STOCKPILOT_RUNTIME = "cloudflare";
+  configureBosbotHqRuntime({
+    service: args.env.BOSBOT_HQ ?? null,
+    publicUrl: args.env.BOSBOT_HQ_PUBLIC_URL ?? null,
+    ssoSecret: args.env.BOSBOT_SSO_SECRET ?? null,
+  });
   // Jangan membuat PrismaClient di bundle worker untuk request HTTP. Bundle
   // server punya salinan Prisma sendiri. Server menaruh kliennya di ctx request
   // pada pemakaian pertama. `openDb` hanya untuk tes di bundle yang sama.

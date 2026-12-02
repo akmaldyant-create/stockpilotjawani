@@ -239,6 +239,8 @@ export async function GET(request: NextRequest) {
 
     let receivedRows: MergedRow[] = [];
     let pendingRows: MergedRow[] = [];
+    let receivedCount = 0;
+    let pendingCount = 0;
     const showCost = canViewCost(access);
     // Total HPP point-in-time barang retur yang sudah masuk stok lagi (GOOD + DIFFERENT),
     // pakai HPP saat tanggal retur. DAMAGED & pending tidak dihitung.
@@ -251,31 +253,34 @@ export async function GET(request: NextRequest) {
     let estimatedHppCount = 0;
     let estimatedHppSkus: string[] = [];
 
-    if (wantReceived) {
-      const where: Record<string, unknown> = {};
-      if (scopeWh) where.warehouseId = scopeWh;
-      if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") where.condition = condition;
-      if (channel) where.channel = channel;
-      if (search) where.resi = { contains: search, mode: "insensitive" };
-      if (dateFrom || dateTo) {
-        const range: Record<string, Date> = {};
-        if (dateFrom) range.gte = new Date(dateFrom);
-        if (dateTo) {
-          // inclusive end-of-day
-          const end = new Date(dateTo);
-          end.setHours(23, 59, 59, 999);
-          range.lte = end;
-        }
-        where.createdAt = range;
+    const dateRange: Record<string, Date> | null = (dateFrom || dateTo) ? {} : null;
+    if (dateRange) {
+      if (dateFrom) dateRange.gte = new Date(dateFrom);
+      if (dateTo) {
+        // inclusive end-of-day
+        const end = new Date(dateTo);
+        end.setHours(23, 59, 59, 999);
+        dateRange.lte = end;
       }
+    }
+
+    const receivedWhere: Record<string, unknown> = {};
+    if (scopeWh) receivedWhere.warehouseId = scopeWh;
+    if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") receivedWhere.condition = condition;
+    if (channel) receivedWhere.channel = channel;
+    if (search) receivedWhere.resi = { contains: search, mode: "insensitive" };
+    if (dateRange) receivedWhere.createdAt = dateRange;
+
+    if (wantReceived) {
       const rows = await prisma.returnLog.findMany({
-        where,
+        where: receivedWhere,
         include: {
           items: { include: { product: { select: { sku: true, name: true } } } },
           warehouse: { select: { name: true } },
         },
         orderBy: { createdAt: "desc" },
       });
+      receivedCount = rows.length;
       const mengantarResis = rows.filter((r) => r.channel === "mengantar").map((r) => r.resi);
       const receivedClaimRows = mengantarResis.length > 0
         ? await prisma.pendingReturn.findMany({
@@ -316,46 +321,44 @@ export async function GET(request: NextRequest) {
         estimatedHppCount = estimated.size;
         estimatedHppSkus = [...estimated].sort().slice(0, 50);
       }
+    } else {
+      receivedCount = await prisma.returnLog.count({ where: receivedWhere });
     }
 
-    if (wantPending && !condition) {
+    if (!condition) {
       // Kalau filter condition aktif, pending nggak relevan (pending belum punya kondisi)
-      const where: Record<string, unknown> = { receivedAt: null };
-      if (scopeWh) where.warehouseId = scopeWh;
-      if (channel) where.channel = channel;
-      if (search) where.resi = { contains: search, mode: "insensitive" };
-      if (dateFrom || dateTo) {
-        const range: Record<string, Date> = {};
-        if (dateFrom) range.gte = new Date(dateFrom);
-        if (dateTo) {
-          // inclusive end-of-day
-          const end = new Date(dateTo);
-          end.setHours(23, 59, 59, 999);
-          range.lte = end;
-        }
-        where.arrivedAt = range;
+      const pendingWhere: Record<string, unknown> = { receivedAt: null };
+      if (scopeWh) pendingWhere.warehouseId = scopeWh;
+      if (channel) pendingWhere.channel = channel;
+      if (search) pendingWhere.resi = { contains: search, mode: "insensitive" };
+      if (dateRange) pendingWhere.arrivedAt = dateRange;
+
+      if (wantPending) {
+        const rows = await prisma.pendingReturn.findMany({
+          where: pendingWhere,
+          include: {
+            items: { include: { product: { select: { sku: true, name: true } } } },
+            warehouse: { select: { name: true } },
+          },
+          orderBy: [{ arrivedAt: "desc" }, { syncedAt: "desc" }],
+        });
+        pendingCount = rows.length;
+        pendingRows = rows.map((r) => ({
+          kind: "pending",
+          id: r.id,
+          resi: r.resi,
+          channel: r.channel,
+          warehouseName: r.warehouse.name,
+          createdAt: (r.arrivedAt ?? r.syncedAt).toISOString(),
+          condition: null,
+          packedByName: null,
+          notes: null,
+          claimStatus: r.claimStatus,
+          items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
+        }));
+      } else {
+        pendingCount = await prisma.pendingReturn.count({ where: pendingWhere });
       }
-      const rows = await prisma.pendingReturn.findMany({
-        where,
-        include: {
-          items: { include: { product: { select: { sku: true, name: true } } } },
-          warehouse: { select: { name: true } },
-        },
-        orderBy: [{ arrivedAt: "desc" }, { syncedAt: "desc" }],
-      });
-      pendingRows = rows.map((r) => ({
-        kind: "pending",
-        id: r.id,
-        resi: r.resi,
-        channel: r.channel,
-        warehouseName: r.warehouse.name,
-        createdAt: (r.arrivedAt ?? r.syncedAt).toISOString(),
-        condition: null,
-        packedByName: null,
-        notes: null,
-        claimStatus: r.claimStatus,
-        items: r.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })),
-      }));
     }
 
     const dirMul = sortDir === "asc" ? 1 : -1;
@@ -387,8 +390,8 @@ export async function GET(request: NextRequest) {
       total,
       totalPages,
       page,
-      receivedCount: receivedRows.length,
-      pendingCount: pendingRows.length,
+      receivedCount,
+      pendingCount,
       totalHpp,
       missingHppCount,
       missingHppSkus,

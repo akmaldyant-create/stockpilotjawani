@@ -8,6 +8,7 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 - **Baseline Aktif:** Next.js 16 + Prisma 6 berjalan di **Cloudflare Workers** (`stockpilot`, `OpenNext` + `Hyperdrive` + 4 `Cloudflare Workflows`) dengan **Bosbot HQ SSO**, **42-key RBAC**, dan mesin **ROP v4-D Hybrid**.
 - **Pencapaian Terbaru di `main`:**
+  - **Penataan Tabel Riwayat Packing & Riwayat Retur:** Penyeragaman tabel 5–6 kolom pola 2 baris dengan `Resi` di paling kiri, skala huruf sesuai `DESIGN.md`, panel detail samping (`Sheet`) untuk bundle/catatan/klaim, serta strip filter cepat status pada Riwayat Retur (`GET /api/returns` kini tetap mengembalikan jumlah `receivedCount`/`pendingCount` akurat saat filter status aktif).
   - **Hardening Cron Retur RTS (`isCronAuthorized`):** `GET /api/mengantar/returns/sync` kini disatukan ke helper `isCronAuthorized` (`src/lib/server-api-auth.ts`) yang fail-closed & constant-time saat `CRON_SECRET` kosong/salah; PR lama #24 telah ditutup (`0 PR` terbuka).
   - **PR #77 (Hyperdrive & Workflow Hardening):** `currentHyperdriveUrl()` (`pg-pools.ts`) memastikan request HTTP selalu memakai `HYPERDRIVE.connectionString`, ditambah `markWorkflowJobFailed` fail-fast fallback ke `DATABASE_URL` saat Hyperdrive gagal.
   - **PR #76 (ROP v4-D + Sinyal Gacor):** Pencocokan sinyal Gacor mendukung prefix SKU multi-segmen terpanjang-ke-terpendek.

@@ -15,6 +15,15 @@ import {
 import { Replace, SlidersHorizontal, X } from "lucide-react";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { toast } from "sonner";
+import {
+  formatChannelLabel,
+  formatHistoryDateTime,
+  summarizeHistoryItems,
+} from "@/features/packing-scan/history-formatters";
+import {
+  PackingDetailDrawer,
+  type ScannedOrder,
+} from "@/features/packing-scan/packing-detail-drawer";
 
 const CHANNEL_LABELS: Record<string, string> = {
   all: "Semua channel",
@@ -24,31 +33,13 @@ const CHANNEL_LABELS: Record<string, string> = {
   scalev: "Scalev",
 };
 
-interface ScannedItem {
-  id: string;
-  quantity: number;
-  product: { sku: string; name: string };
-  originalProduct: { sku: string; name: string } | null;
-  originalProductId: string | null;
-}
-
-interface ScannedOrder {
-  id: string;
-  resi: string;
-  channel: string;
-  orderDate: string;
-  scannedAt: string | null;
-  packedByName: string | null;
-  warehouse: { name: string };
-  items: ScannedItem[];
-}
-
 export default function RiwayatPackingPage() {
   const [rows, setRows] = useState<ScannedOrder[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<ScannedOrder | null>(null);
 
   const [search, setSearch] = useState("");
   const [channel, setChannel] = useState("");
@@ -93,14 +84,8 @@ export default function RiwayatPackingPage() {
     setLoading(false);
   }, [page, search, channel, warehouseId, packedByName, dateFrom, dateTo, swapOnly]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchRows(); }, [fetchRows]);
-
-  const channelColor = (ch: string) => {
-    if (ch === "scalev") return "bg-primary/10 text-primary";
-    if (ch === "shopee") return "bg-orange-muted text-orange";
-    if (ch === "tiktok") return "bg-neutral-muted text-neutral";
-    return "bg-violet-muted text-violet";
-  };
 
   const activeFilterCount = [
     channel && channel !== "all",
@@ -124,7 +109,9 @@ export default function RiwayatPackingPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Riwayat Packing</h1>
-          <p className="text-[12px] text-muted-foreground tabular-nums">{total} resi ter-scan</p>
+          <p className="text-[12.5px] text-muted-foreground tabular-nums">
+            {total.toLocaleString("id-ID")} resi ter-scan
+          </p>
         </div>
       </div>
 
@@ -154,6 +141,7 @@ export default function RiwayatPackingPage() {
           )}
         </Button>
         <Button
+          type="button"
           variant={swapOnly ? "default" : "outline"}
           size="sm"
           onClick={() => { setSwapOnly(!swapOnly); setPage(1); }}
@@ -236,52 +224,81 @@ export default function RiwayatPackingPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>Waktu scan</TableHead>
                 <TableHead>Resi</TableHead>
-                <TableHead className="hidden md:table-cell">Channel</TableHead>
-                <TableHead className="hidden md:table-cell">Gudang</TableHead>
                 <TableHead>Produk</TableHead>
+                <TableHead className="hidden md:table-cell">Gudang</TableHead>
                 <TableHead className="hidden lg:table-cell">Packer</TableHead>
+                <TableHead className="text-right">Waktu Scan</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Memuat...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-8 text-center text-[12.5px] text-muted-foreground">Memuat...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-6 text-[12px] text-muted-foreground">Belum ada riwayat</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-8 text-center text-[12.5px] text-muted-foreground">Belum ada riwayat</TableCell></TableRow>
               ) : rows.map((r) => {
-                const hasSwap = r.items.some((i) => i.originalProductId);
+                const hasSwap = r.items.some((i) => Boolean(i.originalProductId));
+                const summary = summarizeHistoryItems(r.items, 2);
+                const dt = formatHistoryDateTime(r.scannedAt);
                 return (
-                  <TableRow key={r.id}>
-                    <TableCell className="text-[11px] text-muted-foreground whitespace-nowrap tabular-nums">
-                      {r.scannedAt ? new Date(r.scannedAt).toLocaleString("id", { dateStyle: "short", timeStyle: "short" }) : "—"}
-                    </TableCell>
-                    <TableCell className="font-mono text-[11px]">
-                      {r.resi}
-                      {hasSwap && (
-                        <Badge className="ml-1.5 bg-violet-muted text-violet border-violet-border text-[9px] px-1 py-0 h-4">ganti</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Badge className={`${channelColor(r.channel)} text-[10px] px-1.5 py-0 h-4`}>{r.channel}</Badge>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell text-[12px]">{r.warehouse.name}</TableCell>
-                    <TableCell className="text-[11px]">
-                      <div className="space-y-0.5">
-                        {r.items.map((i) => (
-                          <div key={i.id} className="text-[11px]">
-                            <span className="font-mono text-primary">{i.product.sku}</span>
-                            <span className="ml-1 font-semibold tabular-nums">×{i.quantity}</span>
-                            {i.originalProduct && (
-                              <span className="ml-1 text-muted-foreground">
-                                (asal: <span className="line-through">{i.originalProduct.sku}</span>)
-                              </span>
-                            )}
-                          </div>
-                        ))}
+                  <TableRow
+                    key={r.id}
+                    tabIndex={0}
+                    onClick={() => setSelectedOrder(r)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedOrder(r);
+                      }
+                    }}
+                    className="cursor-pointer transition-colors hover:bg-secondary/45 focus-visible:bg-secondary/45 focus-visible:outline-none"
+                  >
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[12.5px] font-medium text-foreground">{r.resi}</span>
+                        {hasSwap && (
+                          <Badge variant="violet" className="text-[11px]">Ganti</Badge>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        {formatChannelLabel(r.channel)}
+                        <span className="md:hidden"> · {r.warehouse.name}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden lg:table-cell text-[12px]">{r.packedByName ?? "—"}</TableCell>
+                    <TableCell>
+                      {summary.visible.length === 0 ? (
+                        <span className="text-[12px] text-muted-foreground">—</span>
+                      ) : (
+                        <div className="space-y-0.5">
+                          {summary.visible.map((i) => (
+                            <div key={i.id} className="font-mono text-[12px]">
+                              <span className="text-[var(--bos-accent)]">{i.product.sku}</span>
+                              <span className="ml-1 font-semibold tabular-nums text-foreground">×{i.quantity}</span>
+                              {i.originalProduct && (
+                                <span className="ml-1.5 font-sans text-[11px] text-muted-foreground">
+                                  (asal: <span className="font-mono line-through">{i.originalProduct.sku}</span>)
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                          {summary.hiddenCount > 0 && (
+                            <div className="text-[11px] font-medium text-[var(--bos-accent)]">
+                              +{summary.hiddenCount} SKU lainnya
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell text-[12.5px] text-foreground">
+                      {r.warehouse.name}
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell text-[12.5px] text-foreground">
+                      {r.packedByName ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <div className="text-[12px] text-foreground">{dt.date}</div>
+                      {dt.time && <div className="mt-0.5 text-[11px] text-muted-foreground">{dt.time}</div>}
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -291,13 +308,15 @@ export default function RiwayatPackingPage() {
         <PaginationControls
           page={page}
           totalPages={totalPages}
-          total={totalPages * 50}
+          total={total}
           limit={50}
           itemLabel="riwayat"
           disabled={loading}
           onPageChange={setPage}
         />
       </Card>
+
+      <PackingDetailDrawer order={selectedOrder} onClose={() => setSelectedOrder(null)} />
     </div>
   );
 }

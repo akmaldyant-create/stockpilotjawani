@@ -150,7 +150,10 @@ export function resolveScopedInventoryParams(
   access: ScopedInventorySubject,
   searchParams: URLSearchParams,
 ): { ok: true; params: URLSearchParams } | { ok: false; status: 403 } {
-  const features = effectiveFeatures(access, access.allowedFeatures);
+  const features = effectiveFeatures(
+    access,
+    access.allowedFeatures ? [...access.allowedFeatures] : undefined,
+  );
   if (!canAccessPath(features, "/api/inventory", "GET")) {
     return { ok: false, status: 403 };
   }

@@ -70,6 +70,7 @@ Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan
 ## 6. Model RBAC & Peran (Fase 1a–1c)
 
 Sistem menggunakan **42 izin granular** (`RoleDefinition` + `RolePermission` di `src/lib/permissions.ts`):
-- **7 Peran Katalog Utama (Bosbot HQ):** `OWNER` (Admin penuh), `INVENTORY_CONTROL`, `HEAD_ADVERTISER`, `FINANCE`, `OPS_ADMIN`, `CS`, `GUDANG_LUAR`.
+- **7 Peran Katalog Utama (Bosbot HQ):** `OWNER` (Admin penuh), `INVENTORY_CONTROL`, `HEAD_ADVERTISER`, `FINANCE`, `OPS_ADMIN`, `CS`, dan peran mitra eksternal `GUDANG_LUAR` (`assignableFromHq: false`, login email+password khusus mitra eksternal yang dikelola di Stokin).
 - **4 Peran Lama (ditandai `legacy`):** `WAREHOUSE_STAFF`, `PACKER`, `INPUT_STAFF`, `STOCK_VIEWER`.
-- **Masking HPP (`cost.view`):** Peran tanpa `cost.view` (termasuk `WAREHOUSE_STAFF`, `STOCK_VIEWER`, `PACKER`, `CS`) tidak boleh menerima kolom HPP, harga beli, atau `gacorSignal` dari API maupun UI.
+- **Terpusat di Bosbot HQ:** Anggota tim internal (`assignableFromHq !== false`) disinkronkan dari Bosbot HQ (`GET /api/bosbot/apps/stokin/members`); Stokin hanya mengatur penugasan gudang (`warehouseId`), sementara pembuatan/ubah/nonaktif akun & reset password internal dilakukan di Bosbot HQ.
+- **Masking HPP & Supplier (`cost.view`):** Peran tanpa `cost.view` (termasuk `WAREHOUSE_STAFF`, `STOCK_VIEWER`, `PACKER`, `CS`, `GUDANG_LUAR`) tidak boleh menerima kolom HPP, `supplier`, harga beli, atau `gacorSignal` dari API maupun UI, dan seluruh akses/mutasi stok maupun PO terkunci ke gudang masing-masing.

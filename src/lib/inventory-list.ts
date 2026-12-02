@@ -1,5 +1,8 @@
 import { Prisma } from "@prisma/client";
+import { canAccessPath, effectiveFeatures } from "@/lib/features";
+import type { RoleLike } from "@/lib/permissions";
 import { DEFAULT_PAGE_SIZE, paginationMeta, parsePositiveInt } from "@/lib/pagination";
+import { isWarehouseScopedRole } from "@/lib/roles";
 import {
   parseInventorySortDir,
   parseInventorySortKey,
@@ -136,6 +139,29 @@ export type InventoryListPayload =
 
 function isPaginated(searchParams: URLSearchParams) {
   return searchParams.has("page") || searchParams.has("limit");
+}
+
+export type ScopedInventorySubject = RoleLike & {
+  warehouseId: string | null;
+  allowedFeatures?: readonly string[];
+};
+
+export function resolveScopedInventoryParams(
+  access: ScopedInventorySubject,
+  searchParams: URLSearchParams,
+): { ok: true; params: URLSearchParams } | { ok: false; status: 403 } {
+  const features = effectiveFeatures(access, access.allowedFeatures);
+  if (!canAccessPath(features, "/api/inventory", "GET")) {
+    return { ok: false, status: 403 };
+  }
+  const params = new URLSearchParams(searchParams);
+  if (isWarehouseScopedRole(access)) {
+    if (!access.warehouseId) {
+      return { ok: false, status: 403 };
+    }
+    params.set("warehouseId", access.warehouseId);
+  }
+  return { ok: true, params };
 }
 
 export async function loadInventoryList(

@@ -1,8 +1,12 @@
+import { revokeHqSession, verifyHqSession } from "@/lib/bosbot-hq-client";
 import {
   buildClearBosbotCookieHeader,
+  getBosbotSsoSecret,
   getRequestHostname,
   isBosbotSsoEnabled,
+  readBosbotCookieFromHeader,
   verifyBosbotSsoRequest,
+  verifyBosbotSsoToken,
 } from "@/lib/bosbot-sso";
 
 const NO_STORE_HEADERS = {
@@ -20,11 +24,26 @@ export async function GET(request: Request) {
 
   const sso = await verifyBosbotSsoRequest(request, "stokin");
   if (sso.status === "ok") {
+    const hqCheck = await verifyHqSession(sso.payload.sub, sso.payload.ver ?? null);
+    if (!hqCheck.verified) {
+      if (hqCheck.reason === "app_revoked" || hqCheck.reason === "password_change_required") {
+        return Response.json(
+          { enabled: true, status: "forbidden", reason: hqCheck.reason },
+          { headers: NO_STORE_HEADERS }
+        );
+      }
+      const url = new URL(request.url);
+      const hostname = getRequestHostname(request.headers, url.hostname);
+      return Response.json(
+        { enabled: true, status: "invalid", reason: hqCheck.reason },
+        { headers: { ...NO_STORE_HEADERS, "Set-Cookie": buildClearBosbotCookieHeader(hostname) } }
+      );
+    }
     return Response.json(
       {
         enabled: true,
         status: "ok",
-        email: sso.payload.email.trim().toLowerCase(),
+        email: (hqCheck.data?.email || sso.payload.email).trim().toLowerCase(),
       },
       { headers: NO_STORE_HEADERS }
     );
@@ -39,6 +58,14 @@ export async function GET(request: Request) {
 export async function DELETE(request: Request) {
   const url = new URL(request.url);
   const hostname = getRequestHostname(request.headers, url.hostname);
+  const secret = getBosbotSsoSecret();
+  const token = readBosbotCookieFromHeader(request.headers.get("cookie"));
+  if (secret && token) {
+    const verified = await verifyBosbotSsoToken(token, secret, "");
+    if (verified.status === "ok" && verified.payload.sub) {
+      await revokeHqSession(verified.payload.sub);
+    }
+  }
   return Response.json(
     { ok: true },
     {

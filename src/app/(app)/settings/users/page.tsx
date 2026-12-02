@@ -5,17 +5,14 @@ import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import {
-  Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
-} from "@/components/ui/sheet";
-import { Users as UsersIcon, Plus, ShieldAlert, KeyRound, Copy } from "lucide-react";
+import { Users as UsersIcon, Plus, ShieldAlert, KeyRound } from "lucide-react";
+import { UserFormSheet, type RoleOption } from "@/components/settings/user-form-sheet";
+import { UserResetModal } from "@/components/settings/user-reset-modal";
 import { toast } from "sonner";
-import { defaultPageFeatures, FEATURES } from "@/lib/features";
+import { defaultPageFeatures } from "@/lib/features";
 import {
   ALL_USER_ROLES,
   NEW_USER_ROLE,
@@ -42,7 +39,6 @@ interface UserRow {
   allowedFeatures: string[];
 }
 interface Wh { id: string; name: string }
-interface RoleOption { key: string; label: string; active: boolean; warehouseScoped: boolean }
 
 const ROLE_BADGE: Record<Role, string> = {
   OWNER: "bg-foreground text-background",
@@ -82,32 +78,54 @@ export default function UsersPage() {
   const [resetPasswordInput, setResetPasswordInput] = useState("");
   const [resettingPassword, setResettingPassword] = useState(false);
   const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
+  const [ssoManaged, setSsoManaged] = useState(false);
+
+  const applyUsersResponse = useCallback(async (r: Response) => {
+    setSsoManaged(r.headers.get("X-Bosbot-SSO-Managed") === "1");
+    const warn = r.headers.get("X-Bosbot-Sync-Warning");
+    if (warn) toast.warning(`Sinkronisasi Bosbot HQ tertunda: ${warn}`);
+    setUsers(await r.json());
+  }, []);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
       const r = await fetch("/api/users");
       if (!r.ok) throw new Error();
-      setUsers(await r.json());
+      await applyUsersResponse(r);
     } catch {
       toast.error("Gagal memuat daftar user");
     }
     setLoading(false);
-  }, []);
+  }, [applyUsersResponse]);
 
   useEffect(() => {
-    fetchUsers();
+    let active = true;
+    fetch("/api/users")
+      .then(async (r) => {
+        if (!r.ok) throw new Error();
+        if (active) await applyUsersResponse(r);
+      })
+      .catch(() => {
+        if (active) toast.error("Gagal memuat daftar user");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     fetch("/api/warehouses").then((r) => (r.ok ? r.json() : [])).then(setWarehouses).catch(() => {});
     fetch("/api/roles").then((r) => (r.ok ? r.json() : null)).then((rows) => {
       if (Array.isArray(rows)) setRoleOptions(rows);
     }).catch(() => {});
-  }, [fetchUsers]);
+    return () => { active = false; };
+  }, [applyUsersResponse]);
 
   function openCreate() {
     setEditing(null);
     setName(""); setEmail(""); setPassword("");
-    setRole(NEW_USER_ROLE); setWarehouseId("");
-    setFeatures(new Set(defaultPageFeatures(NEW_USER_ROLE)));
+    const extRole = roleOptions.find((item) => item.active && item.assignableFromHq === false)?.key;
+    const defaultRole = ssoManaged ? (extRole || "GUDANG_LUAR") : NEW_USER_ROLE;
+    setRole(defaultRole); setWarehouseId("");
+    setFeatures(new Set(defaultPageFeatures(defaultRole)));
     setIsActive(true);
     setOpen(true);
   }
@@ -133,8 +151,13 @@ export default function UsersPage() {
     label: ROLE_LABEL[key],
     active: true,
     warehouseScoped: isWarehouseScopedRole(key),
+    assignableFromHq: true,
   }))).filter((item) => item.active || item.key === role);
+  const externalRoles = roleChoices.filter((item) => item.assignableFromHq === false);
+  const formRoleChoices = ssoManaged && !editing ? externalRoles : roleChoices;
   const selectedRole = roleChoices.find((item) => item.key === role);
+  const isExternalRow = (u: UserRow) => roleOptions.find((item) => item.key === (u.roleKey?.trim() || u.role))?.assignableFromHq === false;
+  const editingSsoInternal = Boolean(editing && ssoManaged && !isExternalRow(editing));
   function toggleFeature(k: string) {
     setFeatures((prev) => {
       const n = new Set(prev);
@@ -189,9 +212,9 @@ export default function UsersPage() {
   }
 
   async function save() {
-    if (!name.trim() || !email.trim()) { toast.error("Nama & email wajib diisi"); return; }
+    if (!editingSsoInternal && (!name.trim() || !email.trim())) { toast.error("Nama & email wajib diisi"); return; }
     if (!editing && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
-    if (editing && password && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
+    if (editing && !editingSsoInternal && password && password.length < 8) { toast.error("Password minimal 8 karakter"); return; }
     const needsWarehouse = selectedRole ? selectedRole.warehouseScoped : isWarehouseScopedRole(role);
     if (needsWarehouse && !warehouseId) { toast.error("Peran yang terikat gudang wajib pilih gudang"); return; }
 
@@ -202,15 +225,17 @@ export default function UsersPage() {
         role,
         features: Array.from(features),
       });
-      const payload: Record<string, unknown> = {
-        name: name.trim(),
-        email: email.trim(),
-        warehouseId: warehouseId || null,
-        allowedFeatures: fields.allowedFeatures,
-        isActive,
-      };
-      if (fields.role) payload.role = fields.role;
-      if (password) payload.password = password;
+      const payload: Record<string, unknown> = editingSsoInternal
+        ? { warehouseId: warehouseId || null, allowedFeatures: fields.allowedFeatures }
+        : {
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            warehouseId: warehouseId || null,
+            allowedFeatures: fields.allowedFeatures,
+            isActive,
+            ...(fields.role ? { role: fields.role } : {}),
+            ...(password ? { password } : {}),
+          };
 
       const res = editing
         ? await fetch(`/api/users/${editing.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
@@ -247,7 +272,20 @@ export default function UsersPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Tambah Pengguna</Button>
+          {ssoManaged ? (
+            <>
+              <Button size="sm" variant="outline" onClick={fetchUsers}>Sinkronkan HQ</Button>
+              <a href="https://app.bosbot.id/" target="_blank" rel="noopener noreferrer"
+                className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium hover:bg-muted">
+                Kelola tim di Bosbot HQ
+              </a>
+              {externalRoles.length > 0 && (
+                <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Mitra Eksternal</Button>
+              )}
+            </>
+          ) : (
+            <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4 mr-1" />Tambah Pengguna</Button>
+          )}
         </div>
       </div>
 
@@ -286,10 +324,14 @@ export default function UsersPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openReset(u)}>
-                        <KeyRound className="h-3 w-3 mr-1" />Reset Password
+                      {(!ssoManaged || isExternalRow(u)) && (
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openReset(u)}>
+                          <KeyRound className="h-3 w-3 mr-1" />Reset Password
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openEdit(u)}>
+                        {ssoManaged && !isExternalRow(u) ? "Gudang" : "Edit"}
                       </Button>
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openEdit(u)}>Edit</Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -300,141 +342,46 @@ export default function UsersPage() {
       </Card>
 
       {resetTarget && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-20" onClick={closeReset}>
-          <div className="bg-card rounded-xl shadow-xl w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold mb-1 flex items-center gap-1.5"><KeyRound className="h-4 w-4" />Reset Password</h3>
-            <p className="text-[12px] text-muted-foreground mb-3">
-              Password baru untuk <span className="font-medium text-foreground">{resetTarget.name}</span>.
-              Kosongkan untuk membuat password acak yang kuat.
-            </p>
-            {resetTarget.id === meId && (
-              <p className="text-[12px] rounded-md bg-warning-muted text-warning border border-warning-border px-3 py-2 mb-3">
-                Ini akun kamu. Setelah reset, masuk lagi dengan password baru.
-              </p>
-            )}
-            {revealedPassword ? (
-              <div className="space-y-3">
-                <p className="text-[12px] text-muted-foreground">Password ini hanya ditampilkan sekali. Salin dan simpan sekarang.</p>
-                <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
-                  <span className="font-mono text-sm break-all flex-1">{revealedPassword}</span>
-                  <button type="button" onClick={copyRevealedPassword} className="text-muted-foreground hover:text-primary shrink-0" title="Salin">
-                    <Copy className="h-4 w-4" />
-                  </button>
-                </div>
-                <Button type="button" className="w-full" onClick={closeReset}>Tutup</Button>
-              </div>
-            ) : (
-              <form onSubmit={(e) => { e.preventDefault(); submitReset(); }} className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Password baru (opsional)</Label>
-                  <Input
-                    type="text"
-                    value={resetPasswordInput}
-                    onChange={(e) => setResetPasswordInput(e.target.value)}
-                    placeholder="min. 8 karakter, atau kosongkan"
-                    autoComplete="off"
-                    autoFocus
-                    className="h-9 font-mono"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button type="submit" disabled={resettingPassword} className="flex-1">
-                    {resettingPassword ? "Mereset..." : "Reset Password"}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={closeReset}>Batal</Button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
+        <UserResetModal
+          targetName={resetTarget.name}
+          isSelf={resetTarget.id === meId}
+          passwordInput={resetPasswordInput}
+          onPasswordInputChange={setResetPasswordInput}
+          revealedPassword={revealedPassword}
+          resetting={resettingPassword}
+          onSubmit={submitReset}
+          onCopy={copyRevealedPassword}
+          onClose={closeReset}
+        />
       )}
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{editing ? "Edit Pengguna" : "Tambah Pengguna"}</SheetTitle>
-          </SheetHeader>
-
-          <div className="space-y-4 px-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Nama</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9" />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Email</Label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9" />
-            </div>
-            {editing ? (
-              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">
-                Untuk mengganti password, pakai tombol Reset Password di daftar pengguna. Password baru hanya ditampilkan sekali.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                <Label className="text-xs">Password</Label>
-                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9"
-                  placeholder="min. 8 karakter" autoComplete="new-password" />
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <Label className="text-xs">Role</Label>
-              <select value={role} onChange={(e) => changeRole(e.target.value)}
-                className="w-full h-9 rounded-md border border-border bg-background px-2 text-sm">
-                {roleChoices.map((item) => (
-                  <option key={item.key} value={item.key}>{item.label || displayRoleLabel(item.key)}</option>
-                ))}
-              </select>
-            </div>
-            {(selectedRole ? selectedRole.warehouseScoped : isWarehouseScopedRole(role)) && (
-              <div className="space-y-1.5">
-                <Label className="text-xs">Gudang</Label>
-                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}
-                  className="w-full h-9 rounded-md border border-border bg-background px-2 text-sm">
-                  <option value="">— pilih gudang —</option>
-                  {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                </select>
-              </div>
-            )}
-
-            {userFeatureMode(role) === "full" ? (
-              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Super Admin punya akses penuh ke semua fitur.</p>
-            ) : userFeatureMode(role) === "locked" ? (
-              <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>
-            ) : userFeatureMode(role) === "editable" ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs">Fitur yang bisa diakses</Label>
-                  <button type="button" className="text-[11px] text-primary hover:underline"
-                    onClick={() => setFeatures(new Set(defaultPageFeatures(role)))}>
-                    Reset ke default role
-                  </button>
-                </div>
-                <p className="text-[11px] text-muted-foreground">Default mengikuti role; centang/uncentang untuk override.</p>
-                <div className="grid grid-cols-1 gap-1 rounded-md border border-border/60 p-2 max-h-64 overflow-y-auto">
-                  {FEATURES.map((f) => (
-                    <label key={f.key} className="flex items-center gap-2 text-sm px-1 py-1 rounded hover:bg-muted/50 cursor-pointer">
-                      <input type="checkbox" checked={features.has(f.key)} onChange={() => toggleFeature(f.key)} className="h-3.5 w-3.5" />
-                      {f.label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {editing && (
-              <label className={`flex items-center gap-2 text-sm ${editing.id === meId ? "opacity-50" : "cursor-pointer"}`}>
-                <input type="checkbox" checked={isActive} disabled={editing.id === meId}
-                  onChange={(e) => setIsActive(e.target.checked)} className="h-3.5 w-3.5" />
-                Akun aktif {editing.id === meId && <span className="text-[10px] text-muted-foreground">(tidak bisa nonaktifkan diri sendiri)</span>}
-              </label>
-            )}
-          </div>
-
-          <SheetFooter>
-            <Button onClick={save} disabled={saving}>{saving ? "Menyimpan..." : editing ? "Simpan" : "Buat Pengguna"}</Button>
-            <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+      <UserFormSheet
+        open={open}
+        onOpenChange={setOpen}
+        editing={editing}
+        editingSsoInternal={editingSsoInternal}
+        isSelf={editing?.id === meId}
+        name={name}
+        onNameChange={setName}
+        email={email}
+        onEmailChange={setEmail}
+        password={password}
+        onPasswordChange={setPassword}
+        role={role}
+        onRoleChange={changeRole}
+        formRoleChoices={formRoleChoices}
+        selectedRole={selectedRole}
+        warehouseId={warehouseId}
+        onWarehouseIdChange={setWarehouseId}
+        warehouses={warehouses}
+        features={features}
+        onResetFeatures={setFeatures}
+        onToggleFeature={toggleFeature}
+        isActive={isActive}
+        onIsActiveChange={setIsActive}
+        saving={saving}
+        onSave={save}
+      />
     </div>
   );
 }

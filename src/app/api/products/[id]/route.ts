@@ -2,7 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { productSchema } from "@/lib/validators";
 import { getAccess } from "@/lib/access";
-import { canManageMasterData, canViewCost, deniesProductApi } from "@/lib/roles";
+import { can } from "@/lib/permissions";
+import {
+  canManageMasterData,
+  canManageReorder,
+  canViewCost,
+  deniesProductApi,
+  isWarehouseScopedRole,
+} from "@/lib/roles";
 import { invalidateRopCache } from "@/domains/rop/rop-cache";
 
 async function requireProductRead() {
@@ -16,11 +23,11 @@ async function requireProductRead() {
 
 async function requireProductWrite() {
   const access = await getAccess();
-  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!access) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   if (!canManageMasterData(access)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
-  return null;
+  return { access };
 }
 
 export async function GET(
@@ -30,10 +37,17 @@ export async function GET(
   const auth = await requireProductRead();
   if (auth.error) return auth.error;
   const { id } = await params;
+  const scoped = isWarehouseScopedRole(auth.access) && !can(auth.access, "warehouse.all");
+  const inventoryWhere = scoped
+    ? { warehouseId: auth.access.warehouseId ?? "__none__" }
+    : undefined;
   const product = await prisma.product.findUnique({
     where: { id },
     include: {
-      inventory: { include: { warehouse: true } },
+      inventory: {
+        ...(inventoryWhere ? { where: inventoryWhere } : {}),
+        include: { warehouse: true },
+      },
       dailySales: {
         orderBy: { date: "desc" },
         take: 30,
@@ -56,8 +70,8 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await requireProductWrite();
-  if (denied) return denied;
+  const auth = await requireProductWrite();
+  if (auth.error) return auth.error;
   const { id } = await params;
   const body = await request.json();
   const parsed = productSchema.safeParse(body);
@@ -94,6 +108,9 @@ export async function PUT(
     },
   });
 
+  if (!canViewCost(auth.access)) {
+    return NextResponse.json({ ...product, manualHpp: null, initialHpp: null });
+  }
   return NextResponse.json(product);
 }
 
@@ -103,8 +120,11 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await requireProductWrite();
-  if (denied) return denied;
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageReorder(access)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const { id } = await params;
   const body = await request.json();
 
@@ -119,6 +139,9 @@ export async function PATCH(
 
   const product = await prisma.product.update({ where: { id }, data });
   invalidateRopCache();
+  if (!canViewCost(access)) {
+    return NextResponse.json({ ...product, manualHpp: null, initialHpp: null });
+  }
   return NextResponse.json(product);
 }
 
@@ -126,8 +149,8 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await requireProductWrite();
-  if (denied) return denied;
+  const auth = await requireProductWrite();
+  if (auth.error) return auth.error;
   const { id } = await params;
   await prisma.product.update({
     where: { id },

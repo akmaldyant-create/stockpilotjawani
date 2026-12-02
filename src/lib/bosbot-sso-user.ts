@@ -7,8 +7,31 @@ import {
   type BosbotSsoPayload,
   type StokinRole,
 } from "./bosbot-sso";
-import { isLegacyRoleKey, LEGACY_WAREHOUSE_SCOPED } from "./permissions";
+import {
+  isLegacyRoleKey,
+  LEGACY_WAREHOUSE_SCOPED,
+} from "./permissions";
 import { enumRoleForKey } from "./roles";
+
+/** Kebijakan login password lokal (ketat saat Bosbot HQ SSO aktif). */
+export function canUseCredentialsLogin(input: {
+  isActive: boolean;
+  warehouseId: string | null;
+  catalog: RoleCatalogRecord | null;
+  roleKey: string;
+  ssoEnabled: boolean;
+}): boolean {
+  if (!input.isActive) return false;
+  if (input.catalog && !input.catalog.active) return false;
+  const scoped = input.catalog
+    ? input.catalog.warehouseScoped
+    : (isLegacyRoleKey(input.roleKey) && LEGACY_WAREHOUSE_SCOPED[input.roleKey]);
+  if (scoped && !input.warehouseId) return false;
+  if (input.ssoEnabled) {
+    return input.catalog?.assignableFromHq === false;
+  }
+  return true;
+}
 
 const BCRYPT_ROUNDS = 10;
 
@@ -121,7 +144,10 @@ export async function resolveBosbotSsoUser(
 
   const catalog = await store.findRole(roleKey);
   const legacy = isLegacyRoleKey(roleKey);
-  if (!legacy && (!catalog || !catalog.active || !catalog.assignableFromHq)) {
+  if (catalog && (!catalog.active || !catalog.assignableFromHq)) {
+    return { status: BOSBOT_SSO_INVALID_ROLE };
+  }
+  if (!legacy && !catalog) {
     return { status: BOSBOT_SSO_INVALID_ROLE };
   }
   const warehouseScoped = needsWarehouse(roleKey, catalog);

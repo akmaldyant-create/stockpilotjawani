@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
-import { getAccess, scopedWarehouseId } from "@/lib/access";
+import { canAccessWarehouse, getAccess, scopedWarehouseId } from "@/lib/access";
 import { canMutateStock, canViewMovements, canViewCost } from "@/lib/roles";
 import { getHppAsOfResolver } from "@/lib/hpp";
 
@@ -122,6 +122,9 @@ export async function POST(request: NextRequest) {
 
     if (!productId || !warehouseId || !qty || !type) {
       return NextResponse.json({ error: "productId, warehouseId, qty, dan type wajib diisi" }, { status: 400 });
+    }
+    if (!canAccessWarehouse(access, warehouseId)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const quantity = parseInt(String(qty));

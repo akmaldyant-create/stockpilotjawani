@@ -65,6 +65,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [ssoState, setSsoState] = useState<SsoViewState>("checking");
+  const [ssoEnabled, setSsoEnabled] = useState(false);
   const [ssoEmail, setSsoEmail] = useState("");
   const loadingRef = useRef(false);
 
@@ -87,9 +88,11 @@ export default function LoginPage() {
         if (cancelled) return;
 
         if (!data.enabled) {
+          setSsoEnabled(false);
           setSsoState("credentials");
           return;
         }
+        setSsoEnabled(true);
 
         if (data.status === "forbidden") {
           setSsoState("forbidden");
@@ -222,10 +225,40 @@ export default function LoginPage() {
           </div>
         ) : (
           <>
-            <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">Masuk ke workspace</h1>
-            <p className="mt-1 mb-6 text-[13.5px] text-muted-foreground">
-              Kelola stok gudang, pengiriman, dan retur
+            <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">
+              {ssoEnabled ? "Masuk ke Stokin" : "Masuk ke workspace"}
+            </h1>
+            <p className="mt-1 mb-5 text-[13.5px] text-muted-foreground">
+              {ssoEnabled
+                ? "Tim internal masuk lewat Bosbot HQ. Mitra Gudang Luar gunakan form di bawah."
+                : "Kelola stok gudang, pengiriman, dan retur"}
             </p>
+
+            {ssoEnabled && (
+              <div className="mb-5 space-y-3">
+                <Button
+                  type="button"
+                  className="w-full h-10 text-sm font-medium"
+                  onClick={() => {
+                    const params = new URLSearchParams(window.location.search);
+                    const callbackPath = sanitizeCallbackPath(params.get("callbackUrl"));
+                    const nextUrl = callbackPath
+                      ? new URL(callbackPath, window.location.origin).toString()
+                      : window.location.origin + "/";
+                    window.location.href = buildBosbotHqLoginUrl(nextUrl);
+                  }}
+                >
+                  Masuk lewat Bosbot HQ
+                </Button>
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-border" />
+                  <span className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    Login Mitra Eksternal (Gudang Luar)
+                  </span>
+                  <div className="flex-grow border-t border-border" />
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">

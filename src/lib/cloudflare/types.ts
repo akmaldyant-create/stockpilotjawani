@@ -1,3 +1,4 @@
+import type { HqServiceBinding } from "@/lib/bosbot-hq-client";
 import type { SyncJobKind } from "@/lib/jobs/types";
 
 export interface WorkflowInstanceBinding {
@@ -11,6 +12,9 @@ export interface HyperdriveBinding {
 export interface WorkerEnv {
   HYPERDRIVE: HyperdriveBinding;
   DATABASE_URL?: string;
+  BOSBOT_HQ?: HqServiceBinding;
+  BOSBOT_HQ_PUBLIC_URL?: string;
+  BOSBOT_SSO_SECRET?: string;
   RtsSyncWorkflow: WorkflowInstanceBinding;
   InputMengantarPullWorkflow: WorkflowInstanceBinding;
   ScalevSyncWorkflow: WorkflowInstanceBinding;

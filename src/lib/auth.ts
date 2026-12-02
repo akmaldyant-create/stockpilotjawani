@@ -5,10 +5,17 @@ import { prisma } from "@/lib/prisma";
 import type { UserRole } from "@prisma/client";
 import {
   getBosbotSsoSecret,
+  isBosbotSsoEnabled,
   readBosbotCookieFromHeader,
   verifyBosbotSsoToken,
 } from "@/lib/bosbot-sso";
-import { resolveBosbotSsoUser, type BosbotSsoUserStore, type RoleCatalogRecord } from "@/lib/bosbot-sso-user";
+import { verifyHqSession } from "@/lib/bosbot-hq-client";
+import {
+  canUseCredentialsLogin,
+  resolveBosbotSsoUser,
+  type BosbotSsoUserStore,
+  type RoleCatalogRecord,
+} from "@/lib/bosbot-sso-user";
 import { isLegacyRoleKey, legacyGrant, resolveRoleGrant } from "@/lib/permissions";
 import { enumRoleForKey } from "@/lib/roles";
 
@@ -241,16 +248,37 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
+        const normalizedEmail = credentials.email.trim().toLowerCase();
+        if (!normalizedEmail) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
+        const user = await prisma.user.findFirst({
+          where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+          select: { ...ssoUserSelect, hashedPassword: true },
+        }).catch(async (error) => {
+          if (!isMissingRbacSchema(error)) throw error;
+          const legacyRow = await prisma.user.findFirst({
+            where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+            select: { ...ssoUserSelectLegacy, hashedPassword: true },
+          });
+          return legacyRow ? { ...legacyRow, roleKey: null } : null;
         });
 
         if (!user) return null;
 
         const isValid = await compare(credentials.password, user.hashedPassword);
         if (!isValid) return null;
-        if (!user.isActive) return null; // user nonaktif gak bisa login
+
+        const roleKey = user.roleKey?.trim() || user.role;
+        const catalog = await prismaSsoUserStore.findRole(roleKey);
+        if (!canUseCredentialsLogin({
+          isActive: user.isActive,
+          warehouseId: user.warehouseId,
+          catalog,
+          roleKey,
+          ssoEnabled: isBosbotSsoEnabled(),
+        })) {
+          return null;
+        }
 
         return {
           id: user.id,
@@ -276,9 +304,28 @@ export const authOptions: NextAuthOptions = {
         const sso = await verifyBosbotSsoToken(token, secret, "stokin");
         if (sso.status !== "ok") return null;
 
+        const hqCheck = await verifyHqSession(sso.payload.sub, sso.payload.ver ?? null);
+        if (!hqCheck.verified) {
+          if (hqCheck.reason === "app_revoked" || hqCheck.reason === "password_change_required") {
+            throw new Error("forbidden");
+          }
+          return null;
+        }
+        const livePayload = hqCheck.data
+          ? {
+              ...sso.payload,
+              email: hqCheck.data.email || sso.payload.email,
+              name: hqCheck.data.name || sso.payload.name,
+              app_roles: {
+                ...(sso.payload.app_roles ?? {}),
+                ...(hqCheck.data.app_roles ?? {}),
+              },
+            }
+          : sso.payload;
+
         let resolved;
         try {
-          resolved = await resolveBosbotSsoUser(sso.payload, prismaSsoUserStore);
+          resolved = await resolveBosbotSsoUser(livePayload, prismaSsoUserStore);
         } catch {
           return null;
         }
@@ -297,6 +344,7 @@ export const authOptions: NextAuthOptions = {
           allowedFeatures: resolved.allowedFeatures,
           isActive: resolved.isActive,
           bosbotSub: sso.payload.sub,
+          bosbotVer: typeof sso.payload.ver === "number" ? sso.payload.ver : undefined,
         };
       },
     }),
@@ -307,6 +355,16 @@ export const authOptions: NextAuthOptions = {
         token.id = (user as { id: string }).id;
         if (user.email) token.email = user.email;
         if (user.bosbotSub) token.bosbotSub = user.bosbotSub;
+        const ver = (user as { bosbotVer?: unknown }).bosbotVer;
+        if (typeof ver === "number") token.bosbotVer = ver;
+      }
+      if (typeof token.bosbotSub === "string" && token.bosbotSub && isBosbotSsoEnabled()) {
+        const expectedVer = typeof token.bosbotVer === "number" ? token.bosbotVer : null;
+        const hqCheck = await verifyHqSession(token.bosbotSub, expectedVer);
+        if (!hqCheck.verified) {
+          token.isActive = false;
+          return token;
+        }
       }
       // Re-fetch dari DB tiap invocation supaya perubahan role/fitur/nonaktif kepake
       // tanpa harus login ulang (getServerSession di layout + getAccess jadi authoritative).

@@ -40,7 +40,10 @@
   "r2_buckets": [
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
   ],
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" },
+    { "binding": "BOSBOT_HQ", "service": "bosbot-hq" }
+  ],
   "workflows": [
     { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
     { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
@@ -65,7 +68,8 @@
     "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
     "SUPABASE_URL": "https://zxwvupdpgiqfkolsdkti.supabase.co",
     "INPUT_MENGANTAR_SEND_ENABLED": "1",
-    "STOCKPILOT_JDM_WRITE_MODE": "live"
+    "STOCKPILOT_JDM_WRITE_MODE": "live",
+    "BOSBOT_HQ_PUBLIC_URL": "https://app.bosbot.id"
   },
   "env": {
     "preview": {
@@ -166,7 +170,10 @@
       "r2_buckets": [
         { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "stockpilot-inc-cache-production-apac" }
       ],
-      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" }],
+      "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "stockpilot" },
+    { "binding": "BOSBOT_HQ", "service": "bosbot-hq" }
+  ],
       "workflows": [
         { "binding": "RtsSyncWorkflow", "name": "stockpilot-rts-sync", "class_name": "RtsSyncWorkflow" },
         { "binding": "InputMengantarPullWorkflow", "name": "stockpilot-input-mengantar-pull", "class_name": "InputMengantarPullWorkflow" },
@@ -191,7 +198,8 @@
         "MENGANTAR_BASE_URL": "https://api-public.mengantar.com",
         "SUPABASE_URL": "https://zxwvupdpgiqfkolsdkti.supabase.co",
         "INPUT_MENGANTAR_SEND_ENABLED": "1",
-        "STOCKPILOT_JDM_WRITE_MODE": "live"
+        "STOCKPILOT_JDM_WRITE_MODE": "live",
+        "BOSBOT_HQ_PUBLIC_URL": "https://app.bosbot.id"
       }
     }
   }

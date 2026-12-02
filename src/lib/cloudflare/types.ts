@@ -9,12 +9,23 @@ export interface HyperdriveBinding {
   connectionString: string;
 }
 
+export interface R2ObjectBodyLike {
+  text(): Promise<string>;
+}
+
+export interface R2BucketLike {
+  get(key: string): Promise<R2ObjectBodyLike | null>;
+  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  delete(key: string): Promise<unknown>;
+}
+
 export interface WorkerEnv {
   HYPERDRIVE: HyperdriveBinding;
   DATABASE_URL?: string;
   BOSBOT_HQ?: HqServiceBinding;
   BOSBOT_HQ_PUBLIC_URL?: string;
   BOSBOT_SSO_SECRET?: string;
+  NEXT_INC_CACHE_R2_BUCKET?: R2BucketLike;
   RtsSyncWorkflow: WorkflowInstanceBinding;
   InputMengantarPullWorkflow: WorkflowInstanceBinding;
   ScalevSyncWorkflow: WorkflowInstanceBinding;

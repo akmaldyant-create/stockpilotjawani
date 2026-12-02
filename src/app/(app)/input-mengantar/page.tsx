@@ -32,14 +32,16 @@ export default function InputMengantarPage() {
   const [sendReviewOpen, setSendReviewOpen] = useState(false);
   const [tab, setTab] = useState<Bucket>("ready");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<ListResp | null> => {
     try {
-      const res = await fetch("/api/input-mengantar/list");
-      const json = await res.json();
+      const res = await fetch("/api/input-mengantar/list?scope=active");
+      const json = (await res.json()) as ListResp & { error?: string };
       if (!res.ok) throw new Error(json.error ?? "Gagal memuat");
       setData(json);
+      return json;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memuat data");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -48,27 +50,38 @@ export default function InputMengantarPage() {
   const reprioritizeThenLoad = useCallback(
     async (announce = false) => {
       setReprioritizing(true);
+      let changed = 0;
       try {
         const res = await fetch("/api/input-mengantar/reprioritize", { method: "POST" });
         const json = await res.json().catch(() => ({}));
+        changed = typeof json.changed === "number" ? json.changed : 0;
         if (announce && res.ok) {
-          toast.success(`Prioritas diperbarui — ${json.changed ?? 0} order berpindah keranjang`);
+          toast.success(`Prioritas diperbarui — ${changed} order berpindah keranjang`);
         }
       } catch {
         // best-effort: kalau gagal, tetap tampilkan data apa adanya
       } finally {
         setReprioritizing(false);
       }
-      await load();
+      if (changed > 0 || announce) {
+        await load();
+      }
     },
     [load],
   );
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      await load();
-      await reprioritizeThenLoad();
+      const initial = await load();
+      if (cancelled || !initial) return;
+      if ((initial.counts?.stok_kurang ?? 0) > 0) {
+        await reprioritizeThenLoad(false);
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [load, reprioritizeThenLoad]);
 
   const beginPull = useCallback(async () => {

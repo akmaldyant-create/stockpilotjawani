@@ -11,6 +11,7 @@ import {
   isWarehouseScopedRole,
 } from "@/lib/roles";
 import { invalidateRopCache } from "@/domains/rop/rop-cache";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 async function requireProductRead() {
   const access = await getAccess();
@@ -157,5 +158,7 @@ export async function DELETE(
     data: { isActive: false },
   });
 
+  invalidateRopCache();
+  invalidateSidebarAlertsCache();
   return NextResponse.json({ success: true });
 }

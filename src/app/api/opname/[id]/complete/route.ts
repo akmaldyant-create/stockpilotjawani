@@ -14,6 +14,8 @@ import {
   upsertStockSnapshots,
 } from "@/lib/opname-stock";
 import { prepareSavedOpnameItems, SavedOpnameIncompleteError } from "@/lib/opname-pagination";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 export const maxDuration = 60;
 
@@ -133,6 +135,8 @@ export async function POST(
       maxWait: 5_000,
     });
 
+    invalidateRopCache();
+    invalidateSidebarAlertsCache();
     return NextResponse.json({
       ok: true,
       adjustedCount,

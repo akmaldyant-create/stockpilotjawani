@@ -40,11 +40,13 @@ export function BucketTable({
   rows,
   onFixed,
   toolbarAction,
+  hideSearch = false,
 }: {
   bucket: Bucket;
   rows: Row[];
   onFixed: () => void;
   toolbarAction?: React.ReactNode;
+  hideSearch?: boolean;
 }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [fixingId, setFixingId] = useState<string | null>(null);
@@ -173,11 +175,12 @@ export function BucketTable({
   const showWarehouseFilter = (bucket === "ready" || bucket === "stok_kurang") && warehouseOptions.length > 1;
   const showIssueFilter = bucket === "stok_kurang";
   const hasActiveFilters = Boolean(search) || paymentFilter !== "all" || warehouseFilter !== "all" || issueFilter !== "all";
+  const showToolbar = !hideSearch || showIssueFilter || showWarehouseFilter || showPaymentFilter || selectable || Boolean(toolbarAction);
 
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/30 px-3.5 py-2.5">
-        <SearchInput
+      {showToolbar && <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/30 px-3.5 py-2.5">
+        {!hideSearch && <SearchInput
           size="sm"
           containerClassName="min-w-[220px] max-w-xs flex-1"
           value={search}
@@ -185,7 +188,7 @@ export function BucketTable({
           onClear={() => setSearch("")}
           placeholder="Cari Order ID, penerima, SKU, tujuan"
           aria-label="Cari order Input Mengantar"
-        />
+        />}
 
         {showIssueFilter && (
           <Select value={issueFilter} onValueChange={(value) => setIssueFilter(value ?? "all")}>
@@ -264,7 +267,7 @@ export function BucketTable({
           </span>
           {toolbarAction}
         </div>
-      </div>
+      </div>}
 
       {filteredRows.length === 0 ? (
         <div className="py-10 text-center">

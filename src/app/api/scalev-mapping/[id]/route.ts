@@ -3,6 +3,7 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 export async function DELETE(
   _request: NextRequest,
@@ -16,6 +17,7 @@ export async function DELETE(
     if (auth.response) return auth.response;
     const { id } = await params;
     await prisma.scalevMapping.delete({ where: { id } });
+    invalidateSidebarAlertsCache();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Mapping DELETE error:", error);

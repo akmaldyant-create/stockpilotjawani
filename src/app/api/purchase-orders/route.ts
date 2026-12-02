@@ -258,7 +258,9 @@ export async function POST(request: NextRequest) {
     });
 
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateSidebarAlertsCache();
     return NextResponse.json(order, { status: 201 });
   } catch (error) {
     console.error("Create PO error:", error);

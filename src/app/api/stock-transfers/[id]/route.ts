@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
 import { canDeleteTransfer, canManageTransfers, isOpsOrAbove, isOwnWarehouseOperator } from "@/lib/roles";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 const includeAll = {
   fromWarehouse: { select: { id: true, name: true } },
@@ -112,6 +114,8 @@ export async function PATCH(
         });
       });
 
+      invalidateRopCache();
+      invalidateSidebarAlertsCache();
       return NextResponse.json(updated);
     }
 
@@ -160,6 +164,8 @@ export async function PATCH(
         });
       });
 
+      invalidateRopCache();
+      invalidateSidebarAlertsCache();
       return NextResponse.json(updated);
     }
 

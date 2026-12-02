@@ -8,6 +8,7 @@ import {
 import { flushPendingScalevSalesForItem } from "@/lib/upload-helpers";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 export const maxDuration = 30;
 
@@ -198,6 +199,7 @@ export async function handleScalevMappingPost(
         flushed += await flushPendingScalevSalesForItem(key.itemName, key.scalevVariantUniqueId);
       }
 
+      invalidateSidebarAlertsCache();
       return NextResponse.json({ created: prepared.length, total: body.mappings.length, flushed });
     }
 
@@ -212,6 +214,7 @@ export async function handleScalevMappingPost(
         single.mapping.scalevVariantUniqueId,
       );
       const saved = written.last && typeof written.last === "object" ? written.last : {};
+      invalidateSidebarAlertsCache();
       return NextResponse.json({ ...saved, flushed });
     }
 

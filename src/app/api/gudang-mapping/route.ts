@@ -3,6 +3,7 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 export async function GET(request: NextRequest) {
   const auth = await requireRole(canManageMasterData);
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
       include: { product: { select: { sku: true, name: true } } },
     });
 
+    invalidateSidebarAlertsCache();
     return NextResponse.json(mapping, { status: 201 });
   } catch (error: unknown) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {

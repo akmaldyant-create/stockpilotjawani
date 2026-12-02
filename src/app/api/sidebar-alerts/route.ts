@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccess } from "@/lib/access";
 import { deniesProductApi } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
-import { loadSidebarAlertCounts } from "@/lib/sidebar-alerts";
+import { getCachedSidebarAlerts } from "@/lib/sidebar-alerts";
 
 // Response bergantung session/role, sehingga tidak boleh dicache lintas pengguna.
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function GET() {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    return NextResponse.json(await loadSidebarAlertCounts(prisma));
+    return NextResponse.json(await getCachedSidebarAlerts(prisma));
   } catch (error) {
     console.error("Sidebar alerts error:", error);
     return NextResponse.json(EMPTY_ALERTS, { status: 500 });

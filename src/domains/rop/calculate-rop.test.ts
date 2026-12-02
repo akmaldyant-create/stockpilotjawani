@@ -444,7 +444,7 @@ test("getCachedRopSnapshot meng-cache hasil dan tidak berbagi promise I/O lintas
       assert.notEqual(r1, r2);
       const queriesAfterConcurrent = queryCount;
 
-      // Panggilan berikutnya dalam TTL 60s harus membaca dari cache tanpa query DB baru
+      // Panggilan berikutnya dalam TTL 5 menit harus membaca dari cache tanpa query DB baru
       const r3 = await dbContext.run(c1.client, () => getCachedRopSnapshot());
       assert.ok(r3 === r1 || r3 === r2);
       assert.equal(queryCount, queriesAfterConcurrent);

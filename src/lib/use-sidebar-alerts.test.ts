@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { EMPTY_SIDEBAR_ALERTS, createSidebarAlertPoller } from "./sidebar-alert-poller";
+import { EMPTY_SIDEBAR_ALERTS, SIDEBAR_ALERT_REFRESH_MS, createSidebarAlertPoller } from "./sidebar-alert-poller";
 import type { SidebarAlerts } from "./sidebar-alerts";
 
 function deferred() {
@@ -104,4 +104,33 @@ test("hook sidebar memakai poller bersama, bukan interval sendiri", () => {
     readFileSync(new URL("./sidebar-alert-poller.ts", import.meta.url), "utf8"),
     /visibilitychange/,
   );
+});
+
+test("poller sidebar menahan refresh berulang saat pindah tab cepat dalam jeda 3 menit", async () => {
+  assert.equal(SIDEBAR_ALERT_REFRESH_MS, 180_000);
+  let now = 1_000_000;
+  let calls = 0;
+  const poller = createSidebarAlertPoller({
+    isHidden: () => false,
+    now: () => now,
+    fetchAlerts: async () => {
+      calls += 1;
+      return { ...EMPTY_SIDEBAR_ALERTS, stokMinus: calls };
+    },
+    schedule: () => () => {},
+    listenVisibility: () => () => {},
+  });
+
+  const stop = poller.subscribe(() => {});
+  await poller.whenIdle();
+  assert.equal(calls, 1);
+
+  now += 30_000;
+  await poller.onVisibilityChange();
+  assert.equal(calls, 1);
+
+  now += 150_000;
+  await poller.onVisibilityChange();
+  assert.equal(calls, 2);
+  stop();
 });

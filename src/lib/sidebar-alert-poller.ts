@@ -1,6 +1,6 @@
 import type { SidebarAlerts } from "@/lib/sidebar-alerts";
 
-export const SIDEBAR_ALERT_REFRESH_MS = 60_000;
+export const SIDEBAR_ALERT_REFRESH_MS = 180_000;
 
 export const EMPTY_SIDEBAR_ALERTS: SidebarAlerts = {
   pembelian: 0,
@@ -16,6 +16,8 @@ export interface SidebarAlertPollerOptions {
   fetchAlerts: () => Promise<SidebarAlerts | null>;
   isHidden: () => boolean;
   intervalMs?: number;
+  minVisibilityRefreshMs?: number;
+  now?: () => number;
   schedule?: (callback: () => void, ms: number) => () => void;
   listenVisibility?: (callback: () => void) => () => void;
 }
@@ -41,10 +43,13 @@ function defaultListenVisibility(callback: () => void) {
 
 export function createSidebarAlertPoller(options: SidebarAlertPollerOptions): SidebarAlertPoller {
   const intervalMs = options.intervalMs ?? SIDEBAR_ALERT_REFRESH_MS;
+  const minVisibilityRefreshMs = options.minVisibilityRefreshMs ?? intervalMs;
+  const getNow = options.now ?? (() => Date.now());
   let current = EMPTY_SIDEBAR_ALERTS;
   const listeners = new Set<Listener>();
   let subscribers = 0;
   let inFlight: Promise<void> | null = null;
+  let lastFetchedAt = 0;
   let stopSchedule: (() => void) | null = null;
   let stopVisibility: (() => void) | null = null;
 
@@ -63,6 +68,7 @@ export function createSidebarAlertPoller(options: SidebarAlertPollerOptions): Si
         const next = await options.fetchAlerts();
         if (next) {
           current = next;
+          lastFetchedAt = getNow();
           for (const listener of listeners) listener(current);
         }
       } catch {
@@ -76,6 +82,14 @@ export function createSidebarAlertPoller(options: SidebarAlertPollerOptions): Si
     return request;
   }
 
+  function handleVisibilityChange(): Promise<void> {
+    if (options.isHidden()) return Promise.resolve();
+    if (lastFetchedAt > 0 && getNow() - lastFetchedAt < minVisibilityRefreshMs) {
+      return Promise.resolve();
+    }
+    return refresh();
+  }
+
   function ensureStarted() {
     if (stopSchedule) return;
     const schedule = options.schedule ?? defaultSchedule;
@@ -84,7 +98,7 @@ export function createSidebarAlertPoller(options: SidebarAlertPollerOptions): Si
     }, intervalMs);
     const listen = options.listenVisibility ?? defaultListenVisibility;
     stopVisibility = listen(() => {
-      void refresh();
+      void handleVisibilityChange();
     });
   }
 
@@ -98,7 +112,7 @@ export function createSidebarAlertPoller(options: SidebarAlertPollerOptions): Si
   return {
     snapshot: () => current,
     tick: () => refresh(),
-    onVisibilityChange: () => refresh(),
+    onVisibilityChange: () => handleVisibilityChange(),
     async whenIdle() {
       while (inFlight) await inFlight;
     },

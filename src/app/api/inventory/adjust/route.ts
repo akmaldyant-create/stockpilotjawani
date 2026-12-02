@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { stockAdjustmentSchema } from "@/lib/validators";
 import { canAdjustWarehouse, getAccess } from "@/lib/access";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 export async function POST(request: NextRequest) {
   const access = await getAccess();
@@ -61,6 +63,8 @@ export async function POST(request: NextRequest) {
       });
     });
 
+    invalidateRopCache();
+    invalidateSidebarAlertsCache();
     return NextResponse.json({ success: true });
   } catch (error) {
     const message =

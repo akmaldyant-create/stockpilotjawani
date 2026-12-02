@@ -6,7 +6,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <SessionProvider>
+    // Semua API route & server component tetap memverifikasi sesi + RBAC live lewat getAccess() / getServerSession().
+    <SessionProvider refetchOnWindowFocus={false}>
       <TooltipProvider>
         {children}
         <Toaster position="top-right" />

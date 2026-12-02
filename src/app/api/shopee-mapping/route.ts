@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { flushPendingShopeeOrdersForItem } from "@/lib/upload-helpers";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 export async function GET(request: NextRequest) {
   const auth = await requireRole(canManageMasterData);
@@ -88,6 +89,7 @@ export async function POST(request: NextRequest) {
     // Auto-flush parking lot rows for this item
     const flushed = await flushPendingShopeeOrdersForItem(skuInduk, namaVariasi ?? "");
 
+    invalidateSidebarAlertsCache();
     return NextResponse.json({ ...mapping, flushed }, { status: 201 });
   } catch (error) {
     console.error("Shopee mapping error:", error);

@@ -111,7 +111,9 @@ export async function PUT(
         data: { trackingNo: String(trackingNo).trim() || null },
       });
       const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateSidebarAlertsCache();
     return NextResponse.json(order);
     }
 
@@ -282,7 +284,9 @@ export async function PUT(
     });
 
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateSidebarAlertsCache();
     return NextResponse.json(
       canViewCost(access)
         ? order
@@ -313,7 +317,9 @@ export async function DELETE(
     const { id } = await params;
     await prisma.purchaseOrder.delete({ where: { id } });
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateSidebarAlertsCache();
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Delete PO error:", error);

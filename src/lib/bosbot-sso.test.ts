@@ -236,6 +236,11 @@ test("proxy treats email, sub, role changes, a missing role, or a warehouse role
     sessionRole: "OWNER",
     sessionWarehouseId: null,
   }), false);
+
+  assert.equal(isBosbotSsoSessionStale({ ...current, ssoVer: 3, sessionVer: 3 }), false);
+  assert.equal(isBosbotSsoSessionStale({ ...current, ssoVer: 3, sessionVer: 2 }), true);
+  assert.equal(isBosbotSsoSessionStale({ ...current, ssoVer: 3, sessionVer: null }), true);
+  assert.equal(isBosbotSsoSessionStale({ ...current, ssoVer: null, sessionVer: null }), false);
 });
 
 test("cookie parsing, host precedence, redirect URL, and callback path sanitization", () => {

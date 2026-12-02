@@ -49,6 +49,7 @@ export async function proxy(req: NextRequest) {
   let ssoEmail: string | null = null;
   let ssoSub: string | null = null;
   let ssoRole: string | null = null;
+  let ssoVer: number | null = null;
   if (enforceBosbotSso && !isPublic) {
     const ssoToken = readBosbotCookieFromHeader(req.headers.get("cookie"));
     const sso = await verifyBosbotSsoToken(ssoToken, ssoSecret, "stokin");
@@ -70,6 +71,7 @@ export async function proxy(req: NextRequest) {
     ssoEmail = sso.payload.email.trim().toLowerCase();
     ssoSub = sso.payload.sub.trim();
     ssoRole = readStokinAppRole(sso.payload);
+    ssoVer = typeof sso.payload.ver === "number" ? sso.payload.ver : null;
   }
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
@@ -83,6 +85,7 @@ export async function proxy(req: NextRequest) {
         ssoEmail = sso.payload.email.trim().toLowerCase();
         ssoSub = sso.payload.sub.trim();
         ssoRole = readStokinAppRole(sso.payload);
+        ssoVer = typeof sso.payload.ver === "number" ? sso.payload.ver : null;
       }
     }
   }
@@ -90,8 +93,10 @@ export async function proxy(req: NextRequest) {
     ssoEmail,
     ssoSub,
     ssoRole,
+    ssoVer,
     sessionEmail: typeof token?.email === "string" ? token.email : null,
     sessionSub: typeof token?.bosbotSub === "string" ? token.bosbotSub : null,
+    sessionVer: typeof token?.bosbotVer === "number" ? token.bosbotVer : null,
     sessionRole: typeof token?.roleKey === "string" && token.roleKey
       ? token.roleKey
       : (typeof token?.role === "string" ? token.role : null),
@@ -115,13 +120,15 @@ export async function proxy(req: NextRequest) {
   // Catatan: token cookie bisa agak basi; enforcement authoritative ada di
   // (app)/layout.tsx (getServerSession → re-fetch DB) + getAccess di tiap API route.
   if (token.isActive === false) {
+    if (isPublic) {
+      return NextResponse.next();
+    }
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Akun nonaktif" }, { status: 401 });
     }
-    if (!PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) {
-      return NextResponse.redirect(new URL("/login", req.url));
-    }
-    return NextResponse.next();
+    const loginUrl = new URL("/login", req.url);
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
+    return NextResponse.redirect(loginUrl);
   }
 
   const tokenSubject = {

@@ -133,8 +133,10 @@ export function isBosbotSsoSessionStale(input: {
   ssoEmail: string | null;
   ssoSub: string | null;
   ssoRole: string | null;
+  ssoVer?: number | null;
   sessionEmail: string | null;
   sessionSub: string | null;
+  sessionVer?: number | null;
   /** Peran efektif sesi (`roleKey ?? role`). */
   sessionRole: string | null;
   sessionWarehouseId: string | null;
@@ -155,6 +157,10 @@ export function isBosbotSsoSessionStale(input: {
   const ssoSub = input.ssoSub?.trim() ?? "";
   const sessionSub = input.sessionSub?.trim() ?? "";
   if (ssoSub && sessionSub && ssoSub !== sessionSub) return true;
+
+  if (typeof input.ssoVer === "number" && input.sessionVer !== input.ssoVer) {
+    return true;
+  }
 
   if (!input.ssoRole || input.sessionRole !== input.ssoRole) return true;
   const needsWarehouse = typeof input.sessionWarehouseScoped === "boolean"

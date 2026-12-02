@@ -57,6 +57,9 @@ function ssoBlockMessage(state: SsoViewState, email: string): string {
   if (state === "missing_warehouse") {
     return "Akun staf gudang belum ditautkan ke gudang di Stokin. Minta Owner mengisi gudang di menu Pengguna.";
   }
+  if (!email) {
+    return "Tidak dapat memeriksa sesi Bosbot HQ saat ini. Coba muat ulang halaman atau masuk ulang lewat Bosbot HQ.";
+  }
   return `Akun Bosbot HQ Anda (${email}) belum terdaftar atau nonaktif di Stokin. Minta Owner menambahkan di menu Pengguna.`;
 }
 
@@ -84,6 +87,7 @@ export default function LoginPage() {
 
       try {
         const res = await fetch("/api/auth/bosbot-sso", { cache: "no-store" });
+        if (!res.ok) throw new Error(`SSO check failed (${res.status})`);
         const data = (await res.json()) as { enabled?: boolean; status?: string; email?: string };
         if (cancelled) return;
 
@@ -134,7 +138,14 @@ export default function LoginPage() {
 
         setSsoState("credentials");
       } catch {
-        if (!cancelled) setSsoState("credentials");
+        if (!cancelled) {
+          if (isBosbotDomain(window.location.hostname)) {
+            setSsoEnabled(true);
+            setSsoState("sync_error");
+          } else {
+            setSsoState("credentials");
+          }
+        }
       }
     }
 

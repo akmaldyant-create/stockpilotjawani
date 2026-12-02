@@ -17,13 +17,24 @@ function requestPath(request: ServerApiRequest): string {
   return request.nextUrl?.pathname ?? new URL(request.url).pathname;
 }
 
-function matchesConfiguredBearer(request: ServerApiRequest, secret: string | undefined): boolean {
+function matchesConfiguredBearer(
+  request: { headers: { get(name: string): string | null } },
+  secret: string | undefined,
+): boolean {
   if (!secret) return false;
   const auth = request.headers.get("authorization");
   if (!auth) return false;
   const a = createHash("sha256").update(auth).digest();
   const b = createHash("sha256").update(`Bearer ${secret}`).digest();
   return timingSafeEqual(a, b);
+}
+
+/**
+ * Verifikasi Bearer CRON_SECRET secara fail-closed dan constant-time untuk
+ * seluruh endpoint GET cron (Scalev, Mengantar pickup, Mengantar RTS).
+ */
+export function isCronAuthorized(req: { headers: { get(name: string): string | null } }): boolean {
+  return matchesConfiguredBearer(req, process.env.CRON_SECRET);
 }
 
 /**

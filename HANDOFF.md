@@ -8,6 +8,7 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 - **Baseline Aktif:** Next.js 16 + Prisma 6 berjalan di **Cloudflare Workers** (`stockpilot`, `OpenNext` + `Hyperdrive` + 4 `Cloudflare Workflows`) dengan **Bosbot HQ SSO**, **42-key RBAC**, dan mesin **ROP v4-D Hybrid**.
 - **Pencapaian Terbaru di `main`:**
+  - **Hardening Cron Retur RTS (`isCronAuthorized`):** `GET /api/mengantar/returns/sync` kini disatukan ke helper `isCronAuthorized` (`src/lib/server-api-auth.ts`) yang fail-closed & constant-time saat `CRON_SECRET` kosong/salah; PR lama #24 telah ditutup (`0 PR` terbuka).
   - **PR #77 (Hyperdrive & Workflow Hardening):** `currentHyperdriveUrl()` (`pg-pools.ts`) memastikan request HTTP selalu memakai `HYPERDRIVE.connectionString`, ditambah `markWorkflowJobFailed` fail-fast fallback ke `DATABASE_URL` saat Hyperdrive gagal.
   - **PR #76 (ROP v4-D + Sinyal Gacor):** Pencocokan sinyal Gacor mendukung prefix SKU multi-segmen terpanjang-ke-terpendek.
   - **PR #71, #73, #75 (RBAC Fase 1a–1c):** Tabel `RoleDefinition` & `RolePermission`, mesin 42 izin (`src/lib/permissions.ts`), masking HPP (`cost.view`), UI `/settings/roles`, dan katalog `GET /api/bosbot/roles` untuk Bosbot HQ.
@@ -17,11 +18,8 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 ## 2. Sedang Berjalan / Hal Terbuka
 
-- **Cabang & Pekerjaan Lokal Sebelumnya (Penting!):**
-  - Pekerjaan lokal dari cabang `feat/stokin-rbac-roles` sudah diamankan di `git stash` dengan nama `backup-before-docs-standardize-2026-12-02` (saat ini `HEAD` berada bersih di `main`).
-  - Di checkout lokal Mac ini masih terdapat beberapa file duplikat sinkronisasi iCloud (`* 2.ts` / `* 2.sql`) berstatus untracked — **jangan** di-commit ke Git.
+- **Cabang & Pekerjaan Lokal Sebelumnya:** Pekerjaan lokal dari cabang `feat/stokin-rbac-roles` sudah diamankan di `git stash` dengan nama `backup-before-docs-standardize-2026-12-02` (file duplikat iCloud lokal `* 2.*` sudah dibersihkan).
 - **Batasan / Item Terbuka (lihat [docs/DECISIONS.md](docs/DECISIONS.md)):**
-  - Endpoint cron `GET /api/mengantar/returns/sync` masih memakai pengecekan `CRON_SECRET` lokal yang fail-open bila secret kosong (berbeda dengan Scalev/pickup).
   - Pastikan migrasi `20261128053500_add_ops_packer_input_roles` dan `20261130203000_rbac_role_catalog` sudah tercatat sukses di `_prisma_migrations` produksi sebelum menetapkan role baru ke user live.
   - Blok `env.preview` di `wrangler.jsonc` adalah peninggalan lama yang resource Cloudflare-nya sudah dihapus sejak 30 Nov 2026 — jangan jalankan `wrangler deploy --env preview`.
 

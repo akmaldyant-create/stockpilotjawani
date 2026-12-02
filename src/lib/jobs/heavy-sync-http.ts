@@ -1,6 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getAccess as realGetAccess, type AccessSession } from "@/lib/access";
+import { isCronAuthorized } from "@/lib/server-api-auth";
 import {
   enqueueInputMengantarPull,
   enqueueMengantarPickupSync,
@@ -10,15 +10,7 @@ import {
 import { sanitizeJobError } from "@/lib/jobs/types";
 import { ScalevSyncDateError, resolveScalevSyncDate } from "@/lib/scalev-sync-date";
 
-export function isCronAuthorized(req: { headers: { get(name: string): string | null } }): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const auth = req.headers.get("authorization");
-  if (!auth) return false;
-  const a = createHash("sha256").update(auth).digest();
-  const b = createHash("sha256").update(`Bearer ${secret}`).digest();
-  return timingSafeEqual(a, b);
-}
+export { isCronAuthorized };
 
 type EnqueueResult = { id: string };
 

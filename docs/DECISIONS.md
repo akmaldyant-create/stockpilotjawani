@@ -22,7 +22,7 @@ Catatan keputusan arsitektur, produk, dan status terkini di **Stokin** (`stockpi
 
 ## 2. Status & Catatan Terbuka
 
-- **Kesenjangan Endpoint Cron `GET`:** `GET /api/mengantar/returns/sync` memakai helper `isAuthorized` lokal yang fail-open bila `CRON_SECRET` kosong, berbeda dengan `GET` Scalev & pickup (`isCronAuthorized` di `heavy-sync-http.ts`) yang menolak bila `CRON_SECRET` kosong. Pastikan `CRON_SECRET` selalu terpasang di produksi.
+- **Keamanan Endpoint Cron `GET` (Terselesaikan):** Seluruh 3 endpoint cron `GET` (`scalev/sync`, `mengantar/sync`, dan `mengantar/returns/sync`) kini memakai `isCronAuthorized` di `src/lib/server-api-auth.ts` yang fail-closed dan constant-time saat `CRON_SECRET` kosong atau tidak cocok.
 - **Chunk Upload Tanpa Rollback Lintas-Chunk:** `reverseOutflowsInRange` di `src/lib/upload-helpers.ts` melakukan commit per chunk 50 baris; bila chunk di tengah gagal, chunk sebelumnya tetap tersimpan.
 - **Pengecekan Ledger Enum `UserRole`:** Pastikan migrasi `20261128053500_add_ops_packer_input_roles` dan `20261130203000_rbac_role_catalog` telah sukses di `_prisma_migrations` produksi sebelum menetapkan role baru ke user live (dilindungi otomatis oleh `.github/workflows/prisma-migrate-prod.yml`).
 - **Baseline Ukuran File:** Beberapa file legacy masih > 450 baris dan dipantau oleh `scripts/arch-baseline.json` (hanya boleh menyusut saat direfaktor).

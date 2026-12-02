@@ -98,7 +98,9 @@ export function UserFormSheet(props: {
             </div>
           )}
 
-          {userFeatureMode(props.role) === "full" ? (
+          {props.editingSsoInternal ? (
+            <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Hak akses halaman akun internal mengikuti peran yang ditetapkan di Bosbot HQ.</p>
+          ) : userFeatureMode(props.role) === "full" ? (
             <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Super Admin punya akses penuh ke semua fitur.</p>
           ) : userFeatureMode(props.role) === "locked" ? (
             <p className="text-[12px] text-muted-foreground rounded-md bg-muted/50 px-3 py-2">Viewer Stok hanya dapat melihat stok seluruh gudang. Akses ini tidak dapat diperluas.</p>

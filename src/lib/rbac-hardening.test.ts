@@ -81,6 +81,10 @@ test("HQ S2S session verification & logout revocation work via service binding",
   const okCheck = await verifyHqSession("u-stokin-1", 3);
   assert.equal(okCheck.verified, true);
 
+  const missingVerCheck = await verifyHqSession("u-stokin-1", null);
+  assert.equal(missingVerCheck.verified, false);
+  if (!missingVerCheck.verified) assert.equal(missingVerCheck.reason, "token_revoked");
+
   const staleCheck = await verifyHqSession("u-stokin-1", 2);
   assert.equal(staleCheck.verified, false);
   if (!staleCheck.verified) assert.equal(staleCheck.reason, "token_revoked");
@@ -235,6 +239,22 @@ test("resolveScopedInventoryParams forces warehouseScoped caller warehouseId and
     new URLSearchParams(),
   );
   assert.equal(denied.ok, false);
+
+  const scopedWithAll = resolveScopedInventoryParams(
+    {
+      role: "WAREHOUSE_STAFF",
+      roleKey: "WH_SUPERVISOR",
+      permissions: ["page.inventory", "warehouse.all"],
+      warehouseScoped: true,
+      warehouseId: "wh-kediri",
+      allowedFeatures: [],
+    },
+    new URLSearchParams("warehouseId=wh-bogor&page=1"),
+  );
+  assert.equal(scopedWithAll.ok, true);
+  if (scopedWithAll.ok) {
+    assert.equal(scopedWithAll.params.get("warehouseId"), "wh-bogor");
+  }
 });
 
 test("deniesProductApi, canViewSyncJobKind, validateRolePolicy, and audited route guards behave safely", () => {
@@ -268,8 +288,15 @@ test("deniesProductApi, canViewSyncJobKind, validateRolePolicy, and audited rout
   const poSrc = readFileSync(new URL("../app/api/purchase-orders/route.ts", import.meta.url), "utf8");
   const catSrc = readFileSync(new URL("../domains/products/catalog.ts", import.meta.url), "utf8");
   const prodIdSrc = readFileSync(new URL("../app/api/products/[id]/route.ts", import.meta.url), "utf8");
+  const hqSyncSrc = readFileSync(new URL("./hq-member-sync.ts", import.meta.url), "utf8");
+  const userPatchSrc = readFileSync(new URL("../app/api/users/[id]/route.ts", import.meta.url), "utf8");
   assert.match(mutSrc, /canAccessWarehouse\(access,\s*warehouseId\)/);
   assert.match(poSrc, /supplierId:\s*null,\s*supplier:\s*null/);
   assert.match(catSrc, /options\?\.allowCostSort === false/);
   assert.match(prodIdSrc, /canManageReorder\(access\)/);
+  assert.match(hqSyncSrc, /member\.active === false/);
+  assert.match(hqSyncSrc, /existing && !existingAssignable/);
+  assert.match(hqSyncSrc, /isUniqueConstraintError/);
+  assert.match(userPatchSrc, /p\.allowedFeatures !== undefined/);
+  assert.match(userPatchSrc, /!ssoInternalUser && p\.role !== undefined && roleDef\?\.assignableFromHq !== false/);
 });

@@ -1,9 +1,19 @@
 import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { fetchHqAppMembers, isBosbotHqConfigured } from "@/lib/bosbot-hq-client";
 import { isLegacyRoleKey } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { enumRoleForKey, isEffectiveOwner } from "@/lib/roles";
+
+function isUniqueConstraintError(err: unknown): boolean {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    return true;
+  }
+  return Boolean(
+    err && typeof err === "object" && "code" in err && (err as { code?: unknown }).code === "P2002",
+  );
+}
 
 export type HqMemberSyncResult = {
   synced: boolean;
@@ -40,7 +50,29 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
   for (const member of res.members) {
     const email = member.email.trim().toLowerCase();
     const roleKey = member.role.trim();
-    if (!email || !roleKey) continue;
+    if (!email) continue;
+
+    const existing = userByEmail.get(email);
+    const existingKey = existing ? (existing.roleKey?.trim() || existing.role) : "";
+    const existingRoleDef = existingKey ? roleMap.get(existingKey) : undefined;
+    const existingAssignable = existing
+      ? (existingRoleDef ? existingRoleDef.assignableFromHq : isLegacyRoleKey(existingKey))
+      : true;
+
+    // Jangan sentuh akun mitra eksternal Stokin (misal GUDANG_LUAR / assignableFromHq=false)
+    if (existing && !existingAssignable) continue;
+
+    if (member.active === false) {
+      if (existing && existing.isActive && existing.id !== actorUserId && !isEffectiveOwner(existing.roleKey, existing.role)) {
+        await prisma.user.update({
+          where: { id: existing.id },
+          data: { isActive: false },
+        });
+      }
+      continue;
+    }
+
+    if (!roleKey) continue;
 
     const roleDef = roleMap.get(roleKey);
     const allowedFromHq = roleDef
@@ -51,13 +83,11 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
     hqEmails.add(email);
     const displayName = member.name.trim() || email.split("@")[0] || email;
     const enumRole = enumRoleForKey(roleKey);
-    const existing = userByEmail.get(email);
 
     if (existing) {
-      const currentKey = existing.roleKey?.trim() || existing.role;
       if (
         existing.name !== displayName
-        || currentKey !== roleKey
+        || existingKey !== roleKey
         || existing.role !== enumRole
         || !existing.isActive
       ) {
@@ -75,19 +105,24 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
     }
 
     const placeholderHash = await hash(randomBytes(32).toString("base64url"), 10);
-    await prisma.user.create({
-      data: {
-        email,
-        name: displayName,
-        role: enumRole,
-        roleKey,
-        hashedPassword: placeholderHash,
-        allowedFeatures: [],
-        createdById: actorUserId,
-        isActive: true,
-        warehouseId: null,
-      },
-    });
+    try {
+      await prisma.user.create({
+        data: {
+          email,
+          name: displayName,
+          role: enumRole,
+          roleKey,
+          hashedPassword: placeholderHash,
+          allowedFeatures: [],
+          createdById: actorUserId,
+          isActive: true,
+          warehouseId: null,
+        },
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) continue;
+      throw err;
+    }
   }
 
   if (hqEmails.size > 0) {

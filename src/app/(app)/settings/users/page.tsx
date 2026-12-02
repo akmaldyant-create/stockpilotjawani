@@ -154,10 +154,10 @@ export default function UsersPage() {
     assignableFromHq: true,
   }))).filter((item) => item.active || item.key === role);
   const externalRoles = roleChoices.filter((item) => item.assignableFromHq === false);
-  const formRoleChoices = ssoManaged && !editing ? externalRoles : roleChoices;
-  const selectedRole = roleChoices.find((item) => item.key === role);
   const isExternalRow = (u: UserRow) => roleOptions.find((item) => item.key === (u.roleKey?.trim() || u.role))?.assignableFromHq === false;
   const editingSsoInternal = Boolean(editing && ssoManaged && !isExternalRow(editing));
+  const formRoleChoices = ssoManaged && (!editing || !editingSsoInternal) ? externalRoles : roleChoices;
+  const selectedRole = roleChoices.find((item) => item.key === role);
   function toggleFeature(k: string) {
     setFeatures((prev) => {
       const n = new Set(prev);
@@ -226,7 +226,7 @@ export default function UsersPage() {
         features: Array.from(features),
       });
       const payload: Record<string, unknown> = editingSsoInternal
-        ? { warehouseId: warehouseId || null, allowedFeatures: fields.allowedFeatures }
+        ? { warehouseId: warehouseId || null }
         : {
             name: name.trim(),
             email: email.trim().toLowerCase(),

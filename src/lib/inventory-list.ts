@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { canAccessPath, effectiveFeatures } from "@/lib/features";
-import type { RoleLike } from "@/lib/permissions";
+import { can, type RoleLike } from "@/lib/permissions";
 import { DEFAULT_PAGE_SIZE, paginationMeta, parsePositiveInt } from "@/lib/pagination";
 import { isWarehouseScopedRole } from "@/lib/roles";
 import {
@@ -158,7 +158,7 @@ export function resolveScopedInventoryParams(
     return { ok: false, status: 403 };
   }
   const params = new URLSearchParams(searchParams);
-  if (isWarehouseScopedRole(access)) {
+  if (isWarehouseScopedRole(access) && !can(access, "warehouse.all")) {
     if (!access.warehouseId) {
       return { ok: false, status: 403 };
     }

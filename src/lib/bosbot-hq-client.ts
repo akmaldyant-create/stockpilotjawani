@@ -157,12 +157,15 @@ function validatePayload(
   if (!Array.isArray(data.apps) || !data.apps.includes(APP_ID)) {
     return { ok: false, reason: "app_revoked" };
   }
-  if (
-    expectedTokenVersion !== undefined
-    && expectedTokenVersion !== null
-    && Number(data.token_version) !== Number(expectedTokenVersion)
-  ) {
-    return { ok: false, reason: "token_revoked" };
+  if (expectedTokenVersion !== undefined) {
+    if (
+      expectedTokenVersion === null
+      || !Number.isInteger(expectedTokenVersion)
+      || expectedTokenVersion < 1
+      || Number(data.token_version) !== Number(expectedTokenVersion)
+    ) {
+      return { ok: false, reason: "token_revoked" };
+    }
   }
   return { ok: true };
 }

@@ -115,4 +115,11 @@ test("getBreadcrumbForPath mengembalikan jalur breadcrumb yang tepat", () => {
     { label: "Produk", href: "/products" },
     { label: "Edit Produk" },
   ]);
+
+  const approvalTrail = getBreadcrumbForPath("/approval");
+  assert.equal(approvalTrail.section, "Transaksi");
+  assert.deepEqual(approvalTrail.items, [
+    { label: "Pembelian", href: "/pembelian" },
+    { label: "Perlu Persetujuan" },
+  ]);
 });

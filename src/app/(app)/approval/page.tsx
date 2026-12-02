@@ -1,274 +1,349 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { PackageCheck, RefreshCw } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { toast } from "sonner";
+import { PageTabs, type PageTabItem } from "@/components/layout/page-tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { SearchInput } from "@/components/ui/search-input";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
-import { ShieldCheck, Check, X, PackageCheck } from "lucide-react";
-import { toast } from "sonner";
-import { useSession } from "next-auth/react";
-import { formatRp } from "@/lib/format";
-import { InfoTip } from "@/components/info-tip";
-import { PageTabs } from "@/components/layout/page-tabs";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ApprovalPoCard } from "@/features/pembelian/approval-po-card";
+import { ApprovalSummaryStrip } from "@/features/pembelian/approval-summary-strip";
+import {
+  buildApprovalPayload,
+  computeGlobalApprovalSummary,
+  extractApprovalWarehouses,
+  fetchPendingApprovalOrders,
+  filterApprovalOrders,
+  initDecisionsForOrders,
+  setAllDecisionsForPo,
+  type ApprovalDecisionMap,
+  type ApprovalMode,
+  type ApprovalPO,
+} from "@/features/pembelian/approval-helpers";
 import { effectiveFeatures } from "@/lib/features";
-import { canApprovePo } from "@/lib/roles";
-
-interface POItem {
-  id: string;
-  quantity: number;
-  buyPrice: number;
-  adjustedPrice: number | null;
-  warehouseStock: number | null; // stok saat ini di gudang tujuan PO (null kalau gudang belum diset)
-  product: { id: string; sku: string; name: string; category: string | null };
-}
-
-interface PO {
-  id: string;
-  poNumber: string;
-  source: string;
-  note: string | null;
-  shopeeOrderNo: string | null;
-  totalInvoice: number | null;
-  supplier: { name: string } | null;
-  warehouse: { id: string; name: string } | null;
-  items: POItem[];
-}
-
-type Decision = { mode: "approve" | "reject"; reason: string };
+import { canApprovePo, canManagePo, canViewCost } from "@/lib/roles";
 
 export default function ApprovalPage() {
   const { data: session } = useSession();
-  const canApprove = canApprovePo(session?.user);
+  const subject = session?.user;
+  const canApprove = canApprovePo(subject);
+  const canManage = canManagePo(subject);
+  const showCost = canViewCost(subject);
+  const hasPembelian = effectiveFeatures(
+    subject,
+    subject?.allowedFeatures,
+  ).includes("pembelian");
 
-  const [orders, setOrders] = useState<PO[]>([]);
+  const [orders, setOrders] = useState<ApprovalPO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState<string | null>(null);
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [decisions, setDecisions] = useState<ApprovalDecisionMap>({});
+  const [search, setSearch] = useState("");
+  const [warehouseFilter, setWarehouseFilter] = useState("all");
+  const [confirmCancelPo, setConfirmCancelPo] = useState<ApprovalPO | null>(
+    null,
+  );
 
-  const fetchOrders = useCallback(async () => {
+  const refreshOrders = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch("/api/purchase-orders?statuses=PENDING_APPROVAL&limit=200&includeStock=true");
-      const data = await res.json();
-      const list: PO[] = Array.isArray(data?.data) ? data.data : [];
+      const list = await fetchPendingApprovalOrders();
       setOrders(list);
-      setDecisions((prev) => {
-        const next = { ...prev };
-        for (const po of list) {
-          for (const it of po.items) {
-            if (!next[it.id]) next[it.id] = { mode: "approve", reason: "" };
-          }
-        }
-        return next;
-      });
-    } catch {
-      toast.error("Gagal memuat data approval");
+      setDecisions((prev) => initDecisionsForOrders(list, prev));
+    } catch (e) {
+      const msg = e instanceof Error && e.message ? e.message : "Gagal memuat data persetujuan";
+      setLoadError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPendingApprovalOrders()
+      .then((list) => {
+        if (cancelled) return;
+        setOrders(list);
+        setDecisions((prev) => initDecisionsForOrders(list, prev));
+        setLoadError(null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        const msg = e instanceof Error && e.message ? e.message : "Gagal memuat data persetujuan";
+        setLoadError(msg);
+        toast.error(msg);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  function setItem(itemId: string, patch: Partial<Decision>) {
-    setDecisions((p) => ({ ...p, [itemId]: { ...p[itemId], ...patch } }));
+  const warehouses = useMemo(
+    () => extractApprovalWarehouses(orders),
+    [orders],
+  );
+  const effectiveWarehouseFilter =
+    warehouseFilter !== "all" &&
+    !warehouses.some((w) => w.id === warehouseFilter)
+      ? "all"
+      : warehouseFilter;
+
+  const filteredOrders = useMemo(
+    () => filterApprovalOrders(orders, search, effectiveWarehouseFilter),
+    [orders, search, effectiveWarehouseFilter],
+  );
+  const globalSummary = useMemo(
+    () => computeGlobalApprovalSummary(orders, decisions),
+    [orders, decisions],
+  );
+  const hasActiveFilter =
+    search.trim().length > 0 || effectiveWarehouseFilter !== "all";
+
+  function resetFilters() {
+    setSearch("");
+    setWarehouseFilter("all");
   }
 
-  async function finalize(po: PO) {
-    // Qty terkunci (pesanan sudah di-CO di Shopee) — head advertiser cuma approve/reject.
-    const payload = po.items.map((it) => {
-      const d = decisions[it.id];
-      return d?.mode === "approve"
-        ? { itemId: it.id, approved: true, approvedQty: it.quantity }
-        : { itemId: it.id, approved: false, rejectNote: d?.reason || null };
-    });
+  function handleSetItemDecision(itemId: string, mode: ApprovalMode) {
+    setDecisions((prev) => ({ ...prev, [itemId]: mode }));
+  }
 
-    setSubmitting(po.id);
+  function handleSetAllDecisions(po: ApprovalPO, mode: ApprovalMode) {
+    setDecisions((prev) => setAllDecisionsForPo(po, mode, prev));
+  }
+
+  async function finalize(po: ApprovalPO) {
+    const body = buildApprovalPayload(po, decisions);
+    setSubmittingId(po.id);
     try {
       const res = await fetch(`/api/purchase-orders/${po.id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decisions: payload }),
+        body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error);
-      toast.success(data.message ?? "Approval selesai");
+      toast.success(data.message ?? "Persetujuan selesai");
+      setConfirmCancelPo(null);
       setOrders((prev) => prev.filter((p) => p.id !== po.id));
     } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : "Gagal memproses approval");
-      fetchOrders(); // resync — mungkin PO sudah di-cancel/diproses
+      toast.error(
+        e instanceof Error && e.message
+          ? e.message
+          : "Gagal memproses persetujuan",
+      );
+      void refreshOrders();
+    } finally {
+      setSubmittingId(null);
     }
-    setSubmitting(null);
   }
 
-  const hasPembelian = effectiveFeatures(
-    session?.user,
-    session?.user?.allowedFeatures
-  ).includes("pembelian");
+  const tabs: PageTabItem[] = [
+    ...(canManage
+      ? [{ key: "perlu-beli", label: "Perlu Beli", href: "/pembelian?tab=perlu-beli", active: false }]
+      : []),
+    {
+      key: "approval",
+      label: "Perlu Persetujuan",
+      href: "/approval",
+      active: true,
+      count: orders.length > 0 ? orders.length : null,
+      badgeTone: "danger",
+    },
+    { key: "sudah-beli", label: "PO Aktif", href: "/pembelian?tab=sudah-beli", active: false },
+    { key: "diterima", label: "Diterima", href: "/pembelian?tab=diterima", active: false },
+    ...(canManage
+      ? [{ key: "supplier", label: "Supplier", href: "/pembelian?tab=supplier", active: false }]
+      : []),
+  ];
+
+  const filterToolbar = (
+    <div className={`flex flex-wrap items-center gap-2 ${hasPembelian ? "py-3" : ""}`}>
+      <SearchInput
+        containerClassName="flex-1 min-w-[180px] max-w-sm"
+        aria-label="Cari No. PO, SKU, produk, atau supplier"
+        placeholder="Cari No. PO, SKU, produk, atau supplier"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        onClear={() => setSearch("")}
+      />
+      {warehouses.length > 1 && (
+        <Select
+          value={effectiveWarehouseFilter}
+          onValueChange={(v) => setWarehouseFilter(v || "all")}
+        >
+          <SelectTrigger size="sm" aria-label="Filter gudang" className="w-[170px] text-[12.5px]">
+            <SelectValue placeholder="Semua gudang">
+              {(v: string | null) =>
+                !v || v === "all"
+                  ? "Semua gudang"
+                  : (warehouses.find((w) => w.id === v)?.name ?? "Semua gudang")
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua gudang</SelectItem>
+            {warehouses.map((w) => (
+              <SelectItem key={w.id} value={w.id}>
+                {w.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {hasActiveFilter && (
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-[12px] text-muted-foreground">
+            {filteredOrders.length} dari {orders.length} PO
+          </span>
+          <Button type="button" size="sm" variant="ghost" onClick={resetFilters}>
+            Reset Filter
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="space-y-4">
-      {hasPembelian && (
-        <PageTabs
-          ariaLabel="Navigasi Pembelian"
-          items={[
-            { key: "perlu-beli", label: "Perlu Beli", href: "/pembelian?tab=perlu-beli", active: false },
-            {
-              key: "approval",
-              label: "Perlu Approval",
-              href: "/approval",
-              active: true,
-              count: orders.length > 0 ? orders.length : null,
-              badgeTone: "danger",
-            },
-            { key: "sudah-beli", label: "PO Aktif", href: "/pembelian?tab=sudah-beli", active: false },
-            { key: "diterima", label: "Diterima", href: "/pembelian?tab=diterima", active: false },
-            { key: "supplier", label: "Supplier", href: "/pembelian?tab=supplier", active: false },
-          ]}
-        />
-      )}
-      <div className="space-y-4 max-w-4xl">
-      <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-muted shrink-0">
-          <ShieldCheck className="h-5 w-5 text-violet" />
-        </div>
-        <div>
-          <InfoTip
-            tip="Setujui / tolak tiap SKU. Pesanan sudah di-CO di Shopee — yang disetujui langsung masuk Belum Bayar."
-            className="cursor-help"
-          >
-            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Approval Pembelian</h1>
-          </InfoTip>
-        </div>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
+          Perlu Persetujuan
+        </h1>
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void refreshOrders()}>
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin motion-reduce:animate-none" : ""}`} />
+          Muat Ulang
+        </Button>
       </div>
 
+      {!loading && !loadError && (
+        <ApprovalSummaryStrip
+          summary={globalSummary}
+          visiblePos={filteredOrders.length}
+          hasActiveFilter={hasActiveFilter}
+          showCost={showCost}
+        />
+      )}
+
+      {hasPembelian ? (
+        <div className="sticky -top-4 z-20 -mx-4 -mb-3 bg-background px-4 md:-top-7 md:-mx-8 md:px-8">
+          <PageTabs items={tabs} ariaLabel="Navigasi Pembelian" />
+          {filterToolbar}
+        </div>
+      ) : (
+        orders.length > 0 && filterToolbar
+      )}
+
       {!canApprove && (
-        <div className="rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-[12px] text-warning">
-          Mode lihat saja — hanya <b>Head Advertiser</b> atau <b>Super Admin</b> yang bisa approve / reject.
+        <div className="rounded-xl border border-warning-border bg-warning-muted px-3.5 py-2.5 text-[12.5px] text-warning">
+          Mode lihat saja — hanya <b>Head Advertiser</b> atau <b>Super Admin</b>{" "}
+          yang dapat menyetujui atau menolak PO.
         </div>
       )}
 
       {loading ? (
-        <div className="text-[13px] text-muted-foreground py-6 text-center">Memuat data...</div>
+        <Card className="py-0">
+          <CardContent className="py-12 text-center text-[13px] text-muted-foreground">
+            Memuat data persetujuan...
+          </CardContent>
+        </Card>
+      ) : loadError ? (
+        <Card className="py-0">
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <p className="text-[13px] text-danger">{loadError}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refreshOrders()}>
+              Coba Lagi
+            </Button>
+          </CardContent>
+        </Card>
       ) : orders.length === 0 ? (
-        <Card className="rounded-2xl border border-border/60">
-          <CardContent className="py-12 text-center text-muted-foreground text-[13px]">
-            <PackageCheck className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
-            Tidak ada PO menunggu approval.
+        <Card className="py-0">
+          <CardContent className="py-12 text-center text-[13px] text-muted-foreground">
+            <PackageCheck className="mx-auto mb-2 size-8 text-muted-foreground/50" />
+            Tidak ada PO menunggu persetujuan.
+          </CardContent>
+        </Card>
+      ) : filteredOrders.length === 0 ? (
+        <Card className="py-0">
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-[13px] text-muted-foreground">
+            <p>Tidak ada PO yang cocok dengan filter saat ini.</p>
+            <Button type="button" size="sm" variant="outline" onClick={resetFilters}>
+              Reset Filter
+            </Button>
           </CardContent>
         </Card>
       ) : (
-        orders.map((po) => {
-          const approvedCount = po.items.filter((it) => decisions[it.id]?.mode === "approve").length;
-          const estTotal = po.items.reduce((s, it) => {
-            const d = decisions[it.id];
-            if (d?.mode !== "approve") return s;
-            return s + (it.adjustedPrice ?? it.buyPrice) * it.quantity;
-          }, 0);
-          return (
-            <Card key={po.id} className="rounded-2xl border border-border/60 overflow-hidden">
-              <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b bg-muted/30 flex-wrap">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-xs font-semibold text-primary">{po.poNumber}</span>
-                  <Badge variant="secondary" className="text-[10px]">{po.source === "shopee" ? "Shopee" : "WA Langganan"}</Badge>
-                  <span className="text-xs text-muted-foreground">{po.supplier?.name ?? "Tanpa supplier"}</span>
-                  <span className="text-xs text-muted-foreground">· {po.warehouse?.name ?? "-"}</span>
-                  <span className="text-xs text-muted-foreground">· {po.items.length} SKU</span>
-                  {po.shopeeOrderNo && (
-                    <span className="text-xs text-muted-foreground">· No. Pesanan <span className="font-mono text-foreground">{po.shopeeOrderNo}</span></span>
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  Total <span className="font-semibold text-foreground">Rp {formatRp(estTotal)}</span> · {approvedCount}/{po.items.length} disetujui
-                </div>
-              </div>
-              <CardContent className="p-0">
-                <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Nama Produk</TableHead>
-                      <TableHead className="text-right">Diminta</TableHead>
-                      <TableHead className="text-right whitespace-nowrap">Stok Gudang</TableHead>
-                      <TableHead className="text-right">Harga Beli</TableHead>
-                      <TableHead className="text-center w-[300px]">Keputusan</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {po.items.map((it) => {
-                      const d = decisions[it.id] ?? { mode: "approve", reason: "" };
-                      const isApprove = d.mode === "approve";
-                      return (
-                        <TableRow key={it.id} className="hover:bg-transparent">
-                          <TableCell className="font-mono text-xs text-primary">{it.product.sku}</TableCell>
-                          <TableCell className="font-medium">{it.product.name}</TableCell>
-                          <TableCell className="text-right">{it.quantity.toLocaleString()}</TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {it.warehouseStock === null ? "—" : it.warehouseStock.toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-right">Rp {formatRp(it.buyPrice)}</TableCell>
-                          <TableCell>
-                            <div className="flex items-center justify-center gap-1.5">
-                              <Button
-                                size="sm"
-                                variant={isApprove ? "default" : "outline"}
-                                disabled={!canApprove}
-                                className={isApprove ? "h-7 px-2 bg-success hover:bg-success/85" : "h-7 px-2 text-success border-success-border hover:bg-success-muted"}
-                                onClick={() => setItem(it.id, { mode: "approve" })}
-                                title="Setujui SKU ini"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant={!isApprove ? "default" : "outline"}
-                                disabled={!canApprove}
-                                className={!isApprove ? "h-7 px-2 bg-danger hover:bg-danger/85" : "h-7 px-2 text-danger border-danger-border hover:bg-danger-muted"}
-                                onClick={() => setItem(it.id, { mode: "reject" })}
-                                title="Tolak SKU ini"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </Button>
-                              {!isApprove && (
-                                <Input
-                                  placeholder="alasan (opsional)"
-                                  value={d.reason}
-                                  disabled={!canApprove}
-                                  onChange={(e) => setItem(it.id, { reason: e.target.value })}
-                                  className="h-7 w-28 text-xs"
-                                />
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-                {po.note && <p className="px-4 py-2 text-xs text-muted-foreground border-t">Catatan: {po.note}</p>}
-                <div className="flex items-center justify-end gap-3 px-4 py-2.5 border-t">
-                  <span className="text-xs text-muted-foreground mr-auto">
-                    {approvedCount === 0
-                      ? "Semua SKU ditolak → PO akan dibatalkan"
-                      : `${approvedCount} disetujui, ${po.items.length - approvedCount} ditolak (dibuang)`}
-                  </span>
-                  <Button
-                    size="sm"
-                    disabled={!canApprove || submitting === po.id}
-                    onClick={() => finalize(po)}
-                  >
-                    {submitting === po.id ? "Memproses..." : "Selesaikan Approval"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })
+        <div className="flex flex-col gap-4">
+          {filteredOrders.map((po) => (
+            <ApprovalPoCard
+              key={po.id}
+              po={po}
+              decisions={decisions}
+              canApprove={canApprove}
+              showCost={showCost}
+              submitting={submittingId === po.id}
+              onSetItemDecision={handleSetItemDecision}
+              onSetAllDecisions={handleSetAllDecisions}
+              onSubmit={finalize}
+              onRequestCancelPo={setConfirmCancelPo}
+            />
+          ))}
+        </div>
       )}
-      </div>
+
+      <AlertDialog
+        open={confirmCancelPo !== null}
+        onOpenChange={(open) => {
+          if (!open && !submittingId) setConfirmCancelPo(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Batalkan PO {confirmCancelPo?.poNumber}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Semua SKU pada PO ini ditandai ditolak. Jika dilanjutkan, seluruh
+              PO akan dibatalkan dan tidak masuk ke daftar Belum Bayar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={Boolean(submittingId)}>Kembali</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={!confirmCancelPo || Boolean(submittingId)}
+              className="bg-danger text-white hover:bg-danger/90"
+              onClick={() => {
+                if (confirmCancelPo) void finalize(confirmCancelPo);
+              }}
+            >
+              {submittingId ? "Memproses..." : "Ya, Batalkan PO"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

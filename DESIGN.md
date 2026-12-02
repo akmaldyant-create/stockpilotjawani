@@ -39,7 +39,7 @@ Panduan visual dan komponen UI **Stokin** berdasarkan **Bosbot Unified Design Sy
 
 | Status (`POStatus`) | Variant Badge | Label UI |
 | :--- | :--- | :--- |
-| `PENDING_APPROVAL` | `violet` | `Menunggu Approval` |
+| `PENDING_APPROVAL` | `violet` | `Menunggu Persetujuan` |
 | `APPROVED` | `indigo` | `Siap Diorder` |
 | `ORDERED` | `info` | `Belum Bayar` |
 | `PAID` | `warning` | `Sudah Bayar` |

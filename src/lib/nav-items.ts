@@ -302,7 +302,7 @@ export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
   if (pathname.startsWith("/stock-opname/")) return { section: "Inventaris", items: [{ label: "Stock Opname", href: "/stock-opname" }, { label: "Detail Opname" }] };
 
   if (pathname === "/pembelian") return { section: "Transaksi", items: [{ label: "Pembelian" }] };
-  if (pathname === "/approval") return { section: "Transaksi", items: [{ label: "Pembelian", href: "/pembelian" }, { label: "Perlu Approval" }] };
+  if (pathname === "/approval") return { section: "Transaksi", items: [{ label: "Pembelian", href: "/pembelian" }, { label: "Perlu Persetujuan" }] };
 
   if (pathname === "/mapping") return { section: "Integrasi & Sistem", items: [{ label: "Mapping" }] };
   if (pathname === "/upload") return { section: "Integrasi & Sistem", items: [{ label: "Upload Data" }] };

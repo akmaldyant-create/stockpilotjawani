@@ -12,7 +12,7 @@ import { getMengantarConfig } from "@/lib/mengantar-config";
 //   3. Slot jemput: /time → buat/pakai ulang slot sesuai alamat pickup dan aturan
 //      cut-off Jawani (sebelum 16.00 WIB = hari ini, mulai 16.00 = besok).
 
-import { normalizeName } from "@/lib/kodepos";
+import { normalizeName, pickBestMengantarAddress } from "@/lib/kodepos";
 import type { MengantarAssignee } from "@/lib/mengantar-assignee";
 
 export class MengantarError extends Error {}
@@ -105,21 +105,16 @@ export type MengantarAddress = {
 
 const zip5 = (s: unknown): string => (String(s ?? "").match(/\d{5}/) ?? [""])[0];
 
-/** Cari alamat tujuan berdasarkan kodepos, pilih yang kecamatan+zip paling cocok. */
+/** Cari alamat tujuan berdasarkan kodepos, pilih yang kecamatan+kota+zip paling cocok. */
 export async function resolveReceiver(opts: {
   postalCode: string;
   kecamatan?: string | null;
+  city?: string | null;
 }): Promise<{ autofillId: string; destinationCode: string; picked: MengantarAddress } | null> {
   const zip = zip5(opts.postalCode);
   if (!zip) return null;
   const resp = await mgGet<{ data?: MengantarAddress[] }>(`address/search?keyword=${encodeURIComponent(zip)}`);
-  const rows = resp.data ?? [];
-  if (rows.length === 0) return null;
-
-  const kec = normalizeName(opts.kecamatan);
-  const byZip = rows.filter((r) => zip5(r.ZIP_CODE) === zip);
-  const pool = byZip.length ? byZip : rows;
-  const picked = pool.find((r) => normalizeName(r.DISTRICT_NAME) === kec) ?? pool[0];
+  const picked = pickBestMengantarAddress(resp.data ?? [], opts);
   if (!picked?._id || !picked.DESTINATION_CODE) return null;
   return { autofillId: picked._id, destinationCode: picked.DESTINATION_CODE, picked };
 }

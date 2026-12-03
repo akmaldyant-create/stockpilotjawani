@@ -116,3 +116,30 @@ export async function runBulkNotes(targetRows: Row[]): Promise<boolean> {
     return false;
   }
 }
+
+export async function runReconcileUncertain(
+  scalevOrderId: string,
+  orderId: string,
+  action: "mark_sent" | "release_failed",
+): Promise<boolean> {
+  try {
+    const res = await fetch("/api/input-mengantar/reconcile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scalevOrderId, action }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error ?? "Gagal");
+    if (action === "mark_sent") {
+      toast.success(`Order ${orderId} ditandai Terkirim`);
+    } else {
+      const promotedCount = Array.isArray(json.promoted) ? json.promoted.length : 0;
+      const suffix = promotedCount > 0 ? ` ${promotedCount} order menunggu stok ikut terisi.` : "";
+      toast.success(`Alokasi stok order ${orderId} dilepas → Gagal Kirim.${suffix}`);
+    }
+    return true;
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : "Gagal merekonsiliasi order");
+    return false;
+  }
+}

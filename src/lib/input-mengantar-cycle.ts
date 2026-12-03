@@ -305,5 +305,9 @@ export async function markInputMengantarAllocationPacked(
     where: { resi, status: { in: ["AWAITING_PACKING", "UNCERTAIN"] } },
     data: { status: "PACKED", packedAt },
   });
+  await db.inputMengantarOrder.updateMany({
+    where: { resi, bucket: { in: ["send_uncertain", "sending"] } },
+    data: { bucket: "sent", sentAt: packedAt, sendError: null },
+  });
   return result.count;
 }

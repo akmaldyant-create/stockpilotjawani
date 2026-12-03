@@ -124,7 +124,7 @@ export async function processSendBatchGroup(params: {
   const resolved = await mapWithConcurrency(groupRows, 8, async (r): Promise<ResolvedPayload> => {
     try {
       if (!r.postalCode) return { ok: false, row: r, error: "kodepos kosong" };
-      const receiver = await deps.resolveReceiver({ postalCode: r.postalCode, kecamatan: r.kecamatan });
+      const receiver = await deps.resolveReceiver({ postalCode: r.postalCode, kecamatan: r.kecamatan, city: r.city });
       if (!receiver) return { ok: false, row: r, error: "alamat tujuan tidak ketemu di Mengantar" };
 
       const isCod = r.paymentMethod === "cod";

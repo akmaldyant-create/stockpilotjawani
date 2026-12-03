@@ -12,6 +12,8 @@ import { fmtDateOnly, isRiskyReceiver, shortWarehouseName, type Bucket, type Row
 export type ConfirmDialogState =
   | { kind: "exclude"; scalevOrderId: string; orderId: string }
   | { kind: "fix_gudang"; scalevOrderId: string; orderId: string; warehouseName: string }
+  | { kind: "reconcile_sent"; scalevOrderId: string; orderId: string }
+  | { kind: "reconcile_failed"; scalevOrderId: string; orderId: string }
   | null;
 
 export function BucketTableHeaderRow({
@@ -55,7 +57,9 @@ export function BucketTableHeaderRow({
       {isUncertain && <TableHead>Status / Catatan</TableHead>}
       {bucket === "failed" && <TableHead>Error</TableHead>}
       {bucket !== "stok_kurang" && <TableHead className="text-right">Qty</TableHead>}
-      {(showExclude || bucket === "excluded") && <TableHead className="w-[46px] text-right">Aksi</TableHead>}
+      {(showExclude || bucket === "excluded" || isUncertain) && (
+        <TableHead className={isUncertain ? "text-right" : "w-[46px] text-right"}>Aksi</TableHead>
+      )}
     </TableRow>
   );
 }
@@ -286,6 +290,30 @@ export function BucketOrderRow({
             <Undo2 className="h-3.5 w-3.5" />
             {fixingId === r.scalevOrderId ? "..." : "Kembalikan"}
           </Button>
+        </TableCell>
+      )}
+      {isUncertain && (
+        <TableCell className="text-right">
+          <div className="inline-flex items-center justify-end gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-2.5 text-[11.5px]"
+              disabled={fixingId !== null}
+              onClick={() => onConfirm({ kind: "reconcile_sent", scalevOrderId: r.scalevOrderId, orderId: r.orderId })}
+            >
+              Terkirim
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-2.5 text-[11.5px] text-danger hover:bg-danger-muted hover:text-danger"
+              disabled={fixingId !== null}
+              onClick={() => onConfirm({ kind: "reconcile_failed", scalevOrderId: r.scalevOrderId, orderId: r.orderId })}
+            >
+              Lepas Stok
+            </Button>
+          </div>
         </TableCell>
       )}
     </TableRow>

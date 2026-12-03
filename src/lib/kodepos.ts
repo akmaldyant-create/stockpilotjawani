@@ -61,7 +61,10 @@ export function nameVariants(raw: string | null | undefined, stripCityPrefix = f
   const out = new Set<string>();
   for (const c of candidates) {
     const n = norm(c);
-    if (n) out.add(n);
+    if (n) {
+      out.add(n);
+      if (n.includes(" ")) out.add(n.replace(/\s+/g, ""));
+    }
   }
   return [...out];
 }
@@ -121,8 +124,10 @@ export async function validateKodeposBatch(
     (byKec.get(r.kecKey) ?? byKec.set(r.kecKey, new Set()).get(r.kecKey)!).add(z);
   }
 
-  return perInput.map((p) => {
-    if (!p.zip) return { valid: false, validCodes: [], suggestion: null, note: "kodepos order kosong/invalid" };
+  const step1 = perInput.map((p) => {
+    if (!p.zip) {
+      return { early: { valid: false, validCodes: [], suggestion: null, note: "kodepos order kosong/invalid" } as KodeposResult };
+    }
 
     // Cari set kodepos untuk pasangan (kota, kecamatan) — coba semua kombinasi varian.
     let codes: Set<string> | undefined;
@@ -134,15 +139,50 @@ export async function validateKodeposBatch(
       if (codes) break;
     }
     // Fallback: kecamatan cocok tapi kota tidak (nama kota beda) — tetap pakai untuk saran.
-    let scopeMatched = !!codes;
+    const scopeMatched = !!codes;
     if (!codes) {
       for (const kk of p.kecKeys) {
         const s = byKec.get(kk);
         if (s && s.size) { codes = s; break; }
       }
     }
+    return { early: null, codes, scopeMatched };
+  });
 
+  // Step 2: fallback kota + kodepos hanya jika kecamatan tidak ditemukan sama sekali di tabel
+  // (mis. kecamatan pemekaran baru). Jangan pernah dipakai jika kecamatan dikenal tapi kodeposnya salah.
+  const unmatchedZips = [
+    ...new Set(
+      perInput
+        .filter((p, idx) => !step1[idx].early && !step1[idx].codes && p.zip && p.cityKeys.length > 0)
+        .map((p) => p.zip),
+    ),
+  ];
+  const cityKeysByZip = new Map<string, Set<string>>();
+  if (unmatchedZips.length > 0) {
+    const fallbackRows = await prisma.kodeposRef.findMany({
+      where: { kodepos: { in: unmatchedZips } },
+      select: { cityKey: true, kodepos: true },
+    });
+    for (const r of fallbackRows) {
+      const z = zip5(r.kodepos);
+      if (!z || !r.cityKey) continue;
+      const set = cityKeysByZip.get(z) ?? cityKeysByZip.set(z, new Set()).get(z)!;
+      set.add(r.cityKey);
+      set.add(r.cityKey.replace(/\s+/g, ""));
+    }
+  }
+
+  return perInput.map((p, idx) => {
+    const s1 = step1[idx];
+    if (s1.early) return s1.early;
+
+    const { codes, scopeMatched } = s1;
     if (!codes) {
+      const refCities = p.zip ? cityKeysByZip.get(p.zip) : undefined;
+      if (refCities && p.cityKeys.some((ck) => refCities.has(ck) || refCities.has(ck.replace(/\s+/g, "")))) {
+        return { valid: true, validCodes: [p.zip], suggestion: null, note: null };
+      }
       return { valid: false, validCodes: [], suggestion: null, note: "kecamatan tidak ditemukan di tabel Mengantar" };
     }
     const validCodes = [...codes].sort();
@@ -158,6 +198,41 @@ export async function validateKodeposBatch(
         : "kodepos tidak cocok (kota tidak persis, dicek via kecamatan)",
     };
   });
+}
+
+/**
+ * Pilih kandidat alamat tujuan terbaik dari hasil `/address/search?keyword=<kodepos>` Mengantar:
+ * utamakan kecocokan (kota + kecamatan), lalu kecamatan, lalu kota (untuk kecamatan pemekaran),
+ * baru fallback kandidat pertama dengan kodepos sama.
+ */
+export function pickBestMengantarAddress<
+  T extends { ZIP_CODE?: string; DISTRICT_NAME?: string; CITY_NAME?: string },
+>(
+  rows: T[],
+  opts: { postalCode: string; kecamatan?: string | null; city?: string | null },
+): T | null {
+  const zip = zip5(opts.postalCode);
+  const byZip = zip ? rows.filter((r) => zip5(r.ZIP_CODE) === zip) : [];
+  const pool = byZip.length ? byZip : rows;
+  if (pool.length === 0) return null;
+
+  const kecSet = new Set(nameVariants(opts.kecamatan, false));
+  const citySet = new Set(nameVariants(opts.city, true));
+  const matchesKec = (r: T) => {
+    const d = normalizeName(r.DISTRICT_NAME);
+    return Boolean(d && (kecSet.has(d) || kecSet.has(d.replace(/\s+/g, ""))));
+  };
+  const matchesCity = (r: T) => {
+    const c = normalizeCity(r.CITY_NAME);
+    return Boolean(c && (citySet.has(c) || citySet.has(c.replace(/\s+/g, ""))));
+  };
+
+  return (
+    (citySet.size > 0 && kecSet.size > 0 ? pool.find((r) => matchesKec(r) && matchesCity(r)) : undefined) ??
+    (kecSet.size > 0 ? pool.find((r) => matchesKec(r)) : undefined) ??
+    (citySet.size > 0 ? pool.find((r) => matchesCity(r)) : undefined) ??
+    pool[0]
+  );
 }
 
 export type KodeposCandidate = { kodepos: string; kelurahan: string; kecamatan: string; city: string };

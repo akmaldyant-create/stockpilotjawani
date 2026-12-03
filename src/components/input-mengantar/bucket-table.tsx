@@ -7,7 +7,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { FilterEmptyState } from "@/components/list-empty-state";
-import { runBulkKodepos, runBulkNotes, runExcludeOrder, runFixGudangOrder, runRestoreOrder } from "./bucket-actions";
+import { runBulkKodepos, runBulkNotes, runExcludeOrder, runFixGudangOrder, runReconcileUncertain, runRestoreOrder } from "./bucket-actions";
 import { BucketConfirmDialog } from "./bucket-confirm-dialog";
 import { BucketOrderRow, BucketTableHeaderRow, type ConfirmDialogState } from "./bucket-table-row";
 import { StockGroupRow } from "./stock-group-row";
@@ -82,6 +82,17 @@ export function BucketTable({
   async function handleFixGudang(scalevOrderId: string, warehouseName: string) {
     setFixingId(scalevOrderId);
     const ok = await runFixGudangOrder(scalevOrderId, warehouseName);
+    setFixingId(null);
+    if (ok) onFixed();
+  }
+
+  async function handleReconcile(
+    scalevOrderId: string,
+    orderId: string,
+    action: "mark_sent" | "release_failed",
+  ) {
+    setFixingId(scalevOrderId);
+    const ok = await runReconcileUncertain(scalevOrderId, orderId, action);
     setFixingId(null);
     if (ok) onFixed();
   }
@@ -358,6 +369,7 @@ export function BucketTable({
         onClose={() => setConfirmState(null)}
         onConfirmExclude={(scalevOrderId, orderId) => { void handleExclude(scalevOrderId, orderId); }}
         onConfirmFixGudang={(scalevOrderId, warehouseName) => { void handleFixGudang(scalevOrderId, warehouseName); }}
+        onConfirmReconcile={(scalevOrderId, orderId, action) => { void handleReconcile(scalevOrderId, orderId, action); }}
       />
     </div>
   );

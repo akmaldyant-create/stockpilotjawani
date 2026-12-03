@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import type { ReturnItem, ReturnPreview, ProductSearchResult } from "./retur-preview-card";
 import type { ScanSuccessData } from "./scan-feedback-card";
-import { playScanErrorSound, playScanSuccessSound } from "./scan-sound";
+import { playScanErrorSound, playScanSuccessSound, unlockScanAudio } from "./scan-sound";
 import { useRtsSyncJob } from "./use-rts-sync-job";
 
 export interface ReturnStats {
@@ -111,7 +111,7 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
           source: "manual",
           items: [],
         });
-        if (soundOn) playScanSuccessSound();
+        if (soundOn) playScanErrorSound();
         toast.info(data?.error ?? "Resi tidak terdata, isi manual");
       }
     } catch {
@@ -224,6 +224,7 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
   const submitReturn = useCallback(async () => {
     if (!preview || submitting) return;
     if (!preview.warehouseId) {
+      if (soundOn) playScanErrorSound();
       toast.error("Pilih gudang dulu");
       return;
     }
@@ -231,6 +232,7 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
     const activeItems = sourceItems.filter((i) => i.quantity > 0);
     const items = activeItems.map((i) => ({ productId: i.productId, quantity: i.quantity }));
     if (items.length === 0) {
+      if (soundOn) playScanErrorSound();
       toast.error(
         condition === "DIFFERENT"
           ? "Tambah produk yang sebenarnya diterima dulu"
@@ -238,6 +240,7 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
       );
       return;
     }
+    if (soundOn) void unlockScanAudio();
     setSubmitting(true);
     try {
       const res = await fetch("/api/returns", {

@@ -12,8 +12,11 @@ import {
 import { PendingReturView } from "@/features/packing-scan/pending-retur-view";
 import { ReturPreviewCard } from "@/features/packing-scan/retur-preview-card";
 import { ScanFeedbackCard } from "@/features/packing-scan/scan-feedback-card";
+import { ScanSoundBanner } from "@/features/packing-scan/scan-sound-banner";
+import { unlockScanAudio } from "@/features/packing-scan/scan-sound";
 import { SyncJobProgress, SyncJobProgressView, syncJobViewModel } from "@/features/packing-scan/sync-job-progress";
 import { useReturScan } from "@/features/packing-scan/use-retur-scan";
+import { useScanSound } from "@/features/packing-scan/use-scan-sound";
 
 const BarcodeScanner = dynamic(
   () => import("@/components/packing/barcode-scanner").then((m) => m.BarcodeScanner),
@@ -26,7 +29,7 @@ export default function ReturScanPage() {
 
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
-  const [soundOn, setSoundOn] = useState(true);
+  const { soundOn, showAudioBanner, toggleSound, activateAudio } = useScanSound();
   const [showPendingRts, setShowPendingRts] = useState(false);
 
   const retur = useReturScan({ accountName, soundOn });
@@ -34,6 +37,7 @@ export default function ReturScanPage() {
   function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (manualResi.trim()) {
+      if (soundOn) void unlockScanAudio();
       void retur.lookupResi(manualResi.trim());
       setManualResi("");
     }
@@ -65,9 +69,10 @@ export default function ReturScanPage() {
             variant="outline"
             size="sm"
             className="h-8 w-8 p-0"
+            aria-pressed={soundOn}
             aria-label={soundOn ? "Matikan suara scan" : "Nyalakan suara scan"}
             title={soundOn ? "Suara aktif" : "Suara mati"}
-            onClick={() => setSoundOn((prev) => !prev)}
+            onClick={toggleSound}
           >
             {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
           </Button>
@@ -91,6 +96,7 @@ export default function ReturScanPage() {
       {retur.syncJobId ? (
         <SyncJobProgress jobId={retur.syncJobId} onDone={retur.finishSyncJob} />
       ) : null}
+      {showAudioBanner && <ScanSoundBanner onActivate={activateAudio} />}
 
       {/* Ringkasan antrian RTS & progres hari ini */}
       <div className="grid grid-cols-2 gap-2">

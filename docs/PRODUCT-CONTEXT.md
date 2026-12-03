@@ -14,6 +14,8 @@ Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan
   - **Kapan Stok Fisik Dipotong:** Stok fisik baru berkurang saat **Scan Packing** (`POST /api/packing-scan`) atau **Sync Pickup Mengantar** (`processOutflowOrOutbound`), bukan saat order baru masuk di Scalev.
 - **Scan Retur (`POST /api/returns`):**
   - Kondisi `GOOD` dan `DIFFERENT` memanggil `recordInflow` (menambah stok kembali); kondisi `DAMAGED` hanya dicatat ke log tanpa menambah stok siap jual. Resi yang cocok otomatis tertaut ke `PendingReturn`.
+- **Umpan Balik Suara Scan Packing & Scan Retur:**
+  - Kedua halaman memakai mesin audio Web Audio yang membedakan nada berhasil (double-beep naik) dan gagal/resi tidak ketemu/validasi gagal (double-buzz turun), menyediakan banner pengingat aktivasi audio bila browser masih mengunci suara serta bunyi tes saat tombol speaker/banner ditekan, dan menyimpan status mute di `localStorage`.
 - **Stock Opname (`DRAFT` → `COMPLETED`):** Menyimpan jumlah fisik aktual (`setInventoryQuantities`), menulis jurnal `ADJUSTMENT`, dan mendukung koreksi 1× setelah selesai (`correct-once`).
 - **Transfer Stok (`IN_TRANSIT` → `RECEIVED` / `CANCELLED`):** Mengurangi gudang asal saat dibuat dan menambah gudang tujuan saat diterima oleh staf gudang tujuan / OPS_ADMIN / OWNER. Transfer **hanya** mengubah `Inventory` per gudang dan **tidak** menulis `StockMutation`.
 

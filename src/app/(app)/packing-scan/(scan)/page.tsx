@@ -16,7 +16,9 @@ import { isOpsOrAbove } from "@/lib/roles";
 import { useLiveStatus } from "@/lib/live-status";
 import { PendingPackingView, type PendingPackingOrder } from "@/features/packing-scan/pending-packing-view";
 import { ScanFeedbackCard, type ScanSuccessData } from "@/features/packing-scan/scan-feedback-card";
-import { playScanErrorSound, playScanSuccessSound } from "@/features/packing-scan/scan-sound";
+import { ScanSoundBanner } from "@/features/packing-scan/scan-sound-banner";
+import { playScanErrorSound, playScanSuccessSound, unlockScanAudio } from "@/features/packing-scan/scan-sound";
+import { useScanSound } from "@/features/packing-scan/use-scan-sound";
 import { SyncMengantarButton } from "@/features/packing-scan/sync-mengantar-button";
 import { useMengantarPickupJob } from "@/features/packing-scan/use-mengantar-pickup-job";
 import { SyncJobProgressSlot } from "@/features/packing-scan/sync-job-progress";
@@ -52,7 +54,7 @@ export default function PackingScanPage() {
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [manualResi, setManualResi] = useState("");
   const [resiHint, setResiHint] = useState<string | null>(null);
-  const [soundOn, setSoundOn] = useState(true);
+  const { soundOn, showAudioBanner, toggleSound, activateAudio } = useScanSound();
   const [scanning, setScanning] = useState(false);
   const scanningRef = useRef(false);
   const deletingRef = useRef(false);
@@ -256,6 +258,7 @@ export default function PackingScanPage() {
       return;
     }
     setResiHint(null);
+    if (soundOn) void unlockScanAudio();
     void processScan(cleaned);
     setManualResi("");
   };
@@ -316,9 +319,10 @@ export default function PackingScanPage() {
             variant="outline"
             size="sm"
             className="h-8 w-8 p-0"
+            aria-pressed={soundOn}
             aria-label={soundOn ? "Matikan suara scan" : "Nyalakan suara scan"}
             title={soundOn ? "Suara aktif" : "Suara mati"}
-            onClick={() => setSoundOn((prev) => !prev)}
+            onClick={toggleSound}
           >
             {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
           </Button>
@@ -326,6 +330,7 @@ export default function PackingScanPage() {
         </div>
       </div>
       <SyncJobProgressSlot starting={pickup.starting} jobId={pickup.jobId} profile={pickup.profile} onDone={pickup.finish} />
+      {showAudioBanner && <ScanSoundBanner onActivate={activateAudio} />}
 
       {/* Ringkasan antrian & progres hari ini */}
       <div className="grid grid-cols-2 gap-2">

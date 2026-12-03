@@ -282,10 +282,18 @@ export async function pullInputMengantar(ports: PullPorts = {}): Promise<PullRes
 
     // Simpan snapshot SKU+qty pemenang stok. Ini alokasi lunak: Inventory tidak berubah.
     // Snapshot akan beralih menjadi AWAITING_PACKING setelah Mengantar mengembalikan resi.
-    for (const o of toProcess) {
+    const allocatable = toProcess.flatMap((o) => {
       const allocation = stockResult.allocations.get(o.id);
-      if (!allocation) continue;
-      await saveRunAllocation(prisma, run.id, { scalevOrderId: o.id, orderId: o.order_id }, allocation);
+      return allocation ? [{ order: o, allocation }] : [];
+    });
+    const ALLOC_CHUNK = 10;
+    for (let i = 0; i < allocatable.length; i += ALLOC_CHUNK) {
+      const slice = allocatable.slice(i, i + ALLOC_CHUNK);
+      await Promise.all(
+        slice.map(({ order, allocation }) =>
+          saveRunAllocation(prisma, run.id, { scalevOrderId: order.id, orderId: order.order_id }, allocation),
+        ),
+      );
     }
 
     if (unmappedEntries.length > 0) await recordUnmappedItems(prisma, unmappedEntries);

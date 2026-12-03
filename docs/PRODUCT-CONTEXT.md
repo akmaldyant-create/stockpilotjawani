@@ -42,7 +42,7 @@ Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan
 ## 3. Input Mengantar, Scalev & Shopee Sync
 
 - **Mapping Bundle:** `ScalevMapping` dan `ShopeeMapping` mendukung 1 item/varian jualan dipetakan ke banyak `Product` fisik (`qtyPerOrder`).
-- **Input Mengantar:** Menarik order `in_process` Scalev (`pull`), mengecek alokasi stok, validasi kode pos (`KodeposRef`), catatan & CS handler (`InputMengantarHandlerMapping`), lalu mengirim order ke Mengantar (`send/route.ts` hanya aktif bila `INPUT_MENGANTAR_SEND_ENABLED === "1"`, selain itu dry-run).
+- **Input Mengantar:** Menarik order `in_process` Scalev (`pull`), mengecek alokasi stok, validasi kode pos (`KodeposRef`), catatan & CS handler (`InputMengantarHandlerMapping`), lalu mengirim order ke Mengantar (`send/route.ts` hanya aktif bila `INPUT_MENGANTAR_SEND_ENABLED === "1"`, selain itu dry-run). Seluruh mutasi siklus (`reprioritize`, `fix-gudang`, `restore`, `exclude`, `handler-mappings`, dan klaim kirim atomik `ready` → `sending`) diserialisasi lewat advisory lock `input_mengantar_cycle` untuk mencegah alokasi atau pengiriman ganda, dan order berstatus `send_uncertain` / `sending` ditampilkan di banner peringatan Antrian Order serta tab `Perlu Cek Mengantar` pada Riwayat.
 - **Upload CSV/Excel (`upload-helpers.ts`):** Pembalikan outflow (`reverseOutflowsInRange`) berjalan per chunk 50 baris. Unggah Scalev hanya mengizinkan mode `sales` (outflow ditolak).
 
 ---

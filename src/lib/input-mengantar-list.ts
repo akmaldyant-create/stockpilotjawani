@@ -2,9 +2,18 @@ import type { PrismaClient } from "@prisma/client";
 import { suggestKodeposCandidates, type KodeposCandidate } from "@/lib/kodepos";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 
-export const ALL_BUCKETS = ["ready", "needs_review", "bad_kodepos", "stok_kurang", "sent", "failed", "excluded"] as const;
+export const ALL_BUCKETS = [
+  "ready",
+  "needs_review",
+  "bad_kodepos",
+  "stok_kurang",
+  "sent",
+  "send_uncertain",
+  "failed",
+  "excluded",
+] as const;
 export const ACTIVE_BUCKETS = ["ready", "needs_review", "bad_kodepos", "stok_kurang"] as const;
-export const HISTORY_BUCKETS = ["sent", "failed", "excluded"] as const;
+export const HISTORY_BUCKETS = ["sent", "send_uncertain", "failed", "excluded"] as const;
 
 export type BucketName = (typeof ALL_BUCKETS)[number];
 export type ActiveBucketName = (typeof ACTIVE_BUCKETS)[number];
@@ -66,6 +75,7 @@ function emptyBuckets(): Record<BucketName, unknown[]> {
     bad_kodepos: [],
     stok_kurang: [],
     sent: [],
+    send_uncertain: [],
     failed: [],
     excluded: [],
   };
@@ -78,6 +88,7 @@ function emptyCounts(): Record<BucketName, number> {
     bad_kodepos: 0,
     stok_kurang: 0,
     sent: 0,
+    send_uncertain: 0,
     failed: 0,
     excluded: 0,
   };
@@ -103,9 +114,11 @@ function isHistoryBucket(bucket: string): bucket is HistoryBucketName {
 }
 
 function buildHistorySearchWhere(bucket: HistoryBucketName, search: string) {
-  if (!search) return { bucket };
+  const bucketFilter =
+    bucket === "send_uncertain" ? { bucket: { in: ["send_uncertain", "sending"] } } : { bucket };
+  if (!search) return bucketFilter;
   return {
-    bucket,
+    ...bucketFilter,
     OR: [
       { orderId: { contains: search, mode: "insensitive" } },
       { receiverName: { contains: search, mode: "insensitive" } },
@@ -116,6 +129,7 @@ function buildHistorySearchWhere(bucket: HistoryBucketName, search: string) {
       { resi: { contains: search, mode: "insensitive" } },
       { validationNote: { contains: search, mode: "insensitive" } },
       { notes: { contains: search, mode: "insensitive" } },
+      { sendError: { contains: search, mode: "insensitive" } },
       { scalevHandlerName: { contains: search, mode: "insensitive" } },
       { scalevHandlerEmail: { contains: search, mode: "insensitive" } },
     ],
@@ -135,12 +149,18 @@ async function attachBadKodeposCandidates(
 }
 
 async function loadActiveScope(db: InputMengantarListDb) {
-  const activeRun = await db.inputMengantarRun.findFirst({
-    where: { status: "ACTIVE" },
-    orderBy: { startedAt: "desc" },
-  });
+  const [activeRun, uncertainCount] = await Promise.all([
+    db.inputMengantarRun.findFirst({
+      where: { status: "ACTIVE" },
+      orderBy: { startedAt: "desc" },
+    }),
+    db.inputMengantarOrder.count({
+      where: { bucket: { in: ["send_uncertain", "sending"] } },
+    }),
+  ]);
   const buckets = emptyBuckets();
   const counts = emptyCounts();
+  counts.send_uncertain = uncertainCount;
   if (!activeRun) {
     return { buckets, counts, lastPulledAt: null, activeRunId: null };
   }
@@ -191,7 +211,7 @@ async function loadHistoryScope(db: InputMengantarListDb, params: InputMengantar
   const [groupedCounts, totalFiltered, rows] = await Promise.all([
     db.inputMengantarOrder.groupBy({
       by: ["bucket"],
-      where: { bucket: { in: [...HISTORY_BUCKETS] } },
+      where: { bucket: { in: [...HISTORY_BUCKETS, "sending"] } },
       _count: { _all: true },
     }),
     db.inputMengantarOrder.count({ where }),
@@ -206,8 +226,10 @@ async function loadHistoryScope(db: InputMengantarListDb, params: InputMengantar
   const buckets = emptyBuckets();
   const counts = emptyCounts();
   for (const entry of groupedCounts) {
-    if (isHistoryBucket(entry.bucket)) {
-      counts[entry.bucket] = entry._count._all;
+    if (entry.bucket === "sending") {
+      counts.send_uncertain += entry._count._all;
+    } else if (isHistoryBucket(entry.bucket)) {
+      counts[entry.bucket] += entry._count._all;
     }
   }
   buckets[targetBucket] = rows.map((row) => toOrderDto(row));
@@ -232,24 +254,28 @@ async function loadBoundedCombined(db: InputMengantarListDb) {
   const [activeResult, historyRows, historyCounts] = await Promise.all([
     loadActiveScope(db),
     db.inputMengantarOrder.findMany({
-      where: { bucket: { in: [...HISTORY_BUCKETS] } },
+      where: { bucket: { in: [...HISTORY_BUCKETS, "sending"] } },
       orderBy: { pulledAt: "desc" },
       take: MAX_HISTORY_LIMIT,
     }),
     db.inputMengantarOrder.groupBy({
       by: ["bucket"],
-      where: { bucket: { in: [...HISTORY_BUCKETS] } },
+      where: { bucket: { in: [...HISTORY_BUCKETS, "sending"] } },
       _count: { _all: true },
     }),
   ]);
 
+  activeResult.counts.send_uncertain = 0;
   for (const entry of historyCounts) {
-    if (isHistoryBucket(entry.bucket)) {
-      activeResult.counts[entry.bucket] = entry._count._all;
+    if (entry.bucket === "sending") {
+      activeResult.counts.send_uncertain += entry._count._all;
+    } else if (isHistoryBucket(entry.bucket)) {
+      activeResult.counts[entry.bucket] += entry._count._all;
     }
   }
   for (const row of historyRows) {
-    const b: HistoryBucketName = isHistoryBucket(row.bucket) ? row.bucket : "failed";
+    const b: HistoryBucketName =
+      row.bucket === "sending" ? "send_uncertain" : isHistoryBucket(row.bucket) ? row.bucket : "failed";
     activeResult.buckets[b].push(toOrderDto(row));
   }
   return activeResult;

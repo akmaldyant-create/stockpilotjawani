@@ -1,25 +1,16 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, PackageX, X } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { ChevronsDownUp, ChevronsUpDown, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { FilterEmptyState } from "@/components/list-empty-state";
 import { runBulkKodepos, runBulkNotes, runExcludeOrder, runFixGudangOrder, runRestoreOrder } from "./bucket-actions";
+import { BucketConfirmDialog } from "./bucket-confirm-dialog";
 import { BucketOrderRow, BucketTableHeaderRow, type ConfirmDialogState } from "./bucket-table-row";
+import { StockGroupRow } from "./stock-group-row";
 import {
   STOCK_ISSUE_META,
   TAB_META,
@@ -174,12 +165,19 @@ export function BucketTable({
   const showPaymentFilter = bucket === "ready";
   const showWarehouseFilter = (bucket === "ready" || bucket === "stok_kurang") && warehouseOptions.length > 1;
   const showIssueFilter = bucket === "stok_kurang";
+  const hasGroupToggle = bucket === "stok_kurang" && groupedStokKurang.length > 0;
+  const allGroupsExpanded = hasGroupToggle && groupedStokKurang.every((g) => expandedGroups.has(g.key));
+  const toggleAllGroups = () => {
+    setExpandedGroups(
+      allGroupsExpanded ? new Set() : new Set(groupedStokKurang.map((g) => g.key)),
+    );
+  };
   const hasActiveFilters = Boolean(search) || paymentFilter !== "all" || warehouseFilter !== "all" || issueFilter !== "all";
-  const showToolbar = !hideSearch || showIssueFilter || showWarehouseFilter || showPaymentFilter || selectable || Boolean(toolbarAction);
+  const showToolbar = !hideSearch || showIssueFilter || showWarehouseFilter || showPaymentFilter || selectable || hasGroupToggle || Boolean(toolbarAction);
 
   return (
     <div className="min-w-0">
-      {showToolbar && <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/30 px-3.5 py-2.5">
+      {showToolbar && <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/25 px-4 py-2.5">
         {!hideSearch && <SearchInput
           size="sm"
           containerClassName="min-w-[220px] max-w-xs flex-1"
@@ -261,7 +259,27 @@ export function BucketTable({
           </>
         )}
 
-        <div className="ml-auto flex items-center gap-2.5">
+        <div className="ml-auto flex items-center gap-2">
+          {hasGroupToggle && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5 text-[12px]"
+              onClick={toggleAllGroups}
+            >
+              {allGroupsExpanded ? (
+                <>
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                  Tutup semua
+                </>
+              ) : (
+                <>
+                  <ChevronsUpDown className="h-3.5 w-3.5" />
+                  Buka semua
+                </>
+              )}
+            </Button>
+          )}
           <span className="font-mono text-[11.5px] whitespace-nowrap text-muted-foreground tabular-nums">
             {hasActiveFilters ? `${filteredRows.length} / ${rows.length} order` : `${rows.length} order`}
           </span>
@@ -275,7 +293,7 @@ export function BucketTable({
         </div>
       ) : (
         <div className="max-h-[68vh] overflow-auto [&>[data-slot=table-container]]:overflow-visible">
-          <Table className="[&_th]:h-9 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5 [&_th:first-child]:pl-3.5 [&_td:first-child]:pl-3.5 [&_th:last-child]:pr-3.5 [&_td:last-child]:pr-3.5 [&_th]:text-xs [&_th]:font-medium">
+          <Table className="[&_th]:h-9 [&_th]:px-2.5 [&_td]:px-2.5 [&_td]:py-2.5 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4 [&_th]:text-xs [&_th]:font-medium">
             <TableHeader className="sticky top-0 z-10 bg-muted [&_th]:border-b [&_th]:border-border [&_th]:bg-muted">
               <BucketTableHeaderRow
                 bucket={bucket}
@@ -289,27 +307,13 @@ export function BucketTable({
                 ? groupedStokKurang.map((group) => {
                     const isExpanded = expandedGroups.has(group.key);
                     const groupSku = group.key.startsWith("sku:") ? group.key.slice(4) : undefined;
-                    const detail = group.shortages.length > 0
-                      ? group.shortages.map((s) => `Gudang ${s.warehouse}: butuh ${s.needed} (${s.ordersCount} order), stok ${s.available}`).join(" · ")
-                      : STOCK_ISSUE_META[group.issueReason].description;
                     return (
                       <Fragment key={group.key}>
-                        <TableRow className="bg-secondary/45 select-none hover:bg-secondary/70">
-                          <TableCell colSpan={5} className="p-0">
-                            <button
-                              type="button"
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                              onClick={() => toggleStockGroup(group.key)}
-                              aria-expanded={isExpanded}
-                            >
-                              {isExpanded ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
-                              <PackageX className="h-3.5 w-3.5 shrink-0 text-danger" />
-                              <span className={groupSku ? "font-mono font-semibold" : "font-semibold"}>{group.label}</span>
-                              <Badge variant="neutral" className="font-mono tabular-nums">{group.rows.length} order</Badge>
-                              <span className="truncate font-normal text-muted-foreground">{detail}</span>
-                            </button>
-                          </TableCell>
-                        </TableRow>
+                        <StockGroupRow
+                          group={group}
+                          isExpanded={isExpanded}
+                          onToggle={toggleStockGroup}
+                        />
                         {isExpanded && group.rows.map((row) => (
                           <BucketOrderRow
                             key={row.id}
@@ -349,37 +353,12 @@ export function BucketTable({
         </div>
       )}
 
-      <AlertDialog open={confirmState !== null} onOpenChange={(open) => { if (!open) setConfirmState(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirmState?.kind === "exclude"
-                ? `Keluarkan order ${confirmState.orderId}?`
-                : `Pindah order ${confirmState?.orderId ?? ""} ke ${confirmState?.kind === "fix_gudang" ? confirmState.warehouseName : ""}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmState?.kind === "exclude"
-                ? "Slot stoknya langsung diberikan ke prioritas berikutnya. Order masih dapat dinilai ulang pada tarikan berikutnya."
-                : "Setelah gudang dipindahkan, seluruh gerbang pemeriksaan akan dijalankan ulang secara otomatis."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
-            <AlertDialogAction
-              className={confirmState?.kind === "exclude" ? buttonVariants({ variant: "destructive" }) : undefined}
-              onClick={() => {
-                const current = confirmState;
-                setConfirmState(null);
-                if (!current) return;
-                if (current.kind === "exclude") void handleExclude(current.scalevOrderId, current.orderId);
-                else void handleFixGudang(current.scalevOrderId, current.warehouseName);
-              }}
-            >
-              {confirmState?.kind === "exclude" ? "Ya, Keluarkan" : "Ya, Pindahkan"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <BucketConfirmDialog
+        confirmState={confirmState}
+        onClose={() => setConfirmState(null)}
+        onConfirmExclude={(scalevOrderId, orderId) => { void handleExclude(scalevOrderId, orderId); }}
+        onConfirmFixGudang={(scalevOrderId, warehouseName) => { void handleFixGudang(scalevOrderId, warehouseName); }}
+      />
     </div>
   );
 }

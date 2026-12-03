@@ -26,6 +26,7 @@ export function BucketTableHeaderRow({
   onToggleAll: () => void;
 }) {
   const showExclude = bucket === "ready" || bucket === "needs_review" || bucket === "stok_kurang";
+  const isUncertain = bucket === "send_uncertain";
   return (
     <TableRow className="bg-muted hover:bg-muted">
       {selectable && (
@@ -42,7 +43,7 @@ export function BucketTableHeaderRow({
       <TableHead>{bucket === "ready" ? "Order" : "Order ID"}</TableHead>
       <TableHead>Penerima</TableHead>
       <TableHead>Tujuan</TableHead>
-      {bucket !== "stok_kurang" && bucket !== "ready" && bucket !== "sent" && <TableHead>Kodepos</TableHead>}
+      {bucket !== "stok_kurang" && bucket !== "ready" && bucket !== "sent" && !isUncertain && <TableHead>Kodepos</TableHead>}
       {bucket === "bad_kodepos" && <TableHead>Perbaiki Kodepos</TableHead>}
       {bucket === "stok_kurang" && <TableHead>Masalah / Tindakan</TableHead>}
       {bucket === "needs_review" && <TableHead>Notes / Masalah CS</TableHead>}
@@ -50,7 +51,8 @@ export function BucketTableHeaderRow({
       {(bucket === "ready" || bucket === "sent") && <TableHead>Kurir</TableHead>}
       {(bucket === "ready" || bucket === "sent") && <TableHead>CS</TableHead>}
       {bucket === "ready" && <TableHead>Skor</TableHead>}
-      {bucket === "sent" && <TableHead>Resi</TableHead>}
+      {(bucket === "sent" || isUncertain) && <TableHead>Resi</TableHead>}
+      {isUncertain && <TableHead>Status / Catatan</TableHead>}
       {bucket === "failed" && <TableHead>Error</TableHead>}
       {bucket !== "stok_kurang" && <TableHead className="text-right">Qty</TableHead>}
       {(showExclude || bucket === "excluded") && <TableHead className="w-[46px] text-right">Aksi</TableHead>}
@@ -88,6 +90,8 @@ export function BucketOrderRow({
     bucket === "bad_kodepos" ||
     (bucket === "needs_review" && r.needsReviewReason !== "assignee_unmapped" && Boolean(r.notes?.trim()));
   const showExclude = bucket === "ready" || bucket === "needs_review" || bucket === "stok_kurang";
+  const isChildStockRow = bucket === "stok_kurang";
+  const isUncertain = bucket === "send_uncertain";
 
   return (
     <TableRow className={risky ? "bg-danger-muted/50 hover:bg-danger-muted/80" : undefined}>
@@ -103,7 +107,13 @@ export function BucketOrderRow({
           />
         </TableCell>
       )}
-      <TableCell>
+      <TableCell
+        className={
+          isChildStockRow
+            ? "border-l-2 border-l-[var(--bos-accent)]/25 !pl-8"
+            : undefined
+        }
+      >
         <div className="flex flex-col gap-0.5">
           <span className="font-mono text-[12px] font-medium text-foreground">{r.orderId}</span>
           {bucket === "ready" && (
@@ -113,7 +123,7 @@ export function BucketOrderRow({
           )}
         </div>
       </TableCell>
-      <TableCell className="max-w-[145px]">
+      <TableCell className="max-w-[165px]">
         <div className="flex flex-col gap-0.5">
           <span className="inline-flex items-center gap-1 truncate text-[12.5px] font-medium text-foreground">
             {risky && (
@@ -131,17 +141,17 @@ export function BucketOrderRow({
             <span className="truncate">{r.receiverName ?? "-"}</span>
           </span>
           {r.receiverPhone ? (
-            <span className="truncate font-mono text-[10.5px] text-muted-foreground tabular-nums">{r.receiverPhone}</span>
+            <span className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">{r.receiverPhone}</span>
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="max-w-[145px] text-[12px]">
+      <TableCell className="max-w-[160px] text-[12px]">
         <div className="flex flex-col">
           <span className="truncate text-foreground">{r.kecamatan ?? "-"}</span>
           <span className="truncate text-[11px] text-muted-foreground">{r.city ?? "-"}</span>
         </div>
       </TableCell>
-      {bucket !== "stok_kurang" && bucket !== "ready" && bucket !== "sent" && (
+      {bucket !== "stok_kurang" && bucket !== "ready" && bucket !== "sent" && !isUncertain && (
         <TableCell className="font-mono text-[12px]">
           {bucket === "bad_kodepos" ? (
             r.postalCode ? <span className="text-danger">{r.postalCode}</span> : <Badge variant="danger">Kosong</Badge>
@@ -166,7 +176,7 @@ export function BucketOrderRow({
         </TableCell>
       )}
       {bucket === "stok_kurang" && (
-        <TableCell className="min-w-[260px] max-w-[380px] whitespace-normal">
+        <TableCell className="min-w-[260px] max-w-[400px] whitespace-normal">
           <StockIssueCell
             row={r}
             groupSku={groupSku}
@@ -181,9 +191,9 @@ export function BucketOrderRow({
         <TableCell className="min-w-[240px] max-w-[360px] whitespace-normal">
           {r.needsReviewReason === "assignee_unmapped" ? (
             <div className="flex items-start justify-between gap-2">
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[12px] leading-snug text-danger">{r.validationNote ?? "CS belum dipetakan ke Mengantar"}</span>
-                <span className="text-[11px] text-muted-foreground">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <Badge variant="danger" className="w-fit text-[11px]">CS belum dipetakan</Badge>
+                <span className="text-[11.5px] leading-snug text-muted-foreground">
                   Handler: {r.scalevHandlerName ?? "-"}{r.scalevHandlerEmail ? ` · ${r.scalevHandlerEmail}` : ""}
                 </span>
               </div>
@@ -206,7 +216,7 @@ export function BucketOrderRow({
               <span className="font-medium text-foreground">{r.courier ?? "-"}</span>
               {r.courierService ? <span className="text-muted-foreground"> {r.courierService}</span> : null}
             </span>
-            <span className="text-[10.5px] text-muted-foreground">Gudang {shortWarehouseName(r.origin)}</span>
+            <span className="text-[11px] text-muted-foreground">Gudang {shortWarehouseName(r.origin)}</span>
           </div>
         </TableCell>
       )}
@@ -218,7 +228,23 @@ export function BucketOrderRow({
         </TableCell>
       )}
       {bucket === "ready" && <TableCell><ReceiverScoreCell r={r} /></TableCell>}
-      {bucket === "sent" && <TableCell className="font-mono text-[12px] text-foreground">{r.resi ?? "-"}</TableCell>}
+      {(bucket === "sent" || isUncertain) && (
+        <TableCell className="font-mono text-[12px] text-foreground">
+          {r.resi ? r.resi : isUncertain ? <Badge variant="warning">Belum ada resi</Badge> : "-"}
+        </TableCell>
+      )}
+      {isUncertain && (
+        <TableCell className="min-w-[260px] max-w-[400px] whitespace-normal">
+          <div className="flex flex-col items-start gap-1">
+            <Badge variant="danger" className="text-[11px]">
+              {r.bucket === "sending" ? "Sedang dikirim" : "Perlu rekonsiliasi"}
+            </Badge>
+            <span className="text-[11.5px] leading-snug text-muted-foreground">
+              {r.sendError ?? "Status pengiriman perlu dicek di dashboard Mengantar dan Scalev."}
+            </span>
+          </div>
+        </TableCell>
+      )}
       {bucket === "failed" && (
         <TableCell className="min-w-[240px] max-w-[360px] whitespace-normal">
           <span className="block text-[12px] leading-snug text-danger">{r.sendError ?? "-"}</span>

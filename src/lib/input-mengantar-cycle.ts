@@ -6,14 +6,28 @@ import {
   type StockAllocation,
 } from "@/lib/mengantar-stock-check";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
+import { resolvePostStockGate } from "@/lib/input-mengantar-gates";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
-async function lockInputMengantarCycle(tx: Prisma.TransactionClient): Promise<void> {
+export async function lockInputMengantarCycle(tx: Prisma.TransactionClient): Promise<void> {
   // pg_advisory_xact_lock returns PostgreSQL `void`. Prisma cannot deserialize
   // `void` through $queryRaw, so cast the ignored result to a supported type.
   await tx.$queryRawUnsafe<Array<{ locked: string }>>(
     "SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))::text AS locked",
+  );
+}
+
+export async function withInputMengantarCycleLock<T>(
+  prisma: PrismaClient,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      await lockInputMengantarCycle(tx);
+      return fn(tx);
+    },
+    { timeout: 30_000, maxWait: 5_000 },
   );
 }
 
@@ -177,14 +191,21 @@ export async function refillInputMengantarRun(db: DbClient, requestedRunId?: str
     const stock = detailed.classification.get(row.scalevOrderId);
     if (stock?.status !== "proceed") {
       if (stock?.status === "stok_kurang") {
-        await db.inputMengantarOrder.update({
-          where: { scalevOrderId: row.scalevOrderId },
-          data: {
-            validationNote: stock.note,
-            needsReviewReason: stock.reason,
-            suggestedWarehouse: stock.reason === "gudang_mismatch" ? stock.suggestedWarehouse : null,
-          },
-        });
+        const nextSuggestedWarehouse = stock.reason === "gudang_mismatch" ? stock.suggestedWarehouse : null;
+        const dirty =
+          row.validationNote !== stock.note ||
+          row.needsReviewReason !== stock.reason ||
+          row.suggestedWarehouse !== nextSuggestedWarehouse;
+        if (dirty) {
+          await db.inputMengantarOrder.update({
+            where: { scalevOrderId: row.scalevOrderId },
+            data: {
+              validationNote: stock.note,
+              needsReviewReason: stock.reason,
+              suggestedWarehouse: nextSuggestedWarehouse,
+            },
+          });
+        }
       }
       continue;
     }
@@ -195,18 +216,18 @@ export async function refillInputMengantarRun(db: DbClient, requestedRunId?: str
 
     const code = kodeposById.get(row.scalevOrderId);
     const assigneeIssue = getStoredAssigneeIssue(row);
-    const bucket = !code?.valid ? "bad_kodepos" : pendingNotes(row) || assigneeIssue ? "needs_review" : "ready";
+    const gate = resolvePostStockGate({
+      kodeposValid: Boolean(code?.valid),
+      kodeposSuggestion: code?.suggestion,
+      kodeposNote: code?.note,
+      pendingNotes: pendingNotes(row),
+      assigneeIssue,
+    });
     await db.inputMengantarOrder.update({
       where: { scalevOrderId: row.scalevOrderId },
-      data: {
-        bucket,
-        suggestedKodepos: !code?.valid ? code?.suggestion ?? null : null,
-        validationNote: !code?.valid ? code?.note ?? null : !pendingNotes(row) ? assigneeIssue : null,
-        needsReviewReason: !code?.valid || pendingNotes(row) ? null : assigneeIssue ? "assignee_unmapped" : null,
-        suggestedWarehouse: null,
-      },
+      data: gate,
     });
-    promoted.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, bucket });
+    promoted.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, bucket: gate.bucket });
   }
 
   return { runId: run.id, considered: rows.length, promoted };

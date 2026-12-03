@@ -163,6 +163,7 @@ export default function InputMengantarPage() {
   const rows = data?.buckets[tab] ?? [];
   const unmappedCount = (data?.buckets.stok_kurang ?? []).filter((r) => r.needsReviewReason === "unmapped_item").length;
   const unmappedAssigneeCount = (data?.buckets.needs_review ?? []).filter((r) => r.needsReviewReason === "assignee_unmapped").length;
+  const uncertainCount = counts?.send_uncertain ?? 0;
 
   const readySummary = useMemo(() => {
     const ready = data?.buckets.ready ?? [];
@@ -228,6 +229,21 @@ export default function InputMengantarPage() {
         profile={INPUT_MENGANTAR_PULL_PROFILE}
         onDone={finishPull}
       />
+
+      {uncertainCount > 0 && (
+        <div className="flex items-center gap-3 rounded-2xl border border-danger-border bg-danger-muted px-4 py-2.5">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
+          <p className="flex-1 text-[12.5px] text-danger">
+            <span className="font-mono font-semibold tabular-nums">{uncertainCount} order</span> berstatus hasil kirim belum pasti (timeout/gagal sync) dan masih menahan alokasi stok. Periksa di Mengantar sebelum tarik ulang.
+          </p>
+          <Link
+            href="/input-mengantar/riwayat?bucket=send_uncertain"
+            className={buttonVariants({ size: "sm", variant: "outline", className: "h-8 shrink-0 bg-card" })}
+          >
+            Cek di Riwayat
+          </Link>
+        </div>
+      )}
 
       {unmappedCount > 0 && (
         <div className="flex items-center gap-3 rounded-2xl border border-warning-border bg-warning-muted px-4 py-2.5">

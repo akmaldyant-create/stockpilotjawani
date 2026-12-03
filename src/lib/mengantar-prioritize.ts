@@ -17,7 +17,8 @@ import {
 } from "@/lib/mengantar-stock-check";
 import { getReceiverScore } from "@/lib/mengantar-create";
 import { validateKodeposBatch, type KodeposResult } from "@/lib/kodepos";
-import { refillInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { refillInputMengantarRun, withInputMengantarCycleLock } from "@/lib/input-mengantar-cycle";
+import { resolvePostStockGate } from "@/lib/input-mengantar-gates";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 
 export type ActiveBucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang";
@@ -191,25 +192,13 @@ export function finalizeBucket(
       suggestedWarehouse: stockC.reason === "gudang_mismatch" ? stockC.suggestedWarehouse : null,
     };
   }
-  // Lolos stok → cek kodepos.
-  if (!kodepos?.valid) {
-    return { bucket: "bad_kodepos", suggestedKodepos: kodepos?.suggestion ?? null, validationNote: kodepos?.note ?? null, needsReviewReason: null, suggestedWarehouse: null };
-  }
-  // Lolos kodepos → cek notes.
-  if (pendingNotes) {
-    return { bucket: "needs_review", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
-  }
-  // Lolos notes → handler Scalev wajib sudah terpetakan ke `_id` user Mengantar.
-  if (assigneeIssue) {
-    return {
-      bucket: "needs_review",
-      suggestedKodepos: null,
-      validationNote: assigneeIssue,
-      needsReviewReason: "assignee_unmapped",
-      suggestedWarehouse: null,
-    };
-  }
-  return { bucket: "ready", suggestedKodepos: null, validationNote: null, needsReviewReason: null, suggestedWarehouse: null };
+  return resolvePostStockGate({
+    kodeposValid: Boolean(kodepos?.valid),
+    kodeposSuggestion: kodepos?.suggestion,
+    kodeposNote: kodepos?.note,
+    pendingNotes,
+    assigneeIssue,
+  });
 }
 
 export type ReprioritizeResult = {
@@ -313,17 +302,19 @@ export async function reprioritizeInputMengantar(
   _opts: { additionalOrderIds?: string[] } = {},
 ): Promise<ReprioritizeResult> {
   void _opts;
-  const refill = await refillInputMengantarRun(prisma);
-  const counts: Record<ActiveBucket, number> = { ready: 0, needs_review: 0, bad_kodepos: 0, stok_kurang: 0 };
-  if (refill.runId) {
-    const grouped = await prisma.inputMengantarOrder.groupBy({
-      by: ["bucket"],
-      where: { runId: refill.runId, bucket: { in: ACTIVE_INPUT_BUCKETS } },
-      _count: { _all: true },
-    });
-    for (const row of grouped) {
-      if ((ACTIVE_INPUT_BUCKETS as string[]).includes(row.bucket)) counts[row.bucket as ActiveBucket] = row._count._all;
+  return withInputMengantarCycleLock(prisma, async (tx) => {
+    const refill = await refillInputMengantarRun(tx);
+    const counts: Record<ActiveBucket, number> = { ready: 0, needs_review: 0, bad_kodepos: 0, stok_kurang: 0 };
+    if (refill.runId) {
+      const grouped = await tx.inputMengantarOrder.groupBy({
+        by: ["bucket"],
+        where: { runId: refill.runId, bucket: { in: ACTIVE_INPUT_BUCKETS } },
+        _count: { _all: true },
+      });
+      for (const row of grouped) {
+        if ((ACTIVE_INPUT_BUCKETS as string[]).includes(row.bucket)) counts[row.bucket as ActiveBucket] = row._count._all;
+      }
     }
-  }
-  return { considered: refill.considered, changed: refill.promoted.length, counts };
+    return { considered: refill.considered, changed: refill.promoted.length, counts };
+  });
 }

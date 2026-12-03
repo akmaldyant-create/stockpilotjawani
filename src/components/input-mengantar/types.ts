@@ -8,7 +8,10 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
+import { parseShortages, type SkuShortage } from "@/lib/input-mengantar-gates";
 import { isJavaBaliProvince } from "@/lib/region";
+
+export { parseShortages, type SkuShortage };
 
 export type Row = {
   id: string;
@@ -51,21 +54,21 @@ export type Row = {
   kodeposCandidates: { kodepos: string; kelurahan: string; kecamatan: string; city: string }[];
 };
 
-export type Bucket = "ready" | "needs_review" | "bad_kodepos" | "stok_kurang" | "sent" | "failed" | "excluded";
+export type Bucket =
+  | "ready"
+  | "needs_review"
+  | "bad_kodepos"
+  | "stok_kurang"
+  | "sent"
+  | "send_uncertain"
+  | "failed"
+  | "excluded";
 
 export type ListResp = {
   buckets: Record<Bucket, Row[]>;
   counts: Record<Bucket, number>;
   lastPulledAt: string | null;
   activeRunId?: string | null;
-};
-
-export type SkuShortage = {
-  sku: string;
-  warehouse: string;
-  needed: number;
-  ordersCount: number;
-  available: number;
 };
 
 export type StokKurangGroup = {
@@ -77,14 +80,66 @@ export type StokKurangGroup = {
   oldestPulledAt: string;
 };
 
-export const TAB_META: Record<Bucket, { label: string; icon: LucideIcon; tone: string; dotTone: string }> = {
-  ready: { label: "Siap Input", icon: CheckCircle2, tone: "text-success", dotTone: "bg-success-solid" },
-  needs_review: { label: "Perlu Dicek", icon: AlertTriangle, tone: "text-warning", dotTone: "bg-warning-solid" },
-  bad_kodepos: { label: "Kodepos Bermasalah", icon: MapPinOff, tone: "text-danger", dotTone: "bg-danger-solid" },
-  stok_kurang: { label: "Masalah Stok", icon: PackageX, tone: "text-danger", dotTone: "bg-danger-solid" },
-  sent: { label: "Terkirim", icon: PackageCheck, tone: "text-info", dotTone: "bg-info-solid" },
-  failed: { label: "Gagal", icon: XCircle, tone: "text-danger", dotTone: "bg-danger-solid" },
-  excluded: { label: "Dihapus", icon: Trash2, tone: "text-neutral", dotTone: "bg-neutral-solid" },
+export const TAB_META: Record<
+  Bucket,
+  { label: string; hint: string; icon: LucideIcon; tone: string; dotTone: string }
+> = {
+  ready: {
+    label: "Siap Input",
+    hint: "Lolos semua cek",
+    icon: CheckCircle2,
+    tone: "text-success",
+    dotTone: "bg-success-solid",
+  },
+  needs_review: {
+    label: "Perlu Dicek",
+    hint: "Catatan / mapping CS",
+    icon: AlertTriangle,
+    tone: "text-warning",
+    dotTone: "bg-warning-solid",
+  },
+  bad_kodepos: {
+    label: "Kodepos Bermasalah",
+    hint: "Perlu koreksi kodepos",
+    icon: MapPinOff,
+    tone: "text-danger",
+    dotTone: "bg-danger-solid",
+  },
+  stok_kurang: {
+    label: "Masalah Stok",
+    hint: "Stok habis / salah gudang",
+    icon: PackageX,
+    tone: "text-danger",
+    dotTone: "bg-danger-solid",
+  },
+  sent: {
+    label: "Terkirim",
+    hint: "Resi sudah terbit",
+    icon: PackageCheck,
+    tone: "text-info",
+    dotTone: "bg-info-solid",
+  },
+  send_uncertain: {
+    label: "Perlu Cek Mengantar",
+    hint: "Timeout / gagal sync",
+    icon: AlertTriangle,
+    tone: "text-danger",
+    dotTone: "bg-danger-solid",
+  },
+  failed: {
+    label: "Gagal",
+    hint: "Gagal sebelum terbit",
+    icon: XCircle,
+    tone: "text-danger",
+    dotTone: "bg-danger-solid",
+  },
+  excluded: {
+    label: "Dihapus",
+    hint: "Dikeluarkan dari siklus",
+    icon: Trash2,
+    tone: "text-neutral",
+    dotTone: "bg-neutral-solid",
+  },
 };
 
 export const STOCK_ISSUE_META: Record<string, { label: string; description: string }> = {
@@ -115,8 +170,6 @@ export function fmtDateOnly(s: string | null): string {
   }
 }
 
-// Hari kalender WIB (UTC+7) dari timestamp konfirmasi — dipakai buat urutan prioritas
-// yang PERSIS sama dengan server (mengantar-stock-check.ts: comparePriority).
 function confirmedDayKey(s: string | null): number {
   if (!s) return Number.POSITIVE_INFINITY;
   const t = new Date(s).getTime();
@@ -159,18 +212,6 @@ export function scoreTier(rate: number | null): "success" | "warning" | "danger"
 export function isRiskyReceiver(r: Row): boolean {
   if (!r.receiverScoreCheckedAt || !r.receiverScoreTotal) return false;
   return scoreTier(r.receiverScoreRate) === "danger" && !isJavaBaliProvince(r.province);
-}
-
-/** Parse baris catatan stok dari classifyOrdersForSend() (mengantar-stock-check.ts). */
-export function parseShortages(note: string | null): SkuShortage[] {
-  if (!note) return [];
-  const re = /SKU\s+(\S+)\s+@\s+gudang\s+([^:]+):\s+butuh total\s+(\d+)\s+dari\s+(\d+)\s+order\s+\([^)]*\),\s+stok cuma\s+(\d+)\./g;
-  const out: SkuShortage[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(note))) {
-    out.push({ sku: m[1], warehouse: m[2].trim(), needed: Number(m[3]), ordersCount: Number(m[4]), available: Number(m[5]) });
-  }
-  return out;
 }
 
 export function stockIssueReason(r: Row, shortages = parseShortages(r.validationNote)): string {

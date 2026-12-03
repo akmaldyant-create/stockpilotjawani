@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
-import { reprioritizeInputMengantar } from "@/lib/mengantar-prioritize";
-import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { InputMengantarActionError, restoreAndRefill } from "@/lib/input-mengantar-mutations";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
 
@@ -18,19 +16,12 @@ export async function POST(request: NextRequest) {
     const scalevOrderId = String(body.scalevOrderId ?? "");
     if (!scalevOrderId) return NextResponse.json({ error: "scalevOrderId wajib" }, { status: 400 });
 
-    const order = await prisma.inputMengantarOrder.findUnique({ where: { scalevOrderId } });
-    if (!order) return NextResponse.json({ error: "Order tidak ditemukan" }, { status: 404 });
-    if (order.bucket !== "excluded") return NextResponse.json({ error: "Order bukan di keranjang Dihapus" }, { status: 400 });
-    const run = await getActiveInputMengantarRun(prisma);
-    if (!run || order.runId !== run.id) {
-      return NextResponse.json({ error: "Siklus order ini sudah ditutup. Order akan dinilai lagi pada tarikan berikutnya." }, { status: 409 });
-    }
-
-    await prisma.inputMengantarOrder.update({ where: { scalevOrderId }, data: { bucket: "stok_kurang" } });
-    await reprioritizeInputMengantar(prisma);
-    const updated = await prisma.inputMengantarOrder.findUniqueOrThrow({ where: { scalevOrderId } });
-    return NextResponse.json({ ok: true, bucket: updated.bucket });
+    const result = await restoreAndRefill(prisma, scalevOrderId);
+    return NextResponse.json({ ok: true, ...result });
   } catch (e) {
+    if (e instanceof InputMengantarActionError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     console.error("restore error:", e);
     return NextResponse.json({ error: "Gagal: " + (e instanceof Error ? e.message : "Unknown") }, { status: 500 });
   }

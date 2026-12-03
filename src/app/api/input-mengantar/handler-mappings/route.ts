@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { listMengantarAssignees } from "@/lib/mengantar-create";
+import { lockInputMengantarCycle } from "@/lib/input-mengantar-cycle";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { normalizeHandlerName, suggestMengantarAssigneeId } from "@/lib/mengantar-assignee";
 import { canManageInputMengantar } from "@/lib/roles";
@@ -194,9 +194,7 @@ export async function POST(request: NextRequest) {
     if (missingAssignee) return NextResponse.json({ error: "User Mengantar tujuan sudah tidak tersedia" }, { status: 409 });
 
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe<Array<{ locked: string }>>(
-        "SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))::text AS locked",
-      );
+      await lockInputMengantarCycle(tx);
       for (const entry of entries) {
         const source = sourceByHandlerId.get(entry.scalevHandlerId)!;
         const assignee = assigneeById.get(entry.mengantarAssigneeId)!;

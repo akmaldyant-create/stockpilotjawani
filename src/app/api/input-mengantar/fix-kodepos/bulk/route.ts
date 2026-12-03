@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { hasPendingNotes } from "@/lib/mengantar-prioritize";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { resolvePostStockGate } from "@/lib/input-mengantar-gates";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -48,18 +48,20 @@ export async function POST(request: NextRequest) {
             data: { suggestedKodepos: result.suggestion, validationNote: result.note },
           });
         }
-        const pendingNotes = hasPendingNotes(row.notes, row.reviewedNotes);
-        const assigneeIssue = getStoredAssigneeIssue(row);
-        const bucket = pendingNotes || assigneeIssue ? "needs_review" : "ready";
-        moved.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, bucket });
+        const gate = resolvePostStockGate({
+          kodeposValid: true,
+          pendingNotes: hasPendingNotes(row.notes, row.reviewedNotes),
+          assigneeIssue: getStoredAssigneeIssue(row),
+        });
+        moved.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId, bucket: gate.bucket });
         return prisma.inputMengantarOrder.update({
           where: { scalevOrderId: row.scalevOrderId },
           data: {
             postalCode: codeById.get(row.scalevOrderId),
-            bucket,
-            suggestedKodepos: null,
-            validationNote: !pendingNotes ? assigneeIssue : null,
-            needsReviewReason: !pendingNotes && assigneeIssue ? "assignee_unmapped" : null,
+            bucket: gate.bucket,
+            suggestedKodepos: gate.suggestedKodepos,
+            validationNote: gate.validationNote,
+            needsReviewReason: gate.needsReviewReason,
           },
         });
       }),

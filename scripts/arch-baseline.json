@@ -8,7 +8,6 @@
     "src/app/(app)/inventory/page.tsx": 503,
     "src/app/(app)/mutasi/page.tsx": 503,
     "src/lib/scalev-client.ts": 495,
-    "src/lib/mengantar-create.ts": 462,
-    "src/app/api/input-mengantar/send/route.ts": 459
+    "src/lib/mengantar-create.ts": 462
   }
 }

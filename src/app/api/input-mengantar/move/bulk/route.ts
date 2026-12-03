@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { validateKodeposBatch } from "@/lib/kodepos";
 import { getActiveInputMengantarRun } from "@/lib/input-mengantar-cycle";
+import { resolvePostStockGate } from "@/lib/input-mengantar-gates";
 import { getStoredAssigneeIssue } from "@/lib/mengantar-assignee";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -36,23 +36,25 @@ export async function POST(request: NextRequest) {
     await prisma.$transaction(
       noteRows.map((row, index) => {
         const result = validation[index];
-        if (!result.valid) {
-          diverted.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
-          return prisma.inputMengantarOrder.update({
-            where: { scalevOrderId: row.scalevOrderId },
-            data: { bucket: "bad_kodepos", suggestedKodepos: result.suggestion, validationNote: result.note },
-          });
-        }
         const assigneeIssue = getStoredAssigneeIssue(row);
-        if (assigneeIssue) blockedAssignee.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
+        const gate = resolvePostStockGate({
+          kodeposValid: result.valid,
+          kodeposSuggestion: result.suggestion,
+          kodeposNote: result.note,
+          pendingNotes: false,
+          assigneeIssue,
+        });
+        if (!result.valid) diverted.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
+        else if (assigneeIssue) blockedAssignee.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
         else moved.push({ scalevOrderId: row.scalevOrderId, orderId: row.orderId });
         return prisma.inputMengantarOrder.update({
           where: { scalevOrderId: row.scalevOrderId },
           data: {
-            reviewedNotes: row.notes,
-            bucket: assigneeIssue ? "needs_review" : "ready",
-            validationNote: assigneeIssue,
-            needsReviewReason: assigneeIssue ? "assignee_unmapped" : null,
+            ...(result.valid ? { reviewedNotes: row.notes } : {}),
+            bucket: gate.bucket,
+            suggestedKodepos: gate.suggestedKodepos,
+            validationNote: gate.validationNote,
+            needsReviewReason: gate.needsReviewReason,
           },
         });
       }),

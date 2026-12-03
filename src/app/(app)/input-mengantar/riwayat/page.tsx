@@ -1,16 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, History } from "lucide-react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { History } from "lucide-react";
 import { toast } from "sonner";
 import { TableSkeleton } from "@/components/input-mengantar/bucket-cells";
 import { BucketTable, type Bucket, type ListResp } from "@/components/input-mengantar/bucket-table";
 import { StageFunnelStrip } from "@/components/input-mengantar/stage-funnel-strip";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { SearchInput } from "@/components/ui/search-input";
 
-const HISTORY_TABS: Bucket[] = ["sent", "failed", "excluded"];
+const BASE_HISTORY_TABS: Bucket[] = ["sent", "failed", "excluded"];
+const ALL_HISTORY_TABS: Bucket[] = ["sent", "send_uncertain", "failed", "excluded"];
 const HISTORY_LIMIT = 100;
 
 interface HistoryListResp extends ListResp {
@@ -22,10 +24,17 @@ interface HistoryListResp extends ListResp {
   };
 }
 
-export default function InputMengantarRiwayatPage() {
+function RiwayatContent() {
+  const searchParams = useSearchParams();
+  const requestedBucket = searchParams.get("bucket");
+  const initialTab: Bucket =
+    requestedBucket && ALL_HISTORY_TABS.includes(requestedBucket as Bucket)
+      ? (requestedBucket as Bucket)
+      : "sent";
+
   const [data, setData] = useState<HistoryListResp | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Bucket>("sent");
+  const [tab, setTab] = useState<Bucket>(initialTab);
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -95,6 +104,11 @@ export default function InputMengantarRiwayatPage() {
   const startIdx = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
   const endIdx = Math.min(pagination.total, pagination.page * pagination.limit);
 
+  const visibleTabs = useMemo(
+    () => ((counts?.send_uncertain ?? 0) > 0 || tab === "send_uncertain" ? ALL_HISTORY_TABS : BASE_HISTORY_TABS),
+    [counts?.send_uncertain, tab],
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -102,7 +116,7 @@ export default function InputMengantarRiwayatPage() {
       </div>
 
       <StageFunnelStrip
-        stages={HISTORY_TABS}
+        stages={visibleTabs}
         activeStage={tab}
         counts={counts}
         onSelect={handleSelectTab}
@@ -111,7 +125,7 @@ export default function InputMengantarRiwayatPage() {
 
       <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="p-0">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/30 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/25 px-4 py-2.5">
             <SearchInput
               size="sm"
               containerClassName="min-w-[220px] max-w-md flex-1"
@@ -127,7 +141,7 @@ export default function InputMengantarRiwayatPage() {
           </div>
 
           {loading ? (
-            <TableSkeleton />
+            <TableSkeleton withToolbar={false} />
           ) : rows.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground">
               <History className="mx-auto mb-2.5 h-8 w-8 opacity-40" />
@@ -140,39 +154,26 @@ export default function InputMengantarRiwayatPage() {
           )}
 
           {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5 text-[12px] text-muted-foreground">
-              <span className="tabular-nums">
-                Menampilkan {startIdx}–{endIdx} dari {pagination.total} order
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2.5 text-[12px]"
-                  disabled={loading || pagination.page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Sebelumnya
-                </Button>
-                <span className="px-1 font-medium tabular-nums text-foreground">
-                  Hal {pagination.page} / {pagination.totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2.5 text-[12px]"
-                  disabled={loading || pagination.page >= pagination.totalPages}
-                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                >
-                  Berikutnya
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
+            <PaginationControls
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              limit={pagination.limit}
+              itemLabel="order"
+              disabled={loading}
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function InputMengantarRiwayatPage() {
+  return (
+    <Suspense fallback={<TableSkeleton />}>
+      <RiwayatContent />
+    </Suspense>
   );
 }

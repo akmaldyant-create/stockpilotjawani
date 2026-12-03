@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { lockInputMengantarCycle } from "@/lib/input-mengantar-cycle";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
 
@@ -16,9 +16,7 @@ export async function DELETE(
     if (!scalevHandlerId) return NextResponse.json({ error: "ID handler Scalev wajib" }, { status: 400 });
 
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe<Array<{ locked: string }>>(
-        "SELECT pg_advisory_xact_lock(hashtext('input_mengantar_cycle'))::text AS locked",
-      );
+      await lockInputMengantarCycle(tx);
       const deleted = await tx.inputMengantarHandlerMapping.deleteMany({ where: { scalevHandlerId } });
       const activeRun = await tx.inputMengantarRun.findFirst({ where: { status: "ACTIVE" }, orderBy: { startedAt: "desc" } });
       if (!activeRun) return { deleted: deleted.count, activeOrdersUpdated: 0, ordersDemoted: 0 };

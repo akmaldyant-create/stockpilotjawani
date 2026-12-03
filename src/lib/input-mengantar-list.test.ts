@@ -34,7 +34,7 @@ test("scope=active returns empty immediately when no active run exists", async (
   assert.deepEqual(result.buckets.sent, []);
 });
 
-test("scope=active queries only active run and skips kodepos query when bad_kodepos is empty", async () => {
+test("scope=active queries only active run, skips kodepos query when bad_kodepos is empty, and counts send_uncertain", async () => {
   let capturedWhere: unknown;
   let kodeposQueried = false;
   const db: InputMengantarListDb = {
@@ -47,7 +47,7 @@ test("scope=active queries only active run and skips kodepos query when bad_kode
           makeRow({ scalevOrderId: "o2", bucket: "stok_kurang", runId: "run-active" }),
         ];
       },
-      async count() { return 0; },
+      async count() { return 3; },
       async groupBy() { return []; },
     },
     kodeposRef: {
@@ -66,7 +66,36 @@ test("scope=active queries only active run and skips kodepos query when bad_kode
   assert.equal(kodeposQueried, false);
   assert.equal(result.counts.ready, 1);
   assert.equal(result.counts.stok_kurang, 1);
+  assert.equal(result.counts.send_uncertain, 3);
   assert.equal(result.activeRunId, "run-active");
+});
+
+test("scope=history rolls up sending into send_uncertain and filters both buckets", async () => {
+  let capturedFindWhere: unknown;
+  const db: InputMengantarListDb = {
+    inputMengantarRun: { async findFirst() { return null; } },
+    inputMengantarOrder: {
+      async findMany(args: { where?: unknown }) {
+        capturedFindWhere = args.where;
+        return [makeRow({ scalevOrderId: "u1", bucket: "send_uncertain" })];
+      },
+      async count() { return 4; },
+      async groupBy() {
+        return [
+          { bucket: "send_uncertain", _count: { _all: 3 } },
+          { bucket: "sending", _count: { _all: 1 } },
+        ];
+      },
+    },
+  };
+
+  const result = await loadInputMengantarList(db, {
+    scope: "history",
+    bucket: "send_uncertain",
+  });
+  assert.deepEqual(capturedFindWhere, { bucket: { in: ["send_uncertain", "sending"] } });
+  assert.equal(result.counts.send_uncertain, 4);
+  assert.equal(result.buckets.send_uncertain.length, 1);
 });
 
 test("scope=history paginates, applies search filter, and returns global bucket counts", async () => {

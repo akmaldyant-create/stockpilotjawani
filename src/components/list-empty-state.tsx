@@ -8,7 +8,7 @@ export function FilterEmptyState({
   query,
   onClear,
 }: {
-  noun: "produk" | "order";
+  noun: "produk" | "order" | "handler";
   query: string;
   onClear: () => void;
 }) {

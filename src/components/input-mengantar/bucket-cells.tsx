@@ -121,13 +121,21 @@ export function StockIssueCell({
   const shortages = parseShortages(row.validationNote).filter((s) => !groupSku || s.sku === groupSku);
   if (shortages.length > 0) {
     return (
-      <div className="flex flex-col gap-0.5 whitespace-normal">
+      <div className="flex flex-col gap-1 whitespace-normal">
         {shortages.map((s) => (
-          <span key={`${s.sku}-${s.warehouse}`} className="text-[12px] leading-snug text-danger">
-            Gudang {s.warehouse} · butuh{" "}
-            <span className="font-mono font-medium tabular-nums">{s.needed}</span> · stok{" "}
-            <span className="font-mono font-medium tabular-nums">{s.available}</span>
-          </span>
+          <div key={`${s.sku}-${s.warehouse}`} className="flex flex-wrap items-center gap-1.5 text-[12px]">
+            <span className="font-medium text-foreground">Gudang {s.warehouse}</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+              Butuh {s.needed}
+            </span>
+            <Badge
+              variant={s.available === 0 ? "danger" : "warning"}
+              className="font-mono text-[11px] tabular-nums"
+            >
+              Stok {s.available}
+            </Badge>
+          </div>
         ))}
       </div>
     );
@@ -137,7 +145,11 @@ export function StockIssueCell({
     const sourceWarehouse = shortWarehouseName(row.origin);
     const skuLabel = mismatchSkuLabel(row.validationNote);
     return (
-      <div className="flex flex-col items-start gap-1 whitespace-normal">
+      <div className="flex flex-col items-start gap-1.5 whitespace-normal">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="warning" className="text-[11px]">Salah gudang</Badge>
+          <span className="font-mono text-[11px] text-muted-foreground">{skuLabel}</span>
+        </div>
         <Button
           size="sm"
           variant="outline"
@@ -147,9 +159,8 @@ export function StockIssueCell({
         >
           {fixingId === row.scalevOrderId
             ? "..."
-            : `Pindah gudang ${sourceWarehouse} → ${row.suggestedWarehouse ?? "-"}`}
+            : `Pindah ${sourceWarehouse} → ${row.suggestedWarehouse ?? "-"}`}
         </Button>
-        <p className="font-mono text-[11px] text-muted-foreground">SKU {skuLabel}</p>
       </div>
     );
   }
@@ -157,7 +168,10 @@ export function StockIssueCell({
   if (row.needsReviewReason === "origin_unrecognized") {
     return (
       <div className="flex flex-col gap-1.5 whitespace-normal">
-        <span className="text-[12px] leading-snug text-danger">{row.validationNote}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="danger" className="text-[11px]">Gudang tak dikenal</Badge>
+          <span className="font-mono text-[11px] text-muted-foreground">{row.origin ?? "-"}</span>
+        </div>
         <div className="flex flex-wrap gap-1">
           {["Kediri", "Bogor", "Depok"].map((wh) => (
             <Button
@@ -179,7 +193,10 @@ export function StockIssueCell({
   if (row.needsReviewReason === "unmapped_item") {
     return (
       <div className="flex items-start justify-between gap-2 whitespace-normal">
-        <span className="min-w-0 flex-1 text-[12px] leading-snug text-danger">{row.validationNote}</span>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+          <Badge variant="warning" className="text-[11px]">Belum dipetakan</Badge>
+          <span className="text-[11.5px] leading-snug text-muted-foreground">{row.validationNote}</span>
+        </div>
         <Link
           href="/mapping"
           className={buttonVariants({ size: "sm", variant: "outline", className: "h-7 shrink-0 px-2.5 text-[11.5px]" })}
@@ -191,9 +208,12 @@ export function StockIssueCell({
   }
 
   return (
-    <span className="block whitespace-normal text-[12px] leading-snug text-danger">
-      {row.validationNote ?? "Menunggu stok tersedia sesuai urutan prioritas."}
-    </span>
+    <div className="flex flex-col items-start gap-1 whitespace-normal">
+      <Badge variant="danger" className="text-[11px]">Perlu cek</Badge>
+      <span className="text-[11.5px] leading-snug text-muted-foreground">
+        {row.validationNote ?? "Menunggu stok tersedia sesuai urutan prioritas."}
+      </span>
+    </div>
   );
 }
 

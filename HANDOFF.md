@@ -8,6 +8,7 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 - **Baseline Aktif:** Next.js 16 + Prisma 6 berjalan di **Cloudflare Workers** (`stockpilot`, `OpenNext` + `Hyperdrive` + 4 `Cloudflare Workflows`) dengan **Bosbot HQ SSO**, **42-key RBAC**, dan mesin **ROP v4-D Hybrid**.
 - **Pencapaian Terbaru di `main`:**
+  - **Panel Detail SKU Dashboard (`SkuDetailDrawer`):** Penambahan kartu highlight **Saran Beli** di posisi teratas drawer (status semantik `Perlu beli` / `Aman` / `Stop restock`) dan grafik garis penjualan harian (`7h` / `14h` / `30h` dengan garis acuan WMA, konsisten dengan `SalesChart`) melalui endpoint on-demand `GET /api/rop/[productId]/daily-sales`.
   - **Optimasi CPU & Memori Workers (Stokin):**
     - `Input Mengantar`: pemisahan `scope=active` (run aktif saja, skip `reprioritize` ganda bila antrean `stok_kurang` kosong) dan `scope=history` (paginasi server-side 100/halaman + search + fallback terikat di `src/lib/input-mengantar-list.ts`).
     - `Sidebar Alerts`: agregasi 1 query SQL (`$queryRaw`), cache memori + R2 bersama 3 menit dengan invalidasi di mutasi stok/PO/mapping, dan interval poller browser 3 menit dengan throttle `visibilitychange`.

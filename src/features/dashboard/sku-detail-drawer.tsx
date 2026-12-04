@@ -14,7 +14,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { computeDoi, getItemHpp } from "@/domains/rop/dashboard-metrics";
+import type { DailySalesPoint } from "@/domains/rop/daily-sales-series";
 import { formatDate, formatRp } from "@/lib/format";
+import { SkuReorderHighlight } from "./sku-reorder-highlight";
+import { SkuSalesChart } from "./sku-sales-chart";
 import { STAGE_BADGE_META, STATUS_BADGE_META, type RopResult } from "./types";
 
 interface PoHistoryRow {
@@ -68,12 +71,61 @@ export function SkuDetailDrawer({
     rows: PoHistoryRow[];
     error: boolean;
   } | null>(null);
+  const [salesState, setSalesState] = useState<{
+    productId: string;
+    days: DailySalesPoint[];
+    error: boolean;
+    attempt: number;
+  } | null>(null);
+  const [salesRetryCount, setSalesRetryCount] = useState(0);
 
   const productId = item?.productId ?? null;
   const isCurrentProduct = Boolean(productId && historyState?.productId === productId);
   const history = isCurrentProduct && historyState ? historyState.rows : [];
   const historyError = isCurrentProduct && historyState ? historyState.error : false;
   const historyLoading = Boolean(productId && showCost && !isCurrentProduct);
+
+  const isCurrentSales = Boolean(
+    productId &&
+      salesState?.productId === productId &&
+      salesState.attempt === salesRetryCount,
+  );
+  const dailySales = isCurrentSales && salesState ? salesState.days : [];
+  const salesError = isCurrentSales && salesState ? salesState.error : false;
+  const salesLoading = Boolean(productId && !isCurrentSales);
+
+  useEffect(() => {
+    if (!productId) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    fetch(`/api/rop/${productId}/daily-sales`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        setSalesState({
+          productId,
+          days: Array.isArray(data?.days) ? data.days : [],
+          error: false,
+          attempt: salesRetryCount,
+        });
+      })
+      .catch((err) => {
+        if (err instanceof Error && err.name === "AbortError") return;
+        setSalesState({
+          productId,
+          days: [],
+          error: true,
+          attempt: salesRetryCount,
+        });
+      });
+
+    return () => controller.abort();
+  }, [productId, salesRetryCount]);
 
   useEffect(() => {
     if (!productId || !showCost) {
@@ -152,6 +204,9 @@ export function SkuDetailDrawer({
             </SheetHeader>
 
             <div className="flex flex-col gap-4 px-4 py-2 text-[13px]">
+              {/* Highlight Saran Beli */}
+              <SkuReorderHighlight item={item} doi={doi} />
+
               {/* Stok per Gudang */}
               <section className="rounded-xl border border-border bg-background/50 p-3">
                 <div className="flex items-center justify-between">
@@ -186,33 +241,16 @@ export function SkuDetailDrawer({
               </section>
 
               {/* Tren Penjualan & Parameter ROP v4 */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[12.5px] font-semibold text-foreground">
-                    Kecepatan Penjualan & Forecast ROP
-                  </h3>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    Momentum: {item.momentum === "rising" ? "Naik" : item.momentum === "falling" ? "Turun" : "Stabil"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {[
-                    { label: "3 hari", val: item.avg3d },
-                    { label: "7 hari", val: item.avg7d },
-                    { label: "14 hari", val: item.avg14d },
-                    { label: "30 hari", val: item.avg30d },
-                  ].map((w) => (
-                    <div
-                      key={w.label}
-                      className="rounded-xl border border-border/80 bg-card px-2.5 py-2 text-center"
-                    >
-                      <div className="text-[11px] text-muted-foreground">{w.label}</div>
-                      <div className="mt-0.5 font-mono text-[13px] font-semibold text-foreground tabular-nums">
-                        {w.val.toFixed(1)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <section className="space-y-2.5">
+                <SkuSalesChart
+                  data={dailySales}
+                  loading={salesLoading}
+                  error={salesError}
+                  smartAvg={item.smartAvg}
+                  unit={item.unit}
+                  momentum={item.momentum}
+                  onRetry={() => setSalesRetryCount((c) => c + 1)}
+                />
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-border bg-background/50 p-3 text-[12px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground">WMA (laju acuan)</span>
@@ -236,16 +274,10 @@ export function SkuDetailDrawer({
                       {Math.round(item.rop)} ({item.targetDays} hr)
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="col-span-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
                     <span className="text-muted-foreground">PO aktif / diajukan</span>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
                       {fmt.format(item.poActiveQty)} / {fmt.format(item.poPendingQty)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Saran beli</span>
-                    <span className={`shrink-0 font-mono font-bold tabular-nums ${item.orderQty > 0 ? "text-danger" : "text-foreground"}`}>
-                      {item.orderQty > 0 ? `${fmt.format(item.orderQty)} ${item.unit}` : "0"}
                     </span>
                   </div>
                 </div>

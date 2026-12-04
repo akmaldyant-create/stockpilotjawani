@@ -1,0 +1,91 @@
+"use client";
+
+import { Badge } from "@/components/ui/badge";
+import type { RopResult } from "./types";
+
+interface SkuReorderHighlightProps {
+  item: RopResult;
+  doi: number;
+}
+
+const fmt = new Intl.NumberFormat("id-ID");
+
+export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
+  if (item.orderQty > 0) {
+    return (
+      <section
+        aria-label="Highlight saran beli"
+        className="rounded-2xl border border-danger-border bg-danger-muted p-3.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-danger-solid" aria-hidden="true" />
+            <span className="text-[12px] font-semibold text-danger">Saran Beli</span>
+          </div>
+          <Badge variant="danger" className="h-5 border-danger-border bg-card/80 px-2 text-[10.5px]">
+            {item.totalStock <= 0 ? "Stok habis" : "Perlu restock"}
+          </Badge>
+        </div>
+        <div className="mt-1.5 font-mono text-[28px] font-bold leading-none tracking-tight text-danger tabular-nums">
+          {fmt.format(item.orderQty)} {item.unit}
+        </div>
+        <p className="mt-2 text-[12px] text-foreground/80">
+          Stok {fmt.format(item.totalStock)} · PO aktif {fmt.format(item.poActiveQty)} · Target {item.targetDays} hari
+        </p>
+      </section>
+    );
+  }
+
+  if (!item.reorderEnabled) {
+    return (
+      <section
+        aria-label="Highlight saran beli"
+        className="rounded-2xl border border-neutral-border bg-neutral-muted p-3.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-neutral-solid" aria-hidden="true" />
+            <span className="text-[12px] font-semibold text-neutral">Saran Beli</span>
+          </div>
+          <Badge variant="neutral" className="h-5 px-2 text-[10.5px]">
+            Stop restock
+          </Badge>
+        </div>
+        <div className="mt-1.5 font-mono text-[26px] font-bold leading-none tracking-tight text-neutral tabular-nums">
+          0 {item.unit}
+        </div>
+        <p className="mt-2 text-[12px] text-muted-foreground">
+          Restock sedang dinonaktifkan (Stop Restock)
+        </p>
+      </section>
+    );
+  }
+
+  let safeHint = "Tidak ada kebutuhan pembelian saat ini";
+  if (item.totalStock <= 0 && item.poActiveQty > 0) {
+    safeHint = `Sudah ada PO berjalan (${fmt.format(item.poActiveQty)} ${item.unit}) — tidak perlu buat PO baru`;
+  } else if (item.smartAvg > 0) {
+    safeHint = `Stok masih cukup untuk sekitar ${doi} hari (titik ROP ${fmt.format(Math.round(item.rop))})`;
+  }
+
+  return (
+    <section
+      aria-label="Highlight saran beli"
+      className="rounded-2xl border border-success-border bg-success-muted p-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-success-solid" aria-hidden="true" />
+          <span className="text-[12px] font-semibold text-success">Saran Beli</span>
+        </div>
+        <Badge variant="success" className="h-5 border-success-border bg-card/80 px-2 text-[10.5px]">
+          Aman
+        </Badge>
+      </div>
+      <div className="mt-1.5 font-mono text-[26px] font-bold leading-none tracking-tight text-success tabular-nums">
+        0 {item.unit}
+      </div>
+      <p className="mt-2 text-[12px] text-foreground/80">{safeHint}</p>
+    </section>
+  );
+}

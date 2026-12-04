@@ -5,6 +5,7 @@ import { getAccess } from "@/lib/access";
 import { canScanPacking, isWarehouseScopedRole } from "@/lib/roles";
 import { isStockGateOn } from "@/lib/stock-gate";
 import { markInputMengantarAllocationPacked } from "@/lib/input-mengantar-cycle";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
 import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
 import { packingListWarehouseWhere, resolveScanWarehouse } from "@/lib/packing-scan-warehouse";
 import { resolvePackerName } from "@/domains/packing/packer-name";
@@ -213,6 +214,8 @@ export async function POST(request: NextRequest) {
       }
       throw err;
     }
+
+    invalidateRopCache();
 
     return NextResponse.json({
       success: true,

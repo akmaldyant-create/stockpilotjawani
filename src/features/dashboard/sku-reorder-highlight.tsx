@@ -12,6 +12,8 @@ const fmt = new Intl.NumberFormat("id-ID");
 
 export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
   if (item.orderQty > 0) {
+    const isDeficitOnly = !item.reorderEnabled;
+    const antrePart = item.pendingOrderQty > 0 ? ` · Antre ${fmt.format(item.pendingOrderQty)}` : "";
     return (
       <section
         aria-label="Highlight saran beli"
@@ -22,15 +24,24 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
             <span className="size-2 rounded-full bg-danger-solid" aria-hidden="true" />
             <span className="text-[12px] font-semibold text-danger">Saran Beli</span>
           </div>
-          <Badge variant="danger" className="h-5 border-danger-border bg-card/80 px-2 text-[10.5px]">
-            {item.totalStock <= 0 ? "Stok habis" : "Perlu restock"}
+          <Badge
+            variant={isDeficitOnly ? "warning" : "danger"}
+            className={`h-5 bg-card/80 px-2 text-[10.5px] ${isDeficitOnly ? "border-warning-border" : "border-danger-border"}`}
+          >
+            {isDeficitOnly
+              ? "Tutup order antre"
+              : item.totalStock <= 0
+                ? "Stok habis"
+                : "Perlu restock"}
           </Badge>
         </div>
         <div className="mt-1.5 font-mono text-[28px] font-bold leading-none tracking-tight text-danger tabular-nums">
           {fmt.format(item.orderQty)} {item.unit}
         </div>
         <p className="mt-2 text-[12px] text-foreground/80">
-          Stok {fmt.format(item.totalStock)} · PO aktif {fmt.format(item.poActiveQty)} · Target {item.targetDays} hari
+          {isDeficitOnly
+            ? `Stop Restock aktif — beli pas menutup kekurangan order antre (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(item.poActiveQty)} · Antre ${fmt.format(item.pendingOrderQty)})`
+            : `Stok ${fmt.format(item.totalStock)} · PO aktif ${fmt.format(item.poActiveQty)}${antrePart} · Target ${item.targetDays} hari`}
         </p>
       </section>
     );
@@ -55,7 +66,9 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
           0 {item.unit}
         </div>
         <p className="mt-2 text-[12px] text-muted-foreground">
-          Restock sedang dinonaktifkan (Stop Restock)
+          {item.pendingOrderQty > 0
+            ? `Restock dinonaktifkan · Antre ${fmt.format(item.pendingOrderQty)} ${item.unit} sudah tertutup Stok + PO`
+            : "Restock sedang dinonaktifkan (Stop Restock)"}
         </p>
       </section>
     );
@@ -63,7 +76,10 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
 
   let safeHint = "Tidak ada kebutuhan pembelian saat ini";
   if (item.totalStock <= 0 && item.poActiveQty > 0) {
-    safeHint = `Sudah ada PO berjalan (${fmt.format(item.poActiveQty)} ${item.unit}) — tidak perlu buat PO baru`;
+    safeHint =
+      item.pendingOrderQty > 0
+        ? `PO berjalan (${fmt.format(item.poActiveQty)} ${item.unit}) cukup menutup ${fmt.format(item.pendingOrderQty)} antre & stok sementara`
+        : `Sudah ada PO berjalan (${fmt.format(item.poActiveQty)} ${item.unit}) — tidak perlu buat PO baru`;
   } else if (item.smartAvg > 0) {
     safeHint = `Stok masih cukup untuk sekitar ${doi} hari (titik ROP ${fmt.format(Math.round(item.rop))})`;
   }

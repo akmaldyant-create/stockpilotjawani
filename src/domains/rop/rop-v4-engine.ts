@@ -42,6 +42,7 @@ export interface ProductRopInput {
   stockByWarehouse: { warehouseName: string; quantity: number }[];
   poActiveQty: number;
   poPendingQty: number;
+  pendingOrderQty?: number;
   dailySales30d: DailySaleInput[];
   firstSaleDate: Date | null;
   createdAt?: Date | null;
@@ -148,7 +149,9 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     input.leadTimeDays,
     input.actualLeadTimeDays,
   );
-  const effectiveStock = input.totalStock + input.poActiveQty;
+  const pendingOrderQty = Math.max(0, Math.round(input.pendingOrderQty ?? 0));
+  const effectiveStock = input.totalStock + input.poActiveQty - pendingOrderQty;
+  const pendingDeficit = pendingOrderQty > 0 ? Math.max(0, -effectiveStock) : 0;
   const hadRecentStockout = input.totalStock <= 0;
   const stage: RopStage = input.gacorSignal ? input.gacorSignal.stage : "NON_ADS";
   const hasRecentOrder = total3d > 0 || todaySales > 0;
@@ -221,17 +224,22 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
   }
 
   let orderQty: number;
-  if (!input.reorderEnabled || !hasAnySales || targetStock <= 0) {
-    orderQty = 0;
+  if (!input.reorderEnabled) {
+    // Stop Restock: tidak nyetok buffer, tapi tetap beli pas menutup kekurangan order yang sudah masuk.
+    orderQty = pendingDeficit > 0 ? Math.ceil(pendingDeficit) : 0;
+  } else if (!hasAnySales || targetStock <= 0) {
+    // Iklan mati / tanpa penjualan baru: tidak beli buffer, tapi tetap tutup defisit order yang sudah masuk.
+    orderQty = pendingDeficit > 0 ? Math.ceil(pendingDeficit) : 0;
   } else if (effectiveStock > rop) {
     orderQty = 0;
   } else {
     orderQty = Math.ceil(Math.max(0, targetStock - effectiveStock));
   }
 
+  const freeStock = Math.max(0, input.totalStock - pendingOrderQty);
   const doi = smartAvg > 0
-    ? Math.max(0, input.totalStock) / smartAvg
-    : input.totalStock > 0
+    ? freeStock / smartAvg
+    : freeStock > 0
       ? 999
       : 0;
 
@@ -294,6 +302,7 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     orderQty,
     poActiveQty: input.poActiveQty,
     poPendingQty: input.poPendingQty,
+    pendingOrderQty,
     targetDays,
     totalStock: input.totalStock,
     stockByWarehouse: input.stockByWarehouse,

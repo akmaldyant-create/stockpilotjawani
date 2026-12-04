@@ -207,11 +207,16 @@ export function NeedToBuyTab({
                             </span>
                           </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-semibold text-foreground">{item.name}</span>
                               {item.totalStock <= 0 && (
                                 <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">
                                   Habis
+                                </Badge>
+                              )}
+                              {item.reorderEnabled === false && (
+                                <Badge variant="violet" className="h-4 px-1.5 text-[10px]">
+                                  Stop restock
                                 </Badge>
                               )}
                             </div>
@@ -226,7 +231,12 @@ export function NeedToBuyTab({
                                 : "font-semibold text-foreground"
                             }`}
                           >
-                            {fmt.format(item.totalStock)}
+                            <div>{fmt.format(item.totalStock)}</div>
+                            {(item.pendingOrderQty ?? 0) > 0 && (
+                              <div className="text-[10px] font-normal text-warning">
+                                -{fmt.format(item.pendingOrderQty ?? 0)} antre
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell className="text-right font-mono text-muted-foreground tabular-nums">
                             {item.smartAvg > 0 ? item.smartAvg.toFixed(1) : "–"}

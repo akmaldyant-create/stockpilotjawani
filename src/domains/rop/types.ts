@@ -44,6 +44,7 @@ export interface RopResult {
   orderQty: number;
   poActiveQty: number;
   poPendingQty: number;
+  pendingOrderQty: number;
   targetDays: number;
   totalStock: number;
   stockByWarehouse: { warehouseName: string; quantity: number }[];

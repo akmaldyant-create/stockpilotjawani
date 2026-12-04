@@ -121,10 +121,13 @@ export function DashboardStockRow({
         >
           {fmt.format(item.totalStock)}
         </div>
-        {(item.poActiveQty > 0 || item.poPendingQty > 0) && (
-          <div className="mt-0.5 flex justify-end gap-1 font-mono text-[10px]">
+        {(item.poActiveQty > 0 || item.poPendingQty > 0 || item.pendingOrderQty > 0) && (
+          <div className="mt-0.5 flex flex-wrap justify-end gap-1 font-mono text-[10px]">
             {item.poActiveQty > 0 && (
               <span className="text-info">+{fmt.format(item.poActiveQty)} PO</span>
+            )}
+            {item.pendingOrderQty > 0 && (
+              <span className="text-warning">-{fmt.format(item.pendingOrderQty)} antre</span>
             )}
             {item.poPendingQty > 0 && (
               <span className="text-muted-foreground">({fmt.format(item.poPendingQty)} diajukan)</span>
@@ -240,6 +243,9 @@ export function DashboardStockRow({
           )}
           {!item.reorderEnabled && (
             <Badge variant="violet" className="h-5 px-1.5 text-[10px]">Stop restock</Badge>
+          )}
+          {!item.reorderEnabled && item.orderQty > 0 && (
+            <Badge variant="warning" className="h-5 px-1.5 text-[10px]">Tutup antre</Badge>
           )}
           {item.adOffHint && (
             <Badge variant="warning" className="h-5 px-1.5 text-[10px]">Iklan mati?</Badge>

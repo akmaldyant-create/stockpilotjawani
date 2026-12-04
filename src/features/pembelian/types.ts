@@ -8,6 +8,8 @@ export interface RopItem {
   orderQty: number;
   poActiveQty: number;
   poPendingQty: number;
+  pendingOrderQty?: number;
+  reorderEnabled?: boolean;
   totalStock: number;
   stockByWarehouse: { warehouseName: string; quantity: number }[];
   momentum: string;

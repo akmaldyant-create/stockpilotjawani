@@ -8,6 +8,7 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 - **Baseline Aktif:** Next.js 16 + Prisma 6 berjalan di **Cloudflare Workers** (`stockpilot`, `OpenNext` + `Hyperdrive` + 4 `Cloudflare Workflows`) dengan **Bosbot HQ SSO**, **42-key RBAC**, dan mesin **ROP v4-D Hybrid**.
 - **Pencapaian Terbaru di `main`:**
+  - **ROP Sadar Pending Order (`Stok Efektif Bersih`):** Perhitungan `orderQty` dan `DOI` kini memperhitungkan `pendingOrderQty` (antrian aktif `InputMengantarOrder` run terbaru + `OutboundOrder PENDING`, dedup `resi`), tetap menyarankan beli pas menutup defisit pending order untuk SKU `Stop Restock` / `IKLAN_MATI`, menampilkan `-X antre` di Dashboard & tab `Perlu Beli`, serta menginvalidasi `rop-snapshot-v2.json` pada mutasi packing & Input Mengantar.
   - **Panel Detail SKU Dashboard (`SkuDetailDrawer`):** Penambahan kartu highlight **Saran Beli** di posisi teratas drawer (status semantik `Perlu beli` / `Aman` / `Stop restock`) dan grafik garis penjualan harian (`7h` / `14h` / `30h` dengan garis acuan WMA, konsisten dengan `SalesChart`) melalui endpoint on-demand `GET /api/rop/[productId]/daily-sales`.
   - **Optimasi CPU & Memori Workers (Stokin):**
     - `Input Mengantar`: pemisahan `scope=active` (run aktif saja, skip `reprioritize` ganda bila antrean `stok_kurang` kosong) dan `scope=history` (paginasi server-side 100/halaman + search + fallback terikat di `src/lib/input-mengantar-list.ts`).

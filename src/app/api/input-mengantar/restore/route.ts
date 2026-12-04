@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { InputMengantarActionError, restoreAndRefill } from "@/lib/input-mengantar-mutations";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
 
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     if (!scalevOrderId) return NextResponse.json({ error: "scalevOrderId wajib" }, { status: 400 });
 
     const result = await restoreAndRefill(prisma, scalevOrderId);
+    invalidateRopCache();
     return NextResponse.json({ ok: true, ...result });
   } catch (e) {
     if (e instanceof InputMengantarActionError) {

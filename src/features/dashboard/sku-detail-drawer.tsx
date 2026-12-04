@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sheet";
 import { computeDoi, getItemHpp } from "@/domains/rop/dashboard-metrics";
 import type { DailySalesPoint } from "@/domains/rop/daily-sales-series";
-import { formatDate, formatRp } from "@/lib/format";
+import { formatDate, formatRp, formatRpCurrency } from "@/lib/format";
 import { SkuReorderHighlight } from "./sku-reorder-highlight";
 import { SkuSalesChart } from "./sku-sales-chart";
 import { STAGE_BADGE_META, STATUS_BADGE_META, type RopResult } from "./types";
@@ -294,33 +294,26 @@ export function SkuDetailDrawer({
                       Umur iklan {item.gacorSignal.adAgeDays} hr
                     </span>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 text-[12px]">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Adv. Profit 7h</span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        {item.gacorSignal.settledAp7d !== null
-                          ? `Rp ${formatRp(item.gacorSignal.settledAp7d)}`
-                          : "–"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Spend 7h</span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        Rp {formatRp(item.gacorSignal.settledSpend7d)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Status Settled</span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        {item.gacorSignal.settledIncomplete ? "Belum lengkap" : "Lengkap"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Spend 3h</span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        Rp {formatRp(item.gacorSignal.spendRecent3d)}
-                      </span>
-                    </div>
+                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
+                    {[
+                      { label: "Adv. Profit 7h", amount: item.gacorSignal.settledAp7d },
+                      { label: "Spend 7h", amount: item.gacorSignal.settledSpend7d },
+                      {
+                        label: "Status Settled",
+                        text: item.gacorSignal.settledIncomplete ? "Belum lengkap" : "Lengkap",
+                      },
+                      { label: "Spend 3h", amount: item.gacorSignal.spendRecent3d },
+                    ].map((row) => (
+                      <div key={row.label} className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">{row.label}</span>
+                        <span
+                          title={typeof row.amount === "number" ? formatRpCurrency(row.amount, false) : undefined}
+                          className="shrink-0 whitespace-nowrap font-mono font-semibold tabular-nums"
+                        >
+                          {row.text ?? (row.amount !== null && row.amount !== undefined ? formatRpCurrency(row.amount, true) : "–")}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </section>
               )}

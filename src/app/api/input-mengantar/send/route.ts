@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InputMengantarActionError } from "@/lib/input-mengantar-mutations";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
 import { sendInputMengantarOrders } from "@/lib/input-mengantar-send";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
@@ -22,6 +23,9 @@ export async function POST(request: NextRequest) {
       dryRunRequested: body.dryRun === true,
       sendEnabled,
     });
+    if (body.dryRun !== true && sendEnabled) {
+      invalidateRopCache();
+    }
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof InputMengantarActionError) {

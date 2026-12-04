@@ -49,6 +49,10 @@ Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan
 
 ## 4. Mesin ROP v4-D Hybrid (`src/domains/rop/rop-v4-engine.ts`)
 
+- **Stok Efektif Bersih & Pending Order (`src/domains/rop/pending-orders.ts`):**
+  - `Stok Efektif Bersih = totalStock + poActiveQty - pendingOrderQty` (DOI fisik memakai stok bebas `max(0, totalStock - pendingOrderQty)`).
+  - `pendingOrderQty` menggabungkan antrian run terbaru `InputMengantarOrder` yang belum terkirim (`stok_kurang`, `ready`, `needs_review`, `bad_kodepos`, `sending`, `send_uncertain`) ditambah `OutboundOrder` berstatus `PENDING` (sudah ber-resi, belum Scan Packing), dengan deduplikasi berdasarkan `resi` agar tidak terhitung ganda.
+  - **Stop Restock & Iklan Mati:** Tidak menyetok buffer jualan ke depan, namun bila `pendingOrderQty > totalStock + poActiveQty`, item tetap masuk `REORDER` (`Perlu Beli`) dengan `orderQty` pas menutup defisit order yang sudah masuk.
 - **Calendar WMA (Hari Selesai `1..30`):** Menghitung rata-rata berbobot harian berdasarkan jumlah hari kalender sejak `firstSaleDate` (jendela `daysAgo 1..30` agar hari berjalan tidak memicu *off-by-one*).
 - **Lead Time Efektif (`resolveEffectiveLeadTimeDays`):** Memakai median lead time aktual PO diterima dalam 90 hari terakhir (clamp `2..30` hari), atau fallback `3` hari bila master masih default `5`.
 - **Integrasi Sinyal Gacor (`/api/ads-reporting/rop-signals`):** Mencocokkan `parentSku` produk (atau prefix SKU multi-segmen terpanjang ke terpendek — PR #76) ke 4 fase iklan (`TESTING`, `WINNING`, `WATCH_BONCOS`, `IKLAN_MATI`) + `NON_ADS`:

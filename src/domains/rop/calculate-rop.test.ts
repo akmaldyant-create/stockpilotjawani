@@ -431,6 +431,7 @@ test("getCachedRopSnapshot meng-cache hasil dan tidak berbagi promise I/O lintas
   const c2 = createMinimalClient();
 
   try {
+    invalidateRopCache();
     await withoutGacorEnv(async () => {
       // Dua panggilan konkuren saat cache kosong: masing-masing harus menjalankan query di context sendiri
       const p1 = dbContext.run(c1.client, () => getCachedRopSnapshot());
@@ -458,5 +459,100 @@ test("getCachedRopSnapshot meng-cache hasil dan tidak berbagi promise I/O lintas
     invalidateRopCache();
     await c1.client.$disconnect();
     await c2.client.$disconnect();
+  }
+});
+
+test("calculateRopV4 memuat pendingOrderQty dari OutboundOrder PENDING & InputMengantarOrder aktif dengan query datar", async () => {
+  const today = currentWibMidnightUtc();
+  const daysAgo = (n: number) => new Date(today.getTime() - n * MS_PER_DAY).toISOString();
+
+  const { client, records } = createMockClient(({ sql }) => {
+    const columns = selectedColumns(sql);
+    const table = rootTable(sql);
+
+    if (sql.includes('"firstReceivedDate"')) {
+      return {
+        columnNames: ["productId", "firstReceivedDate"],
+        columnTypes: [ColumnTypeEnum.Text, ColumnTypeEnum.DateTime],
+        rows: [],
+      };
+    }
+    if (table === "OutboundOrderItem" && /GROUP BY/i.test(sql)) {
+      return {
+        columnNames: columns,
+        columnTypes: columns.map((c) => columnType(c)),
+        rows: [columns.map((c) => (c === "productId" ? "prod-1" : 2))],
+      };
+    }
+    if (table === "InputMengantarRun") {
+      return {
+        columnNames: columns,
+        columnTypes: columns.map((c) => columnType(c)),
+        rows: [columns.map(() => "run-1")],
+      };
+    }
+    if (table === "OutboundOrder") {
+      const data = [{ id: "oo-1", resi: "RESI-1" }];
+      return {
+        columnNames: columns,
+        columnTypes: columns.map((c) => columnType(c)),
+        rows: data.map((row) => columns.map((c) => row[c as keyof typeof row] ?? null)),
+      };
+    }
+    if (table === "InputMengantarOrder") {
+      const data = [
+        { id: "imo-1", lineItems: [{ name: "BOTOL SPRAYER - 2 L", qty: 1 }], goodsDesc: "BOTOL SPRAYER - 2 L", quantity: 1, resi: "RESI-1" },
+        { id: "imo-2", lineItems: [{ name: "BOTOL SPRAYER - 2 L", qty: 3 }], goodsDesc: "BOTOL SPRAYER - 2 L", quantity: 3, resi: null },
+      ];
+      return {
+        columnNames: columns,
+        columnTypes: columns.map((c) => (c === "lineItems" ? ColumnTypeEnum.Json : columnType(c))),
+        rows: data.map((row) => columns.map((c) => row[c as keyof typeof row] ?? null)),
+      };
+    }
+    if (table === "ScalevMapping") {
+      const data = [{ id: "sm-1", itemName: "BOTOL SPRAYER - 2 L", productId: "prod-1", qtyPerOrder: 1 }];
+      return {
+        columnNames: columns,
+        columnTypes: columns.map((c) => (c === "qtyPerOrder" ? ColumnTypeEnum.Int32 : ColumnTypeEnum.Text)),
+        rows: data.map((row) => columns.map((c) => row[c as keyof typeof row] ?? null)),
+      };
+    }
+    if (table === "Product") {
+      const data = [{
+        id: "prod-1",
+        sku: "RMT-BOS-2-L",
+        parentSku: "RMT-BOS",
+        name: "BOTOL SPRAYER - 2 L",
+        category: null,
+        unit: "pcs",
+        leadTimeDays: 5,
+        reorderEnabled: false,
+        createdAt: daysAgo(10),
+      }];
+      return {
+        columnNames: columns,
+        columnTypes: columns.map((c) => columnType(c)),
+        rows: data.map((row) => columns.map((c) => row[c as keyof typeof row] ?? null)),
+      };
+    }
+    return { columnNames: columns, columnTypes: columns.map((c) => columnType(c)), rows: [] };
+  });
+
+  try {
+    const result = await withoutGacorEnv(() =>
+      dbContext.run(client, () => calculateRopV4()),
+    );
+    const p1 = result.items.find((i) => i.productId === "prod-1");
+    assert.ok(p1);
+    assert.equal(p1.pendingOrderQty, 5); // 2 outbound + 3 inputOrder (RESI-1 deduplicated)
+    assert.equal(p1.orderQty, 5);
+    assert.equal(p1.status, "REORDER");
+    for (const record of records) {
+      assert.ok(record.params <= 10, `Query melebihi 10 parameter: ${record.sql}`);
+      assert.ok(record.total < 2_000, `Query melebihi 2000 byte: ${record.sql}`);
+    }
+  } finally {
+    await client.$disconnect();
   }
 });

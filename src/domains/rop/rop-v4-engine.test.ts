@@ -435,3 +435,81 @@ test("sanitizeGacorSignalsMap menolak array dan menyaring stage tidak valid", ()
   assert.ok(sanitized["KRS"]);
   assert.equal(sanitized["BAD"], undefined);
 });
+
+test("pendingOrderQty mengurangi stok efektif sehingga SKU dengan PO jalan tetap masuk Perlu Beli (kasus Botol Sprayer)", () => {
+  const result = computeProductRopV4(
+    makeInput({
+      sku: "RMT-BOS-2-L",
+      totalStock: 0,
+      poActiveQty: 20,
+      pendingOrderQty: 18,
+      firstSaleDate: daysBefore(6),
+      dailySales30d: [
+        { date: daysBefore(1), quantity: 9 },
+        { date: daysBefore(2), quantity: 5 },
+        { date: daysBefore(3), quantity: 1 },
+        { date: daysBefore(4), quantity: 2 },
+        { date: daysBefore(6), quantity: 3 },
+      ],
+      gacorSignal: null, // NON_ADS, ageDays = 6 < 10 -> mode produk baru target 4 hari
+    }),
+    TODAY,
+  );
+
+  assert.equal(result.pendingOrderQty, 18);
+  assert.equal(result.avg3d, 5);
+  assert.equal(result.status, "REORDER");
+  // effectiveStock = 0 + 20 - 18 = 2; target = 5 * 4 = 20 -> orderQty = 18
+  assert.equal(result.orderQty, 18);
+});
+
+test("Stop Restock dan Iklan Mati tetap menyarankan beli pas sejumlah kekurangan pending order", () => {
+  // WIRE ON - PUTIH: stok 0, PO 2, antre 3 -> kurang 1 pcs
+  const stopDeficit = computeProductRopV4(
+    makeInput({
+      sku: "RMT-WRO-PTH",
+      reorderEnabled: false,
+      totalStock: 0,
+      poActiveQty: 2,
+      pendingOrderQty: 3,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: [{ date: daysBefore(2), quantity: 4 }],
+    }),
+    TODAY,
+  );
+  assert.equal(stopDeficit.status, "REORDER");
+  assert.equal(stopDeficit.orderQty, 1);
+
+  // SILK SMOOTH KARATIN: stok 1, PO 12, antre 12 -> sudah cukup (0)
+  const stopCovered = computeProductRopV4(
+    makeInput({
+      sku: "KEC-PKS",
+      reorderEnabled: false,
+      totalStock: 1,
+      poActiveQty: 12,
+      pendingOrderQty: 12,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: [{ date: daysBefore(2), quantity: 4 }],
+    }),
+    TODAY,
+  );
+  assert.equal(stopCovered.orderQty, 0);
+  assert.notEqual(stopCovered.status, "REORDER");
+
+  // IKLAN_MATI tanpa penjualan 3 hari terakhir tapi ada defisit pending order 4 pcs -> beli 4 pcs
+  const iklanMatiDeficit = computeProductRopV4(
+    makeInput({
+      sku: "KRS-DEAD",
+      reorderEnabled: true,
+      totalStock: 1,
+      poActiveQty: 0,
+      pendingOrderQty: 5,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: [{ date: daysBefore(10), quantity: 5 }],
+      gacorSignal: makeSignal({ stage: "IKLAN_MATI" }),
+    }),
+    TODAY,
+  );
+  assert.equal(iklanMatiDeficit.status, "REORDER");
+  assert.equal(iklanMatiDeficit.orderQty, 4);
+});

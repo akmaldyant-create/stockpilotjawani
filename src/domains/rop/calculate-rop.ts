@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { fetchGacorRopSignals, resolveGacorSignalForProduct } from "./gacor-signals";
+import { loadPendingOrderQtyByProduct } from "./pending-orders";
 import { computeProductRopV4 } from "./rop-v4-engine";
 import { loadMissingSalesDates } from "./sales-health";
 import type { RopResult } from "./types";
@@ -56,6 +57,7 @@ export async function calculateRopV4(options?: {
     warehouses,
     salesRows,
     missingSalesDates,
+    pendingOrdersByProduct,
   ] = await Promise.all([
     fetchGacorRopSignals({ bypassCache: options?.bypassGacorCache }),
     prisma.purchaseOrderItem.groupBy({
@@ -145,6 +147,7 @@ export async function calculateRopV4(options?: {
       },
     }),
     loadMissingSalesDates(14),
+    loadPendingOrderQtyByProduct(),
   ]);
 
   const poByProduct = new Map(activePOs.map((po) => [po.productId, po._sum.quantity ?? 0]));
@@ -222,6 +225,7 @@ export async function calculateRopV4(options?: {
         stockByWarehouse,
         poActiveQty: poByProduct.get(product.id) ?? 0,
         poPendingQty: pendingByProduct.get(product.id) ?? 0,
+        pendingOrderQty: pendingOrdersByProduct.get(product.id) ?? 0,
         dailySales30d: salesByProduct.get(product.id) ?? [],
         firstSaleDate: firstSaleByProduct.get(product.id) ?? null,
         createdAt: product.createdAt,

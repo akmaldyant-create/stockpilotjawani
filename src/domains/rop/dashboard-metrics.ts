@@ -73,9 +73,12 @@ export const STATUS_SORT_ORDER: Record<StockStatus, number> = {
   INACTIVE: 4,
 };
 
-export function computeDoi(item: Pick<RopResult, "totalStock" | "smartAvg">): number {
-  if (item.smartAvg > 0) return Math.round(item.totalStock / item.smartAvg);
-  return item.totalStock > 0 ? 999 : 0;
+export function computeDoi(
+  item: Pick<RopResult, "totalStock" | "smartAvg"> & { pendingOrderQty?: number },
+): number {
+  const freeStock = Math.max(0, item.totalStock - Math.max(0, item.pendingOrderQty ?? 0));
+  if (item.smartAvg > 0) return Math.round(freeStock / item.smartAvg);
+  return freeStock > 0 ? 999 : 0;
 }
 
 export function getItemHpp(productId: string, hppMap: Record<string, number>): number {

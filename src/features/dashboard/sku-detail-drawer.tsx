@@ -189,6 +189,9 @@ export function SkuDetailDrawer({
                 {!item.reorderEnabled && (
                   <Badge variant="violet" className="text-[10.5px]">Stop restock</Badge>
                 )}
+                {!item.reorderEnabled && item.orderQty > 0 && (
+                  <Badge variant="warning" className="text-[10.5px]">Tutup antre</Badge>
+                )}
                 {item.category ? (
                   <Badge variant="neutral" className="text-[10.5px]">
                     {item.category}
@@ -278,6 +281,18 @@ export function SkuDetailDrawer({
                     <span className="text-muted-foreground">PO aktif / diajukan</span>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
                       {fmt.format(item.poActiveQty)} / {fmt.format(item.poPendingQty)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Order antre</span>
+                    <span className={`shrink-0 font-mono font-semibold tabular-nums ${item.pendingOrderQty > 0 ? "text-warning" : ""}`}>
+                      {fmt.format(item.pendingOrderQty)} {item.unit}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Stok efektif bersih</span>
+                    <span className="shrink-0 font-mono font-semibold tabular-nums">
+                      {fmt.format(item.totalStock + item.poActiveQty - item.pendingOrderQty)} {item.unit}
                     </span>
                   </div>
                 </div>

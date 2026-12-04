@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { InputMengantarActionError } from "@/lib/input-mengantar-mutations";
 import { reconcileUncertainOrder, type ReconcileUncertainAction } from "@/lib/input-mengantar-reconcile";
+import { invalidateRopCache } from "@/domains/rop/rop-cache";
 import { canManageInputMengantar } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
 
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
       scalevOrderId,
       action as ReconcileUncertainAction,
     );
+    invalidateRopCache();
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     if (error instanceof InputMengantarActionError) {

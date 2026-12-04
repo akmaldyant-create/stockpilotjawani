@@ -41,6 +41,7 @@ function makeItem(overrides: Partial<RopResult> = {}): RopResult {
     orderQty: 0,
     poActiveQty: 0,
     poPendingQty: 0,
+    pendingOrderQty: 0,
     targetDays: 8,
     totalStock: 100,
     stockByWarehouse: [{ warehouseName: "Kediri", quantity: 100 }],
@@ -208,10 +209,32 @@ test("filterAndSortDashboardItems memfilter tab MECE, stage, restockFilter, sear
   assert.deepEqual(adoffOnly.map((i) => i.sku), ["SKU-B"]);
 });
 
-test("computeDoi mengembalikan 999 untuk stok > 0 tanpa penjualan dan 0 untuk stok 0", () => {
+test("computeDoi memperhitungkan stok fisik bebas setelah dikurangi pendingOrderQty", () => {
   assert.equal(computeDoi({ totalStock: 40, smartAvg: 0 }), 999);
   assert.equal(computeDoi({ totalStock: 0, smartAvg: 0 }), 0);
   assert.equal(computeDoi({ totalStock: 25, smartAvg: 5 }), 5);
+  assert.equal(computeDoi({ totalStock: 25, pendingOrderQty: 15, smartAvg: 5 }), 2);
+  assert.equal(computeDoi({ totalStock: 10, pendingOrderQty: 15, smartAvg: 0 }), 0);
+});
+
+test("computeDashboardSummary tetap menjaga invariant MECE ketika item Stop Restock berstatus REORDER", () => {
+  const items: RopResult[] = [
+    makeItem({
+      productId: "stop-reorder",
+      sku: "RMT-WRO-PTH",
+      totalStock: 0,
+      poActiveQty: 2,
+      pendingOrderQty: 3,
+      orderQty: 1,
+      status: "REORDER",
+      reorderEnabled: false,
+      isOutOfStock: true,
+    }),
+  ];
+  const summary = computeDashboardSummary(items, { "stop-reorder": 10_000 });
+  assert.equal(summary.alertCount, 1);
+  assert.equal(summary.stoppedRestockCount, 1);
+  assert.equal(summary.alertValue, 10_000);
 });
 
 test("sanitizeRopForRole menghapus hppMap dan gacorSignal untuk role tanpa izin HPP", () => {

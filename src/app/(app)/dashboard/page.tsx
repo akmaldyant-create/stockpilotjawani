@@ -160,23 +160,27 @@ export default function DashboardPage() {
       setRopData((prev) =>
         prev.map((r) => {
           if (r.productId !== productId) return r;
-          const doi = r.smartAvg > 0 ? Math.max(0, r.totalStock) / r.smartAvg : r.totalStock > 0 ? 999 : 0;
+          const pendingDeficit = Math.max(0, (r.pendingOrderQty ?? 0) - r.totalStock - r.poActiveQty);
+          const freeStock = Math.max(0, r.totalStock - (r.pendingOrderQty ?? 0));
+          const doi = r.smartAvg > 0 ? freeStock / r.smartAvg : freeStock > 0 ? 999 : 0;
           const nextStatus: RopResult["status"] =
-            r.totalStock <= 0 && r.poActiveQty === 0
-              ? "INACTIVE"
-              : r.totalStock <= 0 && r.poActiveQty > 0 && r.avg30d === 0
-                ? "HEALTHY"
-                : r.avg30d === 0
-                  ? r.isNewProduct
-                    ? "HEALTHY"
-                    : "DEAD_STOCK"
-                  : doi > 30 || (r.momentum === "falling" && doi > 20)
-                    ? "SLOW_MOVING"
-                    : "HEALTHY";
+            pendingDeficit > 0
+              ? "REORDER"
+              : r.totalStock <= 0 && r.poActiveQty === 0
+                ? "INACTIVE"
+                : r.totalStock <= 0 && r.poActiveQty > 0 && r.avg30d === 0
+                  ? "HEALTHY"
+                  : r.avg30d === 0
+                    ? r.isNewProduct
+                      ? "HEALTHY"
+                      : "DEAD_STOCK"
+                    : doi > 30 || (r.momentum === "falling" && doi > 20)
+                      ? "SLOW_MOVING"
+                      : "HEALTHY";
           return {
             ...r,
             reorderEnabled: false,
-            orderQty: 0,
+            orderQty: pendingDeficit,
             status: nextStatus,
             adOffHint: false,
             resumeHint: r.avg3d > 0,

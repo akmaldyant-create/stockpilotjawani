@@ -2,12 +2,11 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import {
-  type SyncJobClient,
-} from "@/features/packing-scan/sync-job-progress";
+import { type SyncJobClient } from "@/features/packing-scan/sync-job-progress";
 import { formatScalevClosingToast } from "@/features/sync-job/sync-toasts";
 import { useSyncJobController } from "@/features/sync-job/use-sync-job";
 import { parseFile } from "@/lib/import-parser";
+import { refreshSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import { useDebounce } from "@/hooks/use-debounce";
 import {
   GudangMapping,
@@ -19,6 +18,7 @@ import {
   PendingCount,
   ProductLite,
   ShopeeMapping,
+  UnmappedItemRow,
   UnmatchedShopeeItem,
   WarehouseOption,
 } from "./types";
@@ -26,9 +26,8 @@ import {
 export function useMappingData(activeDropdown: string | null, productSearch: Record<string, string>) {
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [products, setProducts] = useState<ProductLite[]>([]);
-  const [unmatchedItems, setUnmatchedItems] = useState<string[]>([]);
-  const [unmatchedVariantIds, setUnmatchedVariantIds] = useState<Record<string, string | null>>({});
-  const [uploadedUnmatched, setUploadedUnmatched] = useState<string[] | null>(null);
+  const [unmatchedItems, setUnmatchedItems] = useState<UnmappedItemRow[]>([]);
+  const [uploadedUnmatched, setUploadedUnmatched] = useState<UnmappedItemRow[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -39,14 +38,17 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
   const [pageMeta, setPageMeta] = useState<PageMeta>({ page: 1, limit: 50, total: 0, totalPages: 1 });
   const [summary, setSummary] = useState<MappingSummary | null>(null);
 
-  const [unmatchedMengantarItems, setUnmatchedMengantarItems] = useState<string[]>([]);
+  const [unmatchedMengantarItems, setUnmatchedMengantarItems] = useState<UnmappedItemRow[]>([]);
   const [gudangMappings, setGudangMappings] = useState<GudangMapping[]>([]);
-  const [unmatchedGudangItems, setUnmatchedGudangItems] = useState<string[]>([]);
+  const [unmatchedGudangItems, setUnmatchedGudangItems] = useState<UnmappedItemRow[]>([]);
   const [shopeeMappings, setShopeeMappings] = useState<ShopeeMapping[]>([]);
   const [unmatchedShopeeItems, setUnmatchedShopeeItems] = useState<UnmatchedShopeeItem[]>([]);
+  const [ignoredItems, setIgnoredItems] = useState<UnmappedItemRow[]>([]);
+  const [ignoredShopeeItems, setIgnoredShopeeItems] = useState<UnmatchedShopeeItem[]>([]);
   const [warehousesList, setWarehousesList] = useState<WarehouseOption[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<string, PendingCount>>({});
   const [pendingShopeeCounts, setPendingShopeeCounts] = useState<Record<string, PendingCount>>({});
+
   const closing = useSyncJobController({
     kind: "SCALEV_SYNC",
     endpoint: "/api/scalev/sync",
@@ -72,12 +74,11 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
       if (channel === "scalev" && tab === "unmapped" && uploadedUnmatched) {
         const query = debouncedSearch.toLocaleLowerCase("id-ID");
         const filtered = query
-          ? uploadedUnmatched.filter((item) => item.toLocaleLowerCase("id-ID").includes(query))
+          ? uploadedUnmatched.filter((item) => item.itemName.toLocaleLowerCase("id-ID").includes(query))
           : uploadedUnmatched;
         const totalPages = Math.max(1, Math.ceil(filtered.length / 50));
         const safePage = Math.min(page, totalPages);
         setUnmatchedItems(filtered.slice((safePage - 1) * 50, safePage * 50));
-        setUnmatchedVariantIds({});
         setPageMeta({ page: safePage, limit: 50, total: filtered.length, totalPages });
         if (safePage !== page) setPage(safePage);
         setPendingCounts({});
@@ -106,27 +107,19 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
         if (channel === "shopee") setShopeeMappings(flattened);
         else if (channel === "gudang") setGudangMappings(flattened);
         else setMappings(flattened);
+      } else if (tab === "ignored") {
+        if (channel === "shopee") {
+          setIgnoredShopeeItems(Array.isArray(payload.data) ? payload.data : []);
+        } else {
+          setIgnoredItems(Array.isArray(payload.data) ? payload.data : []);
+        }
       } else if (channel === "shopee") {
         setUnmatchedShopeeItems(Array.isArray(payload.data) ? payload.data : []);
       } else {
-        const rows = Array.isArray(payload.data)
-          ? (payload.data as { itemName: string; scalevVariantUniqueId?: string | null }[])
-          : [];
-        const itemNames = rows.map((item) => item.itemName);
-        const variantMap: Record<string, string | null> = {};
-        for (const row of rows) {
-          variantMap[row.itemName] = row.scalevVariantUniqueId?.trim() || null;
-        }
-        if (channel === "scalev") {
-          setUnmatchedItems(itemNames);
-          setUnmatchedVariantIds(variantMap);
-        } else if (channel === "mengantar") {
-          setUnmatchedMengantarItems(itemNames);
-          setUnmatchedVariantIds(variantMap);
-        } else {
-          setUnmatchedGudangItems(itemNames);
-          setUnmatchedVariantIds({});
-        }
+        const rows = Array.isArray(payload.data) ? (payload.data as UnmappedItemRow[]) : [];
+        if (channel === "scalev") setUnmatchedItems(rows);
+        else if (channel === "mengantar") setUnmatchedMengantarItems(rows);
+        else setUnmatchedGudangItems(rows);
       }
     } catch (error) {
       if (reqId !== fetchSeqRef.current) return;
@@ -141,6 +134,7 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
     await Promise.all([
       fetchData(),
       fetchSummary().catch(() => setLoadError("Data berubah, tetapi ringkasan mapping gagal dimuat ulang")),
+      refreshSidebarAlerts().catch(() => {}),
     ]);
   }, [fetchData, fetchSummary]);
 
@@ -150,9 +144,13 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
 
   useEffect(() => {
     void Promise.resolve().then(() =>
-      fetchSummary().catch(() => setLoadError("Gagal mengambil ringkasan mapping"))
+      fetchSummary().catch(() => setLoadError("Gagal mengambil ringkasan mapping")),
     );
   }, [fetchSummary]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => setProducts([]));
+  }, [activeDropdown]);
 
   useEffect(() => {
     if (!activeDropdown) return;
@@ -207,7 +205,9 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
         throw new Error("Gagal memeriksa mapping tersimpan");
       }
       const mappedNames = new Set(mappingData.map((m: Mapping) => m.itemName.toLowerCase()));
-      const unmatched = uniqueNames.filter((name) => !mappedNames.has(name.toLowerCase()));
+      const unmatched: UnmappedItemRow[] = uniqueNames
+        .filter((name) => !mappedNames.has(name.toLowerCase()))
+        .map((itemName) => ({ itemName, urgency: "active" }));
 
       setUploadedUnmatched(unmatched);
       setUnmatchedItems(unmatched.slice(0, 50));
@@ -233,13 +233,14 @@ export function useMappingData(activeDropdown: string | null, productSearch: Rec
     mappings, setMappings,
     products, setProducts,
     unmatchedItems, setUnmatchedItems,
-    unmatchedVariantIds, setUnmatchedVariantIds,
     uploadedUnmatched, setUploadedUnmatched,
     unmatchedMengantarItems, setUnmatchedMengantarItems,
     gudangMappings, setGudangMappings,
     unmatchedGudangItems, setUnmatchedGudangItems,
     shopeeMappings, setShopeeMappings,
     unmatchedShopeeItems, setUnmatchedShopeeItems,
+    ignoredItems, setIgnoredItems,
+    ignoredShopeeItems, setIgnoredShopeeItems,
     warehousesList,
     pendingCounts, setPendingCounts,
     pendingShopeeCounts, setPendingShopeeCounts,

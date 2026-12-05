@@ -16,12 +16,14 @@ import { CATEGORIES, ProductLite } from "./types";
 
 interface QuickAddProductDialogProps {
   itemName: string;
+  instantSave?: boolean;
   onClose: () => void;
   onCreated: (itemName: string, product: ProductLite) => void;
 }
 
 export function QuickAddProductDialog({
   itemName,
+  instantSave = false,
   onClose,
   onCreated,
 }: QuickAddProductDialogProps) {
@@ -124,7 +126,7 @@ export function QuickAddProductDialog({
               disabled={saving || !fullSku || !name || !category}
               className="flex-1"
             >
-              {saving ? "Menyimpan..." : "Tambah & Mapping"}
+              {saving ? "Menyimpan..." : instantSave ? "Buat & Simpan Mapping" : "Buat Produk & Pilih"}
             </Button>
             <Button variant="outline" onClick={onClose}>Batal</Button>
           </div>

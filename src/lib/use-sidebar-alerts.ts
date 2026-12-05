@@ -25,6 +25,10 @@ function sharedPoller(): SidebarAlertPoller {
   return host[POLLER_KEY];
 }
 
+export function refreshSidebarAlerts(): Promise<void> {
+  return sharedPoller().tick();
+}
+
 export function useSidebarAlerts(enabled = true) {
   const [alerts, setAlerts] = useState<SidebarAlerts>(() =>
     enabled ? sharedPoller().snapshot() : EMPTY_SIDEBAR_ALERTS,

@@ -3,7 +3,7 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -16,16 +16,14 @@ import { ShopeeMapping } from "./types";
 
 interface ShopeeMappedTableProps {
   mappings: ShopeeMapping[];
-  total: number;
-  onEdit: (id: string, skuInduk: string, namaVariasi: string) => void;
-  onDelete: (id: string, skuInduk: string, namaVariasi: string) => void;
+  onEdit: (skuInduk: string, namaVariasi: string, items: ShopeeMapping[]) => void;
+  onRequestDelete: (id: string, skuInduk: string, namaVariasi: string) => void;
 }
 
 export function ShopeeMappedTable({
   mappings,
-  total,
   onEdit,
-  onDelete,
+  onRequestDelete,
 }: ShopeeMappedTableProps) {
   const grouped = new Map<string, ShopeeMapping[]>();
   for (const m of mappings) {
@@ -36,7 +34,7 @@ export function ShopeeMappedTable({
   }
 
   return (
-    <Card className="border-border/60 overflow-hidden py-0">
+    <Card className="overflow-hidden border-border/60 py-0">
       <CardContent className="p-0">
         {mappings.length === 0 ? (
           <div className="py-8 text-center text-muted-foreground">Belum ada mapping Shopee</div>
@@ -45,13 +43,13 @@ export function ShopeeMappedTable({
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Induk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Variasi</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Gudang</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU Stokin</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b">Nama Produk</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b text-center">Qty</TableHead>
-                  <TableHead className="sticky top-0 z-10 bg-muted border-b w-16">Aksi</TableHead>
+                  <TableHead className="sticky top-0 z-10 border-b bg-muted">SKU Induk</TableHead>
+                  <TableHead className="sticky top-0 z-10 border-b bg-muted">Nama Variasi</TableHead>
+                  <TableHead className="sticky top-0 z-10 border-b bg-muted">Gudang</TableHead>
+                  <TableHead className="sticky top-0 z-10 border-b bg-muted">SKU Stokin</TableHead>
+                  <TableHead className="sticky top-0 z-10 border-b bg-muted">Nama Produk</TableHead>
+                  <TableHead className="sticky top-0 z-10 border-b bg-muted text-center">Qty</TableHead>
+                  <TableHead className="sticky top-0 z-10 w-16 border-b bg-muted">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -60,16 +58,17 @@ export function ShopeeMappedTable({
                     <TableRow key={m.id} className="hover:bg-muted/30">
                       <TableCell className="font-mono text-xs text-orange">
                         {idx === 0 && (
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span>{m.skuInduk}</span>
                             {items.length > 1 && (
-                              <Badge className="bg-violet-muted text-violet border-violet-border text-[10px]">
+                              <Badge variant="violet" className="text-[10px]">
                                 Bundle ({items.length})
                               </Badge>
                             )}
                             <button
-                              onClick={() => onEdit(m.id, m.skuInduk, m.namaVariasi)}
-                              className="shrink-0 flex items-center justify-center h-6 px-2 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs gap-1"
+                              type="button"
+                              onClick={() => onEdit(m.skuInduk, m.namaVariasi, items)}
+                              className="flex h-6 shrink-0 items-center justify-center gap-1 rounded-md bg-primary/10 px-2 text-xs text-primary transition-colors hover:bg-primary/20"
                               title="Edit mapping"
                             >
                               <Pencil className="h-3 w-3" />Edit
@@ -83,19 +82,22 @@ export function ShopeeMappedTable({
                       </TableCell>
                       <TableCell className="font-mono text-xs text-primary">{m.product.sku}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{m.product.name}</TableCell>
-                      <TableCell className="text-center"><Badge variant="secondary">{m.qtyPerOrder}</Badge></TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant="secondary" className="font-mono">{m.qtyPerOrder}</Badge>
+                      </TableCell>
                       <TableCell>
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => onDelete(m.id, m.skuInduk, m.namaVariasi)}
+                          onClick={() => onRequestDelete(m.id, m.skuInduk, m.namaVariasi)}
                           className="text-danger hover:text-danger"
+                          title="Hapus baris mapping"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))
+                  )),
                 )}
               </TableBody>
             </Table>

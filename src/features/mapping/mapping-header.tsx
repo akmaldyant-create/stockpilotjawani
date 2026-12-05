@@ -1,16 +1,16 @@
 "use client";
 
 import {
+  AlertCircle,
+  CheckCircle2,
   FileSpreadsheet,
   Link2,
   RefreshCw,
   Upload,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/search-input";
-import { InfoTip } from "@/components/info-tip";
 import { PageTabs } from "@/components/layout/page-tabs";
 import {
   CHANNEL_DESCRIPTIONS,
@@ -26,11 +26,13 @@ interface MappingHeaderProps {
   search: string;
   summary: MappingSummary | null;
   pullingToday: boolean;
+  uploadedMode: boolean;
   onChannelChange: (channel: MappingChannel) => void;
   onTabChange: (tab: MappingTab) => void;
   onSearchChange: (value: string) => void;
   onPullToday: () => void;
   onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onExitUploadMode: () => void;
 }
 
 export function MappingHeader({
@@ -39,15 +41,18 @@ export function MappingHeader({
   search,
   summary,
   pullingToday,
+  uploadedMode,
   onChannelChange,
   onTabChange,
   onSearchChange,
   onPullToday,
   onFileUpload,
+  onExitUploadMode,
 }: MappingHeaderProps) {
   const channelSummary = summary?.channels[channel];
   const mappedTotal = channelSummary?.mappedRows ?? 0;
   const unmappedTotal = channelSummary?.unmappedGroups ?? 0;
+  const ignoredTotal = channelSummary?.ignoredGroups ?? 0;
 
   return (
     <>
@@ -67,14 +72,13 @@ export function MappingHeader({
       />
 
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <InfoTip tip={CHANNEL_DESCRIPTIONS[channel]} className="cursor-help">
-              <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
-                {CHANNEL_LABELS[channel]} Mapping
-              </h1>
-            </InfoTip>
-          </div>
+        <div className="min-w-0 max-w-2xl">
+          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
+            {CHANNEL_LABELS[channel]} Mapping
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {CHANNEL_DESCRIPTIONS[channel]}
+          </p>
         </div>
         <div className="flex max-w-full flex-wrap gap-2">
           {channel === "scalev" && (
@@ -104,12 +108,23 @@ export function MappingHeader({
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-3">
+      {uploadedMode && channel === "scalev" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-info-border bg-info-muted px-3.5 py-2 text-sm text-info">
+          <span>Menampilkan hasil cek dari file CSV lokal (belum tersimpan ke daftar sistem).</span>
+          <Button variant="outline" size="sm" onClick={onExitUploadMode}>
+            Kembali ke data sistem
+          </Button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-3">
         <Card className="border-border/60 py-0">
           <CardContent className="flex items-center justify-between px-4 py-3.5">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Sudah Mapping</p>
-              <p className="text-[22px] font-semibold tabular-nums mt-0.5 leading-tight">{mappedTotal.toLocaleString("id-ID")}</p>
+              <p className="mt-0.5 text-[22px] font-semibold font-mono tabular-nums leading-tight">
+                {mappedTotal.toLocaleString("id-ID")}
+              </p>
             </div>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-muted text-info">
               <Link2 className="h-4 w-4" />
@@ -120,10 +135,12 @@ export function MappingHeader({
           <CardContent className="flex items-center justify-between px-4 py-3.5">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Belum Mapping</p>
-              <p className="text-[22px] font-semibold tabular-nums mt-0.5 leading-tight text-danger">{unmappedTotal.toLocaleString("id-ID")}</p>
+              <p className={`mt-0.5 text-[22px] font-semibold font-mono tabular-nums leading-tight ${unmappedTotal > 0 ? "text-danger" : "text-success"}`}>
+                {unmappedTotal.toLocaleString("id-ID")}
+              </p>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-danger-muted text-danger">
-              <X className="h-4 w-4" />
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${unmappedTotal > 0 ? "bg-danger-muted text-danger" : "bg-success-muted text-success"}`}>
+              {unmappedTotal > 0 ? <AlertCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
             </div>
           </CardContent>
         </Card>
@@ -131,7 +148,9 @@ export function MappingHeader({
           <CardContent className="flex items-center justify-between px-4 py-3.5">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Total Produk</p>
-              <p className="text-[22px] font-semibold tabular-nums mt-0.5 leading-tight">{(summary?.products ?? 0).toLocaleString("id-ID")}</p>
+              <p className="mt-0.5 text-[22px] font-semibold font-mono tabular-nums leading-tight">
+                {(summary?.products ?? 0).toLocaleString("id-ID")}
+              </p>
             </div>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-muted text-info">
               <FileSpreadsheet className="h-4 w-4" />
@@ -152,20 +171,31 @@ export function MappingHeader({
         />
         <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
           <button
+            type="button"
             onClick={() => onTabChange("unmapped")}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
               tab === "unmapped" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
             }`}
           >
             Belum Mapping {unmappedTotal > 0 ? `(${unmappedTotal.toLocaleString("id-ID")})` : ""}
           </button>
           <button
+            type="button"
             onClick={() => onTabChange("mapped")}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
               tab === "mapped" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
             }`}
           >
             Sudah Mapping ({mappedTotal.toLocaleString("id-ID")})
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange("ignored")}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              tab === "ignored" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+            }`}
+          >
+            Diabaikan ({ignoredTotal.toLocaleString("id-ID")})
           </button>
         </div>
       </div>

@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { ShoppingBag } from "lucide-react";
+import { RefreshCw, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -33,7 +33,19 @@ import type {
 } from "@/features/dashboard/types";
 
 const PAGE_SIZE = 50;
-const reorderLocks = new Set<string>();
+
+function formatWibDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
 
 function defaultSortForTab(
   tab: DashboardFilterTab,
@@ -84,7 +96,7 @@ export default function DashboardPage() {
 
   const [unmappedCount, setUnmappedCount] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [updatingReorderIds, setUpdatingReorderIds] = useState<Set<string>>(() => new Set());
+  const [syncingRestock, setSyncingRestock] = useState(false);
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -144,102 +156,41 @@ export default function DashboardPage() {
     });
   }, []);
 
-  const toggleReorder = useCallback(async (item: RopResult, nextEnabled: boolean) => {
-    const productId = item.productId;
-    if (reorderLocks.has(productId)) return;
-    reorderLocks.add(productId);
-    setUpdatingReorderIds((prev) => new Set(prev).add(productId));
-
-    if (!nextEnabled) {
-      setSelectedIds((prev) => {
-        if (!prev.has(productId)) return prev;
-        const next = new Set(prev);
-        next.delete(productId);
-        return next;
-      });
-      setRopData((prev) =>
-        prev.map((r) => {
-          if (r.productId !== productId) return r;
-          const pendingDeficit = Math.max(0, (r.pendingOrderQty ?? 0) - r.totalStock - r.poActiveQty);
-          const freeStock = Math.max(0, r.totalStock - (r.pendingOrderQty ?? 0));
-          const doi = r.smartAvg > 0 ? freeStock / r.smartAvg : freeStock > 0 ? 999 : 0;
-          const nextStatus: RopResult["status"] =
-            pendingDeficit > 0
-              ? "REORDER"
-              : r.totalStock <= 0 && r.poActiveQty === 0
-                ? "INACTIVE"
-                : r.totalStock <= 0 && r.poActiveQty > 0 && r.avg30d === 0
-                  ? "HEALTHY"
-                  : r.avg30d === 0
-                    ? r.isNewProduct
-                      ? "HEALTHY"
-                      : "DEAD_STOCK"
-                    : doi > 30 || (r.momentum === "falling" && doi > 20)
-                      ? "SLOW_MOVING"
-                      : "HEALTHY";
-          return {
-            ...r,
-            reorderEnabled: false,
-            orderQty: pendingDeficit,
-            status: nextStatus,
-            adOffHint: false,
-            resumeHint: r.avg3d > 0,
-            velocitySpikeHint: false,
-          };
-        }),
-      );
-    }
-
-    let updateSaved = false;
+  const handleSyncRestock = useCallback(async () => {
+    if (syncingRestock) return;
+    setSyncingRestock(true);
     try {
-      const res = await fetch(`/api/products/${productId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reorderEnabled: nextEnabled }),
-      });
-      const updated = await res.json().catch(() => null);
-      if (!res.ok || updated?.reorderEnabled !== nextEnabled) throw new Error();
-      updateSaved = true;
+      const res = await fetch("/api/rop/sync-restock", { method: "POST" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || "Gagal");
 
       const ropRes = await fetch(`/api/rop?refresh=${Date.now()}`, { cache: "no-store" });
       if (ropRes.ok) {
         const rop = await ropRes.json();
-        const refreshed = Array.isArray(rop?.items)
-          ? rop.items.find((c: RopResult) => c.productId === productId)
-          : undefined;
-        if (refreshed) {
-          setRopData((prev) => prev.map((r) => (r.productId === productId ? refreshed : r)));
+        if (rop && Array.isArray(rop.items)) {
+          setRopData(rop.items);
+          setHppMap(rop.hppMap ?? {});
+          setMeta(rop.meta ?? null);
         }
       }
 
-      toast.success(
-        nextEnabled
-          ? "Restock diaktifkan kembali"
-          : "Restock dihentikan — produk tidak disarankan beli lagi",
-      );
-    } catch {
-      if (!updateSaved) {
-        setRopData((prev) => prev.map((r) => (r.productId === productId ? item : r)));
-        toast.error("Perubahan gagal disimpan. Periksa koneksi lalu coba lagi.", errorToastOptions);
-      } else {
-        setRopData((prev) =>
-          prev.map((r) =>
-            r.productId === productId
-              ? { ...r, reorderEnabled: nextEnabled, resumeHint: false }
-              : r,
-          ),
+      if (data.status === "SKIPPED") {
+        toast.warning(
+          data.reason === "NO_TODAY_SPEND_YET"
+            ? "Spending hari ini belum masuk di Gacor — status restock dipertahankan agar tidak salah stop."
+            : "Gacor sedang tidak terhubung — status restock dipertahankan.",
         );
-        toast.warning("Perubahan tersimpan — muat ulang untuk memperbarui status stok");
+      } else {
+        toast.success(
+          `Status restock diperbarui (${data.stoppedCount} distop, ${data.resumedCount} diaktifkan lagi).`,
+        );
       }
+    } catch {
+      toast.error("Gagal mengecek status restock dari Gacor.", errorToastOptions);
     } finally {
-      reorderLocks.delete(productId);
-      setUpdatingReorderIds((prev) => {
-        const next = new Set(prev);
-        next.delete(productId);
-        return next;
-      });
+      setSyncingRestock(false);
     }
-  }, []);
+  }, [syncingRestock]);
 
   const summary = useMemo(() => computeDashboardSummary(ropData, hppMap), [ropData, hppMap]);
 
@@ -310,7 +261,7 @@ export default function DashboardPage() {
       <div role="status" className="sr-only">{liveStatus}</div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Dashboard</h1>
           {meta && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
@@ -322,18 +273,67 @@ export default function DashboardPage() {
                 : "Mode non-ads"}
             </span>
           )}
+          {meta && (
+            <span
+              title={
+                meta.autoRestockSync
+                  ? meta.autoRestockSync.status === "SKIPPED"
+                    ? meta.autoRestockSync.reason === "NO_TODAY_SPEND_YET"
+                      ? "Spending hari ini belum masuk — status lama dipertahankan"
+                      : "Koneksi Gacor belum tersedia — status lama dipertahankan"
+                    : meta.autoRestockSync.status === "FAILED"
+                      ? `Gagal: ${meta.autoRestockSync.reason ?? "Error"}`
+                      : `${meta.autoRestockSync.stoppedCount} distop, ${meta.autoRestockSync.resumedCount} diaktifkan dari ${meta.autoRestockSync.checkedCount} SKU iklan`
+                  : "Cek otomatis Stop Restock berjalan tiap hari pukul 10:00 & 13:00 WIB"
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground"
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  !meta.autoRestockSync
+                    ? "bg-neutral-solid"
+                    : meta.autoRestockSync.status === "SUCCEEDED"
+                      ? "bg-success-solid"
+                      : meta.autoRestockSync.status === "SKIPPED"
+                        ? "bg-warning-solid"
+                        : "bg-danger-solid"
+                }`}
+              />
+              {!meta.autoRestockSync
+                ? "Auto restock · 10:00 & 13:00 WIB"
+                : meta.autoRestockSync.status === "SUCCEEDED"
+                  ? `Auto restock · ${formatWibDateTime(meta.autoRestockSync.lastRunAt)} WIB`
+                  : meta.autoRestockSync.status === "SKIPPED"
+                    ? `Auto restock ditahan · ${formatWibDateTime(meta.autoRestockSync.lastRunAt)} WIB`
+                    : `Auto restock gagal · ${formatWibDateTime(meta.autoRestockSync.lastRunAt)} WIB`}
+            </span>
+          )}
         </div>
-        {canBuildPo && (
-          <Link
-            href="/pembelian"
-            className={cn(
-              buttonVariants({ variant: "outline", className: "h-9 px-3.5 text-[13px] font-medium" }),
-            )}
-          >
-            <ShoppingBag className="mr-1.5 size-4" />
-            Kelola Pembelian
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canToggleReorder && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={syncingRestock || loading}
+              onClick={handleSyncRestock}
+              className="h-9 px-3 text-[13px] font-medium"
+            >
+              <RefreshCw className={cn("mr-1.5 size-3.5", syncingRestock && "animate-spin")} />
+              {syncingRestock ? "Mengecek…" : "Cek Status Restock"}
+            </Button>
+          )}
+          {canBuildPo && (
+            <Link
+              href="/pembelian"
+              className={cn(
+                buttonVariants({ variant: "outline", className: "h-9 px-3.5 text-[13px] font-medium" }),
+              )}
+            >
+              <ShoppingBag className="mr-1.5 size-4" />
+              Kelola Pembelian
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="flex min-w-0 max-w-full flex-col gap-3" aria-busy={loading || undefined}>
@@ -392,16 +392,13 @@ export default function DashboardPage() {
               sortDir={sortDir}
               showCost={showCost}
               canBuildPo={canBuildPo}
-              canToggleReorder={canToggleReorder}
               canUpload={canUpload}
               selectedIds={selectedIds}
-              updatingReorderIds={updatingReorderIds}
               onToggleSort={toggleSort}
               onPageChange={setPage}
               onClearFilters={clearFilters}
               onToggleSelect={toggleSelect}
               onToggleSelectPage={toggleSelectPage}
-              onToggleReorder={toggleReorder}
               onSelectItem={(item) => setDrawerItemId(item.productId)}
             />
           </>
@@ -413,11 +410,8 @@ export default function DashboardPage() {
         hppMap={hppMap}
         showCost={showCost}
         canBuildPo={canBuildPo}
-        canToggleReorder={canToggleReorder}
         canViewProducts={canViewProducts}
-        isUpdatingReorder={drawerItem ? updatingReorderIds.has(drawerItem.productId) : false}
         onClose={() => setDrawerItemId(null)}
-        onToggleReorder={toggleReorder}
       />
     </div>
   );

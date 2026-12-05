@@ -246,6 +246,19 @@ test("sanitizeRopForRole menghapus hppMap dan gacorSignal untuk role tanpa izin 
       gacorConnected: true,
       gacorAsOfDate: "2026-11-27",
       missingSalesDates: [],
+      autoRestockSync: {
+        lastRunAt: "2026-11-27T03:00:00.000Z",
+        asOfDate: "2026-11-27",
+        trigger: "CRON",
+        status: "SUCCEEDED",
+        reason: null,
+        checkedCount: 10,
+        stoppedCount: 2,
+        resumedCount: 1,
+        totalStoppedAdProducts: 3,
+        totalActiveAdProducts: 7,
+        totalSpendToday: 250_000,
+      },
     },
   };
 
@@ -253,8 +266,10 @@ test("sanitizeRopForRole menghapus hppMap dan gacorSignal untuk role tanpa izin 
   assert.deepEqual(masked.hppMap, {});
   assert.equal(masked.items[0]?.gacorSignal, null);
   assert.equal(masked.items[0]?.stage, "WINNING");
+  assert.equal(masked.meta.autoRestockSync?.totalSpendToday, null);
 
   const allowed = sanitizeRopForRole(snapshot, true);
   assert.equal(allowed.hppMap["p-1"], 45_000);
   assert.notEqual(allowed.items[0]?.gacorSignal, null);
+  assert.equal(allowed.meta.autoRestockSync?.totalSpendToday, 250_000);
 });

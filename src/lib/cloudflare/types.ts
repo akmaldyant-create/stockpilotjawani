@@ -25,6 +25,8 @@ export interface WorkerEnv {
   BOSBOT_HQ?: HqServiceBinding;
   BOSBOT_HQ_PUBLIC_URL?: string;
   BOSBOT_SSO_SECRET?: string;
+  GACOR_BASE_URL?: string;
+  GACOR_ROP_SIGNALS_TOKEN?: string;
   NEXT_INC_CACHE_R2_BUCKET?: R2BucketLike;
   RtsSyncWorkflow: WorkflowInstanceBinding;
   InputMengantarPullWorkflow: WorkflowInstanceBinding;
@@ -39,6 +41,8 @@ export const WORKFLOW_BINDING: Record<SyncJobKind, keyof WorkerEnv> = {
   MENGANTAR_PICKUP_SYNC: "MengantarPickupSyncWorkflow",
 };
 
+export const AUTO_RESTOCK_CRON = "0 3,6 * * *";
+
 /** Sama dengan `triggers.crons` wrangler top-level dan production. Path hanya dokumentasi; scheduled tidak memanggil HTTP. */
 export const CRON_TO_KIND = {
   "0 20 * * *": "SCALEV_SYNC",
@@ -46,10 +50,16 @@ export const CRON_TO_KIND = {
   "0 0 * * *": "RTS_SYNC",
 } as const satisfies Record<string, SyncJobKind>;
 
+export const WRANGLER_CRONS = [
+  ...Object.keys(CRON_TO_KIND),
+  AUTO_RESTOCK_CRON,
+] as const;
+
 export const CRON_TO_PATH = {
   "0 20 * * *": "/api/scalev/sync",
   "15 20 * * *": "/api/mengantar/sync",
   "0 0 * * *": "/api/mengantar/returns/sync",
+  "0 3,6 * * *": "/api/rop/sync-restock",
 } as const;
 
 export interface WaitUntilCtx {

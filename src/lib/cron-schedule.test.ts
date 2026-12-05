@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CRON_TO_KIND, CRON_TO_PATH } from "@/lib/cloudflare/types";
+import { CRON_TO_KIND, CRON_TO_PATH, WRANGLER_CRONS } from "@/lib/cloudflare/types";
 
 function parseJsonc(text: string): unknown {
   const withoutBlock = text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -26,7 +26,7 @@ test("sync Mengantar tidak bersamaan dengan sync Scalev", () => {
       production: { triggers: { crons: string[] } };
     };
   };
-  const schedules = Object.keys(CRON_TO_KIND);
+  const schedules = [...WRANGLER_CRONS];
   assert.deepEqual(wrangler.triggers.crons, schedules);
   assert.deepEqual(wrangler.env.production.triggers.crons, schedules);
   assert.deepEqual(wrangler.env.preview.triggers.crons, []);
@@ -37,4 +37,5 @@ test("sync Mengantar tidak bersamaan dengan sync Scalev", () => {
   assert.equal(CRON_TO_PATH["0 20 * * *"], "/api/scalev/sync");
   assert.equal(CRON_TO_PATH["15 20 * * *"], "/api/mengantar/sync");
   assert.equal(CRON_TO_PATH["0 0 * * *"], "/api/mengantar/returns/sync");
+  assert.equal(CRON_TO_PATH["0 3,6 * * *"], "/api/rop/sync-restock");
 });

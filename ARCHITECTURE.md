@@ -12,7 +12,7 @@ Arsitektur aktual di branch `main`: aplikasi Next.js 16 yang berjalan di **Cloud
 | **Config Worker** | `wrangler.jsonc`: nama `stockpilot`, placement `aws:ap-southeast-1`, `limits.cpu_ms: 300000`, `workers_dev: false`, `preview_urls: false`, `observability.traces.enabled: false`. |
 | **Database** | Prisma 6 (`@prisma/adapter-pg`) melalui binding `HYPERDRIVE`. `currentHyperdriveUrl()` di `src/lib/cloudflare/pg-pools.ts` memastikan setiap HTTP request selalu memakai connection string Hyperdrive aktif (1 `PrismaClient` per request `ctx`, `max: 1`, patch `client.end()` → `socket.destroy()` untuk `workerd`). |
 | **Cache OpenNext** | `open-next.config.ts`: R2 Incremental Cache (`NEXT_INC_CACHE_R2_BUCKET`), DO Queue (`NEXT_CACHE_DO_QUEUE`), DO Tag Cache (`NEXT_TAG_CACHE_DO_SHARDED`). *Catatan:* `/api/rop` memakai `dynamic = "force-dynamic"` + cache memori & R2 bersama (`src/lib/cloudflare/r2-json-cache.ts`) selama 5 menit (`src/domains/rop/rop-cache.ts`); `/api/sidebar-alerts` juga memakai 1 query SQL + cache memori & R2 3 menit (`src/lib/sidebar-alerts.ts`), bukan ISR. |
-| **Workflows & Cron** | 3 jadwal cron di `wrangler.jsonc` memicu 3 Workflow; 1 Workflow (`InputMengantarPullWorkflow`) dipicu manual dari UI/API. |
+| **Workflows & Cron** | 4 jadwal cron di `wrangler.jsonc` (3 memicu Workflow sync, 1 menjalankan auto Stop Restock pukul 10:00 & 13:00 WIB); 1 Workflow (`InputMengantarPullWorkflow`) dipicu manual dari UI/API. |
 | **Legacy Vercel** | `vercel.json` & `src/lib/jobs/vercel-runner.ts` masih ada sebagai sisa pra-migrasi; produksi aktif memakai Cloudflare Workers. |
 
 ```mermaid
@@ -21,10 +21,11 @@ flowchart TB
   Worker --> HD["Hyperdrive Pooler"] --> PG[("Supabase Postgres")]
   Worker --> R2["R2 Incremental Cache + DO Queue/Tags"]
   Worker --> SupaStorage["Supabase Storage (po-attachments)"]
-  Cron["3 Cron Triggers"] --> Scheduled["scheduled.ts"]
+  Cron["4 Cron Triggers"] --> Scheduled["scheduled.ts"]
   Scheduled --> WF1["ScalevSyncWorkflow (03:00 WIB)"]
   Scheduled --> WF2["MengantarPickupSyncWorkflow (03:15 WIB)"]
   Scheduled --> WF3["RtsSyncWorkflow (07:00 WIB)"]
+  Scheduled --> AutoRestock["Auto Restock Sync (10:00 & 13:00 WIB)"]
   Worker -->|"Trigger manual"| WF4["InputMengantarPullWorkflow"]
   WF1 & WF2 & WF3 & WF4 --> HD
   WF1 <--> Scalev["Scalev REST v3"]
@@ -97,4 +98,4 @@ stockpilotjawani/
 | **Mengantar Pickup** | Cron `15 20 * * *` (03:15 WIB) & manual | `MengantarPickupSyncWorkflow` → `syncMengantarPickup` (30 hari `pending_pickup`) |
 | **RTS Sync** | Cron `0 0 * * *` (07:00 WIB) & manual | `RtsSyncWorkflow` → `runRtsChunk` → `rts-sync-apply.ts` (`PendingReturn`) |
 | **Input Mengantar Pull** | Manual UI (`POST /api/input-mengantar/pull`) | `InputMengantarPullWorkflow` → `pullInputMengantar` |
-| **JDM / Gacor Integration** | Server-to-server real-time | `GET /api/products` (`sku-catalog`, `sku-search`, `ads-reporting-costs`), `POST/DELETE /api/integrations/jdm/product-provisioning`, dan fetch `/api/ads-reporting/rop-signals` |
+| **JDM / Gacor Integration** | Server-to-server real-time + cron | `GET /api/products` (`sku-catalog`, `sku-search`, `ads-reporting-costs`), `POST/DELETE /api/integrations/jdm/product-provisioning`, fetch `/api/ads-reporting/rop-signals`, dan `POST /api/rop/sync-restock` (plus cron `0 3,6 * * *`) |

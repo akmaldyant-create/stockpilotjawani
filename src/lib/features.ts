@@ -50,7 +50,7 @@ const BASE_GET_PREFIXES = ["/api/sidebar-alerts", "/api/warehouses", "/api/produ
 const PUBLIC_PREFIXES = ["/api/auth", "/login"];
 
 export const FEATURES: Feature[] = [
-  { key: "dashboard", label: "Dashboard", pagePrefixes: ["/dashboard"], apiGetPrefixes: ["/api/rop", "/api/inventory", "/api/sales", "/api/stock-movements", "/api/unmapped-items", "/api/purchase-orders"] },
+  { key: "dashboard", label: "Dashboard", pagePrefixes: ["/dashboard"], apiGetPrefixes: ["/api/rop", "/api/inventory", "/api/sales", "/api/stock-movements", "/api/unmapped-items", "/api/purchase-orders"], apiPostMatchers: [/^\/api\/rop\/sync-restock$/] },
   { key: "packing-scan", label: "Scan Packing & Scan Retur", pagePrefixes: ["/packing-scan"], apiWritePrefixes: ["/api/packing-scan", "/api/returns", "/api/packers", "/api/outbound-orders", "/api/mengantar/sync"], apiGetPrefixes: ["/api/sync-jobs"] },
   { key: "input-mengantar", label: "Input Mengantar", pagePrefixes: ["/input-mengantar"], apiWritePrefixes: ["/api/input-mengantar"], apiGetPrefixes: ["/api/sync-jobs"] },
   { key: "upload", label: "Quick Upload", pagePrefixes: ["/upload"], apiWritePrefixes: ["/api/upload"] },

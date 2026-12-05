@@ -40,7 +40,7 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
         </div>
         <p className="mt-2 text-[12px] text-foreground/80">
           {isDeficitOnly
-            ? `Stop Restock aktif — beli pas menutup kekurangan order antre (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(item.poActiveQty)} · Antre ${fmt.format(item.pendingOrderQty)})`
+            ? `Stop Restock otomatis (spending iklan hari ini Rp 0) — beli pas menutup order pending tanpa forecast (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(item.poActiveQty)} · Antre ${fmt.format(item.pendingOrderQty)})`
             : `Stok ${fmt.format(item.totalStock)} · PO aktif ${fmt.format(item.poActiveQty)}${antrePart} · Target ${item.targetDays} hari`}
         </p>
       </section>
@@ -67,8 +67,8 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
         </div>
         <p className="mt-2 text-[12px] text-muted-foreground">
           {item.pendingOrderQty > 0
-            ? `Restock dinonaktifkan · Antre ${fmt.format(item.pendingOrderQty)} ${item.unit} sudah tertutup Stok + PO`
-            : "Restock sedang dinonaktifkan (Stop Restock)"}
+            ? `Stop Restock otomatis (spending hari ini Rp 0) · Antre ${fmt.format(item.pendingOrderQty)} ${item.unit} sudah tertutup Stok + PO`
+            : "Stop Restock otomatis karena spending iklan hari ini Rp 0 (cek otomatis 10:00 & 13:00 WIB)"}
         </p>
       </section>
     );

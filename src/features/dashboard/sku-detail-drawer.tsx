@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2, Pause, Play, ShoppingBag } from "lucide-react";
+import { ExternalLink, Loader2, ShoppingBag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -37,11 +36,8 @@ interface SkuDetailDrawerProps {
   hppMap: Record<string, number>;
   showCost: boolean;
   canBuildPo: boolean;
-  canToggleReorder: boolean;
   canViewProducts?: boolean;
-  isUpdatingReorder: boolean;
   onClose: () => void;
-  onToggleReorder: (item: RopResult, nextEnabled: boolean) => void;
 }
 
 const fmt = new Intl.NumberFormat("id-ID");
@@ -60,11 +56,8 @@ export function SkuDetailDrawer({
   hppMap,
   showCost,
   canBuildPo,
-  canToggleReorder,
   canViewProducts = true,
-  isUpdatingReorder,
   onClose,
-  onToggleReorder,
 }: SkuDetailDrawerProps) {
   const [historyState, setHistoryState] = useState<{
     productId: string;
@@ -318,6 +311,7 @@ export function SkuDetailDrawer({
                         text: item.gacorSignal.settledIncomplete ? "Belum lengkap" : "Lengkap",
                       },
                       { label: "Spend 3h", amount: item.gacorSignal.spendRecent3d },
+                      { label: "Spend Hari Ini", amount: item.gacorSignal.spendToday ?? 0 },
                     ].map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-2">
                         <span className="text-muted-foreground">{row.label}</span>
@@ -398,23 +392,6 @@ export function SkuDetailDrawer({
                     <ShoppingBag className="size-4" aria-hidden="true" />
                     Buat PO ({fmt.format(item.orderQty)} {item.unit})
                   </Link>
-                )}
-                {canToggleReorder && (
-                  <Button
-                    variant="outline"
-                    disabled={isUpdatingReorder}
-                    onClick={() => onToggleReorder(item, item.reorderEnabled === false)}
-                    className="h-9 rounded-[10px] px-3 text-[13px]"
-                  >
-                    {isUpdatingReorder ? (
-                      <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                    ) : item.reorderEnabled === false ? (
-                      <Play className="mr-1.5 size-3.5" />
-                    ) : (
-                      <Pause className="mr-1.5 size-3.5" />
-                    )}
-                    {item.reorderEnabled === false ? "Aktifkan Restock" : "Stop Restock"}
-                  </Button>
                 )}
                 {canViewProducts && (
                   <Link

@@ -304,7 +304,7 @@ export default function PanduanPage() {
 
             <Card className="border-border/60"><CardContent className="py-4">
               <h3 className="font-semibold mb-2">Stop Restock</h3>
-              <p className="text-sm">Stop Restock membuat saran beli menjadi 0. Status stok tidak diganti menjadi label khusus: produk tetap dinilai Lancar, Lambat laku, Dead stock, atau Tidak aktif sesuai kondisi stoknya. Karena Perlu beli hanya muncul saat saran beli lebih dari 0, label itu tidak tampil selama restock dihentikan. Jika produk yang dihentikan masih laku hari ini atau dalam 3 hari sebelumnya, dashboard menandai Ada jualan.</p>
+              <p className="text-sm">Stop Restock diperbarui otomatis setiap hari pukul 10.00 dan 13.00 WIB berdasarkan spending iklan hari tersebut di Gacor (bisa juga dicek ulang kapan saja lewat tombol Cek Status Restock). Produk ber-riwayat iklan dengan spending hari ini Rp 0 otomatis masuk Stop Restock sehingga tidak dibuatkan forecast stok ke depan dan hanya menyarankan beli pas untuk menutup kekurangan order pending yang sudah masuk. Jika spending kembali lebih dari Rp 0, restock otomatis aktif lagi dan dihitung dengan forecast normal. Produk murni Non-Ads tidak disentuh aturan otomatis ini.</p>
             </CardContent></Card>
 
             <Card className="border-border/60"><CardContent className="py-4">

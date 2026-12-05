@@ -236,7 +236,11 @@ export function PendingPackingView({
                   ) : (
                     <NextStepEmptyState
                       lead="Belum ada order pending."
-                      action={canUpload ? "Upload order dulu." : "Tunggu order diunggah."}
+                      action={
+                        canUpload
+                          ? "Tunggu sinkronisasi Mengantar atau upload pesanan Shopee."
+                          : "Tunggu sinkronisasi Mengantar atau upload pesanan Shopee."
+                      }
                       href={canUpload ? "/upload" : undefined}
                     />
                   )}

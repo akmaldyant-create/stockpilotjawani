@@ -80,7 +80,6 @@ export default function DashboardPage() {
   const canBuildPo = dashboardCanBuildPo(subject, userFeatures);
   const canViewProducts = userFeatures.includes("products");
   const canViewMapping = userFeatures.includes("mapping");
-  const canUpload = userFeatures.includes("upload");
   const sidebarAlerts = useSidebarAlerts(
     Boolean(subject) && dashboardLoadsAlerts(subject),
   );
@@ -374,7 +373,6 @@ export default function DashboardPage() {
               sortDir={sortDir}
               showCost={showCost}
               canBuildPo={canBuildPo}
-              canUpload={canUpload}
               selectedIds={selectedIds}
               onToggleSort={toggleSort}
               onPageChange={setPage}

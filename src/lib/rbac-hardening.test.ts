@@ -290,7 +290,9 @@ test("deniesProductApi, canViewSyncJobKind, validateRolePolicy, and audited rout
   const prodIdSrc = readFileSync(new URL("../app/api/products/[id]/route.ts", import.meta.url), "utf8");
   const hqSyncSrc = readFileSync(new URL("./hq-member-sync.ts", import.meta.url), "utf8");
   const userPatchSrc = readFileSync(new URL("../app/api/users/[id]/route.ts", import.meta.url), "utf8");
-  assert.match(mutSrc, /canAccessWarehouse\(access,\s*warehouseId\)/);
+  assert.match(mutSrc, /scopedWarehouseId\(access/);
+  assert.match(mutSrc, /status:\s*410/);
+  assert.doesNotMatch(mutSrc, /recordOutflow|recordInflow/);
   assert.match(poSrc, /supplierId:\s*null,\s*supplier:\s*null/);
   assert.match(catSrc, /options\?\.allowCostSort === false/);
   assert.match(prodIdSrc, /canManageReorder\(access\)/);

@@ -33,7 +33,6 @@ interface DashboardStockTableProps {
   sortDir: SortDir;
   showCost: boolean;
   canBuildPo: boolean;
-  canUpload: boolean;
   selectedIds: Set<string>;
   onToggleSort: (key: DashboardSortKey) => void;
   onPageChange: (page: number) => void;
@@ -64,7 +63,6 @@ export function DashboardStockTable({
   sortDir,
   showCost,
   canBuildPo,
-  canUpload,
   selectedIds,
   onToggleSort,
   onPageChange,
@@ -217,8 +215,8 @@ export function DashboardStockTable({
                   {totalCatalogCount === 0 && search.trim() === "" ? (
                     <NextStepEmptyState
                       lead="Belum ada data stok."
-                      action="Upload stok gudang terlebih dahulu."
-                      href={canUpload ? "/upload" : undefined}
+                      action="Tambah produk atau terima PO terlebih dahulu."
+                      href={canBuildPo ? "/pembelian" : undefined}
                     />
                   ) : (
                     <FilterEmptyState noun="produk" query={search} onClear={onClearFilters} />

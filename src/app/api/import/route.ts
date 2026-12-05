@@ -14,9 +14,6 @@ const rowSchema = z.object({
   category: z.string().optional(),
   unit: z.string().optional(),
   description: z.string().optional(),
-  stock_kediri: z.coerce.number().int().min(0).optional(),
-  stock_bogor: z.coerce.number().int().min(0).optional(),
-  stock_depok: z.coerce.number().int().min(0).optional(),
 });
 
 // Map common Indonesian/varied column names to expected fields
@@ -54,19 +51,6 @@ const HEADER_ALIASES: Record<string, string> = {
   "atribut/varian": "description",
   "atribut": "description",
   "varian": "description",
-  // Stock
-  "stock_kediri": "stock_kediri",
-  "stok_kediri": "stock_kediri",
-  "stok kediri": "stock_kediri",
-  "kediri": "stock_kediri",
-  "stock_bogor": "stock_bogor",
-  "stok_bogor": "stock_bogor",
-  "stok bogor": "stock_bogor",
-  "bogor": "stock_bogor",
-  "stock_depok": "stock_depok",
-  "stok_depok": "stock_depok",
-  "stok depok": "stock_depok",
-  "depok": "stock_depok",
 };
 
 function normalizeRow(row: Record<string, string>): Record<string, string> {
@@ -151,37 +135,14 @@ export async function POST(request: NextRequest) {
             },
           });
 
-          const stockFields: [string, number | undefined][] = [
-            ["kediri", parsed.data.stock_kediri],
-            ["bogor", parsed.data.stock_bogor],
-            ["depok", parsed.data.stock_depok],
-          ];
-
           for (const wh of warehouses) {
-            const stockEntry = stockFields.find(
-              ([name]) => name === wh.name.toLowerCase()
-            );
-            const qty = stockEntry?.[1] ?? 0;
-
             await tx.inventory.create({
               data: {
                 productId: product.id,
                 warehouseId: wh.id,
-                quantity: qty,
+                quantity: 0,
               },
             });
-
-            if (qty > 0) {
-              await tx.stockMovement.create({
-                data: {
-                  productId: product.id,
-                  warehouseId: wh.id,
-                  type: "IMPORT",
-                  quantity: qty,
-                  note: "Bulk import",
-                },
-              });
-            }
           }
 
           existingSkus.add(sku);

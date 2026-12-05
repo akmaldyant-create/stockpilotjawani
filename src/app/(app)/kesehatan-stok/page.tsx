@@ -222,7 +222,6 @@ export default function KesehatanStokPage() {
           </div>
 
           <SupplierPoTabs
-            suppliers={data.supplierRanking}
             topStuckPos={data.topStuckPos}
             recentOverrides={data.recentOverrides}
           />

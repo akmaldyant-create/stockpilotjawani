@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { leadDays, median, summarizeReceived } from "./supplier-performance";
+import { leadDays, median, MIN_RELIABLE_90D, summarizeReceived } from "./supplier-performance";
 
 const day = (iso: string) => new Date(iso);
 
@@ -74,4 +74,19 @@ test("median tidak terseret satu PO sangat lama", () => {
   assert.equal(stats.medianLeadDays, 3);
   assert.ok((stats.meanLeadDays ?? 0) > stats.medianLeadDays);
   assert.equal(stats.monthly.length > 0, true);
+});
+
+test("summarizeReceived mendukung batas minimal 90 hari (MIN_RELIABLE_90D = 3)", () => {
+  const makePos = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: String(index),
+      poNumber: `PO-${index}`,
+      orderDate: day("2026-10-01T00:00:00Z"),
+      receivedDate: day("2026-10-04T00:00:00Z"),
+      items: [{ quantity: 5, receivedQty: 5, damagedQty: 0, sku: "A", name: "A" }],
+    }));
+
+  assert.equal(summarizeReceived(makePos(2), { minReliable: MIN_RELIABLE_90D }).reliable, false);
+  assert.equal(summarizeReceived(makePos(3), { minReliable: MIN_RELIABLE_90D }).reliable, true);
+  assert.equal(summarizeReceived(makePos(3)).reliable, false);
 });

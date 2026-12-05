@@ -27,7 +27,6 @@ export const PERMISSION_KEYS = [
   "page.scalev-stores",
   "page.import",
   "page.panduan",
-  "page.audit",
   "page.user-management",
   "cost.view",
   "po.create",
@@ -74,7 +73,6 @@ const PAGE_KEYS = [
   "page.scalev-stores",
   "page.import",
   "page.panduan",
-  "page.audit",
   "page.user-management",
 ] as const satisfies readonly PermissionKey[];
 
@@ -108,7 +106,7 @@ const WAREHOUSE_ACTIONS = [
   "data.reset",
 ] as const satisfies readonly PermissionKey[];
 
-/** 42 izin OWNER. Urutan sama dengan seed. */
+/** 41 izin OWNER. Urutan sama dengan seed (dikurangi page.audit yang dihapus). */
 const OWNER_PERMISSIONS: readonly PermissionKey[] = [
   ...PAGE_KEYS,
   ...COST_AND_PO,
@@ -137,7 +135,6 @@ export const LEGACY_ROLE_PERMISSIONS = {
     "page.scalev-stores",
     "page.import",
     "page.panduan",
-    "page.audit",
     "cost.view",
     "po.create",
     "po.receive",

@@ -9,7 +9,6 @@ import {
   Link2,
   Package,
   ScanBarcode,
-  ShieldAlert,
   Shield,
   Store,
   Truck,
@@ -110,15 +109,6 @@ export function StokTabs() {
       href: "/mutasi",
       icon: Activity,
       active: pathname === "/mutasi" || pathname === "/movements",
-    });
-  }
-  if (features.includes("audit")) {
-    items.push({
-      key: "audit-stok",
-      label: "Audit Stok",
-      href: "/audit",
-      icon: ShieldAlert,
-      active: pathname === "/audit",
     });
   }
   return <PageTabs items={items} ariaLabel="Navigasi Stok" />;

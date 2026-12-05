@@ -112,9 +112,8 @@ export const navSections: NavSection[] = [
         routes: [
           { href: "/inventory", feature: "inventory" },
           { href: "/mutasi", feature: "mutasi", labelOverride: "Mutasi Stok" },
-          { href: "/audit", feature: "audit", labelOverride: "Audit Stok" },
         ],
-        matchPaths: ["/inventory", "/mutasi", "/movements", "/audit"],
+        matchPaths: ["/inventory", "/mutasi", "/movements"],
         alertKey: "inventory",
       },
       {
@@ -308,7 +307,6 @@ export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
   if (pathname === "/inventory") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Stok Gudang" }] };
   if (pathname === "/mutasi") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Mutasi Stok" }] };
   if (pathname === "/movements") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Riwayat Pergerakan" }] };
-  if (pathname === "/audit") return { section: "Inventaris", items: [{ label: "Stok", href: "/inventory" }, { label: "Audit Stok" }] };
 
   if (pathname === "/products") return { section: "Inventaris", items: [{ label: "Produk" }] };
   if (pathname === "/products/new") return { section: "Inventaris", items: [{ label: "Produk", href: "/products" }, { label: "Tambah Produk" }] };

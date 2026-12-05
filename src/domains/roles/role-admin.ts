@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { roleKeyFromLabel, validateRolePolicy, type RolePolicyInput } from "@/lib/permissions";
+import { PERMISSION_KEYS, roleKeyFromLabel, validateRolePolicy, type RolePolicyInput } from "@/lib/permissions";
+
+const VALID_PERMISSION_KEYS = new Set<string>(PERMISSION_KEYS);
 
 export class RoleAdminError extends Error {
   constructor(readonly status: number, message: string) {
@@ -57,7 +59,9 @@ function toRecord(row: RoleRow, counts: Map<string, number>): RoleRecord {
     active: row.active,
     assignableFromHq: row.assignableFromHq,
     warehouseScoped: row.warehouseScoped,
-    permissions: row.permissions.map((item) => item.permission),
+    permissions: row.permissions
+      .map((item) => item.permission)
+      .filter((permission) => VALID_PERMISSION_KEYS.has(permission)),
     memberCount: counts.get(row.key) ?? 0,
   };
 }
@@ -142,7 +146,9 @@ export async function updateRole(key: string, patch: {
     if (!current) throw new RoleAdminError(404, "Peran tidak ditemukan");
     const permissions = patch.permissions
       ? uniquePermissions(patch.permissions)
-      : current.permissions.map((item) => item.permission);
+      : current.permissions
+          .map((item) => item.permission)
+          .filter((permission) => VALID_PERMISSION_KEYS.has(permission));
     const next: RolePolicyInput = {
       key: current.key,
       permissions,

@@ -32,7 +32,6 @@ export type FeatureKey =
   | "scalev-stores"
   | "import"
   | "panduan"
-  | "audit"
   | "user-management";
 
 export interface Feature {
@@ -66,7 +65,6 @@ export const FEATURES: Feature[] = [
   { key: "scalev-stores", label: "Toko Scalev", pagePrefixes: ["/settings/scalev-stores"], apiWritePrefixes: ["/api/scalev-stores", "/api/scalev"] },
   { key: "import", label: "Import Data", pagePrefixes: ["/import"], apiWritePrefixes: ["/api/import", "/api/mengantar", "/api/reset"], apiGetPrefixes: ["/api/sync-jobs"] },
   { key: "panduan", label: "Panduan", pagePrefixes: ["/panduan"] },
-  { key: "audit", label: "Audit Warehouse", pagePrefixes: ["/audit"] },
   { key: "user-management", label: "Manajemen Pengguna", pagePrefixes: ["/settings/users", "/settings/roles"], apiWritePrefixes: ["/api/users", "/api/roles"] },
 ];
 
@@ -92,7 +90,6 @@ export const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
     "scalev-stores",
     "import",
     "panduan",
-    "audit",
   ],
   WAREHOUSE_STAFF: ["packing-scan", "inventory", "mutasi", "stock-opname", "stock-transfer", "pembelian"],
   PACKER: ["packing-scan"],

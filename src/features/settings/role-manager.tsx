@@ -51,7 +51,6 @@ const PERMISSION_LABEL: Record<string, string> = {
   "page.scalev-stores": "Toko Scalev",
   "page.import": "Import",
   "page.panduan": "Panduan",
-  "page.audit": "Audit stok",
   "page.user-management": "Pengguna",
   "cost.view": "Lihat HPP",
   "po.create": "Buat PO",

@@ -228,8 +228,9 @@ model UnmappedItem {
   storeId                String? // FK ke ScalevStore (untuk Scalev source — diisi dari cron)
   // Scalev variant_unique_id (mis. variant_xxx). Null untuk sumber non-Scalev / data lama.
   scalevVariantUniqueId  String?
-  lastSeen               DateTime @default(now())
-  orderCount             Int      @default(1)
+  lastSeen               DateTime  @default(now())
+  orderCount             Int       @default(1)
+  ignoredAt              DateTime?
 
   store ScalevStore? @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
@@ -238,6 +239,7 @@ model UnmappedItem {
   @@index([source])
   @@index([storeId])
   @@index([scalevVariantUniqueId])
+  @@index([ignoredAt])
 }
 
 enum POStatus {
@@ -358,13 +360,15 @@ model ShopeeMapping {
 }
 
 model UnmappedShopeeItem {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   skuInduk    String
   namaVariasi String
-  lastSeen    DateTime @default(now())
-  orderCount  Int      @default(1)
+  lastSeen    DateTime  @default(now())
+  orderCount  Int       @default(1)
+  ignoredAt   DateTime?
 
   @@unique([skuInduk, namaVariasi])
+  @@index([ignoredAt])
 }
 
 enum OpnameStatus {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import {
   parseScalevHistoryScope,
@@ -230,4 +231,72 @@ export async function handleScalevMappingPost(
 
 export async function POST(request: NextRequest) {
   return handleScalevMappingPost(request);
+}
+
+export async function PUT(request: NextRequest) {
+  const roleAuth = await requireRole(canManageMasterData);
+  if (roleAuth.response) return roleAuth.response;
+  const apiAuth = await requireApiAccess("/api/scalev-mapping", "PUT");
+  if (apiAuth.response) return apiAuth.response;
+
+  try {
+    const body = await request.json().catch(() => ({}));
+    const itemName = typeof body?.itemName === "string" ? body.itemName : "";
+    const rawMappings = Array.isArray(body?.mappings) ? body.mappings : [];
+    const scalevVariantUniqueId = variantIdOf(body?.scalevVariantUniqueId);
+
+    if (!itemName.trim() || rawMappings.length === 0) {
+      return NextResponse.json({ error: "itemName dan minimal satu produk wajib" }, { status: 400 });
+    }
+
+    const scope = parseScalevHistoryScope(body as MappingBody);
+    if (scope.kind === "error") {
+      return NextResponse.json({ error: scope.error }, { status: 400 });
+    }
+    const history = scalevHistoryColumns(scope);
+
+    const byProduct = new Map<string, { productId: string; qtyPerOrder: number }>();
+    for (const raw of rawMappings) {
+      if (!raw || typeof raw !== "object") continue;
+      const productId = typeof raw.productId === "string" ? raw.productId.trim() : "";
+      if (!productId) continue;
+      const qty = Math.max(1, Number.parseInt(String(raw.qtyPerOrder ?? 1), 10) || 1);
+      byProduct.set(productId, { productId, qtyPerOrder: qty });
+    }
+    const prepared = [...byProduct.values()];
+    if (prepared.length === 0) {
+      return NextResponse.json({ error: "Minimal satu produk valid wajib dipilih" }, { status: 400 });
+    }
+
+    const nextProductIds = prepared.map((p) => p.productId);
+    await prisma.$transaction(async (tx) => {
+      await tx.scalevMapping.deleteMany({
+        where: { itemName, productId: { notIn: nextProductIds } },
+      });
+      for (const row of prepared) {
+        await tx.scalevMapping.upsert({
+          where: { itemName_productId: { itemName, productId: row.productId } },
+          create: {
+            itemName,
+            productId: row.productId,
+            qtyPerOrder: row.qtyPerOrder,
+            scalevVariantUniqueId,
+            ...history,
+          },
+          update: {
+            qtyPerOrder: row.qtyPerOrder,
+            ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
+            ...history,
+          },
+        });
+      }
+    });
+
+    const flushed = await flushPendingScalevSalesForItem(itemName, scalevVariantUniqueId);
+    invalidateSidebarAlertsCache();
+    return NextResponse.json({ ok: true, count: prepared.length, flushed });
+  } catch (error) {
+    console.error("Mapping PUT error:", error);
+    return NextResponse.json({ error: "Gagal memperbarui mapping" }, { status: 500 });
+  }
 }

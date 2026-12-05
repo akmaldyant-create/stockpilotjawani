@@ -3,11 +3,11 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
+import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
+
+const VALID_SOURCES = new Set(["scalev", "mengantar", "gudang"]);
 
 // Exclude UnmappedItem rows whose itemName is already covered by an existing mapping.
-// Without this, stale rows (from uploads done before the mapping was created) keep
-// inflating dashboard "belum termapping" counts even though /mapping page shows nothing.
-// scalev + mengantar share ScalevMapping.itemName; gudang uses GudangMapping.gudangSku.
 async function filterStale<T extends { itemName: string; source: string }>(items: T[]): Promise<T[]> {
   if (items.length === 0) return items;
 
@@ -46,24 +46,24 @@ async function filterStale<T extends { itemName: string; source: string }>(items
 }
 
 export async function GET(request: NextRequest) {
-  const auth = await requireRole(canManageMasterData);
-  if (auth.response) return auth.response;
+  const roleAuth = await requireRole(canManageMasterData);
+  if (roleAuth.response) return roleAuth.response;
 
   try {
-    const auth = await requireApiAccess("/api/unmapped-items", "GET");
-    if (auth.response) return auth.response;
+    const apiAuth = await requireApiAccess("/api/unmapped-items", "GET");
+    if (apiAuth.response) return apiAuth.response;
     const { searchParams } = new URL(request.url);
-    const source = searchParams.get("source"); // "scalev" | "mengantar" | "gudang" | null (all)
-    const storeOn = searchParams.get("storeOn") === "true"; // filter ke toko Scalev yg requireMapping=true
+    const source = searchParams.get("source");
+    const storeOn = searchParams.get("storeOn") === "true";
+    const includeIgnored = searchParams.get("includeIgnored") === "true";
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
     const paginated = pageParam !== null || limitParam !== null;
 
     const where: Record<string, unknown> = {};
     if (source) where.source = source;
+    if (!includeIgnored) where.ignoredAt = null;
     if (storeOn) {
-      // Cuma row yang punya storeId AND store.requireMapping=true.
-      // Item legacy tanpa storeId tersembunyi sampai cron re-fetch (yang akan tag storeId).
       where.store = { requireMapping: true };
     }
 
@@ -71,8 +71,6 @@ export async function GET(request: NextRequest) {
       const page = Math.max(1, parseInt(pageParam ?? "1") || 1);
       const limit = Math.max(1, Math.min(500, parseInt(limitParam ?? "50") || 50));
 
-      // Fetch all matching rows then filter stale, then paginate in-memory.
-      // UnmappedItem volume is small (manual upload artifacts), so this is fine.
       const allItems = await prisma.unmappedItem.findMany({
         where,
         orderBy: { lastSeen: "desc" },
@@ -97,9 +95,60 @@ export async function GET(request: NextRequest) {
   }
 }
 
+export async function PATCH(request: NextRequest) {
+  const roleAuth = await requireRole(canManageMasterData);
+  if (roleAuth.response) return roleAuth.response;
+
+  try {
+    const apiAuth = await requireApiAccess("/api/unmapped-items", "PATCH");
+    if (apiAuth.response) return apiAuth.response;
+
+    const body = await request.json().catch(() => ({}));
+    const action = body?.action;
+    const source = body?.source;
+    const rawNames: unknown[] = Array.isArray(body?.itemNames) ? body.itemNames : [];
+
+    if (action !== "ignore" && action !== "restore") {
+      return NextResponse.json({ error: "action harus 'ignore' atau 'restore'" }, { status: 400 });
+    }
+    if (typeof source !== "string" || !VALID_SOURCES.has(source)) {
+      return NextResponse.json({ error: "source tidak valid" }, { status: 400 });
+    }
+
+    const cleanNames: string[] = [
+      ...new Set(
+        rawNames
+          .filter((v): v is string => typeof v === "string")
+          .map((v) => v.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (cleanNames.length === 0 || cleanNames.length > 200) {
+      return NextResponse.json(
+        { error: "itemNames harus berisi 1 sampai 200 item" },
+        { status: 400 },
+      );
+    }
+
+    const result = await prisma.unmappedItem.updateMany({
+      where: { source, itemName: { in: cleanNames } },
+      data: { ignoredAt: action === "ignore" ? new Date() : null },
+    });
+
+    invalidateSidebarAlertsCache();
+    return NextResponse.json({ ok: true, count: result.count });
+  } catch (error) {
+    console.error("Unmapped items PATCH error:", error);
+    return NextResponse.json({ error: "Gagal memperbarui status item" }, { status: 500 });
+  }
+}
+
 export async function DELETE(request: NextRequest) {
-  const auth = await requireRole(canManageMasterData);
-  if (auth.response) return auth.response;
+  const roleAuth = await requireRole(canManageMasterData);
+  if (roleAuth.response) return roleAuth.response;
+  const apiAuth = await requireApiAccess("/api/unmapped-items", "DELETE");
+  if (apiAuth.response) return apiAuth.response;
+
   const { searchParams } = new URL(request.url);
   const itemName = searchParams.get("itemName");
   const source = searchParams.get("source") ?? "scalev";
@@ -116,5 +165,6 @@ export async function DELETE(request: NextRequest) {
     // Already deleted or doesn't exist
   }
 
+  invalidateSidebarAlertsCache();
   return NextResponse.json({ ok: true });
 }

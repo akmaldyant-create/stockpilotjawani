@@ -2,12 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { historyFieldsForSave, type ScalevHistoryChoice } from "@/lib/scalev-mapping-history";
 import {
-  historyFieldsForSave,
-  shouldAskScalevHistory,
-  type ScalevHistoryChoice,
-} from "@/lib/scalev-mapping-history";
-import {
+  MappingChannel,
   ProductLite,
   ShopeeStagedProduct,
   StagedProduct,
@@ -16,28 +13,39 @@ import type { useMappingData } from "./use-mapping-data";
 
 type MappingDataHook = ReturnType<typeof useMappingData>;
 
+export interface EditTarget {
+  channel: MappingChannel;
+  itemName?: string;
+  scalevVariantUniqueId?: string | null;
+  skuInduk?: string;
+  namaVariasi?: string;
+  gudangSku?: string;
+  items: ShopeeStagedProduct[];
+}
+
+export type DeleteConfirmTarget =
+  | { kind: "scalev"; id: string; itemName: string }
+  | { kind: "gudang"; id: string; gudangSku: string }
+  | { kind: "shopee"; id: string; skuInduk: string; namaVariasi: string };
+
 export function useMappingActions(
   data: MappingDataHook,
   setActiveDropdown: (key: string | null) => void,
   setProductSearch: React.Dispatch<React.SetStateAction<Record<string, string>>>,
 ) {
   const {
-    mappings, setMappings,
     setUnmatchedItems,
-    unmatchedVariantIds, setUnmatchedVariantIds,
     setUploadedUnmatched,
     setUnmatchedMengantarItems,
-    setGudangMappings,
     setUnmatchedGudangItems,
-    shopeeMappings, setShopeeMappings,
     setUnmatchedShopeeItems,
     warehousesList,
     setPendingCounts,
     setPendingShopeeCounts,
-    setSearch, debouncedSearch,
-    tab, setTab,
+    debouncedSearch,
+    tab,
     channel,
-    fetchSummary, refreshData,
+    refreshData,
   } = data;
 
   const [qtyInputs, setQtyInputs] = useState<Record<string, number>>({});
@@ -50,9 +58,16 @@ export function useMappingActions(
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [bulkStaged, setBulkStaged] = useState<StagedProduct[]>([]);
   const [bulkSaving, setBulkSaving] = useState(false);
-  const [replacedItemNames, setReplacedItemNames] = useState<Set<string>>(new Set());
+
+  const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmTarget | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
   const [historyPrompt, setHistoryPrompt] = useState<
-    { mode: "item"; itemName: string } | { mode: "bulk" } | null
+    | { mode: "bulk" }
+    | { mode: "edit"; target: EditTarget; draftItems: ShopeeStagedProduct[] }
+    | null
   >(null);
   const [historyChoice, setHistoryChoice] = useState<ScalevHistoryChoice>("new-only");
   const [historyFrom, setHistoryFrom] = useState("");
@@ -82,16 +97,23 @@ export function useMappingActions(
     });
   }
 
-  async function commitMapping(
-    itemName: string,
-    history?: { applyToHistory: boolean; applyFrom: string | null },
-  ): Promise<boolean> {
+  function updateStagedQty(itemName: string, productId: string, qty: number) {
+    const safeQty = Math.max(1, qty || 1);
+    setStaged((prev) => ({
+      ...prev,
+      [itemName]: (prev[itemName] ?? []).map((s) =>
+        s.productId === productId ? { ...s, qtyPerOrder: safeQty } : s,
+      ),
+    }));
+  }
+
+  async function saveItem(itemName: string): Promise<boolean> {
     const items = staged[itemName];
     if (!items || items.length === 0) return false;
-    const scalevVariantUniqueId =
-      unmatchedVariantIds[itemName] ??
-      mappings.find((m) => m.itemName === itemName)?.scalevVariantUniqueId ??
-      null;
+    const rowMatch = [...data.unmatchedItems, ...data.unmatchedMengantarItems].find(
+      (r) => r.itemName === itemName,
+    );
+    const scalevVariantUniqueId = rowMatch?.scalevVariantUniqueId ?? null;
 
     setSaving((s) => ({ ...s, [itemName]: true }));
     try {
@@ -104,7 +126,6 @@ export function useMappingActions(
             productId: i.productId,
             qtyPerOrder: i.qtyPerOrder,
             ...(scalevVariantUniqueId ? { scalevVariantUniqueId } : {}),
-            ...(history ? { applyToHistory: history.applyToHistory, applyFrom: history.applyFrom } : {}),
           })),
         }),
       });
@@ -112,25 +133,18 @@ export function useMappingActions(
       const saveResult = await res.json().catch(() => ({}));
       const flushed: number = typeof saveResult.flushed === "number" ? saveResult.flushed : 0;
 
-      setUnmatchedItems((prev) => prev.filter((n) => n !== itemName));
-      setUploadedUnmatched((prev) => prev?.filter((n) => n !== itemName) ?? null);
-      setUnmatchedMengantarItems((prev) => prev.filter((n) => n !== itemName));
-      setUnmatchedVariantIds((prev) => { const next = { ...prev }; delete next[itemName]; return next; });
+      setUnmatchedItems((prev) => prev.filter((n) => n.itemName !== itemName));
+      setUploadedUnmatched((prev) => prev?.filter((n) => n.itemName !== itemName) ?? null);
+      setUnmatchedMengantarItems((prev) => prev.filter((n) => n.itemName !== itemName));
       setPendingCounts((prev) => { const next = { ...prev }; delete next[itemName.toLowerCase().trim()]; return next; });
       setStaged((prev) => { const next = { ...prev }; delete next[itemName]; return next; });
-      setReplacedItemNames((prev) => {
-        if (!prev.has(itemName)) return prev;
-        const next = new Set(prev);
-        next.delete(itemName);
-        return next;
-      });
       fetch(`/api/unmapped-items?itemName=${encodeURIComponent(itemName)}&source=scalev`, { method: "DELETE" }).catch(() => {});
       fetch(`/api/unmapped-items?itemName=${encodeURIComponent(itemName)}&source=mengantar`, { method: "DELETE" }).catch(() => {});
 
       toast.success(
         flushed > 0
           ? `${items.length} produk di-mapping + ${flushed} data sales lama auto-import`
-          : `${items.length} produk di-mapping untuk "${itemName}"`
+          : `${items.length} produk di-mapping untuk "${itemName}"`,
       );
       await refreshData();
       return true;
@@ -142,28 +156,13 @@ export function useMappingActions(
     }
   }
 
-  function openHistoryPrompt(prompt: { mode: "item"; itemName: string } | { mode: "bulk" }) {
+  function openBulkHistoryPrompt() {
     setHistoryChoice("new-only");
     setHistoryFrom("");
-    setHistoryPrompt(prompt);
+    setHistoryPrompt({ mode: "bulk" });
   }
 
-  function saveItem(itemName: string) {
-    if (shouldAskScalevHistory({
-      channel,
-      itemName,
-      replacedItemNames,
-      existingItemNames: mappings.map((m) => m.itemName),
-    })) {
-      openHistoryPrompt({ mode: "item", itemName });
-      return;
-    }
-    void commitMapping(itemName);
-  }
-
-  async function commitBulkMapping(
-    history?: { applyToHistory: boolean; applyFrom: string | null },
-  ): Promise<boolean> {
+  async function commitBulkMapping(history?: { applyToHistory: boolean; applyFrom: string | null }) {
     if (bulkStaged.length === 0) { toast.error("Pilih minimal satu SKU dulu"); return false; }
     const itemNames = Array.from(selectedItemNames);
     if (itemNames.length === 0) return false;
@@ -173,9 +172,7 @@ export function useMappingActions(
       const payload = {
         mappings: itemNames.flatMap((itemName) => {
           const scalevVariantUniqueId =
-            unmatchedVariantIds[itemName] ??
-            mappings.find((m) => m.itemName === itemName)?.scalevVariantUniqueId ??
-            null;
+            data.mappings.find((m) => m.itemName === itemName)?.scalevVariantUniqueId ?? null;
           return bulkStaged.map((s) => ({
             itemName,
             productId: s.productId,
@@ -197,7 +194,7 @@ export function useMappingActions(
       toast.success(
         flushed > 0
           ? `${total} mapping diproses (${bulkStaged.length} SKU × ${itemNames.length} item) + ${flushed} sales lama auto-import`
-          : `${total} mapping diproses (${bulkStaged.length} SKU × ${itemNames.length} item)`
+          : `${total} mapping diproses (${bulkStaged.length} SKU × ${itemNames.length} item)`,
       );
       setSelectedItemNames(new Set());
       setBulkDialogOpen(false);
@@ -209,6 +206,90 @@ export function useMappingActions(
       return false;
     } finally {
       setBulkSaving(false);
+    }
+  }
+
+  async function commitEditScalev(
+    target: EditTarget,
+    draftItems: ShopeeStagedProduct[],
+    history?: { applyToHistory: boolean; applyFrom: string | null },
+  ): Promise<boolean> {
+    if (!target.itemName || draftItems.length === 0) return false;
+    setEditSaving(true);
+    try {
+      const res = await fetch("/api/scalev-mapping", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemName: target.itemName,
+          scalevVariantUniqueId: target.scalevVariantUniqueId ?? null,
+          mappings: draftItems.map((i) => ({ productId: i.productId, qtyPerOrder: i.qtyPerOrder })),
+          ...(history ? { applyToHistory: history.applyToHistory, applyFrom: history.applyFrom } : {}),
+        }),
+      });
+      if (!res.ok) throw new Error();
+      const result = await res.json().catch(() => ({}));
+      const flushed = typeof result.flushed === "number" ? result.flushed : 0;
+      toast.success(
+        flushed > 0
+          ? `Mapping "${target.itemName}" diperbarui + ${flushed} sales lama auto-import`
+          : `Mapping "${target.itemName}" diperbarui`,
+      );
+      setEditTarget(null);
+      await refreshData();
+      return true;
+    } catch {
+      toast.error("Gagal memperbarui mapping");
+      return false;
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function saveEditedMapping(target: EditTarget, draftItems: ShopeeStagedProduct[]) {
+    if (draftItems.length === 0) {
+      toast.error("Minimal satu produk wajib dipilih");
+      return;
+    }
+    if (target.channel === "scalev" || target.channel === "mengantar") {
+      setHistoryChoice("new-only");
+      setHistoryFrom("");
+      setHistoryPrompt({ mode: "edit", target, draftItems });
+      return;
+    }
+    setEditSaving(true);
+    try {
+      if (target.channel === "gudang" && target.gudangSku) {
+        const res = await fetch("/api/gudang-mapping", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gudangSku: target.gudangSku, productId: draftItems[0].productId }),
+        });
+        if (!res.ok) throw new Error();
+        toast.success(`Mapping "${target.gudangSku}" diperbarui`);
+      } else if (target.channel === "shopee" && target.skuInduk) {
+        const res = await fetch("/api/shopee-mapping", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            skuInduk: target.skuInduk,
+            namaVariasi: target.namaVariasi ?? "",
+            mappings: draftItems.map((i) => ({
+              productId: i.productId,
+              qtyPerOrder: i.qtyPerOrder,
+              warehouseId: i.warehouseId,
+            })),
+          }),
+        });
+        if (!res.ok) throw new Error();
+        toast.success(`Mapping Shopee "${target.skuInduk}" diperbarui`);
+      }
+      setEditTarget(null);
+      await refreshData();
+    } catch {
+      toast.error("Gagal memperbarui mapping");
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -224,50 +305,30 @@ export function useMappingActions(
     const saved =
       historyPrompt.mode === "bulk"
         ? await commitBulkMapping(decision.fields)
-        : await commitMapping(historyPrompt.itemName, decision.fields);
+        : await commitEditScalev(historyPrompt.target, historyPrompt.draftItems, decision.fields);
     setHistorySaving(false);
     if (saved) setHistoryPrompt(null);
   }
 
-  async function deleteMapping(id: string, itemName: string) {
+  async function confirmDeleteMapping() {
+    if (!deleteConfirm || deleteBusy) return;
+    setDeleteBusy(true);
     try {
-      const res = await fetch(`/api/scalev-mapping/${id}`, { method: "DELETE" });
+      const url =
+        deleteConfirm.kind === "scalev"
+          ? `/api/scalev-mapping/${deleteConfirm.id}`
+          : deleteConfirm.kind === "gudang"
+            ? `/api/gudang-mapping/${deleteConfirm.id}`
+            : `/api/shopee-mapping/${deleteConfirm.id}`;
+      const res = await fetch(url, { method: "DELETE" });
       if (!res.ok) throw new Error();
-      const remaining = mappings.filter((m) => m.id !== id);
-      setMappings(remaining);
-      if (!remaining.some((m) => m.itemName === itemName)) {
-        setUnmatchedItems((p) => (p.includes(itemName) ? p : [...p, itemName]));
-      }
       toast.success("Mapping dihapus");
+      setDeleteConfirm(null);
       await refreshData();
-    } catch { toast.error("Gagal menghapus"); }
-  }
-
-  async function editMapping(itemName: string) {
-    const existing = mappings.filter((m) => m.itemName === itemName);
-    const existingVariantId = existing.find((m) => m.scalevVariantUniqueId)?.scalevVariantUniqueId ?? null;
-    try {
-      for (const m of existing) {
-        const res = await fetch(`/api/scalev-mapping/${m.id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error();
-      }
-      setReplacedItemNames((prev) => new Set(prev).add(itemName));
-      setStaged((prev) => ({
-        ...prev,
-        [itemName]: existing.map((m) => ({
-          productId: m.productId, sku: m.product.sku, name: m.product.name, qtyPerOrder: m.qtyPerOrder,
-        })),
-      }));
-      setMappings((prev) => prev.filter((m) => m.itemName !== itemName));
-      setUnmatchedItems((prev) => (prev.includes(itemName) ? prev : [...prev, itemName]));
-      if (existingVariantId) setUnmatchedVariantIds((prev) => ({ ...prev, [itemName]: existingVariantId }));
-      setSearch(itemName);
-      setTab("unmapped");
-      toast.success(`"${itemName}" siap di-edit — ubah lalu klik Simpan`);
-      await fetchSummary();
     } catch {
-      toast.error("Gagal mengedit mapping");
-      await refreshData();
+      toast.error("Gagal menghapus mapping");
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -280,39 +341,13 @@ export function useMappingActions(
         body: JSON.stringify({ gudangSku, productId }),
       });
       if (!res.ok) throw new Error();
-      const mapping = await res.json();
-      setGudangMappings((prev) => [...prev, mapping]);
-      setUnmatchedGudangItems((prev) => prev.filter((n) => n !== gudangSku));
+      setUnmatchedGudangItems((prev) => prev.filter((n) => n.itemName !== gudangSku));
       setActiveDropdown(null);
       fetch(`/api/unmapped-items?itemName=${encodeURIComponent(gudangSku)}&source=gudang`, { method: "DELETE" }).catch(() => {});
-      toast.success("Mapping disimpan");
+      toast.success("Mapping gudang disimpan");
       await refreshData();
     } catch { toast.error("Gagal menyimpan"); }
     setSaving((s) => ({ ...s, [gudangSku]: false }));
-  }
-
-  async function deleteGudangMapping(id: string, gudangSku: string) {
-    try {
-      const res = await fetch(`/api/gudang-mapping/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
-      setGudangMappings((prev) => prev.filter((m) => m.id !== id));
-      setUnmatchedGudangItems((prev) => [...prev, gudangSku]);
-      toast.success("Mapping dihapus — dikembalikan ke Belum Mapping");
-      await refreshData();
-    } catch { toast.error("Gagal menghapus"); }
-  }
-
-  async function editGudangMapping(id: string, gudangSku: string) {
-    try {
-      const res = await fetch(`/api/gudang-mapping/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
-      setGudangMappings((prev) => prev.filter((m) => m.id !== id));
-      setUnmatchedGudangItems((prev) => (prev.includes(gudangSku) ? prev : [...prev, gudangSku]));
-      setSearch(gudangSku);
-      setTab("unmapped");
-      toast.success(`"${gudangSku}" siap di-edit — ubah lalu klik Simpan`);
-      await fetchSummary();
-    } catch { toast.error("Gagal mengedit"); }
   }
 
   function stageShopeeProduct(skuInduk: string, namaVariasi: string, product: ProductLite) {
@@ -339,6 +374,16 @@ export function useMappingActions(
     });
   }
 
+  function updateShopeeStagedQty(key: string, productId: string, qty: number) {
+    const safeQty = Math.max(1, qty || 1);
+    setShopeeStaged((prev) => ({
+      ...prev,
+      [key]: (prev[key] ?? []).map((s) =>
+        s.productId === productId ? { ...s, qtyPerOrder: safeQty } : s,
+      ),
+    }));
+  }
+
   async function commitShopeeMapping(skuInduk: string, namaVariasi: string) {
     const key = `${skuInduk}|${namaVariasi}`;
     const items = shopeeStaged[key];
@@ -363,52 +408,11 @@ export function useMappingActions(
       toast.success(
         totalFlushed > 0
           ? `${items.length} produk di-mapping + ${totalFlushed} data lama auto-import`
-          : `${items.length} produk di-mapping untuk "${skuInduk}"`
+          : `${items.length} produk di-mapping untuk "${skuInduk}"`,
       );
       await refreshData();
     } catch { toast.error("Gagal menyimpan"); }
     setSaving((s) => ({ ...s, [key]: false }));
-  }
-
-  async function deleteShopeeMapping(id: string, skuInduk: string, namaVariasi: string) {
-    try {
-      const res = await fetch(`/api/shopee-mapping/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
-      setShopeeMappings((prev) => prev.filter((m) => m.id !== id));
-      setUnmatchedShopeeItems((prev) => [...prev, { skuInduk, namaVariasi }]);
-      toast.success("Mapping dihapus — dikembalikan ke Belum Mapping");
-      await refreshData();
-    } catch { toast.error("Gagal menghapus"); }
-  }
-
-  async function editShopeeMapping(_id: string, skuInduk: string, namaVariasi: string) {
-    const key = `${skuInduk}|${namaVariasi}`;
-    const existing = shopeeMappings.filter((m) => m.skuInduk === skuInduk && m.namaVariasi === namaVariasi);
-    try {
-      for (const m of existing) {
-        const res = await fetch(`/api/shopee-mapping/${m.id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error();
-      }
-      setShopeeStaged((prev) => ({
-        ...prev,
-        [key]: existing.map((m) => ({
-          productId: m.productId, sku: m.product.sku, name: m.product.name,
-          qtyPerOrder: m.qtyPerOrder, warehouseId: m.warehouseId, warehouseName: m.warehouse?.name || null,
-        })),
-      }));
-      setShopeeMappings((prev) => prev.filter((m) => !(m.skuInduk === skuInduk && m.namaVariasi === namaVariasi)));
-      setUnmatchedShopeeItems((prev) =>
-        prev.some((u) => u.skuInduk === skuInduk && u.namaVariasi === namaVariasi) ? prev : [...prev, { skuInduk, namaVariasi }]
-      );
-      setShopeeWarehouseInputs((prev) => ({ ...prev, [key]: existing[0]?.warehouseId || "__scan__" }));
-      setSearch(skuInduk);
-      setTab("unmapped");
-      toast.success(`"${skuInduk} — ${namaVariasi || "-"}" siap di-edit — ubah lalu klik Simpan`);
-      await fetchSummary();
-    } catch {
-      toast.error("Gagal mengedit mapping");
-      await refreshData();
-    }
   }
 
   return {
@@ -421,15 +425,17 @@ export function useMappingActions(
     bulkDialogOpen, setBulkDialogOpen,
     bulkStaged, setBulkStaged,
     bulkSaving,
+    editTarget, setEditTarget, editSaving,
+    deleteConfirm, setDeleteConfirm, deleteBusy,
     historyPrompt, setHistoryPrompt,
     historyChoice, setHistoryChoice,
     historyFrom, setHistoryFrom,
     historySaving,
-    stageProduct, unstageProduct,
-    saveItem, openHistoryPrompt, confirmHistoryPrompt,
-    deleteMapping, editMapping,
-    saveGudangMapping, deleteGudangMapping, editGudangMapping,
-    stageShopeeProduct, unstageShopeeProduct,
-    commitShopeeMapping, deleteShopeeMapping, editShopeeMapping,
+    stageProduct, unstageProduct, updateStagedQty,
+    saveItem, openBulkHistoryPrompt, confirmHistoryPrompt,
+    saveEditedMapping, confirmDeleteMapping,
+    saveGudangMapping,
+    stageShopeeProduct, unstageShopeeProduct, updateShopeeStagedQty,
+    commitShopeeMapping,
   };
 }

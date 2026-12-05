@@ -11,15 +11,24 @@ import {
 
 const fixture: SidebarAlertRows = {
   negativeProducts: [{ productId: "p1" }, { productId: "p2" }],
-  unmappedScalev: [{ itemName: "Sabun" }, { itemName: " sabun " }, { itemName: "Botol" }],
+  unmappedScalev: [
+    { itemName: "Sabun" },
+    { itemName: " sabun " },
+    { itemName: "Item Renamed", scalevVariantUniqueId: "var_1" },
+    { itemName: "Botol" },
+  ],
   unmappedGudang: [{ itemName: "SKU-1" }, { itemName: "SKU-2" }],
   unmappedShopee: [
     { skuInduk: "IND", namaVariasi: "Merah" },
+    { skuInduk: " IND ", namaVariasi: " putih " },
     { skuInduk: "IND", namaVariasi: "Biru" },
   ],
-  scalevMappings: [{ itemName: "sabun" }],
+  scalevMappings: [{ itemName: "sabun" }, { itemName: "Item Lama", scalevVariantUniqueId: "var_1" }],
   gudangMappings: [{ gudangSku: "sku-1" }],
-  shopeeMappings: [{ skuInduk: "ind", namaVariasi: "merah" }],
+  shopeeMappings: [
+    { skuInduk: "ind", namaVariasi: "merah" },
+    { skuInduk: "ind", namaVariasi: "putih" },
+  ],
   pendingApprovals: 4,
   siapDiorder: 7,
 };
@@ -51,9 +60,16 @@ test("loader alert sidebar tidak menjalankan calculateRop dan mengembalikan angk
     unmappedItem: {
       findMany(args: object) {
         calls.push({ model: "unmappedItem", args });
-        const source = (args as { where?: { source?: string | { in?: string[] } } }).where?.source;
-        if (source === "gudang") return Promise.resolve(fixture.unmappedGudang);
-        assert.deepEqual(source, { in: ["scalev", "mengantar"] });
+        const where = (args as { where?: { source?: string; ignoredAt?: unknown; OR?: unknown[] } }).where;
+        if (where?.source === "gudang") {
+          assert.equal(where.ignoredAt, null);
+          return Promise.resolve(fixture.unmappedGudang);
+        }
+        assert.equal(where?.ignoredAt, null);
+        assert.deepEqual(where?.OR, [
+          { source: "mengantar" },
+          { source: "scalev", store: { requireMapping: true } },
+        ]);
         return Promise.resolve(fixture.unmappedScalev);
       },
     },

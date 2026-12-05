@@ -14,10 +14,10 @@ export interface SidebarAlerts {
 
 export interface SidebarAlertRows {
   negativeProducts: { productId: string }[];
-  unmappedScalev: { itemName: string }[];
+  unmappedScalev: { itemName: string; scalevVariantUniqueId?: string | null }[];
   unmappedGudang: { itemName: string }[];
   unmappedShopee: { skuInduk: string; namaVariasi: string }[];
-  scalevMappings: { itemName: string }[];
+  scalevMappings: { itemName: string; scalevVariantUniqueId?: string | null }[];
   gudangMappings: { gudangSku: string }[];
   shopeeMappings: { skuInduk: string; namaVariasi: string }[];
   pendingApprovals: number;
@@ -69,16 +69,25 @@ export function invalidateSidebarAlertsCache(): void {
  */
 export function summarizeSidebarAlerts(input: SidebarAlertRows): SidebarAlerts {
   const scalevMapped = new Set(input.scalevMappings.map((row) => row.itemName.toLowerCase().trim()));
-  const scalevFresh = input.unmappedScalev.filter((row) => !scalevMapped.has(row.itemName.toLowerCase().trim()));
+  const scalevVariantMapped = new Set(
+    input.scalevMappings
+      .map((row) => row.scalevVariantUniqueId?.trim())
+      .filter((id): id is string => Boolean(id)),
+  );
+  const scalevFresh = input.unmappedScalev.filter((row) => {
+    const variantId = row.scalevVariantUniqueId?.trim();
+    if (variantId && scalevVariantMapped.has(variantId)) return false;
+    return !scalevMapped.has(row.itemName.toLowerCase().trim());
+  });
 
   const gudangMapped = new Set(input.gudangMappings.map((row) => row.gudangSku.toLowerCase().trim()));
   const gudangFresh = input.unmappedGudang.filter((row) => !gudangMapped.has(row.itemName.toLowerCase().trim()));
 
   const shopeeMapped = new Set(
-    input.shopeeMappings.map((row) => `${row.skuInduk.toLowerCase()}|${row.namaVariasi.toLowerCase()}`),
+    input.shopeeMappings.map((row) => `${row.skuInduk.toLowerCase().trim()}|${row.namaVariasi.toLowerCase().trim()}`),
   );
   const shopeeFresh = input.unmappedShopee.filter(
-    (row) => !shopeeMapped.has(`${row.skuInduk.toLowerCase()}|${row.namaVariasi.toLowerCase()}`),
+    (row) => !shopeeMapped.has(`${row.skuInduk.toLowerCase().trim()}|${row.namaVariasi.toLowerCase().trim()}`),
   );
 
   return {
@@ -101,15 +110,31 @@ export async function loadSidebarAlertCounts(db: SidebarAlertDb): Promise<Sideba
         (
           (SELECT COUNT(*)::int
              FROM "UnmappedItem" u
-            WHERE u."source" IN ('scalev', 'mengantar')
+            WHERE u."ignoredAt" IS NULL
+              AND (
+                u."source" = 'mengantar'
+                OR (
+                  u."source" = 'scalev'
+                  AND EXISTS (
+                    SELECT 1 FROM "ScalevStore" s
+                    WHERE s."id" = u."storeId" AND s."requireMapping" = true
+                  )
+                )
+              )
               AND NOT EXISTS (
                 SELECT 1 FROM "ScalevMapping" sm
                 WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
+                   OR (
+                     NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '') IS NOT NULL
+                     AND NULLIF(btrim(COALESCE(sm."scalevVariantUniqueId", '')), '')
+                       = NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '')
+                   )
               ))
           +
           (SELECT COUNT(*)::int
              FROM "UnmappedItem" u
             WHERE u."source" = 'gudang'
+              AND u."ignoredAt" IS NULL
               AND NOT EXISTS (
                 SELECT 1 FROM "GudangMapping" gm
                 WHERE lower(btrim(gm."gudangSku")) = lower(btrim(u."itemName"))
@@ -117,10 +142,11 @@ export async function loadSidebarAlertCounts(db: SidebarAlertDb): Promise<Sideba
           +
           (SELECT COUNT(*)::int
              FROM "UnmappedShopeeItem" u
-            WHERE NOT EXISTS (
+            WHERE u."ignoredAt" IS NULL
+              AND NOT EXISTS (
                 SELECT 1 FROM "ShopeeMapping" sm
-                WHERE lower(sm."skuInduk") = lower(u."skuInduk")
-                  AND lower(sm."namaVariasi") = lower(u."namaVariasi")
+                WHERE lower(btrim(sm."skuInduk")) = lower(btrim(u."skuInduk"))
+                  AND lower(btrim(sm."namaVariasi")) = lower(btrim(u."namaVariasi"))
               ))
         )::int AS "mapping",
         (SELECT COUNT(*)::int FROM "PurchaseOrder" WHERE "status" = 'PENDING_APPROVAL') AS "pendingApprovals",
@@ -153,17 +179,24 @@ export async function loadSidebarAlertCounts(db: SidebarAlertDb): Promise<Sideba
       distinct: ["productId"],
     }),
     db.unmappedItem.findMany({
-      where: { source: { in: ["scalev", "mengantar"] } },
-      select: { itemName: true },
+      where: {
+        ignoredAt: null,
+        OR: [
+          { source: "mengantar" },
+          { source: "scalev", store: { requireMapping: true } },
+        ],
+      },
+      select: { itemName: true, scalevVariantUniqueId: true },
     }),
     db.unmappedItem.findMany({
-      where: { source: "gudang" },
+      where: { source: "gudang", ignoredAt: null },
       select: { itemName: true },
     }),
     db.unmappedShopeeItem.findMany({
+      where: { ignoredAt: null },
       select: { skuInduk: true, namaVariasi: true },
     }),
-    db.scalevMapping.findMany({ select: { itemName: true } }),
+    db.scalevMapping.findMany({ select: { itemName: true, scalevVariantUniqueId: true } }),
     db.gudangMapping.findMany({ select: { gudangSku: true } }),
     db.shopeeMapping.findMany({ select: { skuInduk: true, namaVariasi: true } }),
     db.purchaseOrder.count({ where: { status: "PENDING_APPROVAL" } }),

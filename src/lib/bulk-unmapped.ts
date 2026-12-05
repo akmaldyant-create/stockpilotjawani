@@ -46,6 +46,7 @@ export async function bulkUpsertUnmappedItems(
 
   // updateMany tidak bisa set scalevVariantUniqueId per-row berbeda, jadi update
   // per nama saat ada variant id; sisanya bulk increment.
+  // Sengaja tidak menyentuh `ignoredAt` agar item yang sudah diarsipkan tidak muncul lagi saat re-sync.
   const toUpdateWithoutVariant: string[] = [];
   for (const name of toUpdate) {
     const id = existingByName.get(name)!;

@@ -25,6 +25,7 @@ interface DashboardStockRowProps {
   isDeadMode: boolean;
   isInactiveMode: boolean;
   showCheckboxes: boolean;
+  showActionCol: boolean;
   showCost: boolean;
   canBuildPo: boolean;
   isSelected: boolean;
@@ -42,6 +43,7 @@ export function DashboardStockRow({
   isDeadMode,
   isInactiveMode,
   showCheckboxes,
+  showActionCol,
   showCost,
   canBuildPo,
   isSelected,
@@ -55,6 +57,7 @@ export function DashboardStockRow({
   const stockVal = item.totalStock * hpp;
   const orderVal = item.orderQty * hpp;
   const criticalDoi = item.smartAvg > 0 && doi <= item.effectiveLeadTimeDays;
+  const isTutupAntre = item.pendingOnly || !item.reorderEnabled || item.stage === "IKLAN_MATI";
 
   return (
     <TableRow
@@ -120,7 +123,7 @@ export function DashboardStockRow({
               <span className="text-warning">-{fmt.format(item.pendingOrderQty)} antre</span>
             )}
             {item.poPendingQty > 0 && (
-              <span className="text-muted-foreground">({fmt.format(item.poPendingQty)} diajukan)</span>
+              <span className="text-info">+{fmt.format(item.poPendingQty)} diajukan</span>
             )}
           </div>
         )}
@@ -159,10 +162,21 @@ export function DashboardStockRow({
                 <span className="font-mono text-[12.5px] font-bold text-danger tabular-nums">
                   {fmt.format(item.orderQty)}
                 </span>
-                {showCost && hpp > 0 && (
-                  <div className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                    Rp {formatRp(orderVal)}
+                {isTutupAntre && (
+                  <div className="text-[10px] font-medium text-warning">
+                    Tutup antre
                   </div>
+                )}
+                {showCost && (
+                  hpp > 0 ? (
+                    <div className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                      Rp {formatRp(orderVal)}
+                    </div>
+                  ) : (
+                    <div className="text-[10px] font-medium text-warning">
+                      Tanpa HPP
+                    </div>
+                  )
                 )}
               </div>
             ) : (
@@ -225,43 +239,33 @@ export function DashboardStockRow({
           {item.isOutOfStock && item.status === "REORDER" && (
             <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">Habis</Badge>
           )}
-          {item.isOutOfStock && item.status === "HEALTHY" && item.poActiveQty > 0 && (
+          {item.isOutOfStock && item.status === "HEALTHY" && item.poActiveQty + item.poPendingQty > 0 && (
             <Badge variant="info" className="h-5 px-1.5 text-[10px]">PO jalan</Badge>
           )}
           {item.isNewProduct && (
             <Badge variant="info" className="h-5 px-1.5 text-[10px]">Produk baru</Badge>
           )}
-          {!item.reorderEnabled && (
-            <Badge variant="violet" className="h-5 px-1.5 text-[10px]">Stop restock</Badge>
-          )}
-          {item.pendingOnly && item.reorderEnabled && (
-            <Badge variant="neutral" className="h-5 px-1.5 text-[10px]">Pending-Only</Badge>
-          )}
-          {(item.pendingOnly || !item.reorderEnabled) && item.orderQty > 0 && (
-            <Badge variant="warning" className="h-5 px-1.5 text-[10px]">Tutup antre</Badge>
-          )}
           {item.adOffHint && (
             <Badge variant="warning" className="h-5 px-1.5 text-[10px]">Iklan mati?</Badge>
-          )}
-          {item.resumeHint && (
-            <Badge variant="info" className="h-5 px-1.5 text-[10px]">Ada jualan</Badge>
           )}
         </div>
       </TableCell>
 
-      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-        <div className="inline-flex items-center justify-end gap-1.5">
-          {canBuildPo && item.orderQty > 0 && (
-            <Link
-              href={`/pembelian?tab=perlu-beli&select=${item.productId}`}
-              className="inline-flex h-[28px] items-center gap-1 rounded-lg bg-primary px-2.5 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              <ShoppingBag className="size-3" aria-hidden="true" />
-              Beli
-            </Link>
-          )}
-        </div>
-      </TableCell>
+      {showActionCol && (
+        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+          <div className="inline-flex items-center justify-end gap-1.5">
+            {canBuildPo && item.orderQty > 0 && (
+              <Link
+                href={`/pembelian?tab=perlu-beli&select=${item.productId}`}
+                className="inline-flex h-[28px] items-center gap-1 rounded-lg bg-primary px-2.5 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                <ShoppingBag className="size-3" aria-hidden="true" />
+                Beli
+              </Link>
+            )}
+          </div>
+        </TableCell>
+      )}
     </TableRow>
   );
 }

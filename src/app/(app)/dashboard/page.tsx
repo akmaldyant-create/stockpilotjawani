@@ -10,14 +10,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { effectiveFeatures } from "@/lib/features";
-import { canManageReorder, canViewCost, dashboardCanBuildPo, dashboardLoadsAlerts, dashboardShowsCost } from "@/lib/roles";
+import { canViewCost, dashboardCanBuildPo, dashboardLoadsAlerts, dashboardShowsCost } from "@/lib/roles";
 import { useLiveStatus } from "@/lib/live-status";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import {
   computeDashboardSummary,
   filterAndSortDashboardItems,
   type DashboardSortKey,
-  type RestockFilter,
   type SortDir,
   type StageFilter,
 } from "@/domains/rop/dashboard-metrics";
@@ -33,14 +32,19 @@ import type {
 } from "@/features/dashboard/types";
 
 const PAGE_SIZE = 50;
+const PRIMARY_TABS = new Set<DashboardFilterTab>([
+  "alert",
+  "healthy",
+  "slow",
+  "deadstock",
+  "inactive",
+]);
 
-function formatWibDateTime(iso: string): string {
+function formatWibTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat("id-ID", {
     timeZone: "Asia/Jakarta",
-    day: "2-digit",
-    month: "short",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -73,7 +77,6 @@ export default function DashboardPage() {
   const showCost = dashboardShowsCost(subject);
   const canViewHealth = canViewCost(subject);
   const canBuildPo = dashboardCanBuildPo(subject, userFeatures);
-  const canToggleReorder = canManageReorder(subject);
   const canViewProducts = userFeatures.includes("products");
   const canViewMapping = userFeatures.includes("mapping");
   const canUpload = userFeatures.includes("upload");
@@ -88,8 +91,8 @@ export default function DashboardPage() {
   const [error, setError] = useState(false);
 
   const [filterTab, setFilterTab] = useState<DashboardFilterTab>("alert");
+  const [previousTab, setPreviousTab] = useState<DashboardFilterTab>("alert");
   const [stageFilter, setStageFilter] = useState<StageFilter>("ALL");
-  const [restockFilter, setRestockFilter] = useState<RestockFilter>("ALL");
   const [sortKey, setSortKey] = useState<DashboardSortKey>("orderQty");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [search, setSearch] = useState("");
@@ -97,7 +100,7 @@ export default function DashboardPage() {
 
   const [unmappedCount, setUnmappedCount] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [syncingRestock, setSyncingRestock] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -135,12 +138,21 @@ export default function DashboardPage() {
   }, [canViewMapping]);
 
   const selectTab = useCallback(
-    (nextTab: DashboardFilterTab) => {
+    (nextTab: DashboardFilterTab, options?: { resetStage?: boolean }) => {
       const def = defaultSortForTab(nextTab, showCost);
-      setFilterTab(nextTab);
+      setFilterTab((prev) => {
+        if (PRIMARY_TABS.has(prev) && !PRIMARY_TABS.has(nextTab)) {
+          setPreviousTab(prev);
+        }
+        return nextTab;
+      });
+      if (options?.resetStage) {
+        setStageFilter("ALL");
+      }
       setSortKey(def.key);
       setSortDir(def.dir);
       setSearch("");
+      setSelectedIds(new Set());
       setPage(1);
     },
     [showCost],
@@ -157,41 +169,27 @@ export default function DashboardPage() {
     });
   }, []);
 
-  const handleSyncRestock = useCallback(async () => {
-    if (syncingRestock) return;
-    setSyncingRestock(true);
+  const handleRefreshData = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
     try {
-      const res = await fetch("/api/rop/sync-restock", { method: "POST" });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data) throw new Error(data?.error || "Gagal");
-
       const ropRes = await fetch(`/api/rop?refresh=${Date.now()}`, { cache: "no-store" });
-      if (ropRes.ok) {
-        const rop = await ropRes.json();
-        if (rop && Array.isArray(rop.items)) {
-          setRopData(rop.items);
-          setHppMap(rop.hppMap ?? {});
-          setMeta(rop.meta ?? null);
-        }
-      }
-
-      if (data.status === "SKIPPED") {
-        toast.warning(
-          data.reason === "NO_TODAY_SPEND_YET"
-            ? "Spending hari ini belum masuk di Gacor — status restock dipertahankan agar tidak salah stop."
-            : "Gacor sedang tidak terhubung — status restock dipertahankan.",
-        );
+      if (!ropRes.ok) throw new Error(`HTTP ${ropRes.status}`);
+      const rop = await ropRes.json();
+      if (rop && Array.isArray(rop.items)) {
+        setRopData(rop.items);
+        setHppMap(rop.hppMap ?? {});
+        setMeta(rop.meta ?? null);
+        toast.success("Data dashboard diperbarui.");
       } else {
-        toast.success(
-          `Status restock diperbarui (${data.stoppedCount} distop, ${data.resumedCount} diaktifkan lagi).`,
-        );
+        throw new Error("Invalid response");
       }
     } catch {
-      toast.error("Gagal mengecek status restock dari Gacor.", errorToastOptions);
+      toast.error("Gagal memperbarui data terbaru.", errorToastOptions);
     } finally {
-      setSyncingRestock(false);
+      setRefreshing(false);
     }
-  }, [syncingRestock]);
+  }, [refreshing]);
 
   const summary = useMemo(() => computeDashboardSummary(ropData, hppMap), [ropData, hppMap]);
 
@@ -200,12 +198,11 @@ export default function DashboardPage() {
       filterAndSortDashboardItems(ropData, hppMap, {
         tab: filterTab,
         stage: stageFilter,
-        restockFilter,
         search,
         sortKey,
         sortDir,
       }),
-    [ropData, hppMap, filterTab, stageFilter, restockFilter, search, sortKey, sortDir],
+    [ropData, hppMap, filterTab, stageFilter, search, sortKey, sortDir],
   );
 
   const drawerItem = useMemo(
@@ -220,7 +217,7 @@ export default function DashboardPage() {
   function clearFilters() {
     setSearch("");
     setStageFilter("ALL");
-    setRestockFilter("ALL");
+    setSelectedIds(new Set());
     setPage(1);
     const counts: Record<DashboardFilterTab, number> = {
       alert: summary.alertCount,
@@ -265,64 +262,33 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Dashboard</h1>
           {meta && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
-              <span
-                className={`size-1.5 rounded-full ${meta.gacorConnected ? "bg-success-solid" : "bg-neutral-solid"}`}
-              />
-              {meta.gacorConnected
-                ? `Gacor tersambung${meta.gacorAsOfDate ? ` · ${meta.gacorAsOfDate}` : ""}`
-                : "Mode non-ads"}
-            </span>
-          )}
-          {meta && (
-            <span
-              title={
-                meta.autoRestockSync
-                  ? meta.autoRestockSync.status === "SKIPPED"
-                    ? meta.autoRestockSync.reason === "NO_TODAY_SPEND_YET"
-                      ? "Spending hari ini belum masuk — status lama dipertahankan"
-                      : "Koneksi Gacor belum tersedia — status lama dipertahankan"
-                    : meta.autoRestockSync.status === "FAILED"
-                      ? `Gagal: ${meta.autoRestockSync.reason ?? "Error"}`
-                      : `${meta.autoRestockSync.stoppedCount} distop, ${meta.autoRestockSync.resumedCount} diaktifkan dari ${meta.autoRestockSync.checkedCount} SKU iklan`
-                  : "Cek otomatis Stop Restock berjalan tiap hari pukul 10:00 & 13:00 WIB"
-              }
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground"
-            >
-              <span
-                className={`size-1.5 rounded-full ${
-                  !meta.autoRestockSync
-                    ? "bg-neutral-solid"
-                    : meta.autoRestockSync.status === "SUCCEEDED"
-                      ? "bg-success-solid"
-                      : meta.autoRestockSync.status === "SKIPPED"
-                        ? "bg-warning-solid"
-                        : "bg-danger-solid"
-                }`}
-              />
-              {!meta.autoRestockSync
-                ? "Auto restock · 10:00 & 13:00 WIB"
-                : meta.autoRestockSync.status === "SUCCEEDED"
-                  ? `Auto restock · ${formatWibDateTime(meta.autoRestockSync.lastRunAt)} WIB`
-                  : meta.autoRestockSync.status === "SKIPPED"
-                    ? `Auto restock ditahan · ${formatWibDateTime(meta.autoRestockSync.lastRunAt)} WIB`
-                    : `Auto restock gagal · ${formatWibDateTime(meta.autoRestockSync.lastRunAt)} WIB`}
-            </span>
+            <div className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                <span
+                  className={`size-1.5 rounded-full ${meta.gacorConnected ? "bg-success-solid" : "bg-neutral-solid"}`}
+                />
+                {meta.gacorConnected
+                  ? `Gacor tersambung · ${
+                      meta.generatedAt
+                        ? `${formatWibTime(meta.generatedAt)} WIB`
+                        : (meta.gacorAsOfDate ?? "aktif")
+                    }`
+                  : "Mode non-ads"}
+              </span>
+              <button
+                type="button"
+                onClick={handleRefreshData}
+                disabled={refreshing || loading}
+                aria-label="Perbarui data dashboard"
+                title="Tarik data stok & sinyal iklan terbaru"
+                className="inline-flex size-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+              >
+                <RefreshCw className={cn("size-3", refreshing && "animate-spin")} />
+              </button>
+            </div>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canToggleReorder && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={syncingRestock || loading}
-              onClick={handleSyncRestock}
-              className="h-9 px-3 text-[13px] font-medium"
-            >
-              <RefreshCw className={cn("mr-1.5 size-3.5", syncingRestock && "animate-spin")} />
-              {syncingRestock ? "Mengecek…" : "Cek Status Restock"}
-            </Button>
-          )}
           {canBuildPo && (
             <Link
               href="/pembelian"
@@ -361,25 +327,26 @@ export default function DashboardPage() {
               alerts={sidebarAlerts}
               unmappedScalevCount={unmappedCount}
               missingSalesDates={meta?.missingSalesDates ?? []}
+              gacorDisconnected={meta ? !meta.gacorConnected : false}
+              autoSyncFailed={meta?.autoRestockSync?.status === "FAILED"}
             />
             <DashboardKpiStrip
               summary={summary}
               activeTab={filterTab}
               showCost={showCost}
               canViewHealth={canViewHealth}
-              onSelectTab={selectTab}
+              onSelectTab={(tab) => selectTab(tab, { resetStage: true })}
             />
             <DashboardToolbar
               summary={summary}
               filterTab={filterTab}
               stageFilter={stageFilter}
-              restockFilter={restockFilter}
               search={search}
               canBuildPo={canBuildPo}
               selectedIds={selectedIds}
-              onSelectTab={selectTab}
-              onStageChange={(s) => { setStageFilter(s); setPage(1); }}
-              onRestockFilterChange={(r) => { setRestockFilter(r); setPage(1); }}
+              onSelectTab={(tab) => selectTab(tab)}
+              onCloseAnomaly={() => selectTab(previousTab)}
+              onStageChange={(s) => { setStageFilter(s); setSelectedIds(new Set()); setPage(1); }}
               onSearchChange={(v) => { setSearch(v); setPage(1); }}
             />
             <DashboardStockTable

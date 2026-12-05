@@ -34,6 +34,7 @@ export function isValidGacorSignal(value: unknown): value is GacorRopSignal {
     && typeof candidate.settledSpend7d === "number"
     && typeof candidate.spendRecent3d === "number"
     && (candidate.spendToday === undefined || (typeof candidate.spendToday === "number" && Number.isFinite(candidate.spendToday)))
+    && (candidate.hasManualSpend7d === undefined || typeof candidate.hasManualSpend7d === "boolean")
     && typeof candidate.adAgeDays === "number"
     && typeof candidate.firstSpendDate === "string"
   );
@@ -51,6 +52,7 @@ export function sanitizeGacorSignalsMap(raw: unknown): Record<string, GacorRopSi
           typeof value.spendToday === "number" && Number.isFinite(value.spendToday)
             ? value.spendToday
             : 0,
+        hasManualSpend7d: value.hasManualSpend7d === true,
       };
     }
   }

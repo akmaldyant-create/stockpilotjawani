@@ -163,7 +163,7 @@ test("produk WINNING aktif tetap aman memakai P75/P90 + ceil(LT) + safety 1d + b
   assert.equal(regularWinning.targetDays, 8);
 });
 
-test("produk WATCH_BONCOS masuk mode Pending-Only (0 forecast, beli pas tutup defisit)", () => {
+test("produk WATCH_BONCOS dan IKLAN_MATI masuk mode Pending-Only (0 forecast, beli pas tutup defisit)", () => {
   const dailySales30d = Array.from({ length: 20 }, (_, i) => ({
     date: daysBefore(i + 1),
     quantity: 6,
@@ -212,7 +212,10 @@ test("produk IKLAN_MATI selalu Pending-Only (0 tanpa defisit, pas defisit bila a
   );
   assert.equal(deadNoSales.orderQty, 0);
   assert.equal(deadNoSales.pendingOnly, true);
-  assert.equal(deadNoSales.adOffHint, true);
+  assert.equal(deadNoSales.stage, "IKLAN_MATI");
+  assert.equal(deadNoSales.adOffHint, false);
+  // Sisa stok Iklan Mati tetap terekspos di SLOW_MOVING agar modal mati tidak bersembunyi di HEALTHY
+  assert.equal(deadNoSales.status, "SLOW_MOVING");
 
   const deadTailNoDeficit = computeProductRopV4(
     makeInput({
@@ -632,4 +635,58 @@ test("Stop Restock dan Iklan Mati tetap menyarankan beli pas sejumlah kekurangan
   );
   assert.equal(iklanMatiDeficit.status, "REORDER");
   assert.equal(iklanMatiDeficit.orderQty, 4);
+});
+
+test("poPendingQty (PENDING_APPROVAL/APPROVED) langsung mengurangi Saran Beli & Iklan Mati nyala kembali saat spendToday > 0", () => {
+  const coveredByPendingPo = computeProductRopV4(
+    makeInput({
+      sku: "KRS-PO",
+      totalStock: 0,
+      poActiveQty: 0,
+      poPendingQty: 10,
+      pendingOrderQty: 8,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: Array.from({ length: 10 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 6,
+      })),
+      gacorSignal: makeSignal({ stage: "IKLAN_MATI" }),
+    }),
+    TODAY,
+  );
+  assert.equal(coveredByPendingPo.orderQty, 0);
+  assert.equal(coveredByPendingPo.status, "HEALTHY");
+
+  const autoResumedBySpend = computeProductRopV4(
+    makeInput({
+      sku: "KRS-WAKE",
+      reorderEnabled: false,
+      totalStock: 0,
+      firstSaleDate: daysBefore(15),
+      dailySales30d: [{ date: daysBefore(1), quantity: 12 }],
+      gacorSignal: makeSignal({ stage: "IKLAN_MATI", spendToday: 50_000 }),
+    }),
+    TODAY,
+  );
+  assert.equal(autoResumedBySpend.stage, "TESTING");
+  assert.equal(autoResumedBySpend.pendingOnly, false);
+  assert.ok(autoResumedBySpend.orderQty > 0);
+
+  const liveWakeWinning = computeProductRopV4(
+    makeInput({
+      sku: "KRS-WIN-WAKE",
+      reorderEnabled: false,
+      totalStock: 0,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: Array.from({ length: 15 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 6,
+      })),
+      gacorSignal: makeSignal({ stage: "WINNING", spendToday: 80_000 }),
+    }),
+    TODAY,
+  );
+  assert.equal(liveWakeWinning.stage, "WINNING");
+  assert.equal(liveWakeWinning.ropPolicy, "WINNING_SAFE");
+  assert.ok(liveWakeWinning.orderQty > 0);
 });

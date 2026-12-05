@@ -204,7 +204,7 @@ test("peta cron sama dengan wrangler, vercel.json kosong", () => {
   assert.equal(CRON_TO_PATH["0 20 * * *"], "/api/scalev/sync");
   assert.equal(CRON_TO_PATH["15 20 * * *"], "/api/mengantar/sync");
   assert.equal(CRON_TO_PATH["0 0 * * *"], "/api/mengantar/returns/sync");
-  assert.equal(CRON_TO_PATH["0 3,6 * * *"], "/api/rop/sync-restock");
+  assert.equal(CRON_TO_PATH["0 3,6,11 * * *"], "/api/rop/sync-restock");
 });
 
 test("retries workflow input mengantar = 0", async () => {
@@ -265,7 +265,7 @@ test("cron wrangler production dan top-level sama dengan CRON_TO_KIND", () => {
   assert.match(source, /0 20 \* \* \*/);
   assert.match(source, /15 20 \* \* \*/);
   assert.match(source, /0 0 \* \* \*/);
-  assert.match(source, /0 3,6 \* \* \*/);
+  assert.match(source, /0 3,6,11 \* \* \*/);
   assert.equal(
     wrangler.env.preview.vars?.NEXTAUTH_URL,
     "https://stockpilot-preview.jawanimendunia.workers.dev",

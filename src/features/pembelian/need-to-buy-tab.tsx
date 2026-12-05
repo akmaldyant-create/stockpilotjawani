@@ -214,11 +214,15 @@ export function NeedToBuyTab({
                                   Habis
                                 </Badge>
                               )}
-                              {item.reorderEnabled === false && (
-                                <Badge variant="violet" className="h-4 px-1.5 text-[10px]">
-                                  Stop restock
+                              {item.stage === "IKLAN_MATI" ? (
+                                <Badge variant="warning" className="h-4 px-1.5 text-[10px]">
+                                  Iklan Mati · Tutup antre
                                 </Badge>
-                              )}
+                              ) : (item.pendingOnly || item.reorderEnabled === false) ? (
+                                <Badge variant="warning" className="h-4 px-1.5 text-[10px]">
+                                  Tutup antre
+                                </Badge>
+                              ) : null}
                             </div>
                             <div className="font-mono text-[10.5px] text-[var(--bos-accent)]">
                               {item.sku}

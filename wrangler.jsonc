@@ -1,7 +1,7 @@
 {
   // Cutover S6. Cron top-level dan production sama dengan jadwal Vercel sebelumnya (UTC):
   // "0 20 * * *" SCALEV_SYNC (03:00 WIB), "15 20 * * *" MENGANTAR_PICKUP_SYNC (03:15 WIB),
-  // "0 0 * * *" RTS_SYNC (07:00 WIB), "0 3,6 * * *" AUTO_RESTOCK_SYNC (10:00 & 13:00 WIB).
+  // "0 0 * * *" RTS_SYNC (07:00 WIB), "0 3,6,11 * * *" AUTO_RESTOCK_SYNC (10:00, 13:00, & 18:00 WIB).
   // Preview tetap kosong: cron preview memakai Hyperdrive branch dan tidak menembak Scalev atau Mengantar.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "stockpilot",
@@ -60,7 +60,7 @@
     { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
   ],
   "triggers": {
-    "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *", "0 3,6 * * *"]
+    "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *", "0 3,6,11 * * *"]
   },
   "vars": {
     "NEXTAUTH_URL": "https://stockpilot.my.id",
@@ -190,7 +190,7 @@
         { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }
       ],
       "triggers": {
-        "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *", "0 3,6 * * *"]
+        "crons": ["0 20 * * *", "15 20 * * *", "0 0 * * *", "0 3,6,11 * * *"]
       },
       "vars": {
         "NEXTAUTH_URL": "https://stockpilot.my.id",

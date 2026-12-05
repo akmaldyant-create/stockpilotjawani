@@ -32,6 +32,7 @@ export interface DashboardRopMeta {
   engine: string;
   gacorConnected: boolean;
   gacorAsOfDate: string | null;
+  generatedAt?: string;
   missingSalesDates?: string[];
   autoRestockSync?: AutoRestockSyncState | null;
 }

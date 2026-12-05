@@ -26,6 +26,7 @@ export interface GacorRopSignal {
   spendToday?: number;
   adAgeDays: number;
   firstSpendDate: string;
+  hasManualSpend7d?: boolean;
 }
 
 export interface GacorSignalsResponse {

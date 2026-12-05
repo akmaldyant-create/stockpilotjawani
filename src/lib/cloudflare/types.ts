@@ -41,7 +41,7 @@ export const WORKFLOW_BINDING: Record<SyncJobKind, keyof WorkerEnv> = {
   MENGANTAR_PICKUP_SYNC: "MengantarPickupSyncWorkflow",
 };
 
-export const AUTO_RESTOCK_CRON = "0 3,6 * * *";
+export const AUTO_RESTOCK_CRON = "0 3,6,11 * * *";
 
 /** Sama dengan `triggers.crons` wrangler top-level dan production. Path hanya dokumentasi; scheduled tidak memanggil HTTP. */
 export const CRON_TO_KIND = {
@@ -59,7 +59,7 @@ export const CRON_TO_PATH = {
   "0 20 * * *": "/api/scalev/sync",
   "15 20 * * *": "/api/mengantar/sync",
   "0 0 * * *": "/api/mengantar/returns/sync",
-  "0 3,6 * * *": "/api/rop/sync-restock",
+  "0 3,6,11 * * *": "/api/rop/sync-restock",
 } as const;
 
 export interface WaitUntilCtx {

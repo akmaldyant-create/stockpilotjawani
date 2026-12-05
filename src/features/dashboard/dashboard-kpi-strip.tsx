@@ -128,8 +128,8 @@ export function DashboardKpiStrip({
     },
     {
       tab: "resume",
-      label: "Stop restock tapi laku",
-      desc: "Restock dimatikan namun ada penjualan baru",
+      label: "Iklan mati masih laku",
+      desc: "Iklan sedang mati namun masih ada order baru",
       count: summary.resumeHintCount,
       icon: Bell,
       toneClass: "bg-info-muted text-info border-info-border",
@@ -231,7 +231,7 @@ export function DashboardKpiStrip({
               </InfoTip>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {fmt.format(summary.totalMonitored)} SKU aktif
+                  {fmt.format(Math.max(0, summary.totalMonitored - summary.inactiveCount))} SKU aktif
                 </span>
                 {canViewHealth && (
                   <Link
@@ -278,12 +278,12 @@ export function DashboardKpiStrip({
                         : "border-border/70 bg-background/40 hover:bg-secondary/60"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-muted-foreground">
+                    <div className="flex min-w-0 items-center justify-between gap-1">
+                      <span className="inline-flex min-w-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
                         <span className={`size-1.5 shrink-0 rounded-full ${SEGMENT_COLORS[seg.key]}`} />
-                        {seg.label}
+                        <span className="truncate">{seg.label}</span>
                       </span>
-                      <span className="font-mono text-[10.5px] font-semibold text-foreground tabular-nums">
+                      <span className="shrink-0 font-mono text-[10.5px] font-semibold text-foreground tabular-nums">
                         {pctVal}%
                       </span>
                     </div>

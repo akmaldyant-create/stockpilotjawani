@@ -173,17 +173,11 @@ export function SkuDetailDrawer({
                 {item.isOutOfStock && item.status === "REORDER" && (
                   <Badge variant="destructive" className="text-[10.5px]">Habis</Badge>
                 )}
-                {item.isOutOfStock && item.status === "HEALTHY" && item.poActiveQty > 0 && (
+                {item.isOutOfStock && item.status === "HEALTHY" && item.poActiveQty + item.poPendingQty > 0 && (
                   <Badge variant="info" className="text-[10.5px]">PO jalan</Badge>
                 )}
                 {item.isNewProduct && (
                   <Badge variant="info" className="text-[10.5px]">Produk baru</Badge>
-                )}
-                {!item.reorderEnabled && (
-                  <Badge variant="violet" className="text-[10.5px]">Stop restock</Badge>
-                )}
-                {!item.reorderEnabled && item.orderQty > 0 && (
-                  <Badge variant="warning" className="text-[10.5px]">Tutup antre</Badge>
                 )}
                 {item.category ? (
                   <Badge variant="neutral" className="text-[10.5px]">
@@ -285,7 +279,7 @@ export function SkuDetailDrawer({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground">Stok efektif bersih</span>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
-                      {fmt.format(item.totalStock + item.poActiveQty - item.pendingOrderQty)} {item.unit}
+                      {fmt.format(item.totalStock + item.poActiveQty + item.poPendingQty - item.pendingOrderQty)} {item.unit}
                     </span>
                   </div>
                 </div>

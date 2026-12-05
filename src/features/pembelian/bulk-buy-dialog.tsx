@@ -359,7 +359,7 @@ export function BulkBuyDialog({
                         </button>
                         {(item.stage === "IKLAN_MATI" || item.reorderEnabled === false || item.pendingOnly) && (
                           <span className="rounded-full bg-warning-muted px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                            {(item.stage === "IKLAN_MATI" || item.reorderEnabled === false) ? "Iklan Mati · Tutup antre" : "Tutup antre"}
+                            {item.stage === "IKLAN_MATI" ? "Iklan Mati · Tutup antre" : "Tutup antre"}
                           </span>
                         )}
                         {(buyLinksCount[item.productId] ?? 0) >= 1 ? (

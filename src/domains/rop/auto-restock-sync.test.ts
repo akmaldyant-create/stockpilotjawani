@@ -37,12 +37,16 @@ function makeGacor(overrides: Partial<GacorSignalsResponse> = {}): GacorSignalsR
   };
 }
 
-test("planAutoRestockUpdates mematikan restock jika spendToday = 0, menyalakan jika > 0, dan tidak menyentuh Non-Ads", () => {
+test("planAutoRestockUpdates mematikan Meta-only jika spendToday = 0, menyalakan jika > 0, melindungi channel manual, dan tidak mengunci eks-ads historis / Non-Ads", () => {
   const products: AutoRestockProductRow[] = [
-    // Iklan mati hari ini (spendToday = 0), sebelumnya aktif -> harus distop
+    // Iklan Meta mati hari ini (spendToday = 0), sebelumnya aktif -> harus distop
     { id: "p-off-1", sku: "KRS-A-M", parentSku: "KRS-A", reorderEnabled: true },
-    // Iklan historis di adParentSkus tapi tidak ada di signals 30 hari -> spendToday 0 -> harus distop
+    // Iklan historis di adParentSkus tapi tidak ada di signals 30 hari -> eks-ads organik, TIDAK disentuh
     { id: "p-hist", sku: "HIST-1", parentSku: "HIST-SKU", reorderEnabled: true },
+    // Channel manual (TikTok/Google/SV 7 hari terakhir) walau spendToday = 0 -> dilindungi, TIDAK dimatikan
+    { id: "p-manual", sku: "TIK-M-1", parentSku: "TIK-M", reorderEnabled: true },
+    // Channel manual yang sempat stop namun ada spendRecent3d > 0 dari upload CSV H-1 -> diaktifkan lagi
+    { id: "p-manual-resume", sku: "TIK-R-1", parentSku: "TIK-R", reorderEnabled: false },
     // Iklan nyala hari ini (spendToday > 0), sebelumnya stop -> harus nyala lagi
     { id: "p-on-1", sku: "PKN-B-L", parentSku: "PKN-B", reorderEnabled: false },
     // Legacy tanpa parentSku, cocok prefix SKU -> spendToday > 0 -> tetap aktif (tidak masuk toEnableIds karena sudah true)
@@ -56,9 +60,11 @@ test("planAutoRestockUpdates mematikan restock jika spendToday = 0, menyalakan j
 
   const gacor = makeGacor({
     totalSpendToday: 120_000,
-    adParentSkus: ["HIST-SKU", "KRS-A", "PKN-B"],
+    adParentSkus: ["HIST-SKU", "KRS-A", "PKN-B", "TIK-M", "TIK-R"],
     signals: {
       "KRS-A": makeSignal({ parentSku: "KRS-A", stage: "IKLAN_MATI", spendToday: 0 }),
+      "TIK-M": makeSignal({ parentSku: "TIK-M", stage: "WINNING", spendToday: 0, hasManualSpend7d: true }),
+      "TIK-R": makeSignal({ parentSku: "TIK-R", stage: "WINNING", spendToday: 0, spendRecent3d: 90_000, hasManualSpend7d: true }),
       "PKN-B": makeSignal({ parentSku: "PKN-B", stage: "WINNING", spendToday: 120_000 }),
     },
   });
@@ -66,11 +72,11 @@ test("planAutoRestockUpdates mematikan restock jika spendToday = 0, menyalakan j
   const plan = planAutoRestockUpdates(products, gacor);
   assert.equal(plan.status, "SUCCEEDED");
   assert.equal(plan.reason, null);
-  assert.equal(plan.checkedCount, 5);
-  assert.equal(plan.totalActiveAdProducts, 2);
-  assert.equal(plan.totalStoppedAdProducts, 3);
-  assert.deepEqual(plan.toDisableIds.sort(), ["p-hist", "p-legacy-off", "p-off-1"]);
-  assert.deepEqual(plan.toEnableIds, ["p-on-1"]);
+  assert.equal(plan.checkedCount, 6);
+  assert.equal(plan.totalActiveAdProducts, 4);
+  assert.equal(plan.totalStoppedAdProducts, 2);
+  assert.deepEqual(plan.toDisableIds.sort(), ["p-legacy-off", "p-off-1"]);
+  assert.deepEqual(plan.toEnableIds.sort(), ["p-manual-resume", "p-on-1"]);
 });
 
 test("planAutoRestockUpdates menahan update saat Gacor unavailable atau totalSpendToday <= 0", () => {

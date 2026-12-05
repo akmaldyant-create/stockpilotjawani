@@ -78,9 +78,14 @@ export function DashboardStockTable({
   const isDeadMode = activeTab === "deadstock";
   const isInactiveMode = activeTab === "inactive";
   const showCheckboxes = canBuildPo && activeTab === "alert";
+  const showActionCol = canBuildPo && isBuyMode;
 
   const pageItems = items.slice((page - 1) * pageSize, page * pageSize);
-  const selectableOnPage = pageItems.filter((i) => i.orderQty > 0);
+  const normalSelectable = pageItems.filter(
+    (i) => i.orderQty > 0 && !i.pendingOnly && i.reorderEnabled && i.stage !== "IKLAN_MATI",
+  );
+  const selectableOnPage =
+    normalSelectable.length > 0 ? normalSelectable : pageItems.filter((i) => i.orderQty > 0);
   const allPageSelected =
     selectableOnPage.length > 0 && selectableOnPage.every((i) => selectedIds.has(i.productId));
 
@@ -91,7 +96,8 @@ export function DashboardStockTable({
       : "Nilai Stok";
 
   const colCount =
-    5 +
+    4 +
+    (showActionCol ? 1 : 0) +
     (showCheckboxes ? 1 : 0) +
     (isBuyMode ? 3 : 0) +
     (isSlowMode ? 2 : 0) +
@@ -199,7 +205,9 @@ export function DashboardStockTable({
               )}
               {showCost && !isBuyMode && !isInactiveMode && renderSortHead("stockValue", valueColLabel, "text-right")}
               {renderSortHead("status", "Status")}
-              <TableHead className="sticky top-0 z-10 border-b bg-muted text-right">Aksi</TableHead>
+              {showActionCol && (
+                <TableHead className="sticky top-0 z-10 border-b bg-muted text-right">Aksi</TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -228,6 +236,7 @@ export function DashboardStockTable({
                   isDeadMode={isDeadMode}
                   isInactiveMode={isInactiveMode}
                   showCheckboxes={showCheckboxes}
+                  showActionCol={showActionCol}
                   showCost={showCost}
                   canBuildPo={canBuildPo}
                   isSelected={selectedIds.has(item.productId)}

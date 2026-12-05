@@ -174,7 +174,7 @@ export function computeDashboardSummary(
   const composition: CompositionSegment[] = [
     {
       key: "healthy",
-      label: "Stok lancar & aktif",
+      label: "Stok aktif",
       value: activeStockValue,
       units: activeStockUnits,
       count: healthyCount + alertCount,

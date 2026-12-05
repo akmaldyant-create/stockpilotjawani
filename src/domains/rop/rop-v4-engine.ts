@@ -160,7 +160,17 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     else if (ratio < 0.75) momentum = "falling";
   }
 
-  const stage: RopStage = input.gacorSignal ? input.gacorSignal.stage : "NON_ADS";
+  const rawStage: RopStage = input.gacorSignal ? input.gacorSignal.stage : "NON_ADS";
+  const hasTodayAdSpend = rawStage !== "NON_ADS" && (input.gacorSignal?.spendToday ?? 0) > 0;
+  const effectiveReorderEnabled = input.reorderEnabled || hasTodayAdSpend;
+  let stage: RopStage = rawStage;
+  if (!effectiveReorderEnabled && rawStage !== "NON_ADS") {
+    // Selaraskan stage dengan hasil auto-sync harian: SKU iklan yang sedang stop langsung tampil IKLAN_MATI.
+    stage = "IKLAN_MATI";
+  } else if (effectiveReorderEnabled && rawStage === "IKLAN_MATI" && hasTodayAdSpend) {
+    // Defensive guard bila payload sinyal masih mengirim IKLAN_MATI bersamaan dengan spendToday > 0.
+    stage = "TESTING";
+  }
   const isFastWinning = stage === "WINNING" && (smartAvg >= 10 || momentum === "rising");
   const isEvergreenNonAds =
     stage === "NON_ADS" &&
@@ -176,7 +186,9 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     chosenActualLt,
   );
   const pendingOrderQty = Math.max(0, Math.round(input.pendingOrderQty ?? 0));
-  const effectiveStock = input.totalStock + input.poActiveQty - pendingOrderQty;
+  // Gabungkan PO aktif + PO menunggu persetujuan agar tidak terjadi dobel PO.
+  const committedPoQty = input.poActiveQty + input.poPendingQty;
+  const effectiveStock = input.totalStock + committedPoQty - pendingOrderQty;
   const pendingDeficit = pendingOrderQty > 0 ? Math.max(0, -effectiveStock) : 0;
   const hadRecentStockout = input.totalStock <= 0;
   const hasRecentOrder = total3d > 0 || todaySales > 0;
@@ -192,9 +204,9 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
   let targetStock = 0;
   let targetDays = 0;
   let pendingOnly = true;
-  let ropPolicy: RopPolicy = input.reorderEnabled ? "PENDING_ONLY" : "STOP_RESTOCK";
+  let ropPolicy: RopPolicy = effectiveReorderEnabled ? "PENDING_ONLY" : "STOP_RESTOCK";
 
-  if (input.reorderEnabled && hasAnySales) {
+  if (effectiveReorderEnabled && hasAnySales) {
     if (stage === "WINNING") {
       if (momentum === "rising" || (smartAvg > 0 && avg3d > smartAvg * 1.25)) {
         velocity = Math.max(smartAvg, avg3d);
@@ -230,13 +242,13 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
       // IKLAN_MATI, WATCH_BONCOS, dan NON_ADS pelan (<2 pcs/hari atau <30 hari): mode Pending-Only (0 forecast).
       velocity = 0;
     }
-  } else if (!input.reorderEnabled) {
+  } else if (!effectiveReorderEnabled) {
     pendingOnly = true;
     ropPolicy = "STOP_RESTOCK";
   }
 
   let orderQty: number;
-  if (!input.reorderEnabled || pendingOnly || !hasAnySales || targetStock <= 0) {
+  if (!effectiveReorderEnabled || pendingOnly || !hasAnySales || targetStock <= 0) {
     // Stop Restock / Pending-Only: tidak nyetok buffer, beli pas tutup defisit pending order saja.
     orderQty = pendingDeficit > 0 ? Math.ceil(pendingDeficit) : 0;
   } else if (effectiveStock > rop) {
@@ -268,12 +280,15 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
   let status: StockStatus;
   if (orderQty > 0) {
     status = "REORDER";
-  } else if (input.totalStock <= 0 && input.poActiveQty === 0) {
+  } else if (input.totalStock <= 0 && committedPoQty === 0) {
     status = "INACTIVE";
-  } else if (input.totalStock <= 0 && input.poActiveQty > 0 && !hasAnySales) {
+  } else if (input.totalStock <= 0 && committedPoQty > 0 && !hasAnySales) {
     status = "HEALTHY";
   } else if (!hasAnySales) {
     status = isNewProduct ? "HEALTHY" : "DEAD_STOCK";
+  } else if (stage === "IKLAN_MATI" && input.totalStock > 0) {
+    // Sisa stok produk Iklan Mati tidak boleh bersembunyi sebagai "Lancar" (HEALTHY).
+    status = "SLOW_MOVING";
   } else if (doi > 30 || (momentum === "falling" && doi > 20)) {
     status = "SLOW_MOVING";
   } else {
@@ -281,14 +296,18 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
   }
 
   const adOffHint =
-    input.reorderEnabled &&
-    ((stage === "IKLAN_MATI" && input.totalStock > 0) ||
-      (!hasRecentOrder && momentum === "falling" && input.totalStock > 0 && hasAnySales));
+    effectiveReorderEnabled &&
+    stage !== "IKLAN_MATI" &&
+    !hasRecentOrder &&
+    momentum === "falling" &&
+    input.totalStock > 0 &&
+    hasAnySales;
 
-  const resumeHint = !input.reorderEnabled && hasRecentOrder;
+  const resumeHint = stage === "IKLAN_MATI" && hasRecentOrder;
 
   const velocitySpikeHint =
-    input.reorderEnabled &&
+    effectiveReorderEnabled &&
+    stage !== "IKLAN_MATI" &&
     smartAvg > 0 &&
     avg3d > smartAvg * VELOCITY_SPIKE_RATIO &&
     ageDays >= 7;

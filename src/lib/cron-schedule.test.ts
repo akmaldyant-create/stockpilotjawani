@@ -37,5 +37,5 @@ test("sync Mengantar tidak bersamaan dengan sync Scalev", () => {
   assert.equal(CRON_TO_PATH["0 20 * * *"], "/api/scalev/sync");
   assert.equal(CRON_TO_PATH["15 20 * * *"], "/api/mengantar/sync");
   assert.equal(CRON_TO_PATH["0 0 * * *"], "/api/mengantar/returns/sync");
-  assert.equal(CRON_TO_PATH["0 3,6 * * *"], "/api/rop/sync-restock");
+  assert.equal(CRON_TO_PATH["0 3,6,11 * * *"], "/api/rop/sync-restock");
 });

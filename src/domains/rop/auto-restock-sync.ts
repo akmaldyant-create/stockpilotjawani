@@ -62,8 +62,10 @@ export function planAutoRestockUpdates(
     };
   }
 
+  // Hanya proses SKU yang muncul di sinyal 30 hari terakhir (bukan adParentSkus historis)
+  // agar produk eks-ads yang kini berjalan organik tidak membeku.
   const adKeySet = new Set<string>(
-    [...gacor.adParentSkus, ...Object.keys(gacor.signals)]
+    Object.keys(gacor.signals)
       .map((k) => k.trim().toUpperCase())
       .filter(Boolean),
   );
@@ -79,12 +81,25 @@ export function planAutoRestockUpdates(
     if (!adKey) continue;
 
     checkedCount += 1;
-    const spendToday = gacor.signals[adKey]?.spendToday ?? 0;
-    const shouldEnable = spendToday > 0;
+    const signal = gacor.signals[adKey];
+    const spendToday = signal?.spendToday ?? 0;
+    const isManualChannel = signal?.hasManualSpend7d === true;
 
-    if (shouldEnable) {
+    if (spendToday > 0) {
       totalActiveAdProducts += 1;
       if (!product.reorderEnabled) toEnableIds.push(product.id);
+    } else if (isManualChannel) {
+      // Channel manual (TikTok, Google, SnackVideo) di-upload berkala via CSV sehingga spendToday
+      // jam 10:00/13:00 sering masih 0 — jangan matikan otomatis jika aktif 7 hari terakhir,
+      // dan aktifkan kembali bila sempat stop namun ada spendRecent3d > 0.
+      if (!product.reorderEnabled && (signal?.spendRecent3d ?? 0) > 0) {
+        toEnableIds.push(product.id);
+        totalActiveAdProducts += 1;
+      } else if (product.reorderEnabled) {
+        totalActiveAdProducts += 1;
+      } else {
+        totalStoppedAdProducts += 1;
+      }
     } else {
       totalStoppedAdProducts += 1;
       if (product.reorderEnabled) toDisableIds.push(product.id);

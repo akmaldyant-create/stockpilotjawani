@@ -15,6 +15,7 @@ export interface CalculateRopResponse {
     engine: "rop-v4-hybrid";
     gacorConnected: boolean;
     gacorAsOfDate: string | null;
+    generatedAt?: string;
     missingSalesDates: string[];
     autoRestockSync: AutoRestockSyncState | null;
   };
@@ -244,6 +245,7 @@ export async function calculateRopV4(options?: {
       engine: "rop-v4-hybrid",
       gacorConnected: gacorResponse.available,
       gacorAsOfDate: gacorResponse.asOfDate,
+      generatedAt: new Date().toISOString(),
       missingSalesDates,
       autoRestockSync,
     },

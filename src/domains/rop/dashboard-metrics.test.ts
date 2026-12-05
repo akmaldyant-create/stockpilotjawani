@@ -247,6 +247,7 @@ test("sanitizeRopForRole menghapus hppMap dan gacorSignal untuk role tanpa izin 
       engine: "rop-v4-hybrid",
       gacorConnected: true,
       gacorAsOfDate: "2026-11-27",
+      generatedAt: "2026-11-27T05:00:00.000Z",
       missingSalesDates: [],
       autoRestockSync: {
         lastRunAt: "2026-11-27T03:00:00.000Z",

@@ -13,19 +13,18 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { DashboardSummary } from "@/domains/rop/dashboard-metrics";
-import type { DashboardFilterTab, RestockFilter, StageFilter } from "./types";
+import type { DashboardFilterTab, StageFilter } from "./types";
 
 interface DashboardToolbarProps {
   summary: DashboardSummary;
   filterTab: DashboardFilterTab;
   stageFilter: StageFilter;
-  restockFilter: RestockFilter;
   search: string;
   canBuildPo: boolean;
   selectedIds: Set<string>;
   onSelectTab: (tab: DashboardFilterTab) => void;
+  onCloseAnomaly: () => void;
   onStageChange: (stage: StageFilter) => void;
-  onRestockFilterChange: (next: RestockFilter) => void;
   onSearchChange: (value: string) => void;
 }
 
@@ -53,13 +52,12 @@ export function DashboardToolbar({
   summary,
   filterTab,
   stageFilter,
-  restockFilter,
   search,
   canBuildPo,
   selectedIds,
   onSelectTab,
+  onCloseAnomaly,
   onStageChange,
-  onRestockFilterChange,
   onSearchChange,
 }: DashboardToolbarProps) {
   const selectedArray = Array.from(selectedIds);
@@ -67,9 +65,6 @@ export function DashboardToolbar({
     selectedArray.length > 0
       ? `/pembelian?tab=perlu-beli&select=${encodeURIComponent(selectedArray.join(","))}`
       : "/pembelian?tab=perlu-beli";
-
-  const showStopRestockToggle = summary.stoppedRestockCount > 0 || restockFilter === "STOPPED";
-  const isStoppedOnly = restockFilter === "STOPPED";
 
   return (
     <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
@@ -100,7 +95,7 @@ export function DashboardToolbar({
       {filterTab === "spike" && (
         <button
           type="button"
-          onClick={() => onSelectTab("alert")}
+          onClick={onCloseAnomaly}
           className="inline-flex items-center gap-1 rounded-lg border border-orange-border bg-orange-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-orange"
         >
           <TrendingUp className="size-3" /> Lonjakan ({fmt.format(summary.velocitySpikeCount)}) ×
@@ -109,7 +104,7 @@ export function DashboardToolbar({
       {filterTab === "adoff" && (
         <button
           type="button"
-          onClick={() => onSelectTab("slow")}
+          onClick={onCloseAnomaly}
           className="inline-flex items-center gap-1 rounded-lg border border-warning-border bg-warning-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-warning"
         >
           <Lightbulb className="size-3" /> Diduga iklan mati ({fmt.format(summary.adOffCount)}) ×
@@ -118,10 +113,10 @@ export function DashboardToolbar({
       {filterTab === "resume" && (
         <button
           type="button"
-          onClick={() => onSelectTab("alert")}
+          onClick={onCloseAnomaly}
           className="inline-flex items-center gap-1 rounded-lg border border-info-border bg-info-muted px-2.5 py-[5px] text-[11.5px] font-semibold text-info"
         >
-          <Bell className="size-3" /> Stop restock + laku ({fmt.format(summary.resumeHintCount)}) ×
+          <Bell className="size-3" /> Iklan mati masih laku ({fmt.format(summary.resumeHintCount)}) ×
         </button>
       )}
 
@@ -146,21 +141,6 @@ export function DashboardToolbar({
           ))}
         </SelectContent>
       </Select>
-
-      {showStopRestockToggle && (
-        <button
-          type="button"
-          aria-pressed={isStoppedOnly}
-          onClick={() => onRestockFilterChange(isStoppedOnly ? "ALL" : "STOPPED")}
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            isStoppedOnly
-              ? "border-[var(--bos-accent)] bg-[var(--bos-accent-bg)] text-[var(--bos-accent)]"
-              : "border-border bg-card text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Stop Restock ({fmt.format(summary.stoppedRestockCount)})
-        </button>
-      )}
 
       <SearchInput
         containerClassName="flex-1 min-w-[160px] max-w-xs"

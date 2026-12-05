@@ -18,6 +18,8 @@ interface OperationalNoticeBarProps {
   alerts: SidebarAlerts;
   unmappedScalevCount: number;
   missingSalesDates?: string[];
+  gacorDisconnected?: boolean;
+  autoSyncFailed?: boolean;
 }
 
 interface NoticeItem {
@@ -38,6 +40,8 @@ export function OperationalNoticeBar({
   alerts,
   unmappedScalevCount,
   missingSalesDates = [],
+  gacorDisconnected = false,
+  autoSyncFailed = false,
 }: OperationalNoticeBarProps) {
   const has = (f: FeatureKey) => features.includes(f);
   const mappingTotal = Math.max(alerts.mapping, unmappedScalevCount);
@@ -97,6 +101,28 @@ export function OperationalNoticeBar({
       tip: has("scalev-stores")
         ? undefined
         : "Hubungi Admin untuk tarik ulang data penjualan yang kosong di Pengaturan → Toko Scalev.",
+      icon: AlertTriangle,
+      toneClass: "bg-warning-muted text-warning border-warning-border",
+    });
+  }
+  if (gacorDisconnected) {
+    items.push({
+      id: "gacor-down",
+      label: "Sinyal Gacor terputus",
+      count: 1,
+      unit: "koneksi",
+      tip: "Tampilan sementara memakai mode Non-Ads hingga koneksi Gacor tersambung kembali.",
+      icon: AlertTriangle,
+      toneClass: "bg-warning-muted text-warning border-warning-border",
+    });
+  }
+  if (autoSyncFailed) {
+    items.push({
+      id: "auto-sync-failed",
+      label: "Cek otomatis iklan gagal",
+      count: 1,
+      unit: "sync",
+      tip: "Sinkronisasi status iklan terakhir gagal — status iklan sebelumnya dipertahankan.",
       icon: AlertTriangle,
       toneClass: "bg-warning-muted text-warning border-warning-border",
     });

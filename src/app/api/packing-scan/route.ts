@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { recordOutflow, InsufficientStockError } from "@/lib/stock-mutation";
 import { getAccess } from "@/lib/access";
 import { canScanPacking, isWarehouseScopedRole } from "@/lib/roles";
-import { isStockGateOn } from "@/lib/stock-gate";
 import { markInputMengantarAllocationPacked } from "@/lib/input-mengantar-cycle";
 import { invalidateRopCache } from "@/domains/rop/rop-cache";
 import { loadAccountPackingWarehouse } from "@/lib/packing-account-warehouse";
@@ -93,10 +92,6 @@ export async function POST(request: NextRequest) {
       : (order.warehouse?.name ?? accountWarehouse?.name ?? "gudang");
 
     const userId = access.userId;
-    // Hard gate stok: barang ga boleh keluar kalau stok ga cukup (block outflow yang
-    // bikin Inventory minus). Resolusi: terima PO dulu → stok naik → baru bisa pack.
-    // Toggle runtime via switch di halaman Stok (KV); env STOCK_GATE=off = kill-switch deploy.
-    const gateOn = await isStockGateOn();
 
     // Validasi swap (read-only) di luar transaksi.
     if (swapList.length > 0) {
@@ -158,20 +153,18 @@ export async function POST(request: NextRequest) {
         }
 
         // Pre-check stok semua produk biar pesan error lengkap (semua SKU yg kurang).
-        if (gateOn) {
-          const invs = await tx.inventory.findMany({
-            where: { warehouseId: deductWarehouseId, productId: { in: [...needByProduct.keys()] } },
-            select: { productId: true, quantity: true },
-          });
-          const availMap = new Map(invs.map((i) => [i.productId, i.quantity]));
-          const short = [...needByProduct.entries()]
-            .filter(([pid, need]) => (availMap.get(pid) ?? 0) < need)
-            .map(([pid, need]) => ({ productId: pid, required: need, available: availMap.get(pid) ?? 0 }));
-          if (short.length > 0) throw new ShortStockError(short);
-        }
+        const invs = await tx.inventory.findMany({
+          where: { warehouseId: deductWarehouseId, productId: { in: [...needByProduct.keys()] } },
+          select: { productId: true, quantity: true },
+        });
+        const availMap = new Map(invs.map((i) => [i.productId, i.quantity]));
+        const short = [...needByProduct.entries()]
+          .filter(([pid, need]) => (availMap.get(pid) ?? 0) < need)
+          .map(([pid, need]) => ({ productId: pid, required: need, available: availMap.get(pid) ?? 0 }));
+        if (short.length > 0) throw new ShortStockError(short);
 
         for (const it of effItems) {
-          await recordOutflow(it.productId, deductWarehouseId, now, it.quantity, tx, { allowNegative: !gateOn });
+          await recordOutflow(it.productId, deductWarehouseId, now, it.quantity, tx);
         }
         // `resi` adalah jembatan Input Mengantar ↔ Packing. Menutup alokasi di transaksi
         // yang sama mencegah kapasitas terlepas kalau outflow/mark SCANNED gagal di tengah.

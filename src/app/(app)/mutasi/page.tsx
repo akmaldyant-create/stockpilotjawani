@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useSession } from "next-auth/react";
-import { canMutateStock } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,9 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Label } from "@/components/ui/label";
-import { ArrowDownCircle, ArrowUpCircle, Activity, Download, Plus, Coins, AlertTriangle } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowDownCircle, ArrowUpCircle, Activity, Download, Coins, AlertTriangle } from "lucide-react";
 import { formatDate, formatRp, todayStr } from "@/lib/format";
 
 interface Mutation {
@@ -39,8 +35,6 @@ interface Summary {
 }
 
 export default function MutasiPage() {
-  const { data: session } = useSession();
-  const canManual = canMutateStock(session?.user);
   const [mutations, setMutations] = useState<Mutation[]>([]);
   const [summary, setSummary] = useState<Summary>({ totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: null });
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
@@ -49,20 +43,6 @@ export default function MutasiPage() {
   const [filterWarehouse, setFilterWarehouse] = useState("");
   const [dateFrom, setDateFrom] = useState(todayStr());
   const [dateTo, setDateTo] = useState(todayStr());
-
-  // Manual input dialog
-  const [showManual, setShowManual] = useState(false);
-  const [products, setProducts] = useState<{ id: string; sku: string; name: string }[]>([]);
-  const [manualProductSearch, setManualProductSearch] = useState("");
-  const [manualProductId, setManualProductId] = useState("");
-  const [manualProductLabel, setManualProductLabel] = useState("");
-  const [manualWarehouseId, setManualWarehouseId] = useState("");
-  const [manualQty, setManualQty] = useState("");
-  const [manualType, setManualType] = useState<"out" | "in">("out");
-  const [manualDate, setManualDate] = useState(todayStr());
-  const [manualNote, setManualNote] = useState("");
-  const [manualSubmitting, setManualSubmitting] = useState(false);
-  const [showProductDropdown, setShowProductDropdown] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -93,57 +73,6 @@ export default function MutasiPage() {
       (m) => m.product.sku.toLowerCase().includes(q) || m.product.name.toLowerCase().includes(q)
     );
   }, [mutations, search]);
-
-  async function openManualDialog() {
-    setShowManual(true);
-    setManualProductId("");
-    setManualProductLabel("");
-    setManualProductSearch("");
-    setManualWarehouseId("");
-    setManualQty("");
-    setManualType("out");
-    setManualDate(todayStr());
-    setManualNote("");
-    // Fetch products if not loaded
-    if (products.length === 0) {
-      try {
-        const res = await fetch("/api/products/lite");
-        const data = await res.json();
-        const prods = (Array.isArray(data) ? data : []).map((p: { id: string; sku: string; name: string }) => ({ id: p.id, sku: p.sku, name: p.name }));
-        setProducts(prods);
-      } catch { /* ignore */ }
-    }
-  }
-
-  async function handleManualSubmit() {
-    if (!manualProductId || !manualWarehouseId || !manualQty) return;
-    setManualSubmitting(true);
-    try {
-      const res = await fetch("/api/stock-mutations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId: manualProductId,
-          warehouseId: manualWarehouseId,
-          qty: manualQty,
-          type: manualType,
-          date: manualDate,
-          note: manualNote,
-        }),
-      });
-      if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
-      setShowManual(false);
-      toast.success(`Mutasi ${manualType === "out" ? "keluar" : "masuk"} berhasil dicatat`);
-      fetchData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal input mutasi");
-    }
-    setManualSubmitting(false);
-  }
-
-  const filteredProducts = manualProductSearch
-    ? products.filter(p => p.sku.toLowerCase().includes(manualProductSearch.toLowerCase()) || p.name.toLowerCase().includes(manualProductSearch.toLowerCase())).slice(0, 15)
-    : products.slice(0, 15);
 
   // Download picking list as printable PDF (via browser print)
   function downloadPickingList() {
@@ -351,11 +280,6 @@ export default function MutasiPage() {
           <Download className="h-3.5 w-3.5 mr-1.5" />
           Download Picking List
         </Button>
-        {canManual && (
-          <Button size="sm" onClick={openManualDialog}>
-            <Plus className="h-3.5 w-3.5 mr-1.5" />Input Manual
-          </Button>
-        )}
       </div>
 
       {loading ? (
@@ -412,91 +336,6 @@ export default function MutasiPage() {
             </Table>
           </CardContent>
         </Card>
-      )}
-
-      {/* Manual Input Dialog */}
-      {showManual && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowManual(false)}>
-          <div className="bg-card rounded-xl shadow-xl w-full max-w-md mx-4 p-6 overflow-visible" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-bold mb-4">Input Mutasi Manual</h3>
-
-            <div className="space-y-4">
-              {/* Type toggle */}
-              <div className="flex gap-1 bg-muted rounded-lg p-1">
-                <button onClick={() => setManualType("out")} className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${manualType === "out" ? "bg-card text-danger shadow-sm" : "text-muted-foreground"}`}>
-                  Barang Keluar
-                </button>
-                <button onClick={() => setManualType("in")} className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${manualType === "in" ? "bg-card text-success shadow-sm" : "text-muted-foreground"}`}>
-                  Barang Masuk
-                </button>
-              </div>
-
-              {/* Product search */}
-              <div className="space-y-1.5">
-                <Label className="text-xs">Produk *</Label>
-                {manualProductId ? (
-                  <div className="flex items-center gap-2 h-9 px-3 rounded-md border border-input bg-muted/30">
-                    <span className="font-mono text-xs text-primary">{manualProductLabel.split(" | ")[0]}</span>
-                    <span className="text-sm truncate flex-1">{manualProductLabel.split(" | ")[1]}</span>
-                    <button onClick={() => { setManualProductId(""); setManualProductLabel(""); setManualProductSearch(""); }} className="text-muted-foreground hover:text-foreground">
-                      &times;
-                    </button>
-                  </div>
-                ) : (
-                  <div className="relative">
-                    <Input placeholder="Ketik SKU atau nama produk..." value={manualProductSearch} onChange={(e) => { setManualProductSearch(e.target.value); setShowProductDropdown(true); }} onFocus={() => setShowProductDropdown(true)} onBlur={() => setTimeout(() => setShowProductDropdown(false), 200)} className="h-9" />
-                    {showProductDropdown && (
-                      <div className="absolute z-[60] mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
-                        {filteredProducts.length === 0 ? (
-                          <div className="p-3 text-sm text-muted-foreground">Tidak ditemukan — coba kata kunci lain</div>
-                        ) : filteredProducts.map(p => (
-                          <button key={p.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted/50 flex items-center gap-2 border-b border-border/20 last:border-0" onClick={() => { setManualProductId(p.id); setManualProductLabel(`${p.sku} | ${p.name}`); setShowProductDropdown(false); setManualProductSearch(""); }}>
-                            <span className="font-mono text-xs text-primary shrink-0">{p.sku}</span>
-                            <span className="truncate text-muted-foreground">{p.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Gudang + Qty */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Gudang *</Label>
-                  <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={manualWarehouseId} onChange={(e) => setManualWarehouseId(e.target.value)}>
-                    <option value="">Pilih gudang</option>
-                    {warehouses.map(wh => <option key={wh.id} value={wh.id}>{wh.name}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Quantity *</Label>
-                  <Input type="number" min={1} value={manualQty} onChange={(e) => setManualQty(e.target.value)} placeholder="0" className="h-9" />
-                </div>
-              </div>
-
-              {/* Date + Note */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Tanggal</Label>
-                  <Input type="date" value={manualDate} onChange={(e) => setManualDate(e.target.value)} className="h-9" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Catatan</Label>
-                  <Input placeholder="Opsional" value={manualNote} onChange={(e) => setManualNote(e.target.value)} className="h-9" />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <Button onClick={handleManualSubmit} disabled={manualSubmitting || !manualProductId || !manualWarehouseId || !manualQty} className={`flex-1 text-white ${manualType === "out" ? "bg-danger-solid hover:bg-danger-solid/85" : "bg-success-solid hover:bg-success-solid/85"}`}>
-                  {manualSubmitting ? "Menyimpan..." : manualType === "out" ? "Catat Barang Keluar" : "Catat Barang Masuk"}
-                </Button>
-                <Button variant="outline" onClick={() => setShowManual(false)}>Batal</Button>
-              </div>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

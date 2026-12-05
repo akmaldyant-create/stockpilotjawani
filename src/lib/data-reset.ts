@@ -19,7 +19,6 @@ export async function handleDataReset(
   deps: {
     getAccess: () => Promise<AccessSession | null>;
     deleteSales: () => Promise<number>;
-    resetMutations: () => Promise<number>;
   },
 ): Promise<NextResponse> {
   try {
@@ -48,15 +47,13 @@ export async function handleDataReset(
     }
 
     if (type === "mutations") {
-      const count = await deps.resetMutations();
-      return json({
-        ok: true,
-        message: `${count} mutasi dihapus, inventory dikembalikan`,
-        count,
-      }, 200);
+      return json(
+        { error: "Reset mutasi stok dinonaktifkan demi menjaga keakuratan riwayat stok." },
+        410,
+      );
     }
 
-    return json({ error: "Type harus 'sales' atau 'mutations'" }, 400);
+    return json({ error: "Type harus 'sales'" }, 400);
   } catch (error) {
     console.error("Reset error:", error);
     return json({ error: "Reset gagal" }, 500);

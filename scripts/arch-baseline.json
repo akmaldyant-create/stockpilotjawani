@@ -1,12 +1,9 @@
 {
   "note": "Ratchet baseline untuk file legacy > 450 baris. Jangan menambah file baru atau menaikkan angka maxLines. Hapus entri setelah file selesai dipecah hingga <= 450 baris.",
   "maxLines": {
-    "src/app/(app)/upload/page.tsx": 856,
     "src/app/api/integrations/jdm/product-provisioning/route.ts": 643,
     "src/app/(app)/transfer-stok/page.tsx": 562,
     "src/app/(app)/stock-opname/[id]/page.tsx": 534,
-    "src/app/(app)/inventory/page.tsx": 503,
-    "src/app/(app)/mutasi/page.tsx": 503,
     "src/lib/scalev-client.ts": 495,
     "src/lib/mengantar-create.ts": 462
   }

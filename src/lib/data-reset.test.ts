@@ -24,7 +24,7 @@ function request(body: unknown) {
 }
 
 function deps(role: AccessSession["role"] | null) {
-  const calls = { sales: 0, mutations: 0 };
+  const calls = { sales: 0 };
   return {
     calls,
     handlerDeps: {
@@ -32,10 +32,6 @@ function deps(role: AccessSession["role"] | null) {
       deleteSales: async () => {
         calls.sales += 1;
         return 3;
-      },
-      resetMutations: async () => {
-        calls.mutations += 1;
-        return 4;
       },
     },
   };
@@ -49,15 +45,15 @@ test("reset menolak non-owner dan konfirmasi yang hilang tanpa menghapus data", 
   );
   assert.equal(forbidden.status, 403);
   assert.deepEqual(await forbidden.json(), { error: "Forbidden" });
-  assert.deepEqual(outsider.calls, { sales: 0, mutations: 0 });
+  assert.deepEqual(outsider.calls, { sales: 0 });
 
   const anonymous = deps(null);
   const unauthorized = await handleDataReset(
-    request({ type: "mutations", confirm: "HAPUS" }),
+    request({ type: "sales", confirm: "HAPUS" }),
     anonymous.handlerDeps,
   );
   assert.equal(unauthorized.status, 401);
-  assert.deepEqual(anonymous.calls, { sales: 0, mutations: 0 });
+  assert.deepEqual(anonymous.calls, { sales: 0 });
 
   const owner = deps("OWNER");
   const missing = await handleDataReset(request({ type: "sales" }), owner.handlerDeps);
@@ -69,15 +65,23 @@ test("reset menolak non-owner dan konfirmasi yang hilang tanpa menghapus data", 
     owner.handlerDeps,
   );
   assert.equal(wrong.status, 400);
-  assert.deepEqual(owner.calls, { sales: 0, mutations: 0 });
+  assert.deepEqual(owner.calls, { sales: 0 });
+
+  const mutationsBlocked = await handleDataReset(
+    request({ type: "mutations", confirm: "HAPUS" }),
+    owner.handlerDeps,
+  );
+  assert.equal(mutationsBlocked.status, 410);
+  assert.deepEqual(owner.calls, { sales: 0 });
 
   const route = readFileSync(new URL("../app/api/reset/route.ts", import.meta.url), "utf8");
   assert.match(route, /export async function POST/);
   assert.match(route, /getAccess/);
   assert.match(route, /handleDataReset/);
+  assert.doesNotMatch(route, /resetMutations/);
 });
 
-test("owner dengan konfirmasi HAPUS baru boleh menghapus", async () => {
+test("owner dengan konfirmasi HAPUS baru boleh menghapus sales", async () => {
   const owner = deps("OWNER");
   const sales = await handleDataReset(
     request({ type: "sales", confirm: "HAPUS" }),
@@ -85,5 +89,5 @@ test("owner dengan konfirmasi HAPUS baru boleh menghapus", async () => {
   );
   assert.equal(sales.status, 200);
   assert.deepEqual(await sales.json(), { ok: true, message: "3 data sales dihapus", count: 3 });
-  assert.deepEqual(owner.calls, { sales: 1, mutations: 0 });
+  assert.deepEqual(owner.calls, { sales: 1 });
 });

@@ -139,14 +139,15 @@ export default function ImportPage() {
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground">
               <code className="block bg-muted p-2 rounded text-xs">
-                sku, name, category, unit, stock_kediri, stock_bogor, stock_depok<br />
-                SKU-001, Widget A, Elektronik, pcs, 100, 50, 75<br />
-                SKU-002, Widget B, Elektronik, pcs, 200, 0, 30
+                sku, name, category, unit<br />
+                SKU-001, Widget A, Elektronik, pcs<br />
+                SKU-002, Widget B, Elektronik, pcs
               </code>
               <p className="mt-2">
                 Kolom wajib: <strong>sku</strong>, <strong>name</strong>
               </p>
-              <p>Kolom opsional: category, unit, description, stock per gudang</p>
+              <p>Kolom opsional: category, unit, description</p>
+              <p className="mt-1 text-xs">Stok awal produk baru selalu 0 dan masuk melalui Terima PO.</p>
             </CardContent>
           </Card>
         </div>

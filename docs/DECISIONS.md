@@ -19,12 +19,13 @@ Catatan keputusan arsitektur, produk, dan status terkini di **Stokin** (`stockpi
 | **Transfer Stok Tidak Menulis `StockMutation`** | Transfer antar-gudang internal memindahkan posisi `Inventory`, bukan pembelian/penjualan HPP baru. | Jangan ubah kontrak `stock-transfers` untuk menulis `StockMutation`. |
 | **Approve PO Langsung ke `ORDERED`** | Mempercepat alur tim: begitu Head Advertiser/Owner menyetujui item di `/approval`, PO siap dibayar Finance tanpa tahap klik kedua. | Enum `APPROVED` tetap ada di schema Prisma untuk kompatibilitas mundur. |
 | **Migrasi Expand-First via GitHub Actions** | Deploy Worker dan `prisma migrate deploy` berjalan paralel saat push ke `main`. | Selalu pisahkan PR migrasi schema dari PR kode yang mengandalkannya. |
+| **Mutasi Satu Pintu & Non-Negative Permanen** | Agar selisih Stock Opname bisa dilacak akurat ke SKU bermasalah tanpa tercampur input manual/upload massal. | Outflow hanya dari Scan Packing (`recordOutflow` selalu mengecek `quantity >= qty`), inflow hanya dari Terima PO + Scan Retur `GOOD`/`DIFFERENT`; Upload Data hanya untuk Shopee (Sales + antrian Scan Packing `PENDING`); Transfer & SO tetap aktif. |
 
 ---
 
 ## 2. Status & Catatan Terbuka
 
 - **Keamanan Endpoint Cron `GET` (Terselesaikan):** Seluruh 3 endpoint cron `GET` (`scalev/sync`, `mengantar/sync`, dan `mengantar/returns/sync`) kini memakai `isCronAuthorized` di `src/lib/server-api-auth.ts` yang fail-closed dan constant-time saat `CRON_SECRET` kosong atau tidak cocok.
-- **Chunk Upload Tanpa Rollback Lintas-Chunk:** `reverseOutflowsInRange` di `src/lib/upload-helpers.ts` melakukan commit per chunk 50 baris; bila chunk di tengah gagal, chunk sebelumnya tetap tersimpan.
+- **Upload Shopee Tanpa Mutasi Stok:** `reverseOutflowsInRange` telah dihapus; re-upload Shopee hanya mengganti `DailySales` (`channel: "shopee"`) dan `PendingShopeeOrder` pada periode terkait serta menambahkan resi `Perlu Dikirim` baru ke antrian Scan Packing tanpa pernah memodifikasi `StockMutation` atau `Inventory`.
 - **Pengecekan Ledger Enum `UserRole`:** Pastikan migrasi `20261128053500_add_ops_packer_input_roles` dan `20261130203000_rbac_role_catalog` telah sukses di `_prisma_migrations` produksi sebelum menetapkan role baru ke user live (dilindungi otomatis oleh `.github/workflows/prisma-migrate-prod.yml`).
 - **Baseline Ukuran File:** Beberapa file legacy masih > 450 baris dan dipantau oleh `scripts/arch-baseline.json` (hanya boleh menyusut saat direfaktor).

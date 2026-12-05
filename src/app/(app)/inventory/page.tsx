@@ -24,7 +24,6 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { effectiveFeatures } from "@/lib/features";
-import { isOpsOrAbove } from "@/lib/roles";
 import { FilterEmptyState, NextStepEmptyState } from "@/components/list-empty-state";
 import { useLiveStatus } from "@/lib/live-status";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -77,7 +76,6 @@ export default function InventoryPage() {
   const searchParams = useSearchParams();
   const { data: session } = useSession();
   const subject = session?.user;
-  const canToggleGate = isOpsOrAbove(subject);
   const canOpenProduct = effectiveFeatures(subject, subject?.allowedFeatures).includes("products");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
@@ -99,59 +97,12 @@ export default function InventoryPage() {
   const debouncedSearch = useDebounce(search);
   const filterSignature = `${warehouseId}\n${debouncedSearch}\n${sortKey}\n${sortDir}`;
   const [trackedFilters, setTrackedFilters] = useState(filterSignature);
-  // Stock gate (hard lock packing saat stok kurang) — toggle runtime, null = belum kebaca.
-  const [gateOn, setGateOn] = useState<boolean | null>(null);
-  const [gateEnvKill, setGateEnvKill] = useState(false);
-  const [gatePending, setGatePending] = useState(false);
-  const gatePendingRef = useRef(false);
   const refreshingRef = useRef(false);
   const ignoreQueryRef = useRef<string | null>(null);
   if (trackedFilters !== filterSignature) {
     setTrackedFilters(filterSignature);
     setPage(1);
   }
-
-  useEffect(() => {
-    if (!session?.user || !canToggleGate) return;
-    fetch("/api/inventory/stock-gate")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) { setGateOn(d.on); setGateEnvKill(d.envKill); }
-      })
-      .catch(() => {});
-  }, [canToggleGate, session?.user]);
-
-  const toggleGate = async () => {
-    if (gateOn === null || gatePendingRef.current || gateEnvKill) return;
-    const next = !gateOn;
-    gatePendingRef.current = true;
-    setGatePending(true);
-    setGateOn(next); // optimistic
-    try {
-      const res = await fetch("/api/inventory/stock-gate", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ on: next }),
-      });
-      if (!res.ok) {
-        setGateOn(!next); // revert
-        toast.error(
-          res.status === 403
-            ? "Hanya Super Admin atau Admin Ops yang bisa mengubah Gate Stok."
-            : "Gate Stok gagal diubah. Periksa koneksi lalu coba lagi.",
-          errorToastOptions,
-        );
-      } else {
-        toast.success(next ? "Gate stok dinyalakan" : "Gate stok dimatikan");
-      }
-    } catch {
-      setGateOn(!next);
-      toast.error("Server tidak terjangkau. Periksa koneksi lalu coba ubah Gate Stok lagi.", errorToastOptions);
-    } finally {
-      gatePendingRef.current = false;
-      setGatePending(false);
-    }
-  };
 
   // Sync filters to URL params
   useEffect(() => {
@@ -253,7 +204,7 @@ export default function InventoryPage() {
 
   const searchQuery = debouncedSearch.trim();
   const hasActiveFilter = searchQuery.length > 0 || warehouseId !== "all";
-  const canUpload = effectiveFeatures(session?.user, session?.user?.allowedFeatures).includes("upload");
+  const canBuy = effectiveFeatures(session?.user, session?.user?.allowedFeatures).includes("pembelian");
 
   const columns: { key: SortKey; label: string; align: string; hide?: string; width?: string }[] = [
     { key: "sku", label: "SKU", align: "text-left", width: "max-md:w-[22%]" },
@@ -276,32 +227,6 @@ export default function InventoryPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Stok</h1>
         </div>
-        {session?.user && canToggleGate && <div className="flex items-center gap-2">
-          <span id="gate-stok-label" className="text-[12px] text-muted-foreground">Gate Stok</span>
-          {gatePending && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none text-muted-foreground" aria-hidden="true" />}
-          {gateEnvKill && (
-            <span id="gate-stok-lock" className="max-w-[9rem] text-[11px] leading-tight text-muted-foreground">Dikunci dari pengaturan server</span>
-          )}
-          <button
-            type="button"
-            role="switch"
-            aria-labelledby="gate-stok-label"
-            aria-describedby={gateEnvKill ? "gate-stok-lock" : undefined}
-            aria-checked={gateOn ?? false}
-            aria-disabled={gateOn === null || gatePending || gateEnvKill || undefined}
-            aria-busy={gatePending || undefined}
-            onClick={() => { if (gateOn === null || gatePending || gateEnvKill) return; void toggleGate(); }}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full motion-safe:transition-colors aria-disabled:opacity-50 ${
-              gateOn ? "bg-primary" : "bg-neutral-solid"
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-card shadow motion-safe:transition-transform ${
-                gateOn ? "translate-x-6" : "translate-x-1"
-              }`}
-            />
-          </button>
-        </div>}
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
@@ -366,7 +291,7 @@ export default function InventoryPage() {
       {negativeCount > 0 && (
         <div className="bg-danger-muted border border-danger-border rounded-2xl px-3 py-2.5 flex flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-danger text-[12px] font-medium"><AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />{negativeCount} produk memiliki stok minus</span>
-          <span className="text-[11px] text-danger">Lakukan SO atau upload stok gudang terbaru untuk koreksi.</span>
+          <span className="text-[11px] text-danger">Lakukan Stock Opname untuk koreksi saldo.</span>
         </div>
       )}
 
@@ -414,8 +339,8 @@ export default function InventoryPage() {
                   ) : (
                     <NextStepEmptyState
                       lead="Belum ada stok."
-                      action="Upload stok gudang dulu."
-                      href={canUpload ? "/upload" : undefined}
+                      action="Terima PO atau lakukan Stock Opname dulu."
+                      href={canBuy ? "/pembelian" : undefined}
                     />
                   )}
                 </InventoryMessageRow>

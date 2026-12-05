@@ -1,49 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { mergeOutboundWarehouse } from "@/lib/packing-scan-warehouse";
-import { recordOutflow } from "@/lib/stock-mutation";
 
-/**
- * Reverse existing outflow mutations in a date range.
- * Restores inventory quantities and zeroes out StockMutation.outQty.
- *
- * Used by: scalev, shopee, mengantar upload routes.
- */
-export async function reverseOutflowsInRange(from: Date, to: Date) {
-  const toEnd = new Date(to);
-  toEnd.setHours(23, 59, 59, 999);
-
-  const existingMutations = await prisma.stockMutation.findMany({
-    where: { date: { gte: from, lte: toEnd }, outQty: { gt: 0 } },
-  });
-
-  // Reverse per chunk biar atomic per batch (kalau fail di tengah, partial commit
-  // sudah ada untuk batch sebelumnya — tradeoff antara atomicity total vs timeout risk).
-  const CHUNK = 50;
-  for (let i = 0; i < existingMutations.length; i += CHUNK) {
-    const chunk = existingMutations.slice(i, i + CHUNK);
-    await prisma.$transaction(
-      chunk.flatMap((mut) => [
-        prisma.inventory.upsert({
-          where: { productId_warehouseId: { productId: mut.productId, warehouseId: mut.warehouseId } },
-          create: { productId: mut.productId, warehouseId: mut.warehouseId, quantity: mut.outQty },
-          update: { quantity: { increment: mut.outQty } },
-        }),
-        prisma.stockMutation.update({
-          where: { id: mut.id },
-          data: { outQty: 0 },
-        }),
-      ])
-    );
-  }
-}
-
-/**
- * Upsert daily sales records for a given channel.
- *
- * Used by: scalev, shopee upload routes.
- *
- * @returns Number of sales records processed.
- */
 /**
  * Flush parking-lot Scalev sales rows to DailySales for items that just got mapped.
  *
@@ -312,25 +269,25 @@ export interface OutboundOrderEntry {
 }
 
 /**
- * Create OutboundOrder records for pending-scan mode, or record direct outflows.
+ * Create OutboundOrder records (status PENDING) untuk antrian Scan Packing.
+ * Tidak memotong stok langsung — stok baru berkurang saat resi di-scan di Packing.
  *
- * Used by: scalev, shopee, mengantar upload routes.
+ * Used by: shopee upload & mengantar pickup sync.
  *
  * @returns { pendingCreated, pendingSkipped, outflowProcessed }
  */
 export async function processOutflowOrOutbound(opts: {
-  pendingScan: boolean | undefined;
+  pendingScan?: boolean;
   channel: string;
   outboundMap: Map<string, OutboundOrderEntry>;
-  outflowMap: Map<string, { productId: string; warehouseId: string; date: Date; qty: number }>;
+  outflowMap?: Map<string, { productId: string; warehouseId: string; date: Date; qty: number }>;
 }): Promise<{ pendingCreated: number; pendingSkipped: number; outflowProcessed: number }> {
-  const { pendingScan, channel, outboundMap, outflowMap } = opts;
+  const { channel, outboundMap } = opts;
 
   let pendingCreated = 0;
   let pendingSkipped = 0;
-  let outflowProcessed = 0;
 
-  if (pendingScan && outboundMap.size > 0) {
+  if (outboundMap.size > 0) {
     const existingResis = new Set(
       (await prisma.outboundOrder.findMany({
         where: { resi: { in: [...outboundMap.keys()] } },
@@ -362,21 +319,7 @@ export async function processOutflowOrOutbound(opts: {
       );
       pendingCreated += chunk.length;
     }
-  } else {
-    // Outflow direct: chunked transactions, recordOutflow dengan tx.
-    const outflows = [...outflowMap.values()];
-    const CHUNK = 25;
-    for (let i = 0; i < outflows.length; i += CHUNK) {
-      const chunk = outflows.slice(i, i + CHUNK);
-      await prisma.$transaction(async (tx) => {
-        for (const out of chunk) {
-          // After-the-fact (barang sudah kirim via marketplace) — JANGAN di-gate, sale itu fakta.
-          await recordOutflow(out.productId, out.warehouseId, out.date, out.qty, tx, { allowNegative: true });
-        }
-      }, { timeout: 30_000 });
-      outflowProcessed += chunk.length;
-    }
   }
 
-  return { pendingCreated, pendingSkipped, outflowProcessed };
+  return { pendingCreated, pendingSkipped, outflowProcessed: 0 };
 }

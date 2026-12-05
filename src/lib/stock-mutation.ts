@@ -8,14 +8,15 @@ type TxClient = Prisma.TransactionClient;
 
 /**
  * Record stock outflow (barang keluar dari gudang).
- * Called when: Scalev shipped, Shopee shipped, packing scan keluar.
- * Updates StockMutation.outQty and decrements Inventory.
+ * Dipanggil saat Scan Packing keluar.
+ * Updates StockMutation.outQty and decrements Inventory secara kondisional
+ * (menolak jika saldo gudang < qty agar stok tidak pernah minus).
  *
  * Kalau dipanggil dalam outer transaction, pass `tx` parameter biar tergabung
  * jadi 1 unit atomic. Kalau standalone (tanpa tx), pakai $transaction internal.
  */
 /**
- * Dilempar oleh recordOutflow saat opts.allowNegative=false dan stok tidak cukup.
+ * Dilempar oleh recordOutflow saat stok gudang tidak mencukupi.
  * Caller (packing-scan) menangkapnya jadi HTTP 409 yang actionable.
  */
 export class InsufficientStockError extends Error {
@@ -36,68 +37,28 @@ export async function recordOutflow(
   warehouseId: string,
   date: Date,
   qty: number,
-  tx?: TxClient,
-  opts?: { allowNegative?: boolean }
+  tx?: TxClient
 ): Promise<void> {
   if (qty <= 0) return;
 
-  const allowNegative = opts?.allowNegative ?? true;
   const normalizedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-  // Hard gate (allowNegative=false): decrement atomik & kondisional. Kalau stok < qty
-  // (atau row Inventory belum ada), updateMany kena 0 row → throw InsufficientStockError
-  // TANPA nulis StockMutation. WHERE quantity>=qty bikin race-safe (anti-TOCTOU) tanpa lock.
-  if (!allowNegative) {
-    if (!tx) {
-      return prisma.$transaction((t) => recordOutflow(productId, warehouseId, date, qty, t, opts));
-    }
-    const res = await tx.inventory.updateMany({
-      where: { productId, warehouseId, quantity: { gte: qty } },
-      data: { quantity: { decrement: qty } },
-    });
-    if (res.count === 0) throw new InsufficientStockError(productId, warehouseId, qty);
-    await tx.stockMutation.upsert({
-      where: { productId_warehouseId_date: { productId, warehouseId, date: normalizedDate } },
-      create: { productId, warehouseId, date: normalizedDate, outQty: qty },
-      update: { outQty: { increment: qty } },
-    });
-    return;
+  // Decrement atomik & kondisional: kalau stok < qty (atau row Inventory belum ada),
+  // updateMany kena 0 row → throw InsufficientStockError TANPA nulis StockMutation.
+  // WHERE quantity>=qty bikin race-safe (anti-TOCTOU) tanpa lock.
+  if (!tx) {
+    return prisma.$transaction((t) => recordOutflow(productId, warehouseId, date, qty, t));
   }
-
-  if (tx) {
-    // Dijalankan di dalam outer transaction — tx sudah handle atomicity.
-    await tx.stockMutation.upsert({
-      where: {
-        productId_warehouseId_date: { productId, warehouseId, date: normalizedDate },
-      },
-      create: { productId, warehouseId, date: normalizedDate, outQty: qty },
-      update: { outQty: { increment: qty } },
-    });
-    await tx.inventory.upsert({
-      where: { productId_warehouseId: { productId, warehouseId } },
-      create: { productId, warehouseId, quantity: -qty },
-      update: { quantity: { decrement: qty } },
-    });
-    return;
-  }
-
-  // Standalone: bikin transaction internal sendiri (backward compatible).
-  await prisma.$transaction([
-    prisma.stockMutation.upsert({
-      where: {
-        productId_warehouseId_date: { productId, warehouseId, date: normalizedDate },
-      },
-      create: { productId, warehouseId, date: normalizedDate, outQty: qty },
-      update: { outQty: { increment: qty } },
-    }),
-    prisma.inventory.upsert({
-      where: {
-        productId_warehouseId: { productId, warehouseId },
-      },
-      create: { productId, warehouseId, quantity: -qty },
-      update: { quantity: { decrement: qty } },
-    }),
-  ]);
+  const res = await tx.inventory.updateMany({
+    where: { productId, warehouseId, quantity: { gte: qty } },
+    data: { quantity: { decrement: qty } },
+  });
+  if (res.count === 0) throw new InsufficientStockError(productId, warehouseId, qty);
+  await tx.stockMutation.upsert({
+    where: { productId_warehouseId_date: { productId, warehouseId, date: normalizedDate } },
+    create: { productId, warehouseId, date: normalizedDate, outQty: qty },
+    update: { outQty: { increment: qty } },
+  });
 }
 
 /**

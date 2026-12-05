@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { recordOutflow, recordInflow } from "@/lib/stock-mutation";
-import { canAccessWarehouse, getAccess, scopedWarehouseId } from "@/lib/access";
+import { getAccess, scopedWarehouseId } from "@/lib/access";
 import { canMutateStock, canViewMovements, canViewCost } from "@/lib/roles";
 import { getHppAsOfResolver } from "@/lib/hpp";
 
@@ -111,59 +110,16 @@ export async function GET(request: NextRequest) {
   });
 }
 
-export async function POST(request: NextRequest) {
+export async function POST() {
   const access = await getAccess();
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!canMutateStock(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  try {
-    const body = await request.json();
-    const { productId, warehouseId, date, qty, type, note } = body;
-
-    if (!productId || !warehouseId || !qty || !type) {
-      return NextResponse.json({ error: "productId, warehouseId, qty, dan type wajib diisi" }, { status: 400 });
-    }
-    if (!canAccessWarehouse(access, warehouseId)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const quantity = parseInt(String(qty));
-    if (quantity <= 0) {
-      return NextResponse.json({ error: "Qty harus lebih dari 0" }, { status: 400 });
-    }
-
-    const mutDate = date ? new Date(date) : new Date();
-
-    if (type !== "in" && type !== "out") {
-      return NextResponse.json({ error: "Type harus 'in' atau 'out'" }, { status: 400 });
-    }
-
-    // Wrap inflow/outflow + audit log dalam transaction biar atomic.
-    // Sebelumnya: kalau recordInflow sukses tapi StockMovement.create fail,
-    // stok berubah tanpa audit trail.
-    await prisma.$transaction(async (tx) => {
-      if (type === "out") {
-        // Manual adjustment (admin/OWNER) — JANGAN di-gate, ini koreksi sengaja.
-        await recordOutflow(productId, warehouseId, mutDate, quantity, tx, { allowNegative: true });
-      } else {
-        await recordInflow(productId, warehouseId, mutDate, quantity, tx);
-      }
-      if (note) {
-        await tx.stockMovement.create({
-          data: {
-            productId,
-            warehouseId,
-            type: type === "out" ? "OUT" : "IN",
-            quantity: type === "out" ? -quantity : quantity,
-            note: `Manual: ${note}`,
-          },
-        });
-      }
-    });
-
-    return NextResponse.json({ ok: true, type, qty: quantity });
-  } catch (error) {
-    console.error("Manual mutation error:", error);
-    return NextResponse.json({ error: "Gagal input mutasi" }, { status: 500 });
-  }
+  return NextResponse.json(
+    {
+      error:
+        "Input mutasi manual dinonaktifkan. Stok masuk hanya melalui Terima PO atau Scan Retur, dan stok keluar hanya melalui Scan Packing.",
+    },
+    { status: 410 },
+  );
 }

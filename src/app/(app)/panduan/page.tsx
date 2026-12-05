@@ -18,7 +18,7 @@ interface GuideSection {
 
 const sections: GuideSection[] = [
   { id: "implementasi", icon: BookOpen, title: "Alur Implementasi", subtitle: "Langkah-langkah memulai Stokin" },
-  { id: "upload", icon: Upload, title: "Upload Data", subtitle: "Sales, stok gudang, barang keluar" },
+  { id: "upload", icon: Upload, title: "Upload Data", subtitle: "Upload export pesanan Shopee (Sales + Scan Packing)" },
   { id: "dashboard", icon: BarChart3, title: "Dashboard", subtitle: "Cara baca data dan status produk" },
   { id: "pembelian", icon: ShoppingCart, title: "Pembelian (PO)", subtitle: "Buat PO, bayar, terima barang" },
   { id: "stok", icon: Warehouse, title: "Stok & Inventory", subtitle: "Lihat stok per gudang" },
@@ -121,12 +121,11 @@ export default function PanduanPage() {
               </button>
               {expanded.has("phase1") && (
                 <CardContent className="pt-0">
-                  <Step no={1}><strong>SO seluruh gudang</strong> — Hitung stok fisik real di Kediri, Bogor, dan Depok. Catat dalam format Excel (SKU + Gudang + Stock Sekarang).</Step>
-                  <Step no={2}><strong>Upload stok ke Stokin</strong> — Buka Quick Upload &gt; tab Stok Gudang. Upload file hasil SO. Ini jadi titik nol stok.</Step>
-                  <Step no={3}><strong>Mapping produk</strong> — Buka Mapping. Pastikan semua produk Scalev dan Mengantar sudah terhubung ke SKU. Produk yang belum mapping tidak akan tercatat.</Step>
-                  <Step no={4}><strong>Input supplier</strong> — Buka Pembelian &gt; tab Supplier. Tambahkan supplier yang sering dipakai beserta link Shopee-nya.</Step>
-                  <Step no={5}><strong>Test upload 1 hari</strong> — Upload 1 file data sales Scalev + 1 file data mengantar. Cek angka di Dashboard dan Sales apakah masuk akal.</Step>
-                  <Warning>Jangan upload data sales sebelum upload stok gudang. Urutan penting agar stok tidak minus.</Warning>
+                  <Step no={1}><strong>Stock Opname awal</strong> — Hitung stok fisik real di Kediri, Bogor, dan Depok melalui menu Stock Opname untuk menetapkan saldo awal.</Step>
+                  <Step no={2}><strong>Mapping produk</strong> — Buka Mapping. Pastikan semua produk Scalev, Mengantar, dan Shopee sudah terhubung ke SKU. Produk yang belum mapping tidak akan tercatat.</Step>
+                  <Step no={3}><strong>Input supplier</strong> — Buka Pembelian &gt; tab Supplier. Tambahkan supplier yang sering dipakai beserta link Shopee-nya.</Step>
+                  <Step no={4}><strong>Upload pesanan Shopee</strong> — Buka Upload Data dan unggah file export pesanan Shopee untuk mencatat sales dan antrian Scan Packing.</Step>
+                  <Warning>Jangan lakukan Scan Packing sebelum stok masuk melalui Terima PO atau Stock Opname awal.</Warning>
                 </CardContent>
               )}
             </Card>
@@ -144,10 +143,9 @@ export default function PanduanPage() {
                     <div className="bg-info-muted rounded-lg p-3 border border-info-border">
                       <p className="font-semibold text-sm mb-1 text-info">Inventory Control (30 menit)</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
-                        <li>• <strong>Upload data sales harian</strong> — Quick Upload &gt; tab Data Sales &gt; upload CSV Scalev</li>
-                        <li>• <strong>Upload data barang keluar</strong> — Quick Upload &gt; tab Barang Keluar &gt; upload data mengantar</li>
+                        <li>• <strong>Upload data Shopee harian</strong> — Upload Data &gt; unggah file export pesanan Shopee</li>
                         <li>• <strong>Buat PO baru</strong> — Pembelian &gt; tab Perlu Beli &gt; centang produk &gt; klik Beli &gt; isi supplier, gudang, no pesanan, harga beli</li>
-                        <li>• <strong>Mapping produk baru</strong> — Mapping &gt; tab Scalev/Mengantar &gt; hubungkan nama produk ke SKU</li>
+                        <li>• <strong>Mapping produk baru</strong> — Mapping &gt; tab Scalev/Mengantar/Shopee &gt; hubungkan nama produk ke SKU</li>
                         <li>• <strong>Monitoring dashboard</strong> — Cek produk Perlu beli dan Lambat laku, follow up PO belum bayar ke Finance</li>
                       </ul>
                     </div>
@@ -182,10 +180,9 @@ export default function PanduanPage() {
                     <div className="bg-danger-muted rounded-lg p-3 border border-danger-border">
                       <p className="font-semibold text-sm mb-1 text-danger">Head of Operational</p>
                       <ul className="text-sm text-muted-foreground space-y-1">
-                        <li>• <strong>HANYA role ini</strong> yang boleh input manual mutasi stok (tambah/kurangi)</li>
-                        <li>• Mutasi Stok &gt; Input Manual &gt; pilih produk, gudang, qty, tipe (masuk/keluar)</li>
-                        <li>• Digunakan untuk koreksi stok yang tidak bisa melalui upload/PO (retur, barang hilang, dll)</li>
-                        <li>• Setiap input manual wajib disertai catatan alasan</li>
+                        <li>• <strong>Audit &amp; Transfer</strong> — Pantau riwayat mutasi keluar/masuk serta persetujuan transfer antar gudang</li>
+                        <li>• <strong>Koreksi fisik via Stock Opname</strong> — Seluruh penyesuaian saldo fisik dicatat resmi melalui Stock Opname</li>
+                        <li>• <strong>Disiplin satu pintu</strong> — Barang keluar hanya dari Scan Packing (wajib ada stok), barang masuk hanya dari Terima PO dan Scan Retur layak jual</li>
                       </ul>
                     </div>
                   </div>
@@ -218,7 +215,7 @@ export default function PanduanPage() {
               {expanded.has("daily") && (
                 <CardContent className="pt-0">
                   <div className="space-y-2 text-sm">
-                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Upload data sales Scalev (tab Data Sales) + data mengantar (tab Barang Keluar)</span></div>
+                    <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Upload data pesanan Shopee di halaman Upload Data (Scalev &amp; Mengantar sudah sinkron otomatis)</span></div>
                     <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Cek Dashboard &gt; tab Perlu Beli. Buat PO untuk produk urgent.</span></div>
                     <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-info mt-0.5 shrink-0" /><span><strong>Pagi — Inventory Control:</strong> Follow up PO yang sudah lama berstatus Ordered ke Finance</span></div>
                     <div className="flex items-start gap-2"><CheckCircle className="h-4 w-4 text-warning mt-0.5 shrink-0" /><span><strong>Siang — Finance:</strong> Bayar PO di Shopee &gt; klik &quot;Bayar&quot; &gt; input invoice</span></div>
@@ -234,35 +231,16 @@ export default function PanduanPage() {
         {/* ===== UPLOAD ===== */}
         {active === "upload" && (
           <div className="space-y-4">
-            <p className="text-sm">Halaman Quick Upload memiliki 3 tab untuk jenis data yang berbeda.</p>
+            <p className="text-sm">Halaman Upload Data kini khusus untuk upload file export pesanan Shopee (Scalev dan Mengantar sudah tersinkronisasi otomatis).</p>
 
             <Card className="border-border/60"><CardContent className="py-4">
-              <h3 className="font-semibold mb-2">Tab: Data Sales</h3>
-              <p className="text-sm text-muted-foreground mb-2">Upload file CSV dari Scalev. Sistem otomatis mendeteksi format.</p>
-              <Step no={1}>Buka Quick Upload &gt; tab <strong>Data Sales</strong></Step>
-              <Step no={2}>Drag & drop file CSV Scalev atau klik untuk upload</Step>
-              <Step no={3}>Isi <strong>periode tanggal</strong> (Dari - Sampai)</Step>
-              <Step no={4}>Klik Upload. Sistem preview dulu &gt; mapping jika ada produk baru &gt; baru submit</Step>
-              <Warning>Data sales lama di periode yang sama akan dihapus dan diganti data baru. Ini mencegah double-counting.</Warning>
-            </CardContent></Card>
-
-            <Card className="border-border/60"><CardContent className="py-4">
-              <h3 className="font-semibold mb-2">Tab: Stok Gudang</h3>
-              <p className="text-sm text-muted-foreground mb-2">Upload snapshot stok terkini per gudang. Stok di-overwrite.</p>
-              <Step no={1}>Buka Quick Upload &gt; tab <strong>Stok Gudang</strong></Step>
-              <Step no={2}>Upload file Excel/CSV dengan kolom: SKU, Gudang, Stock Sekarang</Step>
-              <Step no={3}>Sistem otomatis detect kolom dan update stok</Step>
-              <Tip>Upload stok gudang idealnya setelah SO (Stock Opname) agar data akurat.</Tip>
-            </CardContent></Card>
-
-            <Card className="border-border/60"><CardContent className="py-4">
-              <h3 className="font-semibold mb-2">Tab: Barang Keluar</h3>
-              <p className="text-sm text-muted-foreground mb-2">Upload data shipped untuk mutasi barang keluar. Mendukung Scalev CSV dan Data Mengantar.</p>
-              <Step no={1}>Buka Quick Upload &gt; tab <strong>Barang Keluar</strong></Step>
-              <Step no={2}>Upload file (Scalev CSV atau Excel Mengantar)</Step>
-              <Step no={3}>Isi periode &gt; Upload</Step>
-              <p className="text-sm mt-2"><strong>Data Mengantar:</strong> Gudang asal otomatis dari kolom &quot;Sender Name&quot; (HAVANA STORE KEDIRI/BOGOR/DEPOK).</p>
-              <p className="text-sm"><strong>Data Scalev:</strong> Gudang dari kolom &quot;origin&quot;.</p>
+              <h3 className="font-semibold mb-2">Upload Data Shopee</h3>
+              <p className="text-sm text-muted-foreground mb-2">Satu kali upload file Excel/CSV pesanan Shopee langsung mencatat penjualan dan mengisi antrian Scan Packing.</p>
+              <Step no={1}>Buka menu <strong>Upload Data</strong></Step>
+              <Step no={2}>Drag &amp; drop file export pesanan Shopee (CSV/XLS/XLSX)</Step>
+              <Step no={3}>Isi <strong>periode tanggal</strong> (Dari - Sampai), lalu preview dan lengkapi mapping jika ada produk baru</Step>
+              <Step no={4}>Pesanan non-batal dicatat ke <strong>Sales Shopee</strong>, dan pesanan <strong>Perlu Dikirim</strong> ber-resi masuk ke antrian <strong>Scan Packing</strong> (stok belum berkurang sampai resi di-scan)</Step>
+              <Warning>Data sales Shopee lama di periode yang sama akan dihapus dan diganti data baru untuk mencegah double-counting.</Warning>
             </CardContent></Card>
           </div>
         )}
@@ -353,9 +331,10 @@ export default function PanduanPage() {
               <p className="text-sm text-muted-foreground mb-2">Menampilkan stok per produk per gudang. Bisa filter per gudang dan search.</p>
               <p className="text-sm">Stok diupdate dari:</p>
               <ul className="text-sm space-y-1 mt-1 ml-4">
-                <li>• <strong>Upload stok gudang</strong> (snapshot) &rarr; overwrite stok</li>
-                <li>• <strong>Upload barang keluar</strong> (mengantar/scalev) &rarr; stok berkurang</li>
+                <li>• <strong>Scan Packing</strong> &rarr; stok berkurang (wajib ada stok; tidak bisa minus)</li>
                 <li>• <strong>PO diterima</strong> &rarr; stok bertambah</li>
+                <li>• <strong>Scan Retur layak jual</strong> (kondisi Bagus / Beda Barang) &rarr; stok bertambah</li>
+                <li>• <strong>Transfer Antar Gudang &amp; Stock Opname</strong> &rarr; memindahkan lokasi atau menyamakan selisih fisik</li>
               </ul>
               <Warning>Lakukan SO (Stock Opname) minimal 1x seminggu untuk memastikan stok di sistem sesuai stok fisik.</Warning>
             </CardContent></Card>
@@ -386,11 +365,7 @@ export default function PanduanPage() {
               <Step no={1}>Set tanggal (default hari ini)</Step>
               <Step no={2}>Pilih gudang (atau semua)</Step>
               <Step no={3}>Klik <strong>Download Picking List</strong> &rarr; PDF siap print untuk tim gudang</Step>
-              <h4 className="font-semibold mt-4 mb-2">Input Manual</h4>
-              <p className="text-sm text-muted-foreground mb-2">Untuk mencatat mutasi yang tidak otomatis (misal: barang keluar dari Shopee, retur).</p>
-              <Step no={1}>Klik <strong>Input Manual</strong></Step>
-              <Step no={2}>Pilih Barang Keluar atau Barang Masuk</Step>
-              <Step no={3}>Pilih produk, gudang, qty, tanggal, catatan</Step>
+              <p className="text-sm text-muted-foreground mt-4">Seluruh mutasi keluar berasal dari Scan Packing dan mutasi masuk berasal dari Terima PO atau Scan Retur layak jual. Koreksi selisih fisik dilakukan melalui Stock Opname.</p>
             </CardContent></Card>
           </div>
         )}
@@ -417,11 +392,11 @@ export default function PanduanPage() {
         {active === "faq" && (
           <div className="space-y-3">
             {[
-              ["Kenapa stok bisa minus?", "Stok berkurang dari upload barang keluar. Jika belum upload stok gudang terbaru (SO), stok bisa minus. Solusi: upload snapshot stok gudang untuk reset ke angka real."],
+              ["Kenapa Scan Packing ditolak karena stok kurang?", "Setiap barang keluar wajib memiliki saldo stok yang cukup. Jika barang fisik sudah datang dari supplier, selesaikan Terima PO dulu agar saldo gudang bertambah."],
               ["Kenapa ada produk 'Belum Mapping'?", "Nama produk di file Scalev/Mengantar/Shopee belum dihubungkan ke SKU di Stokin. Buka halaman Mapping untuk menyelesaikan."],
-              ["Apa bedanya upload di tab Data Sales vs Barang Keluar?", "Data Sales hanya simpan data penjualan (untuk analisa demand). Barang Keluar mengurangi stok gudang (untuk tracking inventory). File bisa sama, tapi efeknya berbeda."],
-              ["Kalau upload ulang file yang sama, apa yang terjadi?", "Data lama di periode yang sama dihapus dan diganti data baru. Tidak akan double-counting."],
-              ["Kapan harus SO gudang?", "Minimal 1x seminggu. SO memastikan stok di sistem sesuai stok fisik. Semakin sering, semakin akurat."],
+              ["Apa efek Upload Data Shopee?", "1x upload pesanan Shopee otomatis mencatat Sales Shopee dan memasukkan pesanan Perlu Dikirim (yang punya No. Resi) ke antrian Scan Packing tanpa langsung memotong stok."],
+              ["Kalau upload ulang file Shopee yang sama, apa yang terjadi?", "Data sales Shopee di periode yang sama diganti dengan data terbaru, dan resi yang sudah masuk antrian Scan Packing otomatis dilewati agar tidak ganda."],
+              ["Kapan harus SO gudang?", "Minimal 1x seminggu. SO memastikan stok di sistem sesuai stok fisik dan membantu mendeteksi SKU yang tidak cocok."],
               ["PO sudah diterima tapi stok tidak bertambah?", "Pastikan PO punya gudang tujuan. Jika tidak ada, sistem tidak tahu harus tambah stok di gudang mana."],
               ["Bagaimana kalau barang yang diterima rusak?", "Saat klik Terima, adjust qty per item sesuai yang benar-benar diterima. Stok yang masuk = qty diterima, bukan qty dipesan."],
             ].map(([q, a]) => (

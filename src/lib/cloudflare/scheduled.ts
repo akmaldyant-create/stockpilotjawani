@@ -1,6 +1,12 @@
 import { createAdapterDb } from "@/lib/cloudflare/db";
 import { startCloudflareWorkflow } from "@/lib/cloudflare/start-workflow";
-import { CRON_TO_KIND, WORKFLOW_BINDING, type WaitUntilCtx, type WorkerEnv } from "@/lib/cloudflare/types";
+import {
+  AUTO_RESTOCK_CRON,
+  CRON_TO_KIND,
+  WORKFLOW_BINDING,
+  type WaitUntilCtx,
+  type WorkerEnv,
+} from "@/lib/cloudflare/types";
 import { claimScalevCron } from "@/lib/jobs/scalev-queue";
 import { markJobFailed, startJob as defaultStartJob } from "@/lib/jobs/sync-job";
 import type { StartJobInput } from "@/lib/jobs/sync-job";
@@ -19,12 +25,28 @@ export async function handleWorkerScheduled(
     startJob?: (input: StartJobInput) => Promise<{ job: SyncJobRecord; reused: boolean }>;
     claimScalev?: (input: { wibDate: string }) => Promise<{ job: SyncJobRecord; start: boolean }>;
     markFailed?: (jobId: string, error: unknown) => Promise<unknown>;
+    runAutoRestock?: (input: { env: WorkerEnv; ctx: WaitUntilCtx }) => Promise<unknown>;
   },
 ): Promise<void> {
+  const openDb = deps?.openDb ?? ((url: string) => createAdapterDb(url, true));
+
+  if (event.cron === AUTO_RESTOCK_CRON) {
+    if (!deps?.runAutoRestock) {
+      console.warn("Auto restock cron dipicu tanpa handler runAutoRestock");
+      return;
+    }
+    const db = openDb(env.HYPERDRIVE.connectionString);
+    try {
+      await dbContext.run(db as never, () => deps.runAutoRestock!({ env, ctx }));
+    } finally {
+      ctx.waitUntil(db.$disconnect());
+    }
+    return;
+  }
+
   const kind = CRON_TO_KIND[event.cron as keyof typeof CRON_TO_KIND];
   if (!kind) return;
 
-  const openDb = deps?.openDb ?? ((url: string) => createAdapterDb(url, true));
   const begin = deps?.startJob ?? ((input: StartJobInput) => defaultStartJob(input));
   const claimScalev = deps?.claimScalev ?? claimScalevCron;
   const db = openDb(env.HYPERDRIVE.connectionString);

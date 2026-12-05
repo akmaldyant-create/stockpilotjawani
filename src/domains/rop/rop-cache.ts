@@ -1,7 +1,9 @@
 import {
   deleteR2JsonCache,
+  deleteR2JsonCacheFromContext,
   readR2JsonCache,
   writeR2JsonCache,
+  type R2ContextLike,
 } from "@/lib/cloudflare/r2-json-cache";
 import { getHppMap } from "@/lib/hpp";
 import { calculateRopV4, type CalculateRopResponse } from "./calculate-rop";
@@ -18,10 +20,14 @@ const ROP_R2_CACHE_KEY = "_stokin-cache/rop-snapshot-v2.json";
 let cachedSnapshot: { data: RopSnapshot; expiresAt: number } | null = null;
 let cacheGeneration = 0;
 
-export function invalidateRopCache(): void {
+export function invalidateRopCache(r2Context?: R2ContextLike | null): void {
   cacheGeneration += 1;
   cachedSnapshot = null;
-  deleteR2JsonCache(ROP_R2_CACHE_KEY);
+  if (r2Context !== undefined) {
+    deleteR2JsonCacheFromContext(ROP_R2_CACHE_KEY, r2Context);
+  } else {
+    deleteR2JsonCache(ROP_R2_CACHE_KEY);
+  }
 }
 
 export async function getCachedRopSnapshot(options?: {
@@ -82,6 +88,11 @@ export function sanitizeRopForRole(
       gacorSignal: null,
     })),
     hppMap: {},
-    meta: snapshot.meta,
+    meta: {
+      ...snapshot.meta,
+      autoRestockSync: snapshot.meta.autoRestockSync
+        ? { ...snapshot.meta.autoRestockSync, totalSpendToday: null }
+        : null,
+    },
   };
 }

@@ -1,4 +1,5 @@
 import type {
+  AutoRestockSyncState,
   GacorRopSignal,
   RopResult,
   RopStage,
@@ -13,6 +14,7 @@ import type {
 } from "@/domains/rop/dashboard-metrics";
 
 export type {
+  AutoRestockSyncState,
   GacorRopSignal,
   RopResult,
   RopStage,
@@ -29,6 +31,7 @@ export interface DashboardRopMeta {
   gacorConnected: boolean;
   gacorAsOfDate: string | null;
   missingSalesDates?: string[];
+  autoRestockSync?: AutoRestockSyncState | null;
 }
 
 export const STATUS_BADGE_META: Record<

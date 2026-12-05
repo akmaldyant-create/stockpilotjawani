@@ -2,15 +2,11 @@
 
 import Link from "next/link";
 import {
-  Loader2,
-  Pause,
-  Play,
   ShoppingBag,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { computeDoi, getItemHpp } from "@/domains/rop/dashboard-metrics";
 import { formatRp } from "@/lib/format";
@@ -31,11 +27,8 @@ interface DashboardStockRowProps {
   showCheckboxes: boolean;
   showCost: boolean;
   canBuildPo: boolean;
-  canToggleReorder: boolean;
   isSelected: boolean;
-  isUpdating: boolean;
   onToggleSelect: (productId: string) => void;
-  onToggleReorder: (item: RopResult, nextEnabled: boolean) => void;
   onSelectItem: (item: RopResult) => void;
 }
 
@@ -51,11 +44,8 @@ export function DashboardStockRow({
   showCheckboxes,
   showCost,
   canBuildPo,
-  canToggleReorder,
   isSelected,
-  isUpdating,
   onToggleSelect,
-  onToggleReorder,
   onSelectItem,
 }: DashboardStockRowProps) {
   const badge = STATUS_BADGE_META[item.status];
@@ -266,25 +256,6 @@ export function DashboardStockRow({
               <ShoppingBag className="size-3" aria-hidden="true" />
               Beli
             </Link>
-          )}
-          {canToggleReorder && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isUpdating}
-              aria-label={item.reorderEnabled === false ? "Aktifkan restock" : "Stop restock"}
-              onClick={() => onToggleReorder(item, item.reorderEnabled === false)}
-              className="h-[28px] px-2 text-[11px] text-muted-foreground hover:text-foreground"
-            >
-              {isUpdating ? (
-                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-              ) : item.reorderEnabled === false ? (
-                <Play className="size-3" aria-hidden="true" />
-              ) : (
-                <Pause className="size-3" aria-hidden="true" />
-              )}
-              <span className="ml-1">{item.reorderEnabled === false ? "Aktifkan" : "Stop"}</span>
-            </Button>
           )}
         </div>
       </TableCell>

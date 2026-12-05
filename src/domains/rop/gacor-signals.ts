@@ -33,6 +33,7 @@ export function isValidGacorSignal(value: unknown): value is GacorRopSignal {
     && typeof candidate.settledIncomplete === "boolean"
     && typeof candidate.settledSpend7d === "number"
     && typeof candidate.spendRecent3d === "number"
+    && (candidate.spendToday === undefined || (typeof candidate.spendToday === "number" && Number.isFinite(candidate.spendToday)))
     && typeof candidate.adAgeDays === "number"
     && typeof candidate.firstSpendDate === "string"
   );
@@ -44,60 +45,79 @@ export function sanitizeGacorSignalsMap(raw: unknown): Record<string, GacorRopSi
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const normalizedKey = key.trim().toUpperCase();
     if (normalizedKey && isValidGacorSignal(value)) {
-      result[normalizedKey] = value;
+      result[normalizedKey] = {
+        ...value,
+        spendToday:
+          typeof value.spendToday === "number" && Number.isFinite(value.spendToday)
+            ? value.spendToday
+            : 0,
+      };
     }
   }
   return result;
 }
 
-export function resolveGacorSignalForProduct(
+export function resolveGacorAdKeyForProduct(
   product: { parentSku: string | null; sku: string },
-  signals: Record<string, GacorRopSignal>,
-): GacorRopSignal | null {
+  knownKeys: ReadonlySet<string>,
+): string | null {
   // Jika parentSku eksplisit terisi, pakai langsung tanpa menebak prefix SKU
   const parentKey = (product.parentSku ?? "").trim().toUpperCase();
   if (parentKey) {
-    return signals[parentKey] ?? null;
+    return knownKeys.has(parentKey) ? parentKey : null;
   }
 
   // Fallback legacy hanya bila parentSku kosong
   const skuKey = product.sku.trim().toUpperCase();
-  if (skuKey && signals[skuKey]) {
-    return signals[skuKey];
+  if (skuKey && knownKeys.has(skuKey)) {
+    return skuKey;
   }
 
   const parts = skuKey.split("-").filter(Boolean);
   for (let len = parts.length; len >= 1; len -= 1) {
     const prefix = parts.slice(0, len).join("-");
-    if (signals[prefix]) {
-      return signals[prefix];
+    if (knownKeys.has(prefix)) {
+      return prefix;
     }
   }
 
   return null;
 }
 
-function staleOrEmptyGacorResponse(now: number): GacorSignalsResponse {
+export function resolveGacorSignalForProduct(
+  product: { parentSku: string | null; sku: string },
+  signals: Record<string, GacorRopSignal>,
+): GacorRopSignal | null {
+  const key = resolveGacorAdKeyForProduct(product, new Set(Object.keys(signals)));
+  return key ? signals[key] ?? null : null;
+}
+
+function staleOrEmptyGacorResponse(now: number, allowStaleFallback: boolean): GacorSignalsResponse {
   if (
-    cachedSuccess
+    allowStaleFallback
+    && cachedSuccess
     && now >= cachedSuccess.fetchedAt
     && now - cachedSuccess.fetchedAt <= STALE_FALLBACK_MAX_AGE_MS
   ) {
     return cachedSuccess.data;
   }
-  return { available: false, asOfDate: null, signals: {} };
+  return { available: false, asOfDate: null, totalSpendToday: 0, adParentSkus: [], signals: {} };
 }
 
 export async function fetchGacorRopSignals(options?: {
   bypassCache?: boolean;
+  allowStaleFallback?: boolean;
   fetchImpl?: typeof fetch;
   now?: number;
+  baseUrl?: string;
+  token?: string;
 }): Promise<GacorSignalsResponse> {
-  const baseUrl = process.env.GACOR_BASE_URL?.trim().replace(/\/+$/, "");
-  const token = process.env.GACOR_ROP_SIGNALS_TOKEN?.trim();
+  const allowStaleFallback = options?.allowStaleFallback ?? true;
+  const baseUrl = (options?.baseUrl ?? process.env.GACOR_BASE_URL)?.trim().replace(/\/+$/, "");
+  const token = (options?.token ?? process.env.GACOR_ROP_SIGNALS_TOKEN)?.trim();
 
   if (!baseUrl || !token) {
-    return { available: false, asOfDate: null, signals: {} };
+    return { available: false, asOfDate: null, totalSpendToday: 0, adParentSkus: [], signals: {} };
   }
 
   const fetchFn = options?.fetchImpl ?? fetch;
@@ -124,22 +144,42 @@ export async function fetchGacorRopSignals(options?: {
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       console.warn(`Gacor ROP signals unavailable: HTTP ${response.status}`);
-      return staleOrEmptyGacorResponse(options?.now ?? Date.now());
+      return staleOrEmptyGacorResponse(options?.now ?? Date.now(), allowStaleFallback);
     }
 
     const payload = (await response.json()) as {
       asOfDate?: unknown;
+      totalSpendToday?: unknown;
+      adParentSkus?: unknown;
       signals?: unknown;
     };
 
     if (!payload || typeof payload.signals !== "object" || payload.signals === null || Array.isArray(payload.signals)) {
-      return staleOrEmptyGacorResponse(options?.now ?? Date.now());
+      return staleOrEmptyGacorResponse(options?.now ?? Date.now(), allowStaleFallback);
+    }
+
+    const signals = sanitizeGacorSignalsMap(payload.signals);
+    const totalSpendToday =
+      typeof payload.totalSpendToday === "number" && Number.isFinite(payload.totalSpendToday)
+        ? payload.totalSpendToday
+        : Object.values(signals).reduce((sum, s) => sum + (s.spendToday ?? 0), 0);
+
+    const adParentSkuSet = new Set<string>(Object.keys(signals));
+    if (Array.isArray(payload.adParentSkus)) {
+      for (const raw of payload.adParentSkus) {
+        if (typeof raw === "string") {
+          const normalized = raw.trim().toUpperCase();
+          if (normalized) adParentSkuSet.add(normalized);
+        }
+      }
     }
 
     const data: GacorSignalsResponse = {
       available: true,
       asOfDate: typeof payload.asOfDate === "string" ? payload.asOfDate : null,
-      signals: sanitizeGacorSignalsMap(payload.signals),
+      totalSpendToday,
+      adParentSkus: [...adParentSkuSet].sort(),
+      signals,
     };
 
     // Hanya cache respons sukses bila clearGacorSignalsCache() tidak dipanggil selama fetch
@@ -155,7 +195,7 @@ export async function fetchGacorRopSignals(options?: {
       "Gacor ROP signals fetch failed (fallback ke cache/NON_ADS):",
       error instanceof Error ? error.message : String(error),
     );
-    return staleOrEmptyGacorResponse(options?.now ?? Date.now());
+    return staleOrEmptyGacorResponse(options?.now ?? Date.now(), allowStaleFallback);
   } finally {
     clearTimeout(timeoutId);
   }

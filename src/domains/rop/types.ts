@@ -16,6 +16,7 @@ export interface GacorRopSignal {
   settledIncomplete: boolean;
   settledSpend7d: number;
   spendRecent3d: number;
+  spendToday?: number;
   adAgeDays: number;
   firstSpendDate: string;
 }
@@ -23,7 +24,23 @@ export interface GacorRopSignal {
 export interface GacorSignalsResponse {
   available: boolean;
   asOfDate: string | null;
+  totalSpendToday: number;
+  adParentSkus: string[];
   signals: Record<string, GacorRopSignal>;
+}
+
+export interface AutoRestockSyncState {
+  lastRunAt: string;
+  asOfDate: string | null;
+  trigger: "CRON" | "MANUAL";
+  status: "SUCCEEDED" | "SKIPPED" | "FAILED";
+  reason: string | null;
+  checkedCount: number;
+  stoppedCount: number;
+  resumedCount: number;
+  totalStoppedAdProducts: number;
+  totalActiveAdProducts: number;
+  totalSpendToday: number | null;
 }
 
 export interface RopResult {

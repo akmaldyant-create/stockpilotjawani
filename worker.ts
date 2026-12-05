@@ -1,4 +1,5 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { runAutoRestockSync } from "@/domains/rop/auto-restock-sync";
 import { handleWorkerFetch } from "@/lib/cloudflare/fetch-handler";
 import { handleWorkerScheduled } from "@/lib/cloudflare/scheduled";
 import type { WaitUntilCtx, WorkerEnv } from "@/lib/cloudflare/types";
@@ -36,7 +37,15 @@ const worker = {
     });
   },
   scheduled(controller: { cron: string }, env: WorkerEnv, ctx: WaitUntilCtx): Promise<void> {
-    return handleWorkerScheduled(controller, env, ctx);
+    return handleWorkerScheduled(controller, env, ctx, {
+      runAutoRestock: ({ env: workerEnv, ctx: workerCtx }) =>
+        runAutoRestockSync({
+          trigger: "CRON",
+          baseUrl: workerEnv.GACOR_BASE_URL,
+          token: workerEnv.GACOR_ROP_SIGNALS_TOKEN,
+          r2Context: { env: workerEnv, ctx: workerCtx },
+        }),
+    });
   },
 };
 

@@ -33,16 +33,13 @@ interface DashboardStockTableProps {
   sortDir: SortDir;
   showCost: boolean;
   canBuildPo: boolean;
-  canToggleReorder: boolean;
   canUpload: boolean;
   selectedIds: Set<string>;
-  updatingReorderIds: Set<string>;
   onToggleSort: (key: DashboardSortKey) => void;
   onPageChange: (page: number) => void;
   onClearFilters: () => void;
   onToggleSelect: (productId: string) => void;
   onToggleSelectPage: (items: RopResult[]) => void;
-  onToggleReorder: (item: RopResult, nextEnabled: boolean) => void;
   onSelectItem: (item: RopResult) => void;
 }
 
@@ -67,16 +64,13 @@ export function DashboardStockTable({
   sortDir,
   showCost,
   canBuildPo,
-  canToggleReorder,
   canUpload,
   selectedIds,
-  updatingReorderIds,
   onToggleSort,
   onPageChange,
   onClearFilters,
   onToggleSelect,
   onToggleSelectPage,
-  onToggleReorder,
   onSelectItem,
 }: DashboardStockTableProps) {
   const isBuyMode = activeTab === "alert" || activeTab === "spike" || activeTab === "resume";
@@ -236,11 +230,8 @@ export function DashboardStockTable({
                   showCheckboxes={showCheckboxes}
                   showCost={showCost}
                   canBuildPo={canBuildPo}
-                  canToggleReorder={canToggleReorder}
                   isSelected={selectedIds.has(item.productId)}
-                  isUpdating={updatingReorderIds.has(item.productId)}
                   onToggleSelect={onToggleSelect}
-                  onToggleReorder={onToggleReorder}
                   onSelectItem={onSelectItem}
                 />
               ))

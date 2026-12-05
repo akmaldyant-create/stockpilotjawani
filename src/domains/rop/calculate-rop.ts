@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/prisma";
+import { readAutoRestockSyncState } from "./auto-restock-state";
 import { fetchGacorRopSignals, resolveGacorSignalForProduct } from "./gacor-signals";
 import { loadPendingOrderQtyByProduct } from "./pending-orders";
 import { computeProductRopV4 } from "./rop-v4-engine";
 import { loadMissingSalesDates } from "./sales-health";
-import type { RopResult } from "./types";
+import type { AutoRestockSyncState, RopResult } from "./types";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -15,6 +16,7 @@ export interface CalculateRopResponse {
     gacorConnected: boolean;
     gacorAsOfDate: string | null;
     missingSalesDates: string[];
+    autoRestockSync: AutoRestockSyncState | null;
   };
 }
 
@@ -58,6 +60,7 @@ export async function calculateRopV4(options?: {
     salesRows,
     missingSalesDates,
     pendingOrdersByProduct,
+    autoRestockSync,
   ] = await Promise.all([
     fetchGacorRopSignals({ bypassCache: options?.bypassGacorCache }),
     prisma.purchaseOrderItem.groupBy({
@@ -148,6 +151,7 @@ export async function calculateRopV4(options?: {
     }),
     loadMissingSalesDates(14),
     loadPendingOrderQtyByProduct(),
+    readAutoRestockSyncState().catch(() => null),
   ]);
 
   const poByProduct = new Map(activePOs.map((po) => [po.productId, po._sum.quantity ?? 0]));
@@ -243,6 +247,7 @@ export async function calculateRopV4(options?: {
       gacorConnected: gacorResponse.available,
       gacorAsOfDate: gacorResponse.asOfDate,
       missingSalesDates,
+      autoRestockSync,
     },
   };
 }

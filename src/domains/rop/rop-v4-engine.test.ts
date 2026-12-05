@@ -669,6 +669,7 @@ test("poPendingQty (PENDING_APPROVAL/APPROVED) langsung mengurangi Saran Beli & 
     TODAY,
   );
   assert.equal(autoResumedBySpend.stage, "TESTING");
+  assert.equal(autoResumedBySpend.reorderEnabled, true);
   assert.equal(autoResumedBySpend.pendingOnly, false);
   assert.ok(autoResumedBySpend.orderQty > 0);
 
@@ -687,6 +688,7 @@ test("poPendingQty (PENDING_APPROVAL/APPROVED) langsung mengurangi Saran Beli & 
     TODAY,
   );
   assert.equal(liveWakeWinning.stage, "WINNING");
+  assert.equal(liveWakeWinning.reorderEnabled, true);
   assert.equal(liveWakeWinning.ropPolicy, "WINNING_SAFE");
   assert.ok(liveWakeWinning.orderQty > 0);
 });

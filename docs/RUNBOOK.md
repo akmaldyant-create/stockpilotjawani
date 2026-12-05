@@ -37,7 +37,7 @@ Panduan operasional, deployment Cloudflare Workers, migrasi Prisma produksi, jad
 | `0 20 * * *` (03:00 WIB) | `SCALEV_SYNC` | `ScalevSyncWorkflow` (sync harian Scalev REST v3) |
 | `15 20 * * *` (03:15 WIB) | `MENGANTAR_PICKUP_SYNC` | `MengantarPickupSyncWorkflow` (sync pickup Mengantar 30 hari) |
 | `0 0 * * *` (07:00 WIB) | `RTS_SYNC` | `RtsSyncWorkflow` (tarik antrean RTS Mengantar secara bertahap) |
-| `0 3,6 * * *` (10:00 & 13:00 WIB) | Auto Restock Sync (`runAutoRestockSync`) | Cek `spendToday` Gacor untuk update otomatis Stop Restock produk ber-riwayat iklan |
+| `0 3,6,11 * * *` (10:00, 13:00, & 18:00 WIB) | Auto Iklan Mati Sync (`runAutoRestockSync`) | Cek `spendToday` Gacor untuk update otomatis status `Iklan Mati` produk Meta Ads 30 hari (melindungi Non-Ads & channel manual 7 hari) |
 | Manual UI (`POST /api/input-mengantar/pull`) | `INPUT_MENGANTAR_PULL` | `InputMengantarPullWorkflow` (step timeout 15 menit) |
 
 ---

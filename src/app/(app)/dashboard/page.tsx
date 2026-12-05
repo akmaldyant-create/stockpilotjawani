@@ -140,12 +140,10 @@ export default function DashboardPage() {
   const selectTab = useCallback(
     (nextTab: DashboardFilterTab, options?: { resetStage?: boolean }) => {
       const def = defaultSortForTab(nextTab, showCost);
-      setFilterTab((prev) => {
-        if (PRIMARY_TABS.has(prev) && !PRIMARY_TABS.has(nextTab)) {
-          setPreviousTab(prev);
-        }
-        return nextTab;
-      });
+      if (PRIMARY_TABS.has(filterTab) && !PRIMARY_TABS.has(nextTab)) {
+        setPreviousTab(filterTab);
+      }
+      setFilterTab(nextTab);
       if (options?.resetStage) {
         setStageFilter("ALL");
       }
@@ -155,7 +153,7 @@ export default function DashboardPage() {
       setSelectedIds(new Set());
       setPage(1);
     },
-    [showCost],
+    [filterTab, showCost],
   );
 
   const toggleSort = useCallback((key: DashboardSortKey) => {
@@ -180,6 +178,7 @@ export default function DashboardPage() {
         setRopData(rop.items);
         setHppMap(rop.hppMap ?? {});
         setMeta(rop.meta ?? null);
+        setSelectedIds(new Set());
         toast.success("Data dashboard diperbarui.");
       } else {
         throw new Error("Invalid response");

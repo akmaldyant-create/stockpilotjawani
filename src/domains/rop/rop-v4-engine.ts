@@ -342,7 +342,7 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     pendingOnly,
     ropPolicy,
     gacorSignal: input.gacorSignal,
-    reorderEnabled: input.reorderEnabled,
+    reorderEnabled: effectiveReorderEnabled,
     adOffHint,
     resumeHint,
     velocitySpikeHint,

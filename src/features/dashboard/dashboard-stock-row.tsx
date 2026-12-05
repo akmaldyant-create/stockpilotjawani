@@ -7,13 +7,13 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/info-tip";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { computeDoi, getItemHpp } from "@/domains/rop/dashboard-metrics";
 import { formatRp } from "@/lib/format";
 import {
   STAGE_BADGE_META,
   STATUS_BADGE_META,
-  whBreakdown,
   type RopResult,
 } from "./types";
 
@@ -93,10 +93,8 @@ export function DashboardStockRow({
 
       <TableCell className="max-w-[260px] whitespace-normal">
         <div className="line-clamp-1 text-[13px] font-semibold text-foreground">{item.name}</div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
-          <span className="text-[var(--bos-accent)]">{item.sku}</span>
-          <span>·</span>
-          <span>{whBreakdown(item.stockByWarehouse)}</span>
+        <div className="mt-0.5 font-mono text-[10.5px] text-[var(--bos-accent)]">
+          {item.sku}
         </div>
       </TableCell>
 
@@ -144,14 +142,11 @@ export function DashboardStockRow({
           </TableCell>
           <TableCell className="text-right font-mono text-[12px] tabular-nums">
             {item.smartAvg > 0 ? (
-              <div>
-                <span className={criticalDoi ? "font-bold text-danger" : "text-foreground"}>
+              <InfoTip tip={`Lead time efektif: ${item.effectiveLeadTimeDays} hari`}>
+                <span className={`cursor-help ${criticalDoi ? "font-bold text-danger" : "text-foreground"}`}>
                   {doi} hr
                 </span>
-                <div className="text-[10px] text-muted-foreground">
-                  LT {item.effectiveLeadTimeDays} hr
-                </div>
-              </div>
+              </InfoTip>
             ) : (
               <span className="text-muted-foreground">–</span>
             )}
@@ -159,14 +154,24 @@ export function DashboardStockRow({
           <TableCell className="text-right">
             {item.orderQty > 0 ? (
               <div>
-                <span className="font-mono text-[12.5px] font-bold text-danger tabular-nums">
-                  {fmt.format(item.orderQty)}
-                </span>
-                {isTutupAntre && (
-                  <div className="text-[10px] font-medium text-warning">
-                    Tutup antre
-                  </div>
-                )}
+                <div className="inline-flex items-center justify-end">
+                  <span className={`font-mono text-[12.5px] font-bold tabular-nums ${isTutupAntre ? "text-warning" : "text-danger"}`}>
+                    {fmt.format(item.orderQty)}
+                  </span>
+                  {isTutupAntre && (
+                    <InfoTip
+                      tip={
+                        item.stage === "IKLAN_MATI"
+                          ? "Iklan mati — beli pas tutup order antre tanpa forecast"
+                          : "Tanpa forecast — beli pas tutup order antre"
+                      }
+                    >
+                      <span className="ml-1 inline-flex cursor-help rounded bg-warning-muted px-1 py-0.5 text-[9.5px] font-medium text-warning">
+                        Antre
+                      </span>
+                    </InfoTip>
+                  )}
+                </div>
                 {showCost && (
                   hpp > 0 ? (
                     <div className="font-mono text-[10px] text-muted-foreground tabular-nums">
@@ -236,18 +241,15 @@ export function DashboardStockRow({
             <span className={`size-1.5 rounded-full ${badge.dotClass}`} />
             {badge.label}
           </Badge>
-          {item.isOutOfStock && item.status === "REORDER" && (
+          {item.isOutOfStock && item.status === "REORDER" ? (
             <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">Habis</Badge>
-          )}
-          {item.isOutOfStock && item.status === "HEALTHY" && item.poActiveQty + item.poPendingQty > 0 && (
-            <Badge variant="info" className="h-5 px-1.5 text-[10px]">PO jalan</Badge>
-          )}
-          {item.isNewProduct && (
-            <Badge variant="info" className="h-5 px-1.5 text-[10px]">Produk baru</Badge>
-          )}
-          {item.adOffHint && (
+          ) : item.adOffHint ? (
             <Badge variant="warning" className="h-5 px-1.5 text-[10px]">Iklan mati?</Badge>
-          )}
+          ) : item.isOutOfStock && item.status === "HEALTHY" && item.poActiveQty + item.poPendingQty > 0 ? (
+            <Badge variant="info" className="h-5 px-1.5 text-[10px]">PO jalan</Badge>
+          ) : item.isNewProduct ? (
+            <Badge variant="info" className="h-5 px-1.5 text-[10px]">Produk baru</Badge>
+          ) : null}
         </div>
       </TableCell>
 

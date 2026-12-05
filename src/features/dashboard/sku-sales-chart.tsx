@@ -89,15 +89,10 @@ export function SkuSalesChart({
   return (
     <div className="rounded-xl border border-border bg-card p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
-            <TrendingUp className="size-3.5 text-[#0284C7]" aria-hidden="true" />
-            Tren Penjualan Harian
-          </h3>
-          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-            Momentum: {momentumLabel}
-          </p>
-        </div>
+        <h3 className="flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
+          <TrendingUp className="size-3.5 text-[#0284C7]" aria-hidden="true" />
+          Tren Penjualan Harian
+        </h3>
         <div
           role="group"
           aria-label="Pilih rentang hari grafik"
@@ -153,10 +148,12 @@ export function SkuSalesChart({
               </span>
             ) : totalSold > 0 ? (
               <span className="font-mono tabular-nums">
-                Total {fmt.format(totalSold)} {unit} · Puncak {fmt.format(peak)}/hr
+                Total {fmt.format(totalSold)} {unit} · Puncak {fmt.format(peak)}/hr · {momentumLabel}
               </span>
             ) : (
-              <span>Belum ada penjualan dalam {range} hari terakhir</span>
+              <span className="font-mono tabular-nums">
+                0 {unit} ({range}h) · {momentumLabel}
+              </span>
             )}
           </div>
 
@@ -257,7 +254,7 @@ export function SkuSalesChart({
                 // Hindari tabrakan label terakhir dengan label sebelumnya di 14h / 30h
                 const tooCloseToEnd =
                   i !== pts.length - 1 &&
-                  pts.length - 1 - i < Math.max(1, Math.floor(labelStride / 2));
+                  pts.length - 1 - i <= Math.max(1, Math.floor(labelStride / 2));
 
                 return (
                   <g

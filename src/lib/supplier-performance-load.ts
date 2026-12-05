@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { summarizeReceived } from "@/lib/supplier-performance";
+import { MIN_RELIABLE_90D, MIN_RELIABLE_RECEIVED, summarizeReceived } from "@/lib/supplier-performance";
 
 type SupplierRow = {
   id: string;
@@ -36,7 +36,14 @@ const PRODUCT_ID_CHUNK = 1_000;
  * supaya urutan tie-break `gapPos` tetap sama dengan include lama.
  * File ini server-only: panel pembelian mengimpor tipe dari modul murni.
  */
-export async function loadSupplierPerformance() {
+export async function loadSupplierPerformance(options?: { days?: number }) {
+  const days = options?.days && options.days > 0 ? options.days : null;
+  const cutoff = days ? new Date(Date.now() - days * 86_400_000) : null;
+  const orderWhere = cutoff
+    ? { status: "RECEIVED" as const, receivedDate: { gte: cutoff } }
+    : { status: "RECEIVED" as const };
+  const minReliable = days && days <= 90 ? MIN_RELIABLE_90D : MIN_RELIABLE_RECEIVED;
+
   const [suppliers, orders, items, products] = await Promise.all([
     prisma.supplier.findMany({
       orderBy: { name: "asc" },
@@ -49,7 +56,7 @@ export async function loadSupplierPerformance() {
       },
     }),
     prisma.purchaseOrder.findMany({
-      where: { status: "RECEIVED" },
+      where: orderWhere,
       select: {
         id: true,
         supplierId: true,
@@ -59,7 +66,7 @@ export async function loadSupplierPerformance() {
       },
     }),
     prisma.purchaseOrderItem.findMany({
-      where: { purchaseOrder: { status: "RECEIVED" } },
+      where: { purchaseOrder: orderWhere },
       select: {
         purchaseOrderId: true,
         quantity: true,
@@ -70,13 +77,19 @@ export async function loadSupplierPerformance() {
     }),
     prisma.product.findMany({
       where: {
-        purchaseOrderItems: { some: { purchaseOrder: { status: "RECEIVED" } } },
+        purchaseOrderItems: { some: { purchaseOrder: orderWhere } },
       },
       select: { id: true, sku: true, name: true },
     }),
   ]);
 
-  return assembleSupplierPerformance(suppliers, orders, items, await withMissingProducts(items, products));
+  return assembleSupplierPerformance(
+    suppliers,
+    orders,
+    items,
+    await withMissingProducts(items, products),
+    { minReliable },
+  );
 }
 
 /**
@@ -111,6 +124,7 @@ export function assembleSupplierPerformance(
   orders: OrderRow[],
   items: ItemRow[],
   products: ProductRow[],
+  options?: { minReliable?: number },
 ) {
   const productById = new Map(products.map((product) => [product.id, product]));
   const itemsByPo = new Map<string, ItemRow[]>();
@@ -146,6 +160,7 @@ export function assembleSupplierPerformance(
           };
         }),
       })),
+      options,
     );
     return {
       id: supplier.id,

@@ -1,5 +1,7 @@
 /** Minimal PO diterima sebelum angka supplier dipakai sebagai perbandingan. */
 export const MIN_RELIABLE_RECEIVED = 10;
+/** Minimal PO diterima untuk periode evaluasi 90 hari terakhir. */
+export const MIN_RELIABLE_90D = 3;
 
 export type ReceivedItemInput = {
   quantity: number;
@@ -86,7 +88,10 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-export function summarizeReceived(pos: ReceivedPoInput[]): SupplierStats {
+export function summarizeReceived(
+  pos: ReceivedPoInput[],
+  options?: { minReliable?: number },
+): SupplierStats {
   const leads: number[] = [];
   const byMonth = new Map<string, number[]>();
   let orderedQty = 0;
@@ -142,7 +147,8 @@ export function summarizeReceived(pos: ReceivedPoInput[]): SupplierStats {
   }
 
   const receivedCount = pos.length;
-  const reliable = receivedCount >= MIN_RELIABLE_RECEIVED;
+  const minReliable = options?.minReliable ?? MIN_RELIABLE_RECEIVED;
+  const reliable = receivedCount >= minReliable;
   const monthly = reliable
     ? [...byMonth.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))

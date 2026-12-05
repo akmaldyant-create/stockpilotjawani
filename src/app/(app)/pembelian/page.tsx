@@ -209,8 +209,8 @@ export default function PembelianPage() {
         <div className="flex gap-2 items-center flex-wrap py-3">
           <SearchInput
             containerClassName="flex-1 min-w-[140px] max-w-xs"
-            aria-label="Cari SKU, nama produk, atau nomor PO"
-            placeholder="Cari SKU, nama, atau PO"
+            aria-label={tab === "supplier" ? "Cari nama supplier, kontak, atau SKU" : "Cari SKU, nama produk, atau nomor PO"}
+            placeholder={tab === "supplier" ? "Cari nama supplier, kontak, atau SKU" : "Cari SKU, nama, atau PO"}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onClear={() => setSearch("")}
@@ -225,6 +225,7 @@ export default function PembelianPage() {
           )}
           {tab === "supplier" && (
             <Button
+              variant="outline"
               size="sm"
               className="h-8 px-3 text-[12px] font-semibold"
               onClick={() => setEditSupplier({ id: "", name: "", contact: null, shopeeUrl: null, note: null, _count: { purchaseOrders: 0 } })}

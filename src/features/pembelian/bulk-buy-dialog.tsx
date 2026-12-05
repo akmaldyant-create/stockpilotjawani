@@ -12,14 +12,10 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { evaluatePoOverride } from "@/domains/rop/po-override";
 import { formatRp } from "@/lib/format";
-import {
-  LastSupplierInfo,
-  RopItem,
-  SupplierType,
-  WarehouseOption,
-  extractShopeeUsername,
-} from "./types";
+import { PoOverrideWarning } from "./po-override-warning";
+import { LastSupplierInfo, RopItem, SupplierType, WarehouseOption, extractShopeeUsername } from "./types";
 
 interface BulkBuyDialogProps {
   items: RopItem[];
@@ -77,6 +73,8 @@ export function BulkBuyDialog({
   );
   const [buyWarehouseId, setBuyWarehouseId] = useState("");
   const [buyNote, setBuyNote] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [overrideRequester, setOverrideRequester] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
   const [showNewSupplier, setShowNewSupplier] = useState(false);
@@ -137,6 +135,11 @@ export function BulkBuyDialog({
       if (itemsPayload.some((i) => !(i.buyPrice > 0))) { toast.error("Harga beli tiap SKU wajib diisi (> 0)"); setSubmitting(false); return; }
       if (buySource === "shopee" && !buyShopeeNo.trim()) { toast.error("No. Pesanan Shopee wajib diisi"); setSubmitting(false); return; }
       if (!(parseFloat(buyInvoice) > 0)) { toast.error("Total invoice wajib diisi (> 0)"); setSubmitting(false); return; }
+      if (overrideCheck.isOverride && (overrideReason.trim().length < 5 || overrideRequester.trim().length < 2)) {
+        toast.error("PO melebihi saran ROP — wajib isi alasan dan nama peminta");
+        setSubmitting(false);
+        return;
+      }
 
       const res = await fetch("/api/purchase-orders", {
         method: "POST",
@@ -149,35 +152,61 @@ export function BulkBuyDialog({
           shopeeOrderNo: buySource === "shopee" ? buyShopeeNo.trim() : null,
           totalInvoice: parseFloat(buyInvoice) || 0,
           items: itemsPayload,
+          overrideMeta: overrideCheck.isOverride
+            ? {
+                reason: overrideReason.trim(),
+                requester: overrideRequester.trim(),
+                isManualPo: items.some((i) => i.isManualPick),
+              }
+            : undefined,
         }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || "Gagal membuat PO");
+      }
       const newOrder = await res.json();
       onSuccess(newOrder.poNumber, itemsPayload.length);
-    } catch {
-      toast.error("Gagal membuat PO");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Gagal membuat PO");
     }
     setSubmitting(false);
   }
 
   const flagged = items.filter((i) => i.poPendingQty > 0);
   const activeItems = items.filter((i) => parseInt(bulkQtys[i.productId] || "0") > 0);
+  const overrideCheck = evaluatePoOverride(
+    items.map((item) => ({
+      productId: item.productId,
+      sku: item.sku,
+      name: item.name,
+      requestedQty: parseInt(bulkQtys[item.productId] || "0") || 0,
+      suggestedQty: item.suggestedOrderQty ?? item.orderQty,
+      pendingOnly: item.pendingOnly,
+      smartAvg: item.smartAvg,
+      unitPrice: parseFloat(bulkPrices[item.productId] || "0") || 0,
+    })),
+  );
   const itemsSubtotal = activeItems.reduce(
     (s, i) => s + (parseFloat(bulkPrices[i.productId] || "0") || 0) * (parseInt(bulkQtys[i.productId] || "0") || 0),
     0
   );
   const invoiceNum = parseFloat(buyInvoice) || 0;
+  const overrideValid =
+    !overrideCheck.isOverride ||
+    (overrideReason.trim().length >= 5 && overrideRequester.trim().length >= 2);
   const canSubmit =
     Boolean(buySupplierId) &&
     Boolean(buyWarehouseId) &&
     activeItems.length > 0 &&
     !activeItems.some((i) => !(parseFloat(bulkPrices[i.productId] || "0") > 0)) &&
     (buySource !== "shopee" || Boolean(buyShopeeNo.trim())) &&
-    invoiceNum > 0;
+    invoiceNum > 0 &&
+    overrideValid;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div className="bg-card rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-card rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[90vh] flex flex-col overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-semibold mb-1">Buat PO Baru</h3>
         <p className="text-sm text-muted-foreground mb-4">{items.length} produk</p>
 
@@ -188,6 +217,14 @@ export function BulkBuyDialog({
             <p className="mt-0.5 text-xs text-warning">Cek dulu sebelum mengajukan supaya tidak dobel beli.</p>
           </div>
         )}
+
+        <PoOverrideWarning
+          evaluation={overrideCheck}
+          reason={overrideReason}
+          requester={overrideRequester}
+          onReasonChange={setOverrideReason}
+          onRequesterChange={setOverrideRequester}
+        />
 
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
           <div className="space-y-1.5">
@@ -294,7 +331,7 @@ export function BulkBuyDialog({
             : "Pesanan lewat WA Langganan. Isi harga per SKU dan total tagihan akhir. Setelah disetujui, PO masuk ke Belum Bayar untuk diupload bukti bayar."}
         </p>
 
-        <div className="flex-1 min-h-0 overflow-auto border border-border/40 rounded-lg mb-4">
+        <div className="shrink-0 min-h-[120px] max-h-[260px] overflow-auto border border-border/40 rounded-lg mb-4">
           <Table className="[&_th]:h-8 [&_th]:px-2 [&_td]:px-2 [&_td]:py-2">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -316,10 +353,15 @@ export function BulkBuyDialog({
                 return (
                   <TableRow key={item.productId} className="hover:bg-muted/20">
                     <TableCell className="py-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button className="text-[13px] leading-tight text-primary hover:underline text-left" onClick={() => onOpenBuyLinks(item.productId, item.name)}>
                           {item.name}
                         </button>
+                        {(item.stage === "IKLAN_MATI" || item.reorderEnabled === false || item.pendingOnly) && (
+                          <span className="rounded-full bg-warning-muted px-1.5 py-0.5 text-[10px] font-medium text-warning">
+                            {(item.stage === "IKLAN_MATI" || item.reorderEnabled === false) ? "Iklan Mati · Tutup antre" : "Tutup antre"}
+                          </span>
+                        )}
                         {(buyLinksCount[item.productId] ?? 0) >= 1 ? (
                           <span className="text-[10px] bg-success-muted text-success px-1.5 py-0.5 rounded-full">{buyLinksCount[item.productId]} link</span>
                         ) : (
@@ -338,6 +380,16 @@ export function BulkBuyDialog({
                         onChange={(e) => setBulkQtys((p) => ({ ...p, [item.productId]: e.target.value }))}
                         className="h-8 w-20 text-sm text-right ml-auto tabular-nums"
                       />
+                      {(() => {
+                        const sug = item.suggestedOrderQty ?? item.orderQty;
+                        const qty = parseInt(bulkQtys[item.productId] || "0") || 0;
+                        const isDeadAd = item.stage === "IKLAN_MATI" || item.reorderEnabled === false || item.pendingOnly;
+                        return (
+                          <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${qty > sug ? "text-danger font-semibold" : "text-muted-foreground"}`}>
+                            Saran: {sug}{isDeadAd && qty > sug ? ` (+${qty - sug} melebihi antre)` : ""}
+                          </div>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className="text-right py-2">
                       <Input

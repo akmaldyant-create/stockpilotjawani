@@ -11,7 +11,7 @@ Arsitektur aktual di branch `main`: aplikasi Next.js 16 yang berjalan di **Cloud
 | **Worker Entry** | `worker.ts` → `src/lib/cloudflare/fetch-handler.ts` (membungkus `./.open-next/worker.js` dari `npm run cf:build`), `scheduled.ts`, `DOQueueHandler`, `DOShardedTagCache`, dan 4 `WorkflowEntrypoint`. |
 | **Config Worker** | `wrangler.jsonc`: nama `stockpilot`, placement `aws:ap-southeast-1`, `limits.cpu_ms: 300000`, `workers_dev: false`, `preview_urls: false`, `observability.traces.enabled: false`. |
 | **Database** | Prisma 6 (`@prisma/adapter-pg`) melalui binding `HYPERDRIVE`. `currentHyperdriveUrl()` di `src/lib/cloudflare/pg-pools.ts` memastikan setiap HTTP request selalu memakai connection string Hyperdrive aktif (1 `PrismaClient` per request `ctx`, `max: 1`, patch `client.end()` → `socket.destroy()` untuk `workerd`). |
-| **Cache OpenNext** | `open-next.config.ts`: R2 Incremental Cache (`NEXT_INC_CACHE_R2_BUCKET`), DO Queue (`NEXT_CACHE_DO_QUEUE`), DO Tag Cache (`NEXT_TAG_CACHE_DO_SHARDED`). *Catatan:* `/api/rop` memakai `dynamic = "force-dynamic"` + cache memori & R2 bersama (`src/lib/cloudflare/r2-json-cache.ts`) selama 5 menit (`src/domains/rop/rop-cache.ts`); `/api/sidebar-alerts` juga memakai 1 query SQL + cache memori & R2 3 menit (`src/lib/sidebar-alerts.ts`), bukan ISR. |
+| **Cache OpenNext** | `open-next.config.ts`: R2 Incremental Cache (`NEXT_INC_CACHE_R2_BUCKET`), DO Queue (`NEXT_CACHE_DO_QUEUE`), DO Tag Cache (`NEXT_TAG_CACHE_DO_SHARDED`). *Catatan:* `/api/rop` memakai `dynamic = "force-dynamic"` + cache memori & R2 bersama (`src/lib/cloudflare/r2-json-cache.ts`) selama 5 menit (`src/domains/rop/rop-cache.ts`); `/api/inventory-health` memakai `force-dynamic` + cache memori & R2 10 menit (`src/domains/inventory-health/health-cache.ts`); `/api/sidebar-alerts` juga memakai 1 query SQL + cache memori & R2 3 menit (`src/lib/sidebar-alerts.ts`), bukan ISR. |
 | **Workflows & Cron** | 4 jadwal cron di `wrangler.jsonc` (3 memicu Workflow sync, 1 menjalankan auto Stop Restock pukul 10:00 & 13:00 WIB); 1 Workflow (`InputMengantarPullWorkflow`) dipicu manual dari UI/API. |
 | **Legacy Vercel** | `vercel.json` & `src/lib/jobs/vercel-runner.ts` masih ada sebagai sisa pra-migrasi; produksi aktif memakai Cloudflare Workers. |
 
@@ -51,8 +51,8 @@ stockpilotjawani/
     │   ├── (auth)/login/       # Halaman login password / Bosbot SSO
     │   ├── (app)/              # Entry halaman terproteksi (tipis)
     │   └── api/                # Adapter HTTP Route Handlers (Zod + auth + domain call)
-    ├── features/<fitur>/       # Modul UI fitur (dashboard, mapping, packing-scan, pembelian, sales, settings, sync-job)
-    ├── domains/<domain>/       # Logika bisnis server-side & pure functions (rop, products, packing, roles)
+    ├── features/<fitur>/       # Modul UI fitur (dashboard, inventory-health, mapping, packing-scan, pembelian, sales, settings, sync-job)
+    ├── domains/<domain>/       # Logika bisnis server-side & pure functions (rop, inventory-health, products, packing, roles)
     ├── components/             # UI generik (ui/, layout/, products/, packing/, input-mengantar/)
     └── lib/                    # Primitif & integrasi lintas domain (prisma, auth, permissions, access, cloudflare/, jobs/)
 ```

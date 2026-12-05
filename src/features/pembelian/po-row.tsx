@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/info-tip";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { parseOverrideNote } from "@/domains/rop/po-override";
 import { formatDate, formatRp } from "@/lib/format";
 import {
   PurchaseOrder,
@@ -59,6 +60,8 @@ export function PORow({
   const selisih = po.totalInvoice != null ? po.totalInvoice - totalBuy : null;
   const stBadge = poStatusBadge[po.status] ?? { label: po.status, className: "bg-muted text-foreground border-border" };
   const srcBadge = sourceBadge[po.source];
+  const overrideInfo = parseOverrideNote(po.note);
+  const displayNote = overrideInfo ? overrideInfo.cleanNote : po.note;
 
   return (
     <>
@@ -71,7 +74,10 @@ export function PORow({
         </TableCell>
         <TableCell className="font-mono text-[11.5px] text-primary font-semibold">{po.poNumber}</TableCell>
         <TableCell>
-          <Badge className={stBadge.className}>{stBadge.label}</Badge>
+          <div className="flex flex-wrap items-center gap-1">
+            <Badge className={stBadge.className}>{stBadge.label}</Badge>
+            {overrideInfo && <Badge variant="danger">Override</Badge>}
+          </div>
         </TableCell>
         <TableCell>
           <div className="font-semibold text-foreground">{po.supplier?.name ?? "—"}</div>
@@ -185,7 +191,12 @@ export function PORow({
                 )}
                 {showCost && po.invoiceImageUrl && <span className="text-info">Invoice terlampir</span>}
                 {showCost && po.paymentProofUrl && <span className="text-success">Bukti bayar terlampir</span>}
-                {po.note && <span>Catatan: {po.note}</span>}
+                {overrideInfo && (
+                  <span className="text-danger font-medium">
+                    Override ({overrideInfo.requester}): {overrideInfo.reason}
+                  </span>
+                )}
+                {displayNote && <span>Catatan: {displayNote}</span>}
               </div>
               <table className="w-full text-sm">
                 <thead>

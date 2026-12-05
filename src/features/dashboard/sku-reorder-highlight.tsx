@@ -12,7 +12,7 @@ const fmt = new Intl.NumberFormat("id-ID");
 
 export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
   if (item.orderQty > 0) {
-    const isDeficitOnly = !item.reorderEnabled;
+    const isDeficitOnly = !item.reorderEnabled || item.pendingOnly;
     const antrePart = item.pendingOrderQty > 0 ? ` · Antre ${fmt.format(item.pendingOrderQty)}` : "";
     return (
       <section
@@ -39,9 +39,11 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
           {fmt.format(item.orderQty)} {item.unit}
         </div>
         <p className="mt-2 text-[12px] text-foreground/80">
-          {isDeficitOnly
+          {!item.reorderEnabled
             ? `Stop Restock otomatis (spending iklan hari ini Rp 0) — beli pas menutup order pending tanpa forecast (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(item.poActiveQty)} · Antre ${fmt.format(item.pendingOrderQty)})`
-            : `Stok ${fmt.format(item.totalStock)} · PO aktif ${fmt.format(item.poActiveQty)}${antrePart} · Target ${item.targetDays} hari`}
+            : item.pendingOnly
+              ? `Mode Pending-Only — beli pas menutup order pending tanpa forecast (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(item.poActiveQty)} · Antre ${fmt.format(item.pendingOrderQty)})`
+              : `Stok ${fmt.format(item.totalStock)} · PO aktif ${fmt.format(item.poActiveQty)}${antrePart} · Target ${item.targetDays} hari`}
         </p>
       </section>
     );
@@ -75,7 +77,12 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
   }
 
   let safeHint = "Tidak ada kebutuhan pembelian saat ini";
-  if (item.totalStock <= 0 && item.poActiveQty > 0) {
+  if (item.pendingOnly) {
+    safeHint =
+      item.pendingOrderQty > 0
+        ? `Mode Pending-Only — antrean ${fmt.format(item.pendingOrderQty)} ${item.unit} sudah tertutup Stok + PO`
+        : "Mode Pending-Only — hanya beli pas jika ada order masuk";
+  } else if (item.totalStock <= 0 && item.poActiveQty > 0) {
     safeHint =
       item.pendingOrderQty > 0
         ? `PO berjalan (${fmt.format(item.poActiveQty)} ${item.unit}) cukup menutup ${fmt.format(item.pendingOrderQty)} antre & stok sementara`

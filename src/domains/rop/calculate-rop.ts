@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { readAutoRestockSyncState } from "./auto-restock-state";
 import { fetchGacorRopSignals, resolveGacorSignalForProduct } from "./gacor-signals";
 import { loadPendingOrderQtyByProduct } from "./pending-orders";
-import { computeProductRopV4 } from "./rop-v4-engine";
+import { computePercentile, computeProductRopV4 } from "./rop-v4-engine";
 import { loadMissingSalesDates } from "./sales-health";
 import type { AutoRestockSyncState, RopResult } from "./types";
 
@@ -18,14 +18,6 @@ export interface CalculateRopResponse {
     missingSalesDates: string[];
     autoRestockSync: AutoRestockSyncState | null;
   };
-}
-
-function computeMedian(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? (sorted[mid - 1] + sorted[mid]) / 2
-    : sorted[mid];
 }
 
 export function currentWibMidnightUtc(now: Date = new Date()): Date {
@@ -181,9 +173,13 @@ export async function calculateRopV4(options?: {
   }
 
   const actualLtByProduct = new Map<string, number>();
+  const actualLtP75ByProduct = new Map<string, number>();
+  const actualLtP90ByProduct = new Map<string, number>();
   for (const [productId, samples] of ltSamplesByProduct.entries()) {
     if (samples.length >= 2) {
-      actualLtByProduct.set(productId, computeMedian(samples));
+      actualLtByProduct.set(productId, computePercentile(samples, 0.5));
+      actualLtP75ByProduct.set(productId, computePercentile(samples, 0.75));
+      actualLtP90ByProduct.set(productId, computePercentile(samples, 0.9));
     }
   }
 
@@ -224,6 +220,8 @@ export async function calculateRopV4(options?: {
         unit: product.unit,
         leadTimeDays: product.leadTimeDays,
         actualLeadTimeDays: actualLtByProduct.get(product.id) ?? null,
+        actualLeadTimeP75Days: actualLtP75ByProduct.get(product.id) ?? null,
+        actualLeadTimeP90Days: actualLtP90ByProduct.get(product.id) ?? null,
         reorderEnabled: product.reorderEnabled,
         totalStock,
         stockByWarehouse,

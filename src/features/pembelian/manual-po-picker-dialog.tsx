@@ -44,7 +44,14 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
     const items: RopItem[] = [];
     for (const [productId, qty] of selected) {
       const rop = ropData.find((r) => r.productId === productId);
-      if (rop) items.push({ ...rop, orderQty: qty });
+      if (rop) {
+        items.push({
+          ...rop,
+          suggestedOrderQty: rop.orderQty,
+          orderQty: qty,
+          isManualPick: true,
+        });
+      }
     }
     if (items.length === 0) {
       toast.error("Produk tidak ditemukan");
@@ -98,13 +105,14 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
                 <TableHead className="sticky top-0 z-10 bg-muted border-b">SKU</TableHead>
                 <TableHead className="sticky top-0 z-10 bg-muted border-b">Produk</TableHead>
                 <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Stok</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-muted border-b text-right">Saran ROP</TableHead>
                 <TableHead className="sticky top-0 z-10 bg-muted border-b text-right w-20">Jumlah</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {shown.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">Tidak ditemukan</TableCell>
+                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">Tidak ditemukan</TableCell>
                 </TableRow>
               ) : (
                 shown.map((r) => {
@@ -117,7 +125,7 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
                         setSelected((prev) => {
                           const next = new Map(prev);
                           if (next.has(r.productId)) next.delete(r.productId);
-                          else next.set(r.productId, 1);
+                          else next.set(r.productId, Math.max(1, r.orderQty || 1));
                           return next;
                         });
                       }}
@@ -127,7 +135,14 @@ export function ManualPoPickerDialog({ ropData, onClose, onConfirm }: ManualPoPi
                       </TableCell>
                       <TableCell className="font-mono text-xs text-primary">{r.sku}</TableCell>
                       <TableCell>{r.name}</TableCell>
-                      <TableCell className="text-right">{r.totalStock}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{r.totalStock}</TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">
+                        {r.orderQty > 0 ? (
+                          <span className="text-foreground">{r.orderQty}</span>
+                        ) : (
+                          <span className="text-danger">{r.pendingOnly ? "0 · PO-Only" : "0"}</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                         {isSelected && (
                           <Input

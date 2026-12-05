@@ -3,7 +3,7 @@ import test from "node:test";
 import type { UserRole } from "@prisma/client";
 import { filterNavForRole, getBreadcrumbForPath, isNavActive } from "./nav-items";
 
-test("OWNER melihat 4 seksi utama (11 item) + Panduan di footer", () => {
+test("OWNER melihat 4 seksi utama (12 item) + Panduan di footer", () => {
   const { sections, footerItems } = filterNavForRole("OWNER" as UserRole, undefined);
   assert.deepEqual(
     sections.map((s) => s.title),
@@ -12,6 +12,7 @@ test("OWNER melihat 4 seksi utama (11 item) + Panduan di footer", () => {
   const allLabels = sections.flatMap((s) => s.items.map((i) => i.label));
   assert.deepEqual(allLabels, [
     "Dashboard",
+    "Kesehatan Stok",
     "Packing & Retur",
     "Input Mengantar",
     "Stok",
@@ -53,20 +54,37 @@ test("INPUT_STAFF hanya melihat Input Mengantar dan Stok", () => {
   assert.equal(footerItems.length, 0);
 });
 
-test("HEAD_ADVERTISER melihat Dashboard, Stok, dan Approval", () => {
+test("HEAD_ADVERTISER melihat Dashboard, Kesehatan Stok, Stok, dan Approval", () => {
   const { sections } = filterNavForRole("HEAD_ADVERTISER" as UserRole, undefined);
   const items = sections.flatMap((s) => s.items);
-  assert.deepEqual(items.map((i) => i.label), ["Dashboard", "Stok", "Approval"]);
+  assert.deepEqual(items.map((i) => i.label), ["Dashboard", "Kesehatan Stok", "Stok", "Approval"]);
   const approval = items.find((i) => i.label === "Approval")!;
   assert.equal(approval.href, "/approval");
   assert.equal(approval.alertKey, "approval");
 });
 
-test("FINANCE melihat Dashboard, Stok, dan Pembelian", () => {
+test("FINANCE melihat Dashboard, Kesehatan Stok, Stok, dan Pembelian", () => {
   const { sections } = filterNavForRole("FINANCE" as UserRole, undefined);
   assert.deepEqual(
     sections.flatMap((s) => s.items.map((i) => i.label)),
-    ["Dashboard", "Stok", "Pembelian"]
+    ["Dashboard", "Kesehatan Stok", "Stok", "Pembelian"]
+  );
+});
+
+test("peran dengan page.dashboard tanpa cost.view tidak melihat Kesehatan Stok", () => {
+  const { sections } = filterNavForRole(
+    {
+      roleKey: "CUSTOM_OPS",
+      permissions: ["page.dashboard", "page.inventory"],
+      warehouseScoped: false,
+      warehouseId: null,
+      roleActive: true,
+    },
+    undefined,
+  );
+  assert.deepEqual(
+    sections.flatMap((s) => s.items.map((i) => i.label)),
+    ["Dashboard", "Stok"]
   );
 });
 
@@ -122,4 +140,8 @@ test("getBreadcrumbForPath mengembalikan jalur breadcrumb yang tepat", () => {
     { label: "Pembelian", href: "/pembelian" },
     { label: "Perlu Persetujuan" },
   ]);
+
+  const healthTrail = getBreadcrumbForPath("/kesehatan-stok");
+  assert.equal(healthTrail.section, "Operasional");
+  assert.deepEqual(healthTrail.items, [{ label: "Kesehatan Stok" }]);
 });

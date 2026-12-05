@@ -1,6 +1,7 @@
 import type {
   AutoRestockSyncState,
   GacorRopSignal,
+  RopPolicy,
   RopResult,
   RopStage,
   StockStatus,
@@ -16,6 +17,7 @@ import type {
 export type {
   AutoRestockSyncState,
   GacorRopSignal,
+  RopPolicy,
   RopResult,
   RopStage,
   StockStatus,

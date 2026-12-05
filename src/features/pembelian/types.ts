@@ -14,6 +14,11 @@ export interface RopItem {
   stockByWarehouse: { warehouseName: string; quantity: number }[];
   momentum: string;
   leadTimeDays: number;
+  stage?: string;
+  pendingOnly?: boolean;
+  ropPolicy?: string;
+  suggestedOrderQty?: number;
+  isManualPick?: boolean;
 }
 
 export interface POItem {

@@ -1,4 +1,5 @@
 import {
+  Activity,
   LayoutDashboard,
   Package,
   Warehouse,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import type { UserRole } from "@prisma/client";
 import { effectiveFeatures, type FeatureKey } from "@/lib/features";
-import type { RoleLike } from "@/lib/permissions";
+import { can, type RoleLike } from "@/lib/permissions";
 
 export type NavAlertKey = "pembelian" | "approval" | "inventory" | "mapping";
 
@@ -37,6 +38,8 @@ export interface NavEntry {
   matchPaths?: string[];
   /** Kunci badge alert di sidebar, jika ada. */
   alertKey?: NavAlertKey;
+  /** Izin tambahan opsional (mis. cost.view) selain fitur halaman. */
+  requiredPermission?: string;
 }
 
 export interface NavSection {
@@ -69,6 +72,16 @@ export const navSections: NavSection[] = [
         label: "Dashboard",
         icon: LayoutDashboard,
         routes: [{ href: "/dashboard", feature: "dashboard" }],
+        matchPaths: ["/dashboard"],
+      },
+      {
+        id: "kesehatan-stok",
+        href: "/kesehatan-stok",
+        label: "Kesehatan Stok",
+        icon: Activity,
+        routes: [{ href: "/kesehatan-stok", feature: "dashboard" }],
+        matchPaths: ["/kesehatan-stok"],
+        requiredPermission: "cost.view",
       },
       {
         id: "packing-retur",
@@ -192,7 +205,12 @@ export const footerNavEntries: NavEntry[] = [
   },
 ];
 
-function resolveEntry(entry: NavEntry, features: FeatureKey[]): ResolvedNavItem | null {
+function resolveEntry(
+  entry: NavEntry,
+  features: FeatureKey[],
+  role: UserRole | RoleLike,
+): ResolvedNavItem | null {
+  if (entry.requiredPermission && !can(role, entry.requiredPermission)) return null;
   const allowedRoutes = entry.routes.filter((r) => features.includes(r.feature));
   if (allowedRoutes.length === 0) return null;
 
@@ -223,7 +241,7 @@ export function filterNavForRole(
 
   for (const section of navSections) {
     const items = section.items
-      .map((entry) => resolveEntry(entry, features))
+      .map((entry) => resolveEntry(entry, features, role))
       .filter((item): item is ResolvedNavItem => item !== null);
     if (items.length > 0) {
       sections.push({ title: section.title, items });
@@ -231,7 +249,7 @@ export function filterNavForRole(
   }
 
   const footerItems = footerNavEntries
-    .map((entry) => resolveEntry(entry, features))
+    .map((entry) => resolveEntry(entry, features, role))
     .filter((item): item is ResolvedNavItem => item !== null);
 
   return { sections, footerItems };
@@ -276,6 +294,7 @@ export interface BreadcrumbTrail {
 /** Peta breadcrumb header desktop berdasarkan pathname aktif. */
 export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
   if (pathname === "/dashboard") return { section: "Operasional", items: [{ label: "Dashboard" }] };
+  if (pathname === "/kesehatan-stok") return { section: "Operasional", items: [{ label: "Kesehatan Stok" }] };
 
   if (pathname === "/packing-scan") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Scan Packing" }] };
   if (pathname === "/packing-scan/retur") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Scan Retur" }] };

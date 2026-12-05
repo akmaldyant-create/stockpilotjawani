@@ -50,6 +50,8 @@ function makeItem(overrides: Partial<RopResult> = {}): RopResult {
     isOutOfStock: false,
     momentum: "stable",
     stage: "WINNING",
+    pendingOnly: false,
+    ropPolicy: "WINNING_SAFE",
     gacorSignal: makeSignal(),
     reorderEnabled: true,
     adOffHint: false,

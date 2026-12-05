@@ -100,8 +100,10 @@ export async function POST(
 
     const order = await prisma.purchaseOrder.findUnique({ where: { id }, include: includeAll });
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateInventoryHealthCache } = await import("@/domains/inventory-health/health-cache");
     const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateInventoryHealthCache();
     invalidateSidebarAlertsCache();
     return NextResponse.json({
       ok: true,

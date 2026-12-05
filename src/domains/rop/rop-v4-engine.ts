@@ -1,13 +1,14 @@
-import type { GacorRopSignal, RopResult, RopStage, StockStatus } from "./types";
+import type { GacorRopSignal, RopPolicy, RopResult, RopStage, StockStatus } from "./types";
 
 /**
- * ROP v4-D Hybrid — Lifecycle + Sinyal Gacor (Settled AP H-10..H-4) + Calendar WMA
+ * ROP v4-D Hybrid (Fase 1 Pareto Small-Batch + Winning Aman)
  *
- * Hasil backtest 60 hari produksi (1.183 item PO, 324 SKU aktif):
- * - Pembagi smartAvg pakai hari kalender sejak firstSaleDate (bukan hanya hari ada sales).
- * - Jendela hari selesai (daysAgo 1..30) agar tidak off-by-one saat hari berjalan (daysAgo 0) sudah terisi.
- * - Lead time efektif berbasis median lead time terima PO aktual (fallback 3 hari bila master masih default 5).
- * - Mengintegrasikan 4 fase Gacor (TESTING, WINNING, WATCH_BONCOS, IKLAN_MATI) + jalur NON_ADS.
+ * - Pembagi smartAvg pakai hari kalender sejak firstSaleDate (jendela selesai daysAgo 1..30).
+ * - Lead time efektif dibulatkan ke atas (Math.ceil) dan memakai P75/P90 untuk produk cepat.
+ * - WINNING: aman (LT P75/P90 + safety 1h + buffer 4h/3h/1h).
+ * - TESTING: ketat (ROP 2 hari, Target 3 hari).
+ * - NON_ADS Evergreen (>=30h & >=2 pcs/hr): LT_P75 + buffer tipis (3h/2h/1h).
+ * - IKLAN_MATI, WATCH_BONCOS, & NON_ADS pelan (<2 pcs/hr atau <30h): Pending-Only (0 forecast).
  */
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -16,13 +17,13 @@ const DEFAULT_ACTUAL_LEAD_TIME = 3;
 const VELOCITY_SPIKE_RATIO = 1.5;
 const NEW_PRODUCT_GRACE_DAYS = 14;
 
-const WINNING_BUFFER_DAYS = { rising: 5, stable: 4, falling: 1 } as const;
-const NON_ADS_BUFFER_DAYS = { rising: 4, stable: 3, falling: 1 } as const;
+const WINNING_BUFFER_DAYS = { rising: 4, stable: 3, falling: 1 } as const;
+const NON_ADS_EVERGREEN_BUFFER_DAYS = { rising: 3, stable: 2, falling: 1 } as const;
 const WINNING_SAFETY_LT_DAYS = 1;
-const NON_ADS_SAFETY_LT_DAYS = 1;
-const TESTING_TARGET_DAYS = 4;
-const WATCH_BONCOS_TARGET_DAYS = 3;
-const IKLAN_MATI_TAIL_TARGET_DAYS = 2;
+const TESTING_ROP_DAYS = 2;
+const TESTING_TARGET_DAYS = 3;
+const EVERGREEN_MIN_AGE_DAYS = 30;
+const EVERGREEN_MIN_DAILY_VELOCITY = 2;
 
 export interface DailySaleInput {
   date: Date;
@@ -37,6 +38,8 @@ export interface ProductRopInput {
   unit: string;
   leadTimeDays: number;
   actualLeadTimeDays: number | null;
+  actualLeadTimeP75Days?: number | null;
+  actualLeadTimeP90Days?: number | null;
   reorderEnabled: boolean;
   totalStock: number;
   stockByWarehouse: { warehouseName: string; quantity: number }[];
@@ -50,12 +53,24 @@ export interface ProductRopInput {
   gacorSignal: GacorRopSignal | null;
 }
 
+export function computePercentile(values: number[], p: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 1) return sorted[0];
+  const clampedP = Math.min(1, Math.max(0, p));
+  const pos = (sorted.length - 1) * clampedP;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
 export function resolveEffectiveLeadTimeDays(
   masterLeadTimeDays: number,
   actualLeadTimeDays: number | null,
 ): number {
   if (actualLeadTimeDays !== null && Number.isFinite(actualLeadTimeDays) && actualLeadTimeDays >= 0) {
-    return Math.min(30, Math.max(2, Math.round(actualLeadTimeDays)));
+    return Math.min(30, Math.max(2, Math.ceil(actualLeadTimeDays)));
   }
   if (!Number.isFinite(masterLeadTimeDays) || masterLeadTimeDays <= 0) {
     return DEFAULT_ACTUAL_LEAD_TIME;
@@ -63,7 +78,7 @@ export function resolveEffectiveLeadTimeDays(
   if (masterLeadTimeDays === DEFAULT_LEGACY_LEAD_TIME) {
     return DEFAULT_ACTUAL_LEAD_TIME;
   }
-  return Math.min(60, Math.max(1, Math.round(masterLeadTimeDays)));
+  return Math.min(60, Math.max(1, Math.ceil(masterLeadTimeDays)));
 }
 
 function startOfDayUtc(d: Date): number {
@@ -145,15 +160,25 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     else if (ratio < 0.75) momentum = "falling";
   }
 
+  const stage: RopStage = input.gacorSignal ? input.gacorSignal.stage : "NON_ADS";
+  const isFastWinning = stage === "WINNING" && (smartAvg >= 10 || momentum === "rising");
+  const isEvergreenNonAds =
+    stage === "NON_ADS" &&
+    ageDays >= EVERGREEN_MIN_AGE_DAYS &&
+    smartAvg >= EVERGREEN_MIN_DAILY_VELOCITY;
+  const chosenActualLt = isFastWinning
+    ? (input.actualLeadTimeP90Days ?? input.actualLeadTimeP75Days ?? input.actualLeadTimeDays)
+    : stage === "WINNING" || isEvergreenNonAds
+      ? (input.actualLeadTimeP75Days ?? input.actualLeadTimeDays)
+      : input.actualLeadTimeDays;
   const effectiveLeadTimeDays = resolveEffectiveLeadTimeDays(
     input.leadTimeDays,
-    input.actualLeadTimeDays,
+    chosenActualLt,
   );
   const pendingOrderQty = Math.max(0, Math.round(input.pendingOrderQty ?? 0));
   const effectiveStock = input.totalStock + input.poActiveQty - pendingOrderQty;
   const pendingDeficit = pendingOrderQty > 0 ? Math.max(0, -effectiveStock) : 0;
   const hadRecentStockout = input.totalStock <= 0;
-  const stage: RopStage = input.gacorSignal ? input.gacorSignal.stage : "NON_ADS";
   const hasRecentOrder = total3d > 0 || todaySales > 0;
 
   let velocity = smartAvg;
@@ -166,46 +191,11 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
   let rop = 0;
   let targetStock = 0;
   let targetDays = 0;
+  let pendingOnly = true;
+  let ropPolicy: RopPolicy = input.reorderEnabled ? "PENDING_ONLY" : "STOP_RESTOCK";
 
-  if (hasAnySales) {
-    if (stage === "IKLAN_MATI") {
-      if (hasRecentOrder) {
-        const tailVel = smartAvg > 0 ? Math.min(avg3d, smartAvg) : avg3d;
-        velocity = tailVel;
-        rop = tailVel * 1;
-        targetDays = IKLAN_MATI_TAIL_TARGET_DAYS;
-        targetStock = tailVel * targetDays;
-      } else {
-        velocity = 0;
-        rop = 0;
-        targetDays = 0;
-        targetStock = 0;
-      }
-    } else if (stage === "TESTING" || (stage === "NON_ADS" && ageDays < 10)) {
-      if (hasRecentOrder) {
-        const testingVel = Math.max(avg3d, smartAvg);
-        velocity = testingVel;
-        targetDays = TESTING_TARGET_DAYS;
-        rop = testingVel * (TESTING_TARGET_DAYS - 1);
-        targetStock = testingVel * targetDays;
-      } else {
-        velocity = 0;
-        rop = 0;
-        targetDays = 0;
-        targetStock = 0;
-      }
-    } else if (stage === "WATCH_BONCOS") {
-      if (hasRecentOrder) {
-        targetDays = WATCH_BONCOS_TARGET_DAYS;
-        rop = velocity * (WATCH_BONCOS_TARGET_DAYS - 1);
-        targetStock = velocity * targetDays;
-      } else {
-        velocity = 0;
-        rop = 0;
-        targetDays = 0;
-        targetStock = 0;
-      }
-    } else if (stage === "WINNING") {
+  if (input.reorderEnabled && hasAnySales) {
+    if (stage === "WINNING") {
       if (momentum === "rising" || (smartAvg > 0 && avg3d > smartAvg * 1.25)) {
         velocity = Math.max(smartAvg, avg3d);
       }
@@ -214,21 +204,40 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
       targetDays = triggerDays + buffer;
       rop = velocity * triggerDays;
       targetStock = velocity * targetDays;
-    } else {
-      const buffer = NON_ADS_BUFFER_DAYS[momentum];
-      const triggerDays = effectiveLeadTimeDays + NON_ADS_SAFETY_LT_DAYS;
+      pendingOnly = false;
+      ropPolicy = "WINNING_SAFE";
+    } else if (stage === "TESTING") {
+      if (hasRecentOrder) {
+        const testingVel = Math.max(avg3d, smartAvg);
+        velocity = testingVel;
+        targetDays = TESTING_TARGET_DAYS;
+        rop = testingVel * TESTING_ROP_DAYS;
+        targetStock = testingVel * targetDays;
+        pendingOnly = false;
+        ropPolicy = "TESTING_TIGHT";
+      } else {
+        velocity = 0;
+      }
+    } else if (isEvergreenNonAds) {
+      const buffer = NON_ADS_EVERGREEN_BUFFER_DAYS[momentum];
+      const triggerDays = effectiveLeadTimeDays;
       targetDays = triggerDays + buffer;
       rop = velocity * triggerDays;
       targetStock = velocity * targetDays;
+      pendingOnly = false;
+      ropPolicy = "NON_ADS_EVERGREEN";
+    } else {
+      // IKLAN_MATI, WATCH_BONCOS, dan NON_ADS pelan (<2 pcs/hari atau <30 hari): mode Pending-Only (0 forecast).
+      velocity = 0;
     }
+  } else if (!input.reorderEnabled) {
+    pendingOnly = true;
+    ropPolicy = "STOP_RESTOCK";
   }
 
   let orderQty: number;
-  if (!input.reorderEnabled) {
-    // Stop Restock: tidak nyetok buffer, tapi tetap beli pas menutup kekurangan order yang sudah masuk.
-    orderQty = pendingDeficit > 0 ? Math.ceil(pendingDeficit) : 0;
-  } else if (!hasAnySales || targetStock <= 0) {
-    // Iklan mati / tanpa penjualan baru: tidak beli buffer, tapi tetap tutup defisit order yang sudah masuk.
+  if (!input.reorderEnabled || pendingOnly || !hasAnySales || targetStock <= 0) {
+    // Stop Restock / Pending-Only: tidak nyetok buffer, beli pas tutup defisit pending order saja.
     orderQty = pendingDeficit > 0 ? Math.ceil(pendingDeficit) : 0;
   } else if (effectiveStock > rop) {
     orderQty = 0;
@@ -311,6 +320,8 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     isOutOfStock,
     momentum,
     stage,
+    pendingOnly,
+    ropPolicy,
     gacorSignal: input.gacorSignal,
     reorderEnabled: input.reorderEnabled,
     adOffHint,

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Loader2, ShoppingBag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/info-tip";
 import {
   Sheet,
   SheetContent,
@@ -201,7 +202,7 @@ export function SkuDetailDrawer({
               <section className="rounded-xl border border-border bg-background/50 p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-medium text-muted-foreground">
-                    Stok Fisik Semua Gudang
+                    Stok Gudang
                   </span>
                   <span className="font-mono text-[15px] font-semibold text-foreground tabular-nums">
                     {fmt.format(item.totalStock)} {item.unit}
@@ -209,24 +210,34 @@ export function SkuDetailDrawer({
                 </div>
                 {showCost && (
                   <div className="mt-1 flex items-center justify-between text-[11.5px] text-muted-foreground">
-                    <span>Estimasi Nilai Stok (HPP {hpp > 0 ? `Rp ${formatRp(hpp)}` : "belum ada"})</span>
+                    <InfoTip
+                      tip={hpp > 0 ? `HPP aktif Rp ${formatRp(hpp)}` : "HPP belum diatur"}
+                      side="left"
+                      className="cursor-help"
+                    >
+                      <span>Nilai Stok</span>
+                    </InfoTip>
                     <span className="font-mono font-semibold text-foreground tabular-nums">
                       {hpp > 0 ? `Rp ${formatRp(item.totalStock * hpp)}` : "–"}
                     </span>
                   </div>
                 )}
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {item.stockByWarehouse.map((w) => (
-                    <span
-                      key={w.warehouseName}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11.5px]"
-                    >
-                      <span className="font-sans text-muted-foreground">{w.warehouseName}</span>
-                      <span className="font-semibold text-foreground tabular-nums">
-                        {fmt.format(w.quantity)}
+                  {[...item.stockByWarehouse]
+                    .sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0))
+                    .map((w) => (
+                      <span
+                        key={w.warehouseName}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11.5px] ${
+                          w.quantity === 0 ? "opacity-55" : ""
+                        }`}
+                      >
+                        <span className="font-sans text-muted-foreground">{w.warehouseName}</span>
+                        <span className="font-semibold text-foreground tabular-nums">
+                          {fmt.format(w.quantity)}
+                        </span>
                       </span>
-                    </span>
-                  ))}
+                    ))}
                 </div>
               </section>
 
@@ -243,23 +254,25 @@ export function SkuDetailDrawer({
                 />
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-border bg-background/50 p-3 text-[12px]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">WMA (laju acuan)</span>
+                    <InfoTip tip="Rata-rata penjualan berbobot 30 hari (WMA)" side="left">
+                      <span className="cursor-help text-muted-foreground">Laju harian</span>
+                    </InfoTip>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">{item.smartAvg.toFixed(1)}/hr</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Sisa hari stok</span>
+                    <span className="text-muted-foreground">Sisa hari</span>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
                       {item.smartAvg > 0 ? `${doi} hari` : item.totalStock > 0 ? "∞" : "0 hari"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Lead time efektif</span>
+                    <span className="text-muted-foreground">Lead time</span>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
                       {item.effectiveLeadTimeDays} hr
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Titik ROP / Target</span>
+                    <span className="text-muted-foreground">ROP / Target</span>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
                       {Math.round(item.rop)} ({item.targetDays} hr)
                     </span>
@@ -277,7 +290,9 @@ export function SkuDetailDrawer({
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Stok efektif bersih</span>
+                    <InfoTip tip="Stok fisik + PO aktif/diajukan − Order antre" side="left">
+                      <span className="cursor-help text-muted-foreground">Stok bersih</span>
+                    </InfoTip>
                     <span className="shrink-0 font-mono font-semibold tabular-nums">
                       {fmt.format(item.totalStock + item.poActiveQty + item.poPendingQty - item.pendingOrderQty)} {item.unit}
                     </span>
@@ -289,12 +304,16 @@ export function SkuDetailDrawer({
               {showCost && item.gacorSignal && (
                 <section className="rounded-xl border border-border bg-background/50 p-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[12.5px] font-semibold text-foreground">
-                      Sinyal Iklan Gacor (7 Hari Settled)
-                    </h3>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      Umur iklan {item.gacorSignal.adAgeDays} hr
-                    </span>
+                    <InfoTip tip="Data performa iklan 7 hari settled dari Gacor" side="left">
+                      <h3 className="cursor-help text-[12.5px] font-semibold text-foreground">
+                        Sinyal Gacor
+                      </h3>
+                    </InfoTip>
+                    <InfoTip tip="Umur iklan sejak belanja pertama" side="left">
+                      <span className="cursor-help font-mono text-[11px] text-muted-foreground">
+                        {item.gacorSignal.adAgeDays} hr
+                      </span>
+                    </InfoTip>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
                     {[
@@ -325,7 +344,7 @@ export function SkuDetailDrawer({
               {showCost && (
                 <section className="space-y-2">
                   <h3 className="text-[12.5px] font-semibold text-foreground">
-                    Riwayat Pembelian Terakhir
+                    Riwayat PO
                   </h3>
                   {historyLoading ? (
                     <div className="flex items-center gap-2 rounded-xl border border-border p-3 text-[12px] text-muted-foreground">
@@ -338,7 +357,7 @@ export function SkuDetailDrawer({
                     </div>
                   ) : history.length === 0 ? (
                     <div className="rounded-xl border border-border p-3 text-[12px] text-muted-foreground">
-                      Belum ada riwayat Purchase Order.
+                      Belum ada riwayat PO
                     </div>
                   ) : (
                     <div className="divide-y divide-border/70 rounded-xl border border-border bg-card">

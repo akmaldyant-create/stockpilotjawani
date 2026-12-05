@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "@/components/info-tip";
 import { effectiveFeatures } from "@/lib/features";
 import { canViewCost, dashboardCanBuildPo, dashboardLoadsAlerts, dashboardShowsCost } from "@/lib/roles";
 import { useLiveStatus } from "@/lib/live-status";
@@ -262,18 +263,31 @@ export default function DashboardPage() {
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Dashboard</h1>
           {meta && (
             <div className="inline-flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
-                <span
-                  className={`size-1.5 rounded-full ${meta.gacorConnected ? "bg-success-solid" : "bg-neutral-solid"}`}
-                />
-                {meta.gacorConnected
-                  ? `Gacor tersambung · ${
-                      meta.generatedAt
-                        ? `${formatWibTime(meta.generatedAt)} WIB`
-                        : (meta.gacorAsOfDate ?? "aktif")
-                    }`
-                  : "Mode non-ads"}
-              </span>
+              <InfoTip
+                side="bottom"
+                tip={
+                  meta.gacorConnected
+                    ? `Sinyal iklan Gacor tersambung — diperbarui ${
+                        meta.generatedAt
+                          ? `${formatWibTime(meta.generatedAt)} WIB`
+                          : (meta.gacorAsOfDate ?? "aktif")
+                      }`
+                    : "Sinyal iklan Gacor belum tersambung — sementara memakai mode Non-Ads"
+                }
+              >
+                <span className="inline-flex cursor-help items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                  <span
+                    className={`size-1.5 rounded-full ${meta.gacorConnected ? "bg-success-solid" : "bg-neutral-solid"}`}
+                  />
+                  {meta.gacorConnected
+                    ? `Gacor · ${
+                        meta.generatedAt
+                          ? formatWibTime(meta.generatedAt)
+                          : (meta.gacorAsOfDate ?? "aktif")
+                      }`
+                    : "Non-Ads"}
+                </span>
+              </InfoTip>
               <button
                 type="button"
                 onClick={handleRefreshData}

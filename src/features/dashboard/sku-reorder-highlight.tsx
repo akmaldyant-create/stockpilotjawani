@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/info-tip";
 import type { RopResult } from "./types";
 
 interface SkuReorderHighlightProps {
@@ -17,6 +18,12 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
   if (item.orderQty > 0) {
     const isDeficitOnly = isIklanMati || !item.reorderEnabled || item.pendingOnly;
     const antrePart = item.pendingOrderQty > 0 ? ` · Antre ${fmt.format(item.pendingOrderQty)}` : "";
+    const detailTip = isIklanMati
+      ? "Iklan sedang mati — beli pas menutup kekurangan order pending tanpa forecast"
+      : isDeficitOnly
+        ? "Tanpa forecast — beli pas menutup kekurangan order pending"
+        : `Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(committedPo)}${antrePart} · Target ${item.targetDays} hari`;
+
     return (
       <section
         aria-label="Highlight saran beli"
@@ -34,16 +41,18 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
               Saran Beli
             </span>
           </div>
-          <Badge
-            variant={isDeficitOnly ? "warning" : "danger"}
-            className={`h-5 bg-card/80 px-2 text-[10.5px] ${isDeficitOnly ? "border-warning-border" : "border-danger-border"}`}
-          >
-            {isDeficitOnly
-              ? "Tutup order antre"
-              : item.totalStock <= 0
-                ? "Stok habis"
-                : "Perlu beli"}
-          </Badge>
+          <InfoTip tip={detailTip} side="left" className="cursor-help">
+            <Badge
+              variant={isDeficitOnly ? "warning" : "danger"}
+              className={`h-5 bg-card/80 px-2 text-[10.5px] ${isDeficitOnly ? "border-warning-border" : "border-danger-border"}`}
+            >
+              {isDeficitOnly
+                ? "Tutup antre"
+                : item.totalStock <= 0
+                  ? "Stok habis"
+                  : "Perlu beli"}
+            </Badge>
+          </InfoTip>
         </div>
         <div
           className={`mt-1.5 font-mono text-[28px] font-bold leading-none tracking-tight tabular-nums ${
@@ -52,18 +61,20 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
         >
           {fmt.format(item.orderQty)} {item.unit}
         </div>
-        <p className="mt-2 text-[12px] text-foreground/80">
-          {isIklanMati
-            ? `Iklan sedang mati — beli pas menutup order pending tanpa forecast (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(committedPo)} · Antre ${fmt.format(item.pendingOrderQty)})`
-            : isDeficitOnly
-              ? `Tanpa forecast — beli pas menutup order pending yang sudah masuk (Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(committedPo)} · Antre ${fmt.format(item.pendingOrderQty)})`
-              : `Stok ${fmt.format(item.totalStock)} · PO ${fmt.format(committedPo)}${antrePart} · Target ${item.targetDays} hari`}
+        <p className="mt-1.5 text-[11.5px] text-foreground/75">
+          {isDeficitOnly
+            ? "Beli pas tutup order antre"
+            : `Target stok ${item.targetDays} hari`}
         </p>
       </section>
     );
   }
 
   if (isIklanMati) {
+    const detailTip =
+      item.pendingOrderQty > 0
+        ? `Iklan sedang mati — antrean ${fmt.format(item.pendingOrderQty)} ${item.unit} sudah tertutup Stok + PO`
+        : "Iklan sedang mati — tidak membuat forecast stok";
     return (
       <section
         aria-label="Highlight saran beli"
@@ -74,18 +85,15 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
             <span className="size-2 rounded-full bg-neutral-solid" aria-hidden="true" />
             <span className="text-[12px] font-semibold text-neutral">Saran Beli</span>
           </div>
-          <Badge variant="neutral" className="h-5 px-2 text-[10.5px]">
-            Iklan mati
-          </Badge>
+          <InfoTip tip={detailTip} side="left" className="cursor-help">
+            <Badge variant="neutral" className="h-5 px-2 text-[10.5px]">
+              Iklan mati
+            </Badge>
+          </InfoTip>
         </div>
         <div className="mt-1.5 font-mono text-[26px] font-bold leading-none tracking-tight text-neutral tabular-nums">
           0 {item.unit}
         </div>
-        <p className="mt-2 text-[12px] text-muted-foreground">
-          {item.pendingOrderQty > 0
-            ? `Iklan sedang mati — antrean ${fmt.format(item.pendingOrderQty)} ${item.unit} sudah tertutup Stok + PO`
-            : "Iklan sedang mati — tidak perlu tambah stok"}
-        </p>
       </section>
     );
   }
@@ -115,14 +123,20 @@ export function SkuReorderHighlight({ item, doi }: SkuReorderHighlightProps) {
           <span className="size-2 rounded-full bg-success-solid" aria-hidden="true" />
           <span className="text-[12px] font-semibold text-success">Saran Beli</span>
         </div>
-        <Badge variant="success" className="h-5 border-success-border bg-card/80 px-2 text-[10.5px]">
-          Aman
-        </Badge>
+        <InfoTip tip={safeHint} side="left" className="cursor-help">
+          <Badge variant="success" className="h-5 border-success-border bg-card/80 px-2 text-[10.5px]">
+            Aman
+          </Badge>
+        </InfoTip>
       </div>
       <div className="mt-1.5 font-mono text-[26px] font-bold leading-none tracking-tight text-success tabular-nums">
         0 {item.unit}
       </div>
-      <p className="mt-2 text-[12px] text-foreground/80">{safeHint}</p>
+      {item.smartAvg > 0 && !item.pendingOnly && item.reorderEnabled && (
+        <p className="mt-1.5 text-[11.5px] text-foreground/75">
+          Cukup ~{doi} hari
+        </p>
+      )}
     </section>
   );
 }

@@ -135,9 +135,6 @@ export function OperationalNoticeBar({
       aria-label="Antrean operasional mendesak"
       className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 shadow-sm"
     >
-      <span className="text-[12px] font-medium text-muted-foreground">
-        Perlu ditindaklanjuti:
-      </span>
       <div className="flex flex-wrap items-center gap-1.5">
         {items.map((item) => {
           const Icon = item.icon;

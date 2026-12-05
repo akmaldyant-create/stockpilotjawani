@@ -54,22 +54,23 @@ export function DashboardKpiStrip({
   const kpiButtons: {
     tab: DashboardFilterTab;
     label: string;
+    tip: string;
     dot: string;
     count: number;
-    sub: string;
+    sub: string | null;
     badge?: string;
     noHpp?: number;
   }[] = [
     {
       tab: "alert",
       label: "Perlu Beli",
+      tip: "SKU yang stok + PO-nya di bawah titik beli, atau ada kekurangan order antre.",
       dot: "bg-danger-solid",
       count: summary.alertCount,
-      sub: showCost
-        ? summary.alertCount > 0
-          ? `Est. modal Rp ${formatRp(summary.alertValue)}`
-          : "Stok tercukupi"
-        : `${fmt.format(summary.alertCount)} SKU di bawah ROP`,
+      sub:
+        summary.alertCount > 0 && showCost
+          ? `Rp ${formatRp(summary.alertValue)}`
+          : null,
       badge:
         summary.outOfStockCount > 0
           ? `${fmt.format(summary.outOfStockCount)} habis`
@@ -79,25 +80,29 @@ export function DashboardKpiStrip({
     {
       tab: "slow",
       label: "Lambat Laku",
+      tip: "SKU yang stoknya mengendap (>30 hari) atau produk Iklan Mati yang masih menyisakan stok.",
       dot: "bg-warning-solid",
       count: summary.slowMovingCount,
-      sub: showCost
-        ? summary.slowMovingCount > 0
-          ? `Rp ${formatRp(summary.slowValue)} (${slowPct}% stok)`
-          : "Tidak ada stok menumpuk"
-        : `${fmt.format(summary.slowUnits)} unit (${slowPct}%)`,
+      sub:
+        summary.slowMovingCount > 0
+          ? showCost
+            ? `Rp ${formatRp(summary.slowValue)} · ${slowPct}%`
+            : `${fmt.format(summary.slowUnits)} unit · ${slowPct}%`
+          : null,
       noHpp: showCost ? summary.slowNoHpp : 0,
     },
     {
       tab: "deadstock",
       label: "Dead Stock",
+      tip: "SKU yang tidak terjual dalam 30 hari terakhir dan sudah lewat masa tenggang 14 hari.",
       dot: "bg-neutral-solid",
       count: summary.deadstockCount,
-      sub: showCost
-        ? summary.deadstockCount > 0
-          ? `Rp ${formatRp(summary.deadstockValue)} (${deadPct}% stok)`
-          : "Tidak ada modal mati"
-        : `${fmt.format(summary.deadstockUnits)} unit (${deadPct}%)`,
+      sub:
+        summary.deadstockCount > 0
+          ? showCost
+            ? `Rp ${formatRp(summary.deadstockValue)} · ${deadPct}%`
+            : `${fmt.format(summary.deadstockUnits)} unit · ${deadPct}%`
+          : null,
       noHpp: showCost ? summary.deadstockNoHpp : 0,
     },
   ];
@@ -189,10 +194,12 @@ export function DashboardKpiStrip({
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
-                  <span className={`size-2 shrink-0 rounded-full ${k.dot}`} aria-hidden="true" />
-                  {k.label}
-                </span>
+                <InfoTip tip={k.tip} className="cursor-help">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+                    <span className={`size-2 shrink-0 rounded-full ${k.dot}`} aria-hidden="true" />
+                    {k.label}
+                  </span>
+                </InfoTip>
                 {k.badge ? (
                   <span className="rounded-full border border-danger-border bg-danger-muted px-2 py-0.5 font-mono text-[10.5px] font-semibold text-danger tabular-nums">
                     {k.badge}
@@ -206,10 +213,18 @@ export function DashboardKpiStrip({
                 </span>
               </p>
               <p className="mt-1 font-mono text-[11px] leading-snug text-muted-foreground tabular-nums">
-                {k.sub}
-                {k.noHpp && k.noHpp > 0 ? (
-                  <span className="text-warning"> · {k.noHpp} tanpa HPP</span>
-                ) : null}
+                {k.sub || (k.noHpp && k.noHpp > 0) ? (
+                  <>
+                    {k.sub}
+                    {k.noHpp && k.noHpp > 0 ? (
+                      <span className="text-warning">
+                        {k.sub ? " · " : ""}{k.noHpp} tanpa HPP
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground/60">–</span>
+                )}
               </p>
             </button>
           );
@@ -226,7 +241,7 @@ export function DashboardKpiStrip({
                 className="cursor-help"
               >
                 <h2 className="text-[13.5px] font-semibold text-foreground">
-                  {showCost ? "Komposisi Nilai Modal Stok" : "Komposisi Unit Stok"}
+                  {showCost ? "Komposisi Modal" : "Komposisi Stok"}
                 </h2>
               </InfoTip>
               <div className="flex items-center gap-2">
@@ -238,7 +253,7 @@ export function DashboardKpiStrip({
                     href="/kesehatan-stok"
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-background/70 px-2 py-1 text-[11px] font-medium text-[var(--bos-accent)] transition-colors hover:bg-secondary"
                   >
-                    Lihat tren harian →
+                    Tren harian →
                   </Link>
                 )}
               </div>
@@ -303,7 +318,7 @@ export function DashboardKpiStrip({
           <CardContent className="flex h-full flex-col justify-between gap-2.5 p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13.5px] font-semibold text-foreground">
-                Sinyal Perlu Perhatian
+                Perlu Perhatian
               </h2>
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                 {activeAnomalies.length > 0 ? `${activeAnomalies.length} sinyal` : "Normal"}
@@ -313,7 +328,7 @@ export function DashboardKpiStrip({
             {activeAnomalies.length === 0 ? (
               <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-border/60 bg-background/40 px-3.5 py-4 text-[12.5px] text-muted-foreground">
                 <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
-                <span>Tidak ada lonjakan mendadak atau dugaan iklan mati saat ini.</span>
+                <span>Semua sinyal normal</span>
               </div>
             ) : (
               <div className="flex flex-col gap-1.5">
@@ -321,36 +336,32 @@ export function DashboardKpiStrip({
                   const Icon = anom.icon;
                   const isActive = activeTab === anom.tab;
                   return (
-                    <button
-                      key={anom.tab}
-                      type="button"
-                      onClick={() => onSelectTab(anom.tab)}
-                      aria-pressed={isActive}
-                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
-                        isActive
-                          ? "border-[var(--bos-accent)] bg-[var(--bos-accent-bg)]/55"
-                          : "border-border/70 bg-background/40 hover:bg-secondary/60"
-                      }`}
-                    >
-                      <span
-                        className={`flex size-7 shrink-0 items-center justify-center rounded-lg border ${anom.toneClass}`}
+                    <InfoTip key={anom.tab} tip={anom.desc} side="top">
+                      <button
+                        type="button"
+                        onClick={() => onSelectTab(anom.tab)}
+                        aria-pressed={isActive}
+                        className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                          isActive
+                            ? "border-[var(--bos-accent)] bg-[var(--bos-accent-bg)]/55"
+                            : "border-border/70 bg-background/40 hover:bg-secondary/60"
+                        }`}
                       >
-                        <Icon className="size-3.5" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12.5px] font-medium text-foreground">
+                        <span
+                          className={`flex size-7 shrink-0 items-center justify-center rounded-lg border ${anom.toneClass}`}
+                        >
+                          <Icon className="size-3.5" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">
                           {anom.label}
-                        </p>
-                        <p className="truncate text-[11px] text-muted-foreground">
-                          {anom.desc}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${anom.toneClass}`}
-                      >
-                        {fmt.format(anom.count)} SKU
-                      </span>
-                    </button>
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${anom.toneClass}`}
+                        >
+                          {fmt.format(anom.count)} SKU
+                        </span>
+                      </button>
+                    </InfoTip>
                   );
                 })}
               </div>

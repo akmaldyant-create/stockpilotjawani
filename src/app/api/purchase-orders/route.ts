@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { encodeOverrideNote, evaluatePoOverride } from "@/domains/rop/po-override";
 import { getAccess } from "@/lib/access";
 import { can } from "@/lib/permissions";
 import { canManagePo, canViewCost, isWarehouseScopedRole } from "@/lib/roles";
@@ -172,7 +173,7 @@ export async function POST(request: NextRequest) {
     if (!canManagePo(access)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json();
-    const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, totalInvoice, items } = body;
+    const { source, shopeeOrderNo, supplierId, warehouseId, note, expectedDate, totalInvoice, items, overrideMeta } = body;
 
     if (!source || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
@@ -197,6 +198,58 @@ export async function POST(request: NextRequest) {
     const invoice = parseFloat(String(totalInvoice));
     if (!(invoice > 0)) {
       return NextResponse.json({ error: "Total invoice wajib diisi (> 0)" }, { status: 400 });
+    }
+
+    let finalNote: string | null = note ? String(note).trim() || null : null;
+    try {
+      const { getCachedRopSnapshot } = await import("@/domains/rop/rop-cache");
+      const snapshot = await getCachedRopSnapshot();
+      const ropByProduct = new Map(snapshot.items.map((r) => [r.productId, r]));
+      const evaluation = evaluatePoOverride(
+        items.map((it: { productId: string; quantity: number; buyPrice: number }) => {
+          const rop = ropByProduct.get(it.productId);
+          return {
+            productId: it.productId,
+            sku: rop?.sku ?? it.productId,
+            name: rop?.name ?? "",
+            requestedQty: parseInt(String(it.quantity)) || 0,
+            suggestedQty: rop?.orderQty ?? 0,
+            pendingOnly: rop?.pendingOnly ?? false,
+            smartAvg: rop?.smartAvg ?? 0,
+            unitPrice: parseFloat(String(it.buyPrice)) || 0,
+          };
+        }),
+      );
+      if (evaluation.isOverride || overrideMeta) {
+        const reason = typeof overrideMeta?.reason === "string" ? overrideMeta.reason.trim() : "";
+        const requester = typeof overrideMeta?.requester === "string" ? overrideMeta.requester.trim() : "";
+        if (reason.length < 3 || requester.length < 2) {
+          return NextResponse.json(
+            { error: "PO melebihi saran ROP: wajib isi alasan override dan nama peminta" },
+            { status: 400 },
+          );
+        }
+        finalNote = encodeOverrideNote({
+          requester,
+          reason,
+          totalRequested: evaluation.totalRequested,
+          totalSuggested: evaluation.totalSuggested,
+          overrideSkuCount: Math.max(1, evaluation.overrideItems.length),
+          userNote: finalNote,
+        });
+      }
+    } catch {
+      if (overrideMeta && typeof overrideMeta.reason === "string" && typeof overrideMeta.requester === "string") {
+        const reqQty = items.reduce((s: number, it: { quantity: number }) => s + (parseInt(String(it.quantity)) || 0), 0);
+        finalNote = encodeOverrideNote({
+          requester: overrideMeta.requester,
+          reason: overrideMeta.reason,
+          totalRequested: reqQty,
+          totalSuggested: 0,
+          overrideSkuCount: items.length,
+          userNote: finalNote,
+        });
+      }
     }
 
     // adjustedPrice = harga beli per SKU di-scale proporsional ke total invoice
@@ -231,7 +284,7 @@ export async function POST(request: NextRequest) {
         shopeeOrderNo: source === "shopee" ? String(shopeeOrderNo).trim() : null,
         supplierId: supplierId || null,
         warehouseId: warehouseId || null,
-        note: note || null,
+        note: finalNote,
         expectedDate: expectedDate ? new Date(expectedDate) : null,
         totalInvoice: invoice,
         items: {
@@ -258,8 +311,10 @@ export async function POST(request: NextRequest) {
     });
 
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateInventoryHealthCache } = await import("@/domains/inventory-health/health-cache");
     const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateInventoryHealthCache();
     invalidateSidebarAlertsCache();
     return NextResponse.json(order, { status: 201 });
   } catch (error) {

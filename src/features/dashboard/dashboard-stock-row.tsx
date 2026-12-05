@@ -234,7 +234,10 @@ export function DashboardStockRow({
           {!item.reorderEnabled && (
             <Badge variant="violet" className="h-5 px-1.5 text-[10px]">Stop restock</Badge>
           )}
-          {!item.reorderEnabled && item.orderQty > 0 && (
+          {item.pendingOnly && item.reorderEnabled && (
+            <Badge variant="neutral" className="h-5 px-1.5 text-[10px]">Pending-Only</Badge>
+          )}
+          {(item.pendingOnly || !item.reorderEnabled) && item.orderQty > 0 && (
             <Badge variant="warning" className="h-5 px-1.5 text-[10px]">Tutup antre</Badge>
           )}
           {item.adOffHint && (

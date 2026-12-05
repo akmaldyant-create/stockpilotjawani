@@ -111,9 +111,11 @@ export async function PUT(
         data: { trackingNo: String(trackingNo).trim() || null },
       });
       const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
-    const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
-    invalidateRopCache();
-    invalidateSidebarAlertsCache();
+      const { invalidateInventoryHealthCache } = await import("@/domains/inventory-health/health-cache");
+      const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
+      invalidateRopCache();
+      invalidateInventoryHealthCache();
+      invalidateSidebarAlertsCache();
     return NextResponse.json(order);
     }
 
@@ -284,8 +286,10 @@ export async function PUT(
     });
 
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateInventoryHealthCache } = await import("@/domains/inventory-health/health-cache");
     const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateInventoryHealthCache();
     invalidateSidebarAlertsCache();
     return NextResponse.json(
       canViewCost(access)
@@ -317,8 +321,10 @@ export async function DELETE(
     const { id } = await params;
     await prisma.purchaseOrder.delete({ where: { id } });
     const { invalidateRopCache } = await import("@/domains/rop/rop-cache");
+    const { invalidateInventoryHealthCache } = await import("@/domains/inventory-health/health-cache");
     const { invalidateSidebarAlertsCache } = await import("@/lib/sidebar-alerts");
     invalidateRopCache();
+    invalidateInventoryHealthCache();
     invalidateSidebarAlertsCache();
     return NextResponse.json({ ok: true });
   } catch (error) {

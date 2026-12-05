@@ -2,6 +2,13 @@ export type GacorRopStage = "TESTING" | "WINNING" | "WATCH_BONCOS" | "IKLAN_MATI
 
 export type RopStage = GacorRopStage | "NON_ADS";
 
+export type RopPolicy =
+  | "WINNING_SAFE"
+  | "NON_ADS_EVERGREEN"
+  | "TESTING_TIGHT"
+  | "PENDING_ONLY"
+  | "STOP_RESTOCK";
+
 export type StockStatus =
   | "REORDER"
   | "HEALTHY"
@@ -70,6 +77,8 @@ export interface RopResult {
   isOutOfStock: boolean;
   momentum: "rising" | "falling" | "stable";
   stage: RopStage;
+  pendingOnly: boolean;
+  ropPolicy: RopPolicy;
   gacorSignal: GacorRopSignal | null;
   reorderEnabled: boolean;
   adOffHint: boolean;

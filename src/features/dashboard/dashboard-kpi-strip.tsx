@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Bell,
   CheckCircle2,
@@ -17,6 +18,7 @@ interface DashboardKpiStripProps {
   summary: DashboardSummary;
   activeTab: DashboardFilterTab;
   showCost: boolean;
+  canViewHealth?: boolean;
   onSelectTab: (tab: DashboardFilterTab) => void;
 }
 
@@ -38,6 +40,7 @@ export function DashboardKpiStrip({
   summary,
   activeTab,
   showCost,
+  canViewHealth = false,
   onSelectTab,
 }: DashboardKpiStripProps) {
   const slowPct = showCost
@@ -217,7 +220,7 @@ export function DashboardKpiStrip({
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         <Card className="py-0 lg:col-span-7">
           <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <InfoTip
                 tip="Proporsi stok yang berputar sehat vs yang tertahan di produk lambat laku atau dead stock. Klik segmen untuk memfilter tabel."
                 className="cursor-help"
@@ -226,9 +229,19 @@ export function DashboardKpiStrip({
                   {showCost ? "Komposisi Nilai Modal Stok" : "Komposisi Unit Stok"}
                 </h2>
               </InfoTip>
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                {fmt.format(summary.totalMonitored)} SKU aktif
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {fmt.format(summary.totalMonitored)} SKU aktif
+                </span>
+                {canViewHealth && (
+                  <Link
+                    href="/kesehatan-stok"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-background/70 px-2 py-1 text-[11px] font-medium text-[var(--bos-accent)] transition-colors hover:bg-secondary"
+                  >
+                    Lihat tren harian →
+                  </Link>
+                )}
+              </div>
             </div>
 
             <div

@@ -23,11 +23,12 @@ Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan
 
 ## 2. Purchase Order (PO) & Prioritas HPP
 
-- **Alur PO:**
+- **Alur PO & Rem Override:**
   1. Buat PO (`PENDING_APPROVAL`, nomor `PO-YYYYMMDD-XXX`) oleh pemilik izin `po.create`.
-  2. Approval (`POST /api/purchase-orders/[id]/approve` oleh `po.approve`): item yang disetujui ditandai `APPROVED` (item ditolak dihapus), dan header langsung berpindah ke **`ORDERED`** (melewati status `APPROVED` yang tetap disimpan di enum). Jika semua item ditolak, status menjadi `CANCELLED`.
-  3. Bayar (`PUT` status `PAID` oleh `po.pay`, sumber `wa` wajib punya `paymentProofUrl`).
-  4. Terima (`PUT` status `RECEIVED` oleh `po.receive`): mencatat `receivedQty` / `damagedQty` dan langsung memanggil `recordInflow` per item.
+  2. **Rem PO Spekulatif / Override (`src/domains/rop/po-override.ts`):** Jika ada SKU dibeli di luar/di atas saran ROP (termasuk PO manual atau SKU mode Pending-Only), UI menampilkan peringatan merah dan wajib mengisi **Alasan Override** + **Nama Peminta** (tanpa blokir keras). Alasan & ringkasan override disematkan terstruktur ke `PurchaseOrder.note` (`[PO_OVERRIDE]`) sehingga tampil otomatis di Approval, daftar PO, dan metrik **PO Override Rate** tanpa mengubah skema database.
+  3. Approval (`POST /api/purchase-orders/[id]/approve` oleh `po.approve`): item yang disetujui ditandai `APPROVED` (item ditolak dihapus), dan header langsung berpindah ke **`ORDERED`** (melewati status `APPROVED` yang tetap disimpan di enum). Jika semua item ditolak, status menjadi `CANCELLED`.
+  4. Bayar (`PUT` status `PAID` oleh `po.pay`, sumber `wa` wajib punya `paymentProofUrl`).
+  5. Terima (`PUT` status `RECEIVED` oleh `po.receive`): mencatat `receivedQty` / `damagedQty` dan langsung memanggil `recordInflow` per item.
 - **Prioritas HPP Saat Ini (untuk `sku-search` & reporting):**
   1. `manualHpp` (override manual Finance),
   2. Rata-rata tertimbang PO (`RECEIVED`, atau PO aktif selain `CANCELLED` jika belum ada penerimaan),
@@ -50,18 +51,18 @@ Aturan bisnis operasional gudang, HPP, integrasi JDM/Gacor, ROP v4-D Hybrid, dan
 ## 4. Mesin ROP v4-D Hybrid (`src/domains/rop/rop-v4-engine.ts`)
 
 - **Stok Efektif Bersih & Pending Order (`src/domains/rop/pending-orders.ts`):**
-  - `Stok Efektif Bersih = totalStock + poActiveQty - pendingOrderQty` (DOI fisik memakai stok bebas `max(0, totalStock - pendingOrderQty)`).
-  - `pendingOrderQty` menggabungkan antrian run terbaru `InputMengantarOrder` yang belum terkirim (`stok_kurang`, `ready`, `needs_review`, `bad_kodepos`, `sending`, `send_uncertain`) ditambah `OutboundOrder` berstatus `PENDING` (sudah ber-resi, belum Scan Packing), dengan deduplikasi berdasarkan `resi` agar tidak terhitung ganda.
-  - **Stop Restock Otomatis (10:00 & 13:00 WIB) & Iklan Mati:** Diperbarui otomatis oleh `runAutoRestockSync` (`src/domains/rop/auto-restock-sync.ts`) pukul `10:00` & `13:00 WIB` (plus tombol cek ulang manual `POST /api/rop/sync-restock`) berdasarkan `spendToday` dari Gacor. Produk ber-riwayat iklan dengan `spendToday === 0` otomatis berstatus `reorderEnabled = false` (tanpa forecast ke depan, namun tetap masuk `REORDER` pas menutup defisit `pendingOrderQty > totalStock + poActiveQty`); bila `spendToday > 0`, `reorderEnabled` otomatis aktif kembali. Produk Non-Ads murni tidak disentuh, dan update ditahan aman jika Gacor tidak terjangkau atau `totalSpendToday <= 0`.
+  - `Stok Efektif Bersih = totalStock + poActiveQty + poPendingQty - pendingOrderQty` (DOI fisik memakai stok bebas `max(0, totalStock - pendingOrderQty)`).
+  - `pendingOrderQty` menggabungkan antrian run terbaru `InputMengantarOrder` yang belum terkirim (`stok_kurang`, `ready`, `sending`, `send_uncertain`) ditambah `OutboundOrder` berstatus `PENDING` (sudah ber-resi, belum Scan Packing), dengan deduplikasi seluruh `OutboundOrder` ber-resi sama agar order yang sudah di-Scan Packing tidak terhitung ganda.
+  - **Otomatisasi Status `Iklan Mati` (10:00, 13:00, & 18:00 WIB):** Diperbarui otomatis oleh `runAutoRestockSync` (`src/domains/rop/auto-restock-sync.ts`) berdasarkan `spendToday` dari Gacor. Produk Meta Ads (dalam jendela sinyal 30 hari) dengan `spendToday === 0` otomatis berstatus `reorderEnabled = false` dan tampil di stage **`IKLAN_MATI`** (0 forecast, hanya menutup defisit `pendingOrderQty > totalStock + poActiveQty + poPendingQty` dengan penanda `Tutup antre`); bila `spendToday > 0`, `reorderEnabled` otomatis aktif kembali dan label `Iklan Mati` hilang. Produk Non-Ads murni dan channel upload manual 7 hari terakhir (TikTok/Google/SnackVideo) dilindungi, dan update ditahan aman jika Gacor tidak terjangkau atau `totalSpendToday <= 0`.
 - **Calendar WMA (Hari Selesai `1..30`):** Menghitung rata-rata berbobot harian berdasarkan jumlah hari kalender sejak `firstSaleDate` (jendela `daysAgo 1..30` agar hari berjalan tidak memicu *off-by-one*).
-- **Lead Time Efektif (`resolveEffectiveLeadTimeDays`):** Memakai median lead time aktual PO diterima dalam 90 hari terakhir (clamp `2..30` hari), atau fallback `3` hari bila master masih default `5`.
-- **Integrasi Sinyal Gacor (`/api/ads-reporting/rop-signals`):** Mencocokkan `parentSku` produk (atau prefix SKU multi-segmen terpanjang ke terpendek — PR #76) ke 4 fase iklan (`TESTING`, `WINNING`, `WATCH_BONCOS`, `IKLAN_MATI`) + `NON_ADS`:
-  - `WINNING`: buffer 5/4/1 hari (naik/stabil/turun) + 1 hari safety lead time.
-  - `NON_ADS`: buffer 4/3/1 hari + 1 hari safety lead time.
-  - `TESTING`: target 4 hari.
-  - `WATCH_BONCOS`: target 3 hari.
-  - `IKLAN_MATI`: target ekor 2 hari (`IKLAN_MATI_TAIL_TARGET_DAYS`).
-- **5 Status MECE:** `REORDER`, `HEALTHY`, `SLOW_MOVING`, `DEAD_STOCK`, `INACTIVE` + sinyal peringatan (`adOffHint`, `resumeHint`, `velocitySpikeHint`).
+- **Lead Time Efektif (`resolveEffectiveLeadTimeDays`):** Memakai persentil aktual PO diterima dalam 90 hari terakhir (dibulatkan ke atas `Math.ceil`, clamp `2..30` hari; `P90` untuk `WINNING` cepat, `P75` untuk `WINNING` reguler & `NON_ADS` Evergreen, median untuk lainnya), atau fallback `3` hari bila master masih default `5`.
+- **Integrasi Sinyal Gacor (`/api/ads-reporting/rop-signals`) — Aturan Fase 1 (Pareto Small-Batch + Winning Aman):** Mencocokkan `parentSku` produk (atau prefix SKU multi-segmen terpanjang ke terpendek — PR #76) ke 4 fase iklan (`TESTING`, `WINNING`, `WATCH_BONCOS`, `IKLAN_MATI`) + `NON_ADS`:
+  - `WINNING`: tetap aman (`LT P75/P90 + 1h` safety, buffer nyaman `4h` naik / `3h` stabil / `1h` turun).
+  - `NON_ADS` Evergreen (umur aktif jual `>= 30` hari & `>= 2` pcs/hari): `LT_P75` + buffer tipis (`3h` naik / `2h` stabil / `1h` turun).
+  - `TESTING`: ketat (`ROP 2 hari`, `Target 3 hari`) jika ada penjualan 3 hari terakhir.
+  - `IKLAN_MATI`, `WATCH_BONCOS`, & `NON_ADS` pelan (`< 2` pcs/hari atau umur `< 30` hari): mode **Pending-Only** (`0` forecast, hanya beli pas menutup defisit pending order).
+- **5 Status MECE:** `REORDER`, `HEALTHY`, `SLOW_MOVING` (termasuk sisa stok produk `IKLAN_MATI`), `DEAD_STOCK`, `INACTIVE` + sinyal peringatan (`adOffHint` khusus non-`IKLAN_MATI`, `resumeHint`, `velocitySpikeHint`).
+- **Halaman Kesehatan Stok (`/kesehatan-stok`, khusus `cost.view`):** Menyajikan KPI `% PO Nyangkut (<50% terjual, matang >=14h, rolling 30h)`, `PO Override Rate`, `Fill Rate Winning & Est. Margin Hilang`, `DIO Stok Aktif`, grafik harian Komposisi Modal (toggle Semua vs Tanpa Fosil `>90h`, `Rp` vs `%`), Fill Rate, PO Nyangkut vs Override, serta panel Aging Bucket + RTS ke stok lambat/mati, Pencairan Dead Stock bulanan, dan Ranking Lead Time Supplier (`Median`, `P75`, `% >4h`).
 - Bila Gacor tidak terhubung (`GACOR_BASE_URL` / `GACOR_ROP_SIGNALS_TOKEN` kosong), ROP tetap berjalan dengan klasifikasi `NON_ADS` / fallback aman.
 
 ---

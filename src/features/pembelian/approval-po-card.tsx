@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { parseOverrideNote } from "@/domains/rop/po-override";
 import { formatDate, formatRp } from "@/lib/format";
 import {
   computePoApprovalSummary,
@@ -47,6 +48,8 @@ export function ApprovalPoCard({
   onRequestCancelPo,
 }: ApprovalPoCardProps) {
   const summary = computePoApprovalSummary(po, decisions);
+  const overrideInfo = parseOverrideNote(po.note);
+  const displayNote = overrideInfo ? overrideInfo.cleanNote : po.note;
   const allApproved = summary.approvedCount === po.items.length;
   const allRejected = summary.approvedCount === 0;
   const showInvoiceDiff =
@@ -66,6 +69,9 @@ export function ApprovalPoCard({
             <Badge variant="neutral">
               {po.source === "shopee" ? "Shopee" : "WA Langganan"}
             </Badge>
+            {overrideInfo && (
+              <Badge variant="danger">PO Override</Badge>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted-foreground">
             <span className="font-medium text-foreground">
@@ -271,10 +277,32 @@ export function ApprovalPoCard({
           </TableBody>
         </Table>
 
-        {po.note && (
+        {overrideInfo && (
+          <div className="border-t border-danger-border bg-danger-muted/65 px-5 py-2.5 text-[12px] text-danger">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                PO Override ({overrideInfo.overrideSkuCount ?? po.items.length} SKU melebihi saran ROP)
+              </span>
+              <span className="text-foreground">
+                Peminta: <b>{overrideInfo.requester}</b>
+              </span>
+              <span className="text-foreground">
+                Alasan: <b>{overrideInfo.reason}</b>
+              </span>
+              {overrideInfo.requestedQty !== null && overrideInfo.suggestedQty !== null && (
+                <span className="font-mono text-[11px] tabular-nums text-danger">
+                  Diminta {fmt.format(overrideInfo.requestedQty)} vs Saran {fmt.format(overrideInfo.suggestedQty)} pcs
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {displayNote && (
           <div className="border-t border-border bg-card px-5 py-2.5 text-[12px] text-muted-foreground">
             <span className="font-medium text-foreground">Catatan:</span>{" "}
-            {po.note}
+            {displayNote}
           </div>
         )}
 

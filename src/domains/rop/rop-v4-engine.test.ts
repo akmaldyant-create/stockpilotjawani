@@ -7,6 +7,7 @@ import {
   sanitizeGacorSignalsMap,
 } from "./gacor-signals";
 import {
+  computePercentile,
   computeProductRopV4,
   resolveEffectiveLeadTimeDays,
   type ProductRopInput,
@@ -54,7 +55,7 @@ function makeSignal(overrides: Partial<GacorRopSignal> = {}): GacorRopSignal {
   };
 }
 
-test("produk baru (TESTING) yang baru laku 1 hari 10 pcs tidak over-order seperti v3", () => {
+test("produk baru (TESTING) memakai aturan ketat ROP 2 hari dan Target 3 hari", () => {
   const result = computeProductRopV4(
     makeInput({
       totalStock: 0,
@@ -66,9 +67,13 @@ test("produk baru (TESTING) yang baru laku 1 hari 10 pcs tidak over-order sepert
   );
 
   assert.equal(result.stage, "TESTING");
+  assert.equal(result.ropPolicy, "TESTING_TIGHT");
+  assert.equal(result.pendingOnly, false);
   assert.equal(result.momentum, "stable");
   assert.ok(Math.abs(result.smartAvg - 10 / 3) < 0.01);
-  assert.equal(result.orderQty, 14);
+  assert.equal(result.targetDays, 3);
+  assert.ok(Math.abs(result.rop - (20 / 3)) < 0.01);
+  assert.equal(result.orderQty, 10);
 });
 
 test("penjualan hari berjalan (daysAgo = 0) tidak menggelembungkan avg3d / smartAvg", () => {
@@ -111,15 +116,18 @@ test("produk TESTING tanpa order 3 hari terakhir mengembalikan orderQty = 0", ()
   assert.equal(result.orderQty, 0);
 });
 
-test("produk WINNING aktif memakai LT efektif + safety 1d + buffer 4d (stable)", () => {
-  const dailySales30d = Array.from({ length: 20 }, (_, i) => ({
+test("produk WINNING aktif tetap aman memakai P75/P90 + ceil(LT) + safety 1d + buffer nyaman", () => {
+  const dailySales30d = Array.from({ length: 25 }, (_, i) => ({
     date: daysBefore(i + 1),
     quantity: 10,
   }));
 
-  const stable = computeProductRopV4(
+  const fastWinning = computeProductRopV4(
     makeInput({
       totalStock: 30,
+      actualLeadTimeDays: 3.0,
+      actualLeadTimeP75Days: 3.4,
+      actualLeadTimeP90Days: 4.2,
       firstSaleDate: daysBefore(25),
       dailySales30d,
       gacorSignal: makeSignal({ stage: "WINNING" }),
@@ -127,21 +135,44 @@ test("produk WINNING aktif memakai LT efektif + safety 1d + buffer 4d (stable)",
     TODAY,
   );
 
-  assert.equal(stable.stage, "WINNING");
-  assert.equal(stable.effectiveLeadTimeDays, 3);
-  assert.equal(stable.targetDays, 8);
-  assert.ok(stable.orderQty > 0);
+  assert.equal(fastWinning.stage, "WINNING");
+  assert.equal(fastWinning.ropPolicy, "WINNING_SAFE");
+  assert.equal(fastWinning.pendingOnly, false);
+  // smartAvg = 10 (cepat) -> pakai P90 (4.2) dibulatkan ke atas = 5 hari
+  assert.equal(fastWinning.effectiveLeadTimeDays, 5);
+  assert.equal(fastWinning.targetDays, 9); // 5 + 1 safety + 3 buffer
+  assert.ok(fastWinning.orderQty > 0);
+
+  const regularWinning = computeProductRopV4(
+    makeInput({
+      totalStock: 10,
+      actualLeadTimeDays: 3.0,
+      actualLeadTimeP75Days: 3.4,
+      actualLeadTimeP90Days: 4.2,
+      firstSaleDate: daysBefore(25),
+      dailySales30d: Array.from({ length: 25 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 4,
+      })),
+      gacorSignal: makeSignal({ stage: "WINNING" }),
+    }),
+    TODAY,
+  );
+  // smartAvg = 4 -> pakai P75 (3.4) dibulatkan ke atas = 4 hari
+  assert.equal(regularWinning.effectiveLeadTimeDays, 4);
+  assert.equal(regularWinning.targetDays, 8);
 });
 
-test("produk WATCH_BONCOS masuk mode defensif 3 hari saja", () => {
+test("produk WATCH_BONCOS masuk mode Pending-Only (0 forecast, beli pas tutup defisit)", () => {
   const dailySales30d = Array.from({ length: 20 }, (_, i) => ({
     date: daysBefore(i + 1),
     quantity: 6,
   }));
 
-  const result = computeProductRopV4(
+  const boncosNoDeficit = computeProductRopV4(
     makeInput({
       totalStock: 5,
+      pendingOrderQty: 2,
       firstSaleDate: daysBefore(20),
       dailySales30d,
       gacorSignal: makeSignal({ stage: "WATCH_BONCOS", settledAp7d: -150_000 }),
@@ -149,12 +180,27 @@ test("produk WATCH_BONCOS masuk mode defensif 3 hari saja", () => {
     TODAY,
   );
 
-  assert.equal(result.stage, "WATCH_BONCOS");
-  assert.equal(result.targetDays, 3);
-  assert.equal(result.orderQty, 13);
+  assert.equal(boncosNoDeficit.stage, "WATCH_BONCOS");
+  assert.equal(boncosNoDeficit.pendingOnly, true);
+  assert.equal(boncosNoDeficit.ropPolicy, "PENDING_ONLY");
+  assert.equal(boncosNoDeficit.targetDays, 0);
+  assert.equal(boncosNoDeficit.orderQty, 0);
+
+  const boncosDeficit = computeProductRopV4(
+    makeInput({
+      totalStock: 5,
+      pendingOrderQty: 11,
+      firstSaleDate: daysBefore(20),
+      dailySales30d,
+      gacorSignal: makeSignal({ stage: "WATCH_BONCOS", settledAp7d: -150_000 }),
+    }),
+    TODAY,
+  );
+  assert.equal(boncosDeficit.status, "REORDER");
+  assert.equal(boncosDeficit.orderQty, 6);
 });
 
-test("produk IKLAN_MATI: 0 jika sales3d = 0, mode tipis 2 hari jika masih ada sisa sales organik", () => {
+test("produk IKLAN_MATI selalu Pending-Only (0 tanpa defisit, pas defisit bila ada order antre)", () => {
   const deadNoSales = computeProductRopV4(
     makeInput({
       totalStock: 2,
@@ -165,9 +211,10 @@ test("produk IKLAN_MATI: 0 jika sales3d = 0, mode tipis 2 hari jika masih ada si
     TODAY,
   );
   assert.equal(deadNoSales.orderQty, 0);
+  assert.equal(deadNoSales.pendingOnly, true);
   assert.equal(deadNoSales.adOffHint, true);
 
-  const deadTailSales = computeProductRopV4(
+  const deadTailNoDeficit = computeProductRopV4(
     makeInput({
       totalStock: 1,
       firstSaleDate: daysBefore(20),
@@ -179,8 +226,66 @@ test("produk IKLAN_MATI: 0 jika sales3d = 0, mode tipis 2 hari jika masih ada si
     }),
     TODAY,
   );
-  assert.equal(deadTailSales.targetDays, 2);
-  assert.ok(deadTailSales.orderQty > 0 && deadTailSales.orderQty <= 12);
+  assert.equal(deadTailNoDeficit.pendingOnly, true);
+  assert.equal(deadTailNoDeficit.targetDays, 0);
+  assert.equal(deadTailNoDeficit.orderQty, 0);
+});
+
+test("NON_ADS pelan (<2 pcs/hari atau umur <30 hari) -> Pending-Only; NON_ADS Evergreen (>=30h & >=2 pcs/hr) -> LT_P75 + buffer tipis", () => {
+  const slowNonAds = computeProductRopV4(
+    makeInput({
+      totalStock: 1,
+      pendingOrderQty: 4,
+      firstSaleDate: daysBefore(40),
+      dailySales30d: Array.from({ length: 30 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 1,
+      })),
+      gacorSignal: null,
+    }),
+    TODAY,
+  );
+  assert.equal(slowNonAds.stage, "NON_ADS");
+  assert.equal(slowNonAds.pendingOnly, true);
+  assert.equal(slowNonAds.ropPolicy, "PENDING_ONLY");
+  assert.equal(slowNonAds.orderQty, 3);
+
+  const youngNonAds = computeProductRopV4(
+    makeInput({
+      totalStock: 1,
+      firstSaleDate: daysBefore(20),
+      dailySales30d: Array.from({ length: 20 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 5,
+      })),
+      gacorSignal: null,
+    }),
+    TODAY,
+  );
+  assert.equal(youngNonAds.pendingOnly, true);
+  assert.equal(youngNonAds.orderQty, 0);
+
+  const evergreen = computeProductRopV4(
+    makeInput({
+      totalStock: 5,
+      actualLeadTimeDays: 3.0,
+      actualLeadTimeP75Days: 3.2,
+      firstSaleDate: daysBefore(45),
+      dailySales30d: Array.from({ length: 30 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 3,
+      })),
+      gacorSignal: null,
+    }),
+    TODAY,
+  );
+  assert.equal(evergreen.stage, "NON_ADS");
+  assert.equal(evergreen.pendingOnly, false);
+  assert.equal(evergreen.ropPolicy, "NON_ADS_EVERGREEN");
+  // LT P75 = 3.2 -> Math.ceil = 4 hari; buffer stable = 2 hari -> targetDays = 6
+  assert.equal(evergreen.effectiveLeadTimeDays, 4);
+  assert.equal(evergreen.targetDays, 6);
+  assert.equal(evergreen.orderQty, 13); // 3 * 6 - 5 = 13
 });
 
 test("stok minus (< 0) terdeteksi isOutOfStock dan NaN pada input tidak merusak perhitungan", () => {
@@ -264,12 +369,15 @@ test("klasifikasi 5 status MECE: INACTIVE, PO jalan stok 0 -> HEALTHY, grace 14 
   assert.equal(pausedSlow.orderQty, 0);
 });
 
-test("resolveEffectiveLeadTimeDays menghormati lead time aktual (>= 0) & custom lead time panjang", () => {
+test("resolveEffectiveLeadTimeDays membulatkan ke atas (Math.ceil) & computePercentile akurat", () => {
   assert.equal(resolveEffectiveLeadTimeDays(5, null), 3);
   assert.equal(resolveEffectiveLeadTimeDays(14, null), 14);
-  assert.equal(resolveEffectiveLeadTimeDays(5, 4.2), 4);
+  assert.equal(resolveEffectiveLeadTimeDays(5, 3.1), 4);
+  assert.equal(resolveEffectiveLeadTimeDays(5, 4.2), 5);
   assert.equal(resolveEffectiveLeadTimeDays(5, 0.5), 2);
   assert.equal(resolveEffectiveLeadTimeDays(Number.NaN, null), 3);
+  assert.equal(computePercentile([2, 3, 4, 5], 0.5), 3.5);
+  assert.equal(computePercentile([2, 3, 4, 5], 0.75), 4.25);
 });
 
 test("resolveGacorSignalForProduct tidak fall-through dari parentSku eksplisit ke prefix SKU lain", () => {
@@ -436,31 +544,43 @@ test("sanitizeGacorSignalsMap menolak array dan menyaring stage tidak valid", ()
   assert.equal(sanitized["BAD"], undefined);
 });
 
-test("pendingOrderQty mengurangi stok efektif sehingga SKU dengan PO jalan tetap masuk Perlu Beli (kasus Botol Sprayer)", () => {
-  const result = computeProductRopV4(
+test("pendingOrderQty mengurangi stok efektif pada Evergreen dan Pending-Only menutup defisit persis", () => {
+  const evergreenResult = computeProductRopV4(
     makeInput({
       sku: "RMT-BOS-2-L",
       totalStock: 0,
       poActiveQty: 20,
       pendingOrderQty: 18,
-      firstSaleDate: daysBefore(6),
-      dailySales30d: [
-        { date: daysBefore(1), quantity: 9 },
-        { date: daysBefore(2), quantity: 5 },
-        { date: daysBefore(3), quantity: 1 },
-        { date: daysBefore(4), quantity: 2 },
-        { date: daysBefore(6), quantity: 3 },
-      ],
-      gacorSignal: null, // NON_ADS, ageDays = 6 < 10 -> mode produk baru target 4 hari
+      firstSaleDate: daysBefore(35),
+      dailySales30d: Array.from({ length: 30 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 5,
+      })),
+      gacorSignal: null, // NON_ADS Evergreen: LT 3 + buffer 2 = 5 hari
     }),
     TODAY,
   );
 
-  assert.equal(result.pendingOrderQty, 18);
-  assert.equal(result.avg3d, 5);
-  assert.equal(result.status, "REORDER");
-  // effectiveStock = 0 + 20 - 18 = 2; target = 5 * 4 = 20 -> orderQty = 18
-  assert.equal(result.orderQty, 18);
+  assert.equal(evergreenResult.ropPolicy, "NON_ADS_EVERGREEN");
+  assert.equal(evergreenResult.pendingOrderQty, 18);
+  assert.equal(evergreenResult.status, "REORDER");
+  // effectiveStock = 0 + 20 - 18 = 2; target = 5 * 5 = 25 -> orderQty = 23
+  assert.equal(evergreenResult.orderQty, 23);
+
+  const pendingOnlyResult = computeProductRopV4(
+    makeInput({
+      sku: "RMT-NEW-1",
+      totalStock: 0,
+      poActiveQty: 5,
+      pendingOrderQty: 8,
+      firstSaleDate: daysBefore(6),
+      dailySales30d: [{ date: daysBefore(1), quantity: 4 }],
+      gacorSignal: null,
+    }),
+    TODAY,
+  );
+  assert.equal(pendingOnlyResult.pendingOnly, true);
+  assert.equal(pendingOnlyResult.orderQty, 3);
 });
 
 test("Stop Restock dan Iklan Mati tetap menyarankan beli pas sejumlah kekurangan pending order", () => {

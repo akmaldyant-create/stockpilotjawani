@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { errorToastOptions } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { effectiveFeatures } from "@/lib/features";
-import { canManageReorder, dashboardCanBuildPo, dashboardLoadsAlerts, dashboardShowsCost } from "@/lib/roles";
+import { canManageReorder, canViewCost, dashboardCanBuildPo, dashboardLoadsAlerts, dashboardShowsCost } from "@/lib/roles";
 import { useLiveStatus } from "@/lib/live-status";
 import { useSidebarAlerts } from "@/lib/use-sidebar-alerts";
 import {
@@ -71,6 +71,7 @@ export default function DashboardPage() {
     [subject],
   );
   const showCost = dashboardShowsCost(subject);
+  const canViewHealth = canViewCost(subject);
   const canBuildPo = dashboardCanBuildPo(subject, userFeatures);
   const canToggleReorder = canManageReorder(subject);
   const canViewProducts = userFeatures.includes("products");
@@ -365,6 +366,7 @@ export default function DashboardPage() {
               summary={summary}
               activeTab={filterTab}
               showCost={showCost}
+              canViewHealth={canViewHealth}
               onSelectTab={selectTab}
             />
             <DashboardToolbar

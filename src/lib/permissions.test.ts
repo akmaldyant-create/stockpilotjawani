@@ -16,8 +16,8 @@ import {
 } from "./permissions";
 
 const EXPECTED_COUNTS: Record<LegacyRoleKey, number> = {
-  OWNER: 42,
-  OPS_ADMIN: 31,
+  OWNER: 41,
+  OPS_ADMIN: 30,
   WAREHOUSE_STAFF: 13,
   PACKER: 2,
   INPUT_STAFF: 3,
@@ -88,7 +88,7 @@ test("baris peran hilang atau nonaktif: peran lama tetap punya matriks, peran la
 });
 
 test("matriks statis 8 peran lama sama dengan seed migrasi", () => {
-  assert.equal(PERMISSION_KEYS.length, 42);
+  assert.equal(PERMISSION_KEYS.length, 41);
   assert.equal(LEGACY_ROLE_KEYS.length, 8);
   for (const role of LEGACY_ROLE_KEYS) {
     assert.equal(LEGACY_ROLE_PERMISSIONS[role].length, EXPECTED_COUNTS[role], role);
@@ -98,10 +98,23 @@ test("matriks statis 8 peran lama sama dengan seed migrasi", () => {
     "prisma/migrations/20261130203000_rbac_role_catalog/migration.sql",
     "utf8",
   );
+  const removeAuditSql = readFileSync(
+    "prisma/migrations/20261206023000_remove_audit_page_permission/migration.sql",
+    "utf8",
+  );
+  assert.match(removeAuditSql, /DELETE FROM "RolePermission"\s+WHERE "permission" = 'page\.audit';/);
+
+  const removedPermissions = new Set<string>();
+  for (const match of removeAuditSql.matchAll(/WHERE\s+"permission"\s*=\s*'([^']+)'/g)) {
+    removedPermissions.add(match[1]!);
+  }
+  assert.equal(removedPermissions.has("page.audit"), true);
+
   const fromSql = new Map<string, Set<string>>();
   for (const match of sql.matchAll(/\('([A-Z][A-Z0-9_]*)', '([^']+)'\)/g)) {
     const role = match[1]!;
     const permission = match[2]!;
+    if (removedPermissions.has(permission)) continue;
     const bucket = fromSql.get(role) ?? new Set<string>();
     bucket.add(permission);
     fromSql.set(role, bucket);

@@ -35,7 +35,6 @@ export const AUTH_PAGES: PageSpec[] = [
   { id: "H3", path: "/stock-opname", headingIncludes: ["Stock Opname"] },
   { id: "H4", path: "/movements", headingIncludes: ["Riwayat Pergerakan Stok"] },
   { id: "H4b", path: "/mutasi", headingIncludes: ["Mutasi Stok"] },
-  { id: "H4c", path: "/audit", headingIncludes: ["Audit Stok"] },
   { id: "I1", path: "/pembelian", headingIncludes: ["Pembelian"] },
   { id: "I2", path: "/approval", headingIncludes: ["Approval Pembelian"] },
   { id: "J1", path: "/import", headingIncludes: ["Import Produk"] },

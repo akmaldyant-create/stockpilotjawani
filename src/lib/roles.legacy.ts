@@ -22,7 +22,6 @@ const ALL_FEATURE_KEYS = [
   "scalev-stores",
   "import",
   "panduan",
-  "audit",
   "user-management",
 ] as const;
 
@@ -35,7 +34,7 @@ const ROLE_DEFAULT_FEATURES: Record<UserRole, FeatureKey[]> = {
   OPS_ADMIN: [
     "dashboard", "packing-scan", "input-mengantar", "upload", "inventory", "products",
     "mutasi", "stock-opname", "stock-transfer", "sales", "pembelian", "mapping",
-    "scalev-stores", "import", "panduan", "audit",
+    "scalev-stores", "import", "panduan",
   ],
   WAREHOUSE_STAFF: ["packing-scan", "inventory", "mutasi", "stock-opname", "stock-transfer", "pembelian"],
   PACKER: ["packing-scan"],

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { queryDirectPg } from "@/lib/cloudflare/direct-pg";
+import { dbContext, prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAccess } from "@/lib/access";
 import { can } from "@/lib/permissions";
@@ -7,7 +8,18 @@ import { canViewCost, isWarehouseScopedRole } from "@/lib/roles";
 
 export const maxDuration = 10;
 
-type POStatus = "PENDING_APPROVAL" | "APPROVED" | "ORDERED" | "PAID" | "RECEIVED" | "CANCELLED";
+type PoStatsCountRow = { status: string; cnt: number | bigint };
+
+function formatPoStats(rows: ReadonlyArray<{ status: string; count: number }>) {
+  const counts: Record<string, number> = {};
+  for (const r of rows) counts[r.status] = r.count;
+  const pendingApproval = counts.PENDING_APPROVAL ?? 0;
+  const approved = counts.APPROVED ?? 0;
+  const ordered = counts.ORDERED ?? 0;
+  const paid = counts.PAID ?? 0;
+  const received = counts.RECEIVED ?? 0;
+  return { pendingApproval, approved, ordered, paid, received, active: ordered + paid };
+}
 
 /**
  * Hitungan PO per status.
@@ -34,19 +46,46 @@ export async function GET(request: NextRequest) {
     const search = (searchParams.get("search") ?? "").trim();
     const warehouseId = searchParams.get("warehouseId");
 
+    const effectiveWarehouseId = warehouseOnly ? access.warehouseId! : (warehouseId || null);
+    const dateFromObj = dateFrom ? new Date(dateFrom) : null;
+    const dateToObj = dateTo ? (() => { const d = new Date(dateTo); d.setHours(23, 59, 59, 999); return d; })() : null;
+
+    if (!search) {
+      const clauses: string[] = [];
+      const params: unknown[] = [];
+      if (effectiveWarehouseId) {
+        params.push(effectiveWarehouseId);
+        clauses.push(`"warehouseId" = $${params.length}`);
+      }
+      if (dateFromObj) {
+        params.push(dateFromObj);
+        clauses.push(`"orderDate" >= $${params.length}`);
+      }
+      if (dateToObj) {
+        params.push(dateToObj);
+        clauses.push(`"orderDate" <= $${params.length}`);
+      }
+      const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+      const directRows = await queryDirectPg<PoStatsCountRow>(
+        `SELECT "status"::text AS "status", COUNT(*)::int AS "cnt" FROM "PurchaseOrder" ${whereSql} GROUP BY "status"`,
+        params,
+        { skip: Boolean(dbContext.getStore()) },
+      );
+      if (directRows !== null) {
+        return NextResponse.json(
+          formatPoStats(directRows.map((r) => ({ status: r.status, count: Number(r.cnt ?? 0) }))),
+        );
+      }
+    }
+
     // Filter dasar (tanpa status) — disamakan dgn daftar PO biar angkanya konsisten
     const base: Prisma.PurchaseOrderWhereInput = {};
-    if (warehouseOnly) base.warehouseId = access.warehouseId!;
-    else if (warehouseId) base.warehouseId = warehouseId;
+    if (effectiveWarehouseId) base.warehouseId = effectiveWarehouseId;
 
-    if (dateFrom || dateTo) {
+    if (dateFromObj || dateToObj) {
       const dateFilter: { gte?: Date; lte?: Date } = {};
-      if (dateFrom) dateFilter.gte = new Date(dateFrom);
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        dateFilter.lte = to;
-      }
+      if (dateFromObj) dateFilter.gte = dateFromObj;
+      if (dateToObj) dateFilter.lte = dateToObj;
       base.orderDate = dateFilter;
     }
 
@@ -70,18 +109,15 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const countStatus = (status: POStatus) =>
-      prisma.purchaseOrder.count({ where: { ...base, status } });
+    const grouped = await prisma.purchaseOrder.groupBy({
+      by: ["status"],
+      where: base,
+      _count: { _all: true },
+    });
 
-    const [pendingApproval, approved, ordered, paid, received] = await Promise.all([
-      countStatus("PENDING_APPROVAL"),
-      countStatus("APPROVED"),
-      countStatus("ORDERED"),
-      countStatus("PAID"),
-      countStatus("RECEIVED"),
-    ]);
-
-    return NextResponse.json({ pendingApproval, approved, ordered, paid, received, active: ordered + paid });
+    return NextResponse.json(
+      formatPoStats(grouped.map((g) => ({ status: g.status, count: g._count._all }))),
+    );
   } catch (error) {
     console.error("PO stats error:", error);
     return NextResponse.json({ pendingApproval: 0, approved: 0, ordered: 0, paid: 0, received: 0, active: 0 }, { status: 503 });

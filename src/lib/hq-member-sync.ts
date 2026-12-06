@@ -5,6 +5,7 @@ import { fetchHqAppMembers, isBosbotHqConfigured } from "@/lib/bosbot-hq-client"
 import { isLegacyRoleKey } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { enumRoleForKey, isEffectiveOwner } from "@/lib/roles";
+import { invalidateTokenUserCache } from "@/lib/token-user-cache";
 
 function isUniqueConstraintError(err: unknown): boolean {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -47,6 +48,8 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
   const userByEmail = new Map(existingUsers.map((u) => [u.email.trim().toLowerCase(), u]));
   const hqEmails = new Set<string>();
 
+  let changed = false;
+
   for (const member of res.members) {
     const email = member.email.trim().toLowerCase();
     const roleKey = member.role.trim();
@@ -68,6 +71,7 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
           where: { id: existing.id },
           data: { isActive: false },
         });
+        changed = true;
       }
       continue;
     }
@@ -100,6 +104,7 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
             isActive: true,
           },
         });
+        changed = true;
       }
       continue;
     }
@@ -119,6 +124,7 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
           warehouseId: null,
         },
       });
+      changed = true;
     } catch (err) {
       if (isUniqueConstraintError(err)) continue;
       throw err;
@@ -138,8 +144,10 @@ export async function syncStokinUsersFromHq(actorUserId: string): Promise<HqMemb
         where: { id: u.id },
         data: { isActive: false },
       });
+      changed = true;
     }
   }
 
+  if (changed) invalidateTokenUserCache();
   return { synced: true };
 }

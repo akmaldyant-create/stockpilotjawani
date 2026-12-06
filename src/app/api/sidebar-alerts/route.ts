@@ -17,7 +17,7 @@ export async function GET() {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    return NextResponse.json(await getCachedSidebarAlerts(prisma));
+    return NextResponse.json(await getCachedSidebarAlerts(prisma, { allowDirectPg: true }));
   } catch (error) {
     console.error("Sidebar alerts error:", error);
     return NextResponse.json(EMPTY_ALERTS, { status: 500 });

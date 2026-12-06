@@ -1,7 +1,16 @@
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
-import { prisma } from "@/lib/prisma";
+import { queryDirectPg } from "@/lib/cloudflare/direct-pg";
+import { dbContext, prisma } from "@/lib/prisma";
+import {
+  getCachedTokenUser,
+  LOAD_USER_FOR_TOKEN_SQL,
+  mapTokenUserRow,
+  setCachedTokenUser,
+  type TokenUserRow,
+  type TokenUserSnapshot,
+} from "@/lib/token-user-cache";
 import type { UserRole } from "@prisma/client";
 import {
   BOSBOT_SSO_PASSWORD_CHANGE_REQUIRED,
@@ -23,7 +32,7 @@ import { enumRoleForKey } from "@/lib/roles";
 function isMissingRbacSchema(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const code = "code" in error ? String((error as { code?: unknown }).code) : "";
-  if (code === "P2021" || code === "P2022") return true;
+  if (code === "P2021" || code === "P2022" || code === "42P01" || code === "42703") return true;
   // $queryRaw melaporkan tabel atau kolom yang belum ada sebagai P2010.
   if (code === "P2010") {
     const pg = (error as { meta?: { code?: unknown } }).meta?.code;
@@ -154,86 +163,62 @@ const prismaSsoUserStore: BosbotSsoUserStore = {
   },
 };
 
-type TokenUserRow = {
-  email: string;
-  name: string;
-  role: string;
-  roleKey: string | null;
-  warehouseId: string | null;
-  allowedFeatures: string[];
-  isActive: boolean;
-  definitionActive: boolean | null;
-  definitionWarehouseScoped: boolean | null;
-  definitionLabel: string | null;
-  permissions: string[] | null;
-};
-
 /** Satu query: peran efektif = roleKey kalau terisi, selain itu role enum. */
-export async function loadUserForToken(id: string) {
+export async function loadUserForToken(id: string): Promise<TokenUserSnapshot | null> {
+  const hasAlsDb = Boolean(dbContext.getStore());
+  if (!hasAlsDb) {
+    const cached = getCachedTokenUser(id);
+    if (cached.hit) return cached.value;
+  }
+
+  let result: TokenUserSnapshot | null;
   try {
-    const rows = await prisma.$queryRaw<TokenUserRow[]>`
-      SELECT
-        u."email",
-        u."name",
-        u."role"::text AS "role",
-        u."roleKey",
-        u."warehouseId",
-        u."allowedFeatures",
-        u."isActive",
-        rd."active" AS "definitionActive",
-        rd."warehouseScoped" AS "definitionWarehouseScoped",
-        rd."label" AS "definitionLabel",
-        COALESCE(
-          ARRAY_AGG(rp."permission") FILTER (WHERE rp."permission" IS NOT NULL),
-          ARRAY[]::text[]
-        ) AS "permissions"
-      FROM "User" u
-      LEFT JOIN "RoleDefinition" rd
-        ON rd."key" = COALESCE(NULLIF(BTRIM(u."roleKey"), ''), u."role"::text)
-      LEFT JOIN "RolePermission" rp
-        ON rp."roleKey" = rd."key"
-      WHERE u."id" = ${id}
-      GROUP BY
-        u."id",
-        rd."key",
-        rd."active",
-        rd."warehouseScoped",
-        rd."label"
-    `;
-    const row = rows[0];
-    if (!row) return null;
-    const permissions = Array.isArray(row.permissions) ? row.permissions : [];
-    return {
-      email: row.email,
-      name: row.name,
-      role: row.role,
-      roleKey: row.roleKey,
-      warehouseId: row.warehouseId,
-      allowedFeatures: row.allowedFeatures ?? [],
-      isActive: row.isActive,
-      definition: row.definitionActive === null
-        ? null
-        : {
-            active: row.definitionActive,
-            warehouseScoped: row.definitionWarehouseScoped === true,
-            permissions,
-          },
-      roleLabel: row.definitionLabel?.trim() || null,
-    };
+    const directRows = await queryDirectPg<TokenUserRow>(LOAD_USER_FOR_TOKEN_SQL, [id], { skip: hasAlsDb });
+    if (directRows !== null) {
+      result = mapTokenUserRow(directRows[0]);
+    } else {
+      const rows = await prisma.$queryRaw<TokenUserRow[]>`
+        SELECT
+          u."email",
+          u."name",
+          u."role"::text AS "role",
+          u."roleKey",
+          u."warehouseId",
+          u."allowedFeatures",
+          u."isActive",
+          rd."active" AS "definitionActive",
+          rd."warehouseScoped" AS "definitionWarehouseScoped",
+          rd."label" AS "definitionLabel",
+          COALESCE(
+            ARRAY_AGG(rp."permission") FILTER (WHERE rp."permission" IS NOT NULL),
+            ARRAY[]::text[]
+          ) AS "permissions"
+        FROM "User" u
+        LEFT JOIN "RoleDefinition" rd
+          ON rd."key" = COALESCE(NULLIF(BTRIM(u."roleKey"), ''), u."role"::text)
+        LEFT JOIN "RolePermission" rp
+          ON rp."roleKey" = rd."key"
+        WHERE u."id" = ${id}
+        GROUP BY
+          u."id",
+          rd."key",
+          rd."active",
+          rd."warehouseScoped",
+          rd."label"
+      `;
+      result = mapTokenUserRow(rows[0]);
+    }
   } catch (error) {
     if (!isMissingRbacSchema(error)) throw error;
     const row = await prisma.user.findUnique({
       where: { id },
       select: userTokenSelectLegacy,
     });
-    if (!row) return null;
-    return {
-      ...row,
-      roleKey: null,
-      definition: null,
-      roleLabel: null,
-    };
+    result = row ? { ...row, roleKey: null, definition: null, roleLabel: null } : null;
   }
+
+  if (!hasAlsDb) setCachedTokenUser(id, result);
+  return result;
 }
 
 export const authOptions: NextAuthOptions = {

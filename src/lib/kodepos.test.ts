@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@prisma/client";
-import { nameVariants, pickBestMengantarAddress, validateKodeposBatch } from "./kodepos";
+import { nameVariants, pickBestMengantarAddress, suggestKodeposCandidates, validateKodeposBatch } from "./kodepos";
 
 type KodeposRow = {
   cityKey: string;
@@ -107,4 +107,26 @@ test("pickBestMengantarAddress memprioritaskan kecamatan lalu kota untuk kecamat
     })?._id,
     "su1",
   );
+});
+
+test("suggestKodeposCandidates menduplikasi secara aman, mengurutkan kodepos, dan mendukung directRows", async () => {
+  const directRows = [
+    { cityKey: "jakarta selatan", kecKey: "tebet", kodepos: "12820", kecamatan: "Tebet", kelurahan: "Tebet Timur", city: "Jakarta Selatan" },
+    { cityKey: "jakarta selatan", kecKey: "tebet", kodepos: "12810", kecamatan: "Tebet", kelurahan: "Menteng Dalam", city: "Jakarta Selatan" },
+    { cityKey: "jakarta selatan", kecKey: "tebet", kodepos: "12810", kecamatan: "Tebet", kelurahan: "Menteng Dalam", city: "Jakarta Selatan" },
+  ];
+  const prisma = makePrismaKodeposMock([]);
+  const [first, second] = await suggestKodeposCandidates(
+    prisma,
+    [
+      { city: "Jakarta Selatan", kecamatan: "Tebet" },
+      { city: "Jakarta Selatan", kecamatan: "Tebet" },
+    ],
+    directRows,
+  );
+  assert.deepEqual(first.map((c) => `${c.kodepos}:${c.kelurahan}`), [
+    "12810:Menteng Dalam",
+    "12820:Tebet Timur",
+  ]);
+  assert.equal(first, second);
 });

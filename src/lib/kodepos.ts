@@ -246,6 +246,14 @@ export type KodeposCandidate = { kodepos: string; kelurahan: string; kecamatan: 
 export async function suggestKodeposCandidates(
   prisma: PrismaClient,
   inputs: { city?: string | null; kecamatan?: string | null }[],
+  directRows?: Array<{
+    cityKey: string;
+    kecKey: string;
+    kodepos: string;
+    kecamatan: string;
+    kelurahan: string;
+    city: string;
+  }>,
 ): Promise<KodeposCandidate[][]> {
   const perInput = inputs.map((o) => ({
     cityKeys: nameVariants(o.city, true),
@@ -254,7 +262,7 @@ export async function suggestKodeposCandidates(
   const allKecKeys = [...new Set(perInput.flatMap((p) => p.kecKeys))];
   if (allKecKeys.length === 0) return inputs.map(() => []);
 
-  const rows = await prisma.kodeposRef.findMany({
+  const rows = directRows ?? await prisma.kodeposRef.findMany({
     where: { kecKey: { in: allKecKeys } },
     select: { cityKey: true, kecKey: true, kodepos: true, kecamatan: true, kelurahan: true, city: true },
   });
@@ -271,7 +279,7 @@ export async function suggestKodeposCandidates(
   const dedupeSort = (list: KodeposCandidate[]): KodeposCandidate[] => {
     const seen = new Set<string>();
     const out: KodeposCandidate[] = [];
-    for (const c of [...list].sort((a, b) => a.kodepos.localeCompare(b.kodepos))) {
+    for (const c of [...list].sort((a, b) => (a.kodepos < b.kodepos ? -1 : a.kodepos > b.kodepos ? 1 : 0))) {
       const key = `${c.kodepos}|${c.kelurahan}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -280,16 +288,32 @@ export async function suggestKodeposCandidates(
     return out;
   };
 
+  const sortedByCityKec = new Map<string, KodeposCandidate[]>();
+  const sortedByKec = new Map<string, KodeposCandidate[]>();
+
   return perInput.map((p) => {
     for (const ck of p.cityKeys) {
       for (const kk of p.kecKeys) {
-        const list = byCityKec.get(`${ck}|${kk}`);
-        if (list && list.length) return dedupeSort(list);
+        const key = `${ck}|${kk}`;
+        const cached = sortedByCityKec.get(key);
+        if (cached) return cached;
+        const list = byCityKec.get(key);
+        if (list && list.length) {
+          const sorted = dedupeSort(list);
+          sortedByCityKec.set(key, sorted);
+          return sorted;
+        }
       }
     }
     for (const kk of p.kecKeys) {
+      const cached = sortedByKec.get(kk);
+      if (cached) return cached;
       const list = byKec.get(kk);
-      if (list && list.length) return dedupeSort(list);
+      if (list && list.length) {
+        const sorted = dedupeSort(list);
+        sortedByKec.set(kk, sorted);
+        return sorted;
+      }
     }
     return [];
   });

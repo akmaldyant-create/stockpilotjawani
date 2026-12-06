@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAccess, type AccessSession } from "@/lib/access";
 import { can } from "@/lib/permissions";
+import { invalidateTokenUserCache } from "@/lib/token-user-cache";
 import { RoleAdminError, createRole, listRoles } from "@/domains/roles/role-admin";
 
 const createSchema = z.object({
@@ -40,7 +41,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
   }
   try {
-    return NextResponse.json(await createRole(parsed.data), { status: 201 });
+    const created = await createRole(parsed.data);
+    invalidateTokenUserCache();
+    return NextResponse.json(created, { status: 201 });
   } catch (error) {
     if (error instanceof RoleAdminError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

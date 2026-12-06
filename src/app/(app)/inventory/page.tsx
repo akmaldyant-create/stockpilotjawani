@@ -174,7 +174,7 @@ export default function InventoryPage() {
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void fetchInventory();
     };
-    const interval = window.setInterval(refreshWhenVisible, 30_000);
+    const interval = window.setInterval(refreshWhenVisible, 180_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       window.clearInterval(interval);

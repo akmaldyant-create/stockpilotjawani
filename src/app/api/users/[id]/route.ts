@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
 import { isBosbotSsoEnabled } from "@/lib/bosbot-sso";
 import { isSuperAdmin, OWNER_ROLE_KEY } from "@/lib/roles";
+import { invalidateTokenUserCache } from "@/lib/token-user-cache";
 import { planUserUpdate, storedRoleKey } from "@/lib/user-admin-patch";
 import { userUpdateSchema } from "@/lib/validators";
 
@@ -122,6 +123,7 @@ export async function PATCH(
 
   try {
     const user = await prisma.user.update({ where: { id }, data, select: userSelect });
+    invalidateTokenUserCache(id);
     return NextResponse.json(user);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

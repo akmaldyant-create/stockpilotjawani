@@ -19,13 +19,17 @@ export async function GET(request: NextRequest) {
     const limit = Number(searchParams.get("limit") ?? "100");
     const search = searchParams.get("search");
 
-    const data = await loadInputMengantarList(prisma, {
-      scope,
-      bucket,
-      page,
-      limit,
-      search,
-    });
+    const data = await loadInputMengantarList(
+      prisma,
+      {
+        scope,
+        bucket,
+        page,
+        limit,
+        search,
+      },
+      { allowDirectPg: true },
+    );
     return NextResponse.json(data);
   } catch (error) {
     console.error("Input Mengantar list error:", error);

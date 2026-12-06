@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAccess, type AccessSession } from "@/lib/access";
 import { can } from "@/lib/permissions";
+import { invalidateTokenUserCache } from "@/lib/token-user-cache";
 import { RoleAdminError, deleteRole, updateRole } from "@/domains/roles/role-admin";
 
 const patchSchema = z.object({
@@ -31,7 +32,9 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
   }
   try {
-    return NextResponse.json(await updateRole(decodeURIComponent(key), parsed.data));
+    const updated = await updateRole(decodeURIComponent(key), parsed.data);
+    invalidateTokenUserCache();
+    return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof RoleAdminError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
@@ -50,6 +53,7 @@ export async function DELETE(
   const { key } = await params;
   try {
     await deleteRole(decodeURIComponent(key));
+    invalidateTokenUserCache();
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof RoleAdminError) {

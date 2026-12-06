@@ -7,6 +7,14 @@ import { dbContext } from "@/lib/prisma";
 
 type DbClient = Pick<PrismaClient, "$disconnect">;
 
+const SCANNER_PATH_RE =
+  /(?:^|\/)\.(?:env|git|aws|htaccess|htpasswd)(?:$|[./])|\.(?:php|asp|aspx|jsp|cgi)$|^\/(?:wp-admin|wp-login|wp-includes|xmlrpc\.php)/i;
+
+/** Tolak probe scanner umum di pinggir worker sebelum membangunkan bundle OpenNext. */
+export function isScannerProbePath(pathname: string): boolean {
+  return SCANNER_PATH_RE.test(pathname);
+}
+
 /**
  * `getCloudflareContext().ctx` adalah ExecutionContext yang sama dengan argumen
  * `worker.fetch`, tetapi ALS-nya hanya hidup selama `generated.fetch`. Setelah
@@ -71,6 +79,14 @@ export async function handleWorkerFetch<TEnv extends {
   openNext: (request: Request, env: TEnv, ctx: WaitUntilCtx) => Promise<Response>;
   openDb?: (connectionString: string) => DbClient;
 }): Promise<Response> {
+  const requestPath = new URL(args.request.url).pathname;
+  if (isScannerProbePath(requestPath)) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=3600" },
+    });
+  }
+
   process.env.DATABASE_URL = args.env.HYPERDRIVE.connectionString;
   process.env.STOCKPILOT_RUNTIME = "cloudflare";
   configureBosbotHqRuntime({

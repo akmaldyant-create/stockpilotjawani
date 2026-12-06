@@ -1,3 +1,5 @@
+import { queryDirectPg } from "@/lib/cloudflare/direct-pg";
+import { dbContext } from "@/lib/prisma";
 import {
   deleteR2JsonCache,
   readR2JsonCache,
@@ -99,7 +101,79 @@ export function summarizeSidebarAlerts(input: SidebarAlertRows): SidebarAlerts {
   };
 }
 
-export async function loadSidebarAlertCounts(db: SidebarAlertDb): Promise<SidebarAlerts> {
+const SIDEBAR_ALERTS_SQL = `
+  SELECT
+    (SELECT COUNT(DISTINCT i."productId")::int
+       FROM "Inventory" i
+       INNER JOIN "Product" p ON p."id" = i."productId"
+      WHERE i."quantity" < 0 AND p."isActive" = true) AS "stokMinus",
+    (
+      (SELECT COUNT(*)::int
+         FROM "UnmappedItem" u
+        WHERE u."ignoredAt" IS NULL
+          AND (
+            u."source" = 'mengantar'
+            OR (
+              u."source" = 'scalev'
+              AND EXISTS (
+                SELECT 1 FROM "ScalevStore" s
+                WHERE s."id" = u."storeId" AND s."requireMapping" = true
+              )
+            )
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM "ScalevMapping" sm
+            WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
+               OR (
+                 NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '') IS NOT NULL
+                 AND NULLIF(btrim(COALESCE(sm."scalevVariantUniqueId", '')), '')
+                   = NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '')
+               )
+          ))
+      +
+      (SELECT COUNT(*)::int
+         FROM "UnmappedItem" u
+        WHERE u."source" = 'gudang'
+          AND u."ignoredAt" IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM "GudangMapping" gm
+            WHERE lower(btrim(gm."gudangSku")) = lower(btrim(u."itemName"))
+          ))
+      +
+      (SELECT COUNT(*)::int
+         FROM "UnmappedShopeeItem" u
+        WHERE u."ignoredAt" IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM "ShopeeMapping" sm
+            WHERE lower(btrim(sm."skuInduk")) = lower(btrim(u."skuInduk"))
+              AND lower(btrim(sm."namaVariasi")) = lower(btrim(u."namaVariasi"))
+          ))
+    )::int AS "mapping",
+    (SELECT COUNT(*)::int FROM "PurchaseOrder" WHERE "status" = 'PENDING_APPROVAL') AS "pendingApprovals",
+    (SELECT COUNT(*)::int FROM "PurchaseOrder" WHERE "status" = 'APPROVED') AS "siapDiorder"
+`;
+
+function mapSqlAlertRow(row: SqlAlertRow | undefined): SidebarAlerts {
+  return {
+    pembelian: 0,
+    stokMinus: Number(row?.stokMinus ?? 0),
+    mapping: Number(row?.mapping ?? 0),
+    pendingApprovals: Number(row?.pendingApprovals ?? 0),
+    siapDiorder: Number(row?.siapDiorder ?? 0),
+  };
+}
+
+export async function loadSidebarAlertCounts(
+  db: SidebarAlertDb,
+  options?: { allowDirectPg?: boolean },
+): Promise<SidebarAlerts> {
+  if (options?.allowDirectPg) {
+    const directRows = await queryDirectPg<SqlAlertRow>(SIDEBAR_ALERTS_SQL, [], {
+      skip: Boolean(dbContext.getStore()),
+    });
+    if (directRows !== null) return mapSqlAlertRow(directRows[0]);
+  }
+
   if (typeof db.$queryRaw === "function") {
     const rows = await db.$queryRaw<SqlAlertRow[]>`
       SELECT
@@ -152,14 +226,7 @@ export async function loadSidebarAlertCounts(db: SidebarAlertDb): Promise<Sideba
         (SELECT COUNT(*)::int FROM "PurchaseOrder" WHERE "status" = 'PENDING_APPROVAL') AS "pendingApprovals",
         (SELECT COUNT(*)::int FROM "PurchaseOrder" WHERE "status" = 'APPROVED') AS "siapDiorder"
     `;
-    const row = rows[0];
-    return {
-      pembelian: 0,
-      stokMinus: Number(row?.stokMinus ?? 0),
-      mapping: Number(row?.mapping ?? 0),
-      pendingApprovals: Number(row?.pendingApprovals ?? 0),
-      siapDiorder: Number(row?.siapDiorder ?? 0),
-    };
+    return mapSqlAlertRow(rows[0]);
   }
 
   const [
@@ -216,7 +283,10 @@ export async function loadSidebarAlertCounts(db: SidebarAlertDb): Promise<Sideba
   });
 }
 
-export async function getCachedSidebarAlerts(db: SidebarAlertDb): Promise<SidebarAlerts> {
+export async function getCachedSidebarAlerts(
+  db: SidebarAlertDb,
+  options?: { allowDirectPg?: boolean },
+): Promise<SidebarAlerts> {
   const now = Date.now();
   if (cachedAlerts && cachedAlerts.expiresAt > now) {
     return cachedAlerts.data;
@@ -231,7 +301,7 @@ export async function getCachedSidebarAlerts(db: SidebarAlertDb): Promise<Sideba
     return fromR2;
   }
 
-  const fresh = await loadSidebarAlertCounts(db);
+  const fresh = await loadSidebarAlertCounts(db, options);
   if (gen === alertsCacheGeneration) {
     cachedAlerts = { data: fresh, expiresAt: Date.now() + SIDEBAR_ALERTS_CACHE_TTL_MS };
     writeR2JsonCache(SIDEBAR_ALERTS_R2_KEY, fresh, SIDEBAR_ALERTS_CACHE_TTL_MS);

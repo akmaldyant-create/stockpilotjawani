@@ -1,5 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
-import { suggestKodeposCandidates, type KodeposCandidate } from "@/lib/kodepos";
+import { queryDirectPg } from "@/lib/cloudflare/direct-pg";
+import { nameVariants, suggestKodeposCandidates, type KodeposCandidate } from "@/lib/kodepos";
+import { dbContext } from "@/lib/prisma";
 import { canonicalMengantarOrigin } from "@/lib/stock-mutation";
 
 export const ALL_BUCKETS = [
@@ -21,6 +23,60 @@ export type HistoryBucketName = (typeof HISTORY_BUCKETS)[number];
 
 export const DEFAULT_HISTORY_LIMIT = 100;
 export const MAX_HISTORY_LIMIT = 200;
+
+export const INPUT_MENGANTAR_ORDER_SELECT = {
+  id: true,
+  scalevOrderId: true,
+  orderId: true,
+  bucket: true,
+  runId: true,
+  receiverName: true,
+  receiverPhone: true,
+  province: true,
+  city: true,
+  kecamatan: true,
+  postalCode: true,
+  notes: true,
+  courier: true,
+  courierService: true,
+  origin: true,
+  weight: true,
+  quantity: true,
+  goodsDesc: true,
+  codAmount: true,
+  suggestedKodepos: true,
+  validationNote: true,
+  suggestedWarehouse: true,
+  needsReviewReason: true,
+  resi: true,
+  sentAt: true,
+  sendError: true,
+  receiverScoreRate: true,
+  receiverScoreTotal: true,
+  receiverScoreRts: true,
+  receiverScoreUndelivered: true,
+  receiverScoreCheckedAt: true,
+  paymentMethod: true,
+  scalevHandlerId: true,
+  scalevHandlerName: true,
+  scalevHandlerEmail: true,
+  mengantarAssigneeId: true,
+  confirmedAt: true,
+  pulledAt: true,
+} as const;
+
+const ORDER_COLUMNS_SQL = Object.keys(INPUT_MENGANTAR_ORDER_SELECT)
+  .map((col) => `"${col}"`)
+  .join(", ");
+
+type KodeposRefDirectRow = {
+  cityKey: string;
+  kecKey: string;
+  kodepos: string;
+  kecamatan: string;
+  kelurahan: string;
+  city: string;
+};
 
 export interface InputMengantarOrderRow {
   scalevOrderId: string;
@@ -139,25 +195,78 @@ function buildHistorySearchWhere(bucket: HistoryBucketName, search: string) {
 async function attachBadKodeposCandidates(
   db: InputMengantarListDb,
   badKodeposRows: InputMengantarOrderRow[],
+  allowDirectPg = false,
 ): Promise<Map<string, KodeposCandidate[]>> {
-  if (badKodeposRows.length === 0 || !db.kodeposRef) return new Map();
+  if (badKodeposRows.length === 0) return new Map();
+  let directRows: KodeposRefDirectRow[] | undefined;
+  if (allowDirectPg) {
+    const kecKeys = [...new Set(badKodeposRows.flatMap((row) => nameVariants(row.kecamatan, false)))];
+    if (kecKeys.length === 0) return new Map(badKodeposRows.map((row) => [row.scalevOrderId, []]));
+    const loaded = await queryDirectPg<KodeposRefDirectRow>(
+      `SELECT "cityKey", "kecKey", "kodepos", "kecamatan", "kelurahan", "city" FROM "KodeposRef" WHERE "kecKey" = ANY($1::text[])`,
+      [kecKeys],
+      { skip: Boolean(dbContext.getStore()) },
+    );
+    if (loaded !== null) directRows = loaded;
+  }
+  if (!directRows && !db.kodeposRef) return new Map();
   const candidatesList = await suggestKodeposCandidates(
     db as unknown as PrismaClient,
     badKodeposRows.map((row) => ({ city: row.city, kecamatan: row.kecamatan })),
+    directRows,
   );
   return new Map(badKodeposRows.map((row, idx) => [row.scalevOrderId, candidatesList[idx] ?? []]));
 }
 
-async function loadActiveScope(db: InputMengantarListDb) {
-  const [activeRun, uncertainCount] = await Promise.all([
-    db.inputMengantarRun.findFirst({
-      where: { status: "ACTIVE" },
-      orderBy: { startedAt: "desc" },
-    }),
-    db.inputMengantarOrder.count({
-      where: { bucket: { in: ["send_uncertain", "sending"] } },
-    }),
-  ]);
+async function loadActiveScope(db: InputMengantarListDb, allowDirectPg = false) {
+  let activeRun: { id: string } | null = null;
+  let uncertainCount = 0;
+  let rows: InputMengantarOrderRow[] | null = null;
+
+  if (allowDirectPg) {
+    const skip = Boolean(dbContext.getStore());
+    const [directRuns, directUncertain] = await Promise.all([
+      queryDirectPg<{ id: string }>(
+        `SELECT "id" FROM "InputMengantarRun" WHERE "status" = 'ACTIVE' ORDER BY "startedAt" DESC LIMIT 1`,
+        [],
+        { skip },
+      ),
+      queryDirectPg<{ cnt: number | bigint }>(
+        `SELECT COUNT(*)::int AS "cnt" FROM "InputMengantarOrder" WHERE "bucket" IN ('send_uncertain', 'sending')`,
+        [],
+        { skip },
+      ),
+    ]);
+    if (directRuns !== null && directUncertain !== null) {
+      activeRun = directRuns[0] ?? null;
+      uncertainCount = Number(directUncertain[0]?.cnt ?? 0);
+      if (activeRun) {
+        rows = await queryDirectPg<InputMengantarOrderRow>(
+          `SELECT ${ORDER_COLUMNS_SQL} FROM "InputMengantarOrder" WHERE "runId" = $1 AND "bucket" = ANY($2::text[]) ORDER BY "pulledAt" DESC`,
+          [activeRun.id, [...ACTIVE_BUCKETS]],
+          { skip },
+        );
+      } else {
+        rows = [];
+      }
+    }
+  }
+
+  if (rows === null) {
+    const [runRow, cnt] = await Promise.all([
+      db.inputMengantarRun.findFirst({
+        where: { status: "ACTIVE" },
+        orderBy: { startedAt: "desc" },
+        select: { id: true },
+      }),
+      db.inputMengantarOrder.count({
+        where: { bucket: { in: ["send_uncertain", "sending"] } },
+      }),
+    ]);
+    activeRun = runRow;
+    uncertainCount = cnt;
+  }
+
   const buckets = emptyBuckets();
   const counts = emptyCounts();
   counts.send_uncertain = uncertainCount;
@@ -165,9 +274,10 @@ async function loadActiveScope(db: InputMengantarListDb) {
     return { buckets, counts, lastPulledAt: null, activeRunId: null };
   }
 
-  const rows = await db.inputMengantarOrder.findMany({
+  const resolvedRows = rows ?? await db.inputMengantarOrder.findMany({
     where: { runId: activeRun.id, bucket: { in: [...ACTIVE_BUCKETS] } },
     orderBy: { pulledAt: "desc" },
+    select: INPUT_MENGANTAR_ORDER_SELECT,
   });
 
   const grouped: Record<ActiveBucketName, InputMengantarOrderRow[]> = {
@@ -176,13 +286,13 @@ async function loadActiveScope(db: InputMengantarListDb) {
     bad_kodepos: [],
     stok_kurang: [],
   };
-  for (const row of rows) {
+  for (const row of resolvedRows) {
     const target: ActiveBucketName = isActiveBucket(row.bucket) ? row.bucket : "stok_kurang";
     grouped[target].push(row);
     counts[target] += 1;
   }
 
-  const candidatesByOrderId = await attachBadKodeposCandidates(db, grouped.bad_kodepos);
+  const candidatesByOrderId = await attachBadKodeposCandidates(db, grouped.bad_kodepos, allowDirectPg);
   for (const b of ACTIVE_BUCKETS) {
     buckets[b] = grouped[b].map((row) =>
       toOrderDto(row, b === "bad_kodepos" ? (candidatesByOrderId.get(row.scalevOrderId) ?? []) : []),
@@ -192,7 +302,7 @@ async function loadActiveScope(db: InputMengantarListDb) {
   return {
     buckets,
     counts,
-    lastPulledAt: rows[0]?.pulledAt ?? null,
+    lastPulledAt: resolvedRows[0]?.pulledAt ?? null,
     activeRunId: activeRun.id,
   };
 }
@@ -220,6 +330,7 @@ async function loadHistoryScope(db: InputMengantarListDb, params: InputMengantar
       orderBy: { pulledAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
+      select: INPUT_MENGANTAR_ORDER_SELECT,
     }),
   ]);
 
@@ -257,6 +368,7 @@ async function loadBoundedCombined(db: InputMengantarListDb) {
       where: { bucket: { in: [...HISTORY_BUCKETS, "sending"] } },
       orderBy: { pulledAt: "desc" },
       take: MAX_HISTORY_LIMIT,
+      select: INPUT_MENGANTAR_ORDER_SELECT,
     }),
     db.inputMengantarOrder.groupBy({
       by: ["bucket"],
@@ -284,8 +396,9 @@ async function loadBoundedCombined(db: InputMengantarListDb) {
 export async function loadInputMengantarList(
   db: InputMengantarListDb,
   params: InputMengantarListParams = {},
+  options: { allowDirectPg?: boolean } = {},
 ): Promise<InputMengantarListResult> {
-  if (params.scope === "active") return loadActiveScope(db);
+  if (params.scope === "active") return loadActiveScope(db, options.allowDirectPg);
   if (params.scope === "history") return loadHistoryScope(db, params);
   return loadBoundedCombined(db);
 }

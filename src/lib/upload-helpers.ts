@@ -35,24 +35,33 @@ export async function flushPendingScalevSalesForItem(
   });
   if (mappings.length === 0) return 0;
 
-  // Fetch pending rows matching variant id and/or itemName (any source: scalev or mengantar)
-  const pendingAll = await prisma.pendingScalevSale.findMany({
-    orderBy: { orderDate: "asc" },
-  });
-  const pending = pendingAll.filter((p) => {
-    if (variantId && p.scalevVariantUniqueId === variantId) return true;
-    return p.itemName.toLowerCase().trim() === key;
-  });
+  // Fetch pending rows matching variant id and/or itemName directly in Postgres
+  const pending = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      itemName: string;
+      scalevVariantUniqueId: string | null;
+      orderDate: Date;
+      quantity: number;
+    }>
+  >`
+    SELECT "id", "itemName", "scalevVariantUniqueId", "orderDate", "quantity"::int AS "quantity"
+    FROM "PendingScalevSale"
+    WHERE lower(btrim("itemName")) = ${key}
+       OR (${variantId}::text IS NOT NULL AND "scalevVariantUniqueId" = ${variantId})
+    ORDER BY "orderDate" ASC
+  `;
   if (pending.length === 0) return 0;
 
   // Aggregate by (productId, date) to minimize upsert calls.
   // Use the same dedup pattern as the upload routes.
   const salesMap = new Map<string, { productId: string; date: Date; qty: number }>();
   for (const row of pending) {
+    const orderDate = new Date(row.orderDate);
     const normalized = new Date(
-      row.orderDate.getFullYear(),
-      row.orderDate.getMonth(),
-      row.orderDate.getDate()
+      orderDate.getFullYear(),
+      orderDate.getMonth(),
+      orderDate.getDate()
     );
     for (const m of mappings) {
       const actualQty = row.quantity * m.qtyPerOrder;
@@ -117,11 +126,34 @@ export async function flushPendingShopeeOrdersForItem(skuInduk: string, namaVari
   });
   if (mappings.length === 0) return 0;
 
-  // Fetch all pending rows with matching skuInduk+namaVariasi
-  const pendingAll = await prisma.pendingShopeeOrder.findMany();
-  const pending = pendingAll.filter(
-    (p) => p.skuInduk.toLowerCase().trim() === keyS && p.namaVariasi.toLowerCase().trim() === keyV
-  );
+  // Fetch pending rows with matching skuInduk+namaVariasi directly in Postgres
+  const pending = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      skuInduk: string;
+      namaVariasi: string;
+      orderDate: Date;
+      quantity: number;
+      resi: string | null;
+      status: string;
+      waktuPengiriman: string | null;
+      mode: string | null;
+    }>
+  >`
+    SELECT
+      "id",
+      "skuInduk",
+      "namaVariasi",
+      "orderDate",
+      "quantity"::int AS "quantity",
+      "resi",
+      "status",
+      "waktuPengiriman",
+      "mode"
+    FROM "PendingShopeeOrder"
+    WHERE lower(btrim("skuInduk")) = ${keyS}
+      AND lower(btrim("namaVariasi")) = ${keyV}
+  `;
   if (pending.length === 0) return 0;
 
   // Statuses that qualify for outbound order (pending scan)
@@ -136,8 +168,9 @@ export async function flushPendingShopeeOrdersForItem(skuInduk: string, namaVari
   }>();
 
   for (const row of pending) {
+    const orderDate = new Date(row.orderDate);
     const normalizedDate = new Date(
-      row.orderDate.getFullYear(), row.orderDate.getMonth(), row.orderDate.getDate()
+      orderDate.getFullYear(), orderDate.getMonth(), orderDate.getDate()
     );
 
     const rowMode = row.mode ?? "both";

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
@@ -7,42 +8,61 @@ import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 const VALID_SOURCES = new Set(["scalev", "mengantar", "gudang"]);
 
-// Exclude UnmappedItem rows whose itemName is already covered by an existing mapping.
-async function filterStale<T extends { itemName: string; source: string }>(items: T[]): Promise<T[]> {
-  if (items.length === 0) return items;
+type UnmappedItemRow = {
+  id: string;
+  itemName: string;
+  source: string;
+  storeId: string | null;
+  scalevVariantUniqueId: string | null;
+  lastSeen: Date;
+  orderCount: number;
+  ignoredAt: Date | null;
+};
 
-  const needScalev = items.some((i) => i.source === "scalev" || i.source === "mengantar");
-  const needGudang = items.some((i) => i.source === "gudang");
+/**
+ * Bangun klausa WHERE SQL untuk UnmappedItem yang belum tercakup di ScalevMapping/GudangMapping.
+ * Memfilter langsung di Postgres agar tidak menarik ribuan baris mapping ke Workers.
+ */
+function buildFreshUnmappedWhere(opts: {
+  source: string | null;
+  includeIgnored: boolean;
+  storeOn: boolean;
+}): Prisma.Sql {
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`(
+      (u."source" IN ('scalev', 'mengantar') AND NOT EXISTS (
+        SELECT 1 FROM "ScalevMapping" sm
+        WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
+           OR (
+             NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '') IS NOT NULL
+             AND NULLIF(btrim(COALESCE(sm."scalevVariantUniqueId", '')), '')
+               = NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '')
+           )
+      ))
+      OR (u."source" = 'gudang' AND NOT EXISTS (
+        SELECT 1 FROM "GudangMapping" gm
+        WHERE lower(btrim(gm."gudangSku")) = lower(btrim(u."itemName"))
+      ))
+      OR (u."source" NOT IN ('scalev', 'mengantar', 'gudang'))
+    )`,
+  ];
 
-  const [scalevMappings, gudangMappings] = await Promise.all([
-    needScalev
-      ? prisma.scalevMapping.findMany({ select: { itemName: true, scalevVariantUniqueId: true } })
-      : Promise.resolve([]),
-    needGudang
-      ? prisma.gudangMapping.findMany({ select: { gudangSku: true } })
-      : Promise.resolve([]),
-  ]);
+  if (opts.source) {
+    conditions.push(Prisma.sql`u."source" = ${opts.source}`);
+  }
+  if (!opts.includeIgnored) {
+    conditions.push(Prisma.sql`u."ignoredAt" IS NULL`);
+  }
+  if (opts.storeOn) {
+    conditions.push(
+      Prisma.sql`EXISTS (
+        SELECT 1 FROM "ScalevStore" s
+        WHERE s."id" = u."storeId" AND s."requireMapping" = true
+      )`,
+    );
+  }
 
-  const scalevSet = new Set(scalevMappings.map((m) => m.itemName.toLowerCase().trim()));
-  const scalevVariantSet = new Set(
-    scalevMappings
-      .map((m) => m.scalevVariantUniqueId?.trim())
-      .filter((id): id is string => Boolean(id)),
-  );
-  const gudangSet = new Set(gudangMappings.map((m) => m.gudangSku.toLowerCase().trim()));
-
-  return items.filter((i) => {
-    const key = i.itemName.toLowerCase().trim();
-    if (i.source === "scalev" || i.source === "mengantar") {
-      const variantId = "scalevVariantUniqueId" in i
-        ? (i as { scalevVariantUniqueId?: string | null }).scalevVariantUniqueId?.trim()
-        : undefined;
-      if (variantId && scalevVariantSet.has(variantId)) return false;
-      return !scalevSet.has(key);
-    }
-    if (i.source === "gudang") return !gudangSet.has(key);
-    return true;
-  });
+  return Prisma.join(conditions, " AND ");
 }
 
 export async function GET(request: NextRequest) {
@@ -56,39 +76,73 @@ export async function GET(request: NextRequest) {
     const source = searchParams.get("source");
     const storeOn = searchParams.get("storeOn") === "true";
     const includeIgnored = searchParams.get("includeIgnored") === "true";
+    const countOnly = searchParams.get("countOnly") === "true";
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
     const paginated = pageParam !== null || limitParam !== null;
 
-    const where: Record<string, unknown> = {};
-    if (source) where.source = source;
-    if (!includeIgnored) where.ignoredAt = null;
-    if (storeOn) {
-      where.store = { requireMapping: true };
+    const whereSql = buildFreshUnmappedWhere({ source, includeIgnored, storeOn });
+
+    if (countOnly) {
+      const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+        SELECT COUNT(*)::int AS "count"
+        FROM "UnmappedItem" u
+        WHERE ${whereSql}
+      `;
+      return NextResponse.json({ count: Number(rows[0]?.count ?? 0) });
     }
 
     if (paginated) {
       const page = Math.max(1, parseInt(pageParam ?? "1") || 1);
       const limit = Math.max(1, Math.min(500, parseInt(limitParam ?? "50") || 50));
-
-      const allItems = await prisma.unmappedItem.findMany({
-        where,
-        orderBy: { lastSeen: "desc" },
-      });
-      const fresh = await filterStale(allItems);
-      const total = fresh.length;
       const skip = (page - 1) * limit;
-      const data = fresh.slice(skip, skip + limit);
 
-      return NextResponse.json({ data, total, page, limit });
+      const [data, countRows] = await Promise.all([
+        prisma.$queryRaw<UnmappedItemRow[]>`
+          SELECT
+            u."id",
+            u."itemName",
+            u."source",
+            u."storeId",
+            u."scalevVariantUniqueId",
+            u."lastSeen",
+            u."orderCount"::int AS "orderCount",
+            u."ignoredAt"
+          FROM "UnmappedItem" u
+          WHERE ${whereSql}
+          ORDER BY u."lastSeen" DESC
+          LIMIT ${limit} OFFSET ${skip}
+        `,
+        prisma.$queryRaw<Array<{ count: number }>>`
+          SELECT COUNT(*)::int AS "count"
+          FROM "UnmappedItem" u
+          WHERE ${whereSql}
+        `,
+      ]);
+
+      return NextResponse.json({
+        data,
+        total: Number(countRows[0]?.count ?? 0),
+        page,
+        limit,
+      });
     }
 
-    const items = await prisma.unmappedItem.findMany({
-      where,
-      orderBy: { lastSeen: "desc" },
-    });
-    const fresh = await filterStale(items);
-    return NextResponse.json(fresh);
+    const items = await prisma.$queryRaw<UnmappedItemRow[]>`
+      SELECT
+        u."id",
+        u."itemName",
+        u."source",
+        u."storeId",
+        u."scalevVariantUniqueId",
+        u."lastSeen",
+        u."orderCount"::int AS "orderCount",
+        u."ignoredAt"
+      FROM "UnmappedItem" u
+      WHERE ${whereSql}
+      ORDER BY u."lastSeen" DESC
+    `;
+    return NextResponse.json(items);
   } catch (error) {
     console.error("Unmapped items GET error:", error);
     return NextResponse.json([], { status: 503 });

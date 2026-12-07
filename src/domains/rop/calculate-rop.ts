@@ -2,11 +2,10 @@ import { prisma } from "@/lib/prisma";
 import { readAutoRestockSyncState } from "./auto-restock-state";
 import { fetchGacorRopSignals, resolveGacorSignalForProduct } from "./gacor-signals";
 import { loadPendingOrderQtyByProduct } from "./pending-orders";
-import { computePercentile, computeProductRopV4 } from "./rop-v4-engine";
+import { computeProductRopV4 } from "./rop-v4-engine";
 import { loadMissingSalesDates } from "./sales-health";
 import type { AutoRestockSyncState, RopResult } from "./types";
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export interface CalculateRopResponse {
@@ -45,8 +44,7 @@ export async function calculateRopV4(options?: {
     pendingPOs,
     firstSales,
     firstReceivedRows,
-    recentReceivedPos,
-    recentReceivedPoItems,
+    leadTimePercentiles,
     products,
     inventoryRows,
     warehouses,
@@ -77,31 +75,28 @@ export async function calculateRopV4(options?: {
       WHERE po.status = 'RECEIVED' AND po."receivedDate" IS NOT NULL
       GROUP BY poi."productId"
     `,
-    prisma.purchaseOrder.findMany({
-      where: {
-        status: "RECEIVED",
-        receivedDate: { not: null },
-        orderDate: { gte: ninetyDaysAgo },
-      },
-      select: {
-        id: true,
-        orderDate: true,
-        receivedDate: true,
-      },
-    }),
-    prisma.purchaseOrderItem.findMany({
-      where: {
-        purchaseOrder: {
-          status: "RECEIVED",
-          receivedDate: { not: null },
-          orderDate: { gte: ninetyDaysAgo },
-        },
-      },
-      select: {
-        productId: true,
-        purchaseOrderId: true,
-      },
-    }),
+    prisma.$queryRaw<{ productId: string; p50: number; p75: number; p90: number }[]>`
+      WITH samples AS (
+        SELECT DISTINCT
+          poi."productId",
+          po."id" AS "purchaseOrderId",
+          EXTRACT(EPOCH FROM (po."receivedDate" - po."orderDate")) / 86400.0 AS diff_days
+        FROM "PurchaseOrderItem" poi
+        JOIN "PurchaseOrder" po ON po."id" = poi."purchaseOrderId"
+        WHERE po."status" = 'RECEIVED'
+          AND po."receivedDate" IS NOT NULL
+          AND po."orderDate" >= ${ninetyDaysAgo}
+      )
+      SELECT
+        "productId",
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY diff_days)::float AS p50,
+        PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY diff_days)::float AS p75,
+        PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY diff_days)::float AS p90
+      FROM samples
+      WHERE diff_days >= 0 AND diff_days <= 45
+      GROUP BY "productId"
+      HAVING COUNT(*) >= 2
+    `,
     prisma.product.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
@@ -153,35 +148,16 @@ export async function calculateRopV4(options?: {
   const firstReceivedByProduct = new Map(
     firstReceivedRows.map((row) => [row.productId, row.firstReceivedDate ?? null]),
   );
-  const receivedPoById = new Map(recentReceivedPos.map((po) => [po.id, po]));
 
-  // Hitung median lead time aktual per produk dari PO diterima 90 hari (dedup per PO, min 2 PO)
-  const seenPoPerProduct = new Set<string>();
-  const ltSamplesByProduct = new Map<string, number[]>();
-  for (const row of recentReceivedPoItems) {
-    const dedupKey = `${row.productId}:${row.purchaseOrderId}`;
-    if (seenPoPerProduct.has(dedupKey)) continue;
-    seenPoPerProduct.add(dedupKey);
-
-    const po = receivedPoById.get(row.purchaseOrderId);
-    if (!po?.receivedDate) continue;
-    const diffDays = (po.receivedDate.getTime() - po.orderDate.getTime()) / MS_PER_DAY;
-    if (diffDays >= 0 && diffDays <= 45) {
-      const list = ltSamplesByProduct.get(row.productId) ?? [];
-      list.push(diffDays);
-      ltSamplesByProduct.set(row.productId, list);
-    }
-  }
-
+  // Persentil lead time aktual per produk sudah diagregasi langsung di Postgres
+  // dari PO diterima 90 hari (dedup per PO, min 2 PO, rentang 0-45 hari).
   const actualLtByProduct = new Map<string, number>();
   const actualLtP75ByProduct = new Map<string, number>();
   const actualLtP90ByProduct = new Map<string, number>();
-  for (const [productId, samples] of ltSamplesByProduct.entries()) {
-    if (samples.length >= 2) {
-      actualLtByProduct.set(productId, computePercentile(samples, 0.5));
-      actualLtP75ByProduct.set(productId, computePercentile(samples, 0.75));
-      actualLtP90ByProduct.set(productId, computePercentile(samples, 0.9));
-    }
+  for (const row of leadTimePercentiles) {
+    actualLtByProduct.set(row.productId, row.p50);
+    actualLtP75ByProduct.set(row.productId, row.p75);
+    actualLtP90ByProduct.set(row.productId, row.p90);
   }
 
   const warehouseNameById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse.name]));

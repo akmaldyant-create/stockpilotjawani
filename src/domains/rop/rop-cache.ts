@@ -14,7 +14,7 @@ export interface RopSnapshot {
   meta: CalculateRopResponse["meta"];
 }
 
-export const ROP_CACHE_TTL_MS = 300_000;
+export const ROP_CACHE_TTL_MS = 600_000;
 const ROP_R2_CACHE_KEY = "_stokin-cache/rop-snapshot-v2.json";
 
 let cachedSnapshot: { data: RopSnapshot; expiresAt: number } | null = null;

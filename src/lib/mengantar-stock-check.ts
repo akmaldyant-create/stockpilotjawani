@@ -168,19 +168,49 @@ export async function classifyOrdersForSendDetailed(
   }
   if (stage0.length === 0) return { classification: result, allocations, contendedOrderIds };
 
-  // Tahap 1: cocokkan nama barang ke Product lewat ScalevMapping (1 query, tabelnya
-  // kecil — pola sama seperti upload/mengantar/route.ts). 1 nama bisa map ke banyak
-  // produk (bundle), masing-masing punya qtyPerOrder sendiri.
-  const mappings = await prisma.scalevMapping.findMany({
-    include: { product: { select: { id: true, sku: true } } },
-  });
+  // Tahap 1: cocokkan nama barang ke Product lewat ScalevMapping yang relevan saja.
+  // 1 nama bisa map ke banyak produk (bundle), masing-masing punya qtyPerOrder sendiri.
+  const uniqueItemNames = [
+    ...new Set(
+      stage0.flatMap((o) =>
+        (lineItemsByOrder.get(o.scalevOrderId) ?? [])
+          .map((item) => item.name.toLowerCase().trim())
+          .filter(Boolean),
+      ),
+    ),
+  ];
   const mappingLookup = new Map<string, { productId: string; sku: string; qtyPerOrder: number }[]>();
-  for (const m of mappings) {
-    const key = m.itemName.toLowerCase().trim();
-    const entry = { productId: m.product.id, sku: m.product.sku, qtyPerOrder: m.qtyPerOrder };
+  const addMappingEntry = (itemName: string, productId: string, sku: string, qtyPerOrder: number) => {
+    const key = itemName.toLowerCase().trim();
+    const entry = { productId, sku, qtyPerOrder };
     const existing = mappingLookup.get(key);
     if (existing) existing.push(entry);
     else mappingLookup.set(key, [entry]);
+  };
+
+  if (typeof prisma.$queryRaw === "function") {
+    const MAPPING_CHUNK_SIZE = 500;
+    for (let i = 0; i < uniqueItemNames.length; i += MAPPING_CHUNK_SIZE) {
+      const chunk = uniqueItemNames.slice(i, i + MAPPING_CHUNK_SIZE);
+      const rows = await prisma.$queryRaw<
+        Array<{ itemName: string; qtyPerOrder: number; productId: string; sku: string }>
+      >`
+        SELECT sm."itemName", sm."qtyPerOrder"::int AS "qtyPerOrder", p."id" AS "productId", p."sku"
+        FROM "ScalevMapping" sm
+        INNER JOIN "Product" p ON p."id" = sm."productId"
+        WHERE lower(btrim(sm."itemName")) = ANY(${chunk}::text[])
+      `;
+      for (const r of rows) {
+        addMappingEntry(r.itemName, r.productId, r.sku, r.qtyPerOrder);
+      }
+    }
+  } else {
+    const mappings = await prisma.scalevMapping.findMany({
+      include: { product: { select: { id: true, sku: true } } },
+    });
+    for (const m of mappings) {
+      addMappingEntry(m.itemName, m.product.id, m.product.sku, m.qtyPerOrder);
+    }
   }
 
   const skuByProductId = new Map<string, string>();

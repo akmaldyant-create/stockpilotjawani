@@ -104,12 +104,14 @@ export default function DashboardPage() {
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function fetchData(retries = 3) {
       for (let i = 0; i < retries; i++) {
         try {
           const r = await fetch("/api/rop");
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           const data = await r.json();
+          if (!active) return;
           if (data && Array.isArray(data.items)) {
             setRopData(data.items);
             setHppMap(data.hppMap ?? {});
@@ -119,6 +121,7 @@ export default function DashboardPage() {
           }
           throw new Error("Invalid response");
         } catch {
+          if (!active) return;
           if (i === retries - 1) {
             setError(true);
             setLoading(false);
@@ -128,13 +131,20 @@ export default function DashboardPage() {
       }
     }
     fetchData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    if (canViewMapping) {
-      fetch("/api/unmapped-items?source=scalev&storeOn=true")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => { if (Array.isArray(data)) setUnmappedCount(data.length); })
-        .catch(() => {});
-    }
+  useEffect(() => {
+    if (!canViewMapping) return;
+    fetch("/api/unmapped-items?source=scalev&storeOn=true&countOnly=true")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (typeof data?.count === "number") setUnmappedCount(data.count);
+        else if (Array.isArray(data)) setUnmappedCount(data.length);
+      })
+      .catch(() => {});
   }, [canViewMapping]);
 
   const selectTab = useCallback(

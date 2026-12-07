@@ -46,19 +46,15 @@ export async function loadMissingSalesDates(
   const startStr = shiftDateString(todayStr, -lookbackDays);
   const yesterdayStr = shiftDateString(todayStr, -1);
 
-  const rows = await prisma.dailySales.findMany({
-    where: {
-      date: {
-        gte: new Date(`${startStr}T00:00:00.000Z`),
-        lte: new Date(`${yesterdayStr}T00:00:00.000Z`),
-      },
-    },
-    select: { date: true },
-    distinct: ["date"],
-  });
+  const rows = await prisma.$queryRaw<{ date: Date }[]>`
+    SELECT DISTINCT "date"
+    FROM "DailySales"
+    WHERE "date" >= ${new Date(`${startStr}T00:00:00.000Z`)}
+      AND "date" <= ${new Date(`${yesterdayStr}T00:00:00.000Z`)}
+  `;
 
   return computeMissingSalesDates(
-    rows.map((row) => row.date.toISOString().slice(0, 10)),
+    rows.map((row) => new Date(row.date).toISOString().slice(0, 10)),
     todayStr,
     lookbackDays
   );

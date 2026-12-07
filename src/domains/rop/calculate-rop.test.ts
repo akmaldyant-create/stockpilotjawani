@@ -181,6 +181,20 @@ test("calculateRopV4 tetap di bawah 1000 parameter pada 3741 produk dan 1426 PO"
         rows: [],
       };
     }
+    if (sql.includes("PERCENTILE_CONT")) {
+      return {
+        columnNames: ["productId", "p50", "p75", "p90"],
+        columnTypes: [ColumnTypeEnum.Text, ColumnTypeEnum.Double, ColumnTypeEnum.Double, ColumnTypeEnum.Double],
+        rows: [],
+      };
+    }
+    if (/SELECT DISTINCT "date"/i.test(sql)) {
+      return {
+        columnNames: ["date"],
+        columnTypes: [ColumnTypeEnum.DateTime],
+        rows: [],
+      };
+    }
 
     let count = 0;
     if (/GROUP BY/i.test(sql)) count = 0;
@@ -237,6 +251,20 @@ test("calculateRopV4 mengelompokkan stok multi-gudang, penjualan, PO, dan lead t
         columnNames: ["productId", "firstReceivedDate"],
         columnTypes: [ColumnTypeEnum.Text, ColumnTypeEnum.DateTime],
         rows: [["prod-1", daysAgo(40)]],
+      };
+    }
+    if (sql.includes("PERCENTILE_CONT")) {
+      return {
+        columnNames: ["productId", "p50", "p75", "p90"],
+        columnTypes: [ColumnTypeEnum.Text, ColumnTypeEnum.Double, ColumnTypeEnum.Double, ColumnTypeEnum.Double],
+        rows: [["prod-1", 5, 5.5, 5.8]],
+      };
+    }
+    if (/SELECT DISTINCT "date"/i.test(sql)) {
+      return {
+        columnNames: ["date"],
+        columnTypes: [ColumnTypeEnum.DateTime],
+        rows: [[daysAgo(1)], [daysAgo(2)]],
       };
     }
 
@@ -413,6 +441,20 @@ test("getCachedRopSnapshot meng-cache hasil dan tidak berbagi promise I/O lintas
           rows: [],
         };
       }
+      if (sql.includes("PERCENTILE_CONT")) {
+        return {
+          columnNames: ["productId", "p50", "p75", "p90"],
+          columnTypes: [ColumnTypeEnum.Text, ColumnTypeEnum.Double, ColumnTypeEnum.Double, ColumnTypeEnum.Double],
+          rows: [],
+        };
+      }
+      if (/SELECT DISTINCT "date"/i.test(sql)) {
+        return {
+          columnNames: ["date"],
+          columnTypes: [ColumnTypeEnum.DateTime],
+          rows: [],
+        };
+      }
       if (sql.includes("avg_hpp")) {
         return {
           columnNames: ["id", "hpp"],
@@ -477,6 +519,20 @@ test("calculateRopV4 memuat pendingOrderQty dari OutboundOrder PENDING & InputMe
         rows: [],
       };
     }
+    if (sql.includes("PERCENTILE_CONT")) {
+      return {
+        columnNames: ["productId", "p50", "p75", "p90"],
+        columnTypes: [ColumnTypeEnum.Text, ColumnTypeEnum.Double, ColumnTypeEnum.Double, ColumnTypeEnum.Double],
+        rows: [],
+      };
+    }
+    if (/SELECT DISTINCT "date"/i.test(sql)) {
+      return {
+        columnNames: ["date"],
+        columnTypes: [ColumnTypeEnum.DateTime],
+        rows: [],
+      };
+    }
     if (table === "OutboundOrderItem" && /GROUP BY/i.test(sql)) {
       return {
         columnNames: columns,
@@ -510,12 +566,13 @@ test("calculateRopV4 memuat pendingOrderQty dari OutboundOrder PENDING & InputMe
         rows: data.map((row) => columns.map((c) => row[c as keyof typeof row] ?? null)),
       };
     }
-    if (table === "ScalevMapping") {
+    if (table === "ScalevMapping" || sql.includes('FROM "ScalevMapping"')) {
       const data = [{ id: "sm-1", itemName: "BOTOL SPRAYER - 2 L", productId: "prod-1", qtyPerOrder: 1 }];
+      const cols = sql.includes('FROM "ScalevMapping"') ? ["itemName", "productId", "qtyPerOrder"] : columns;
       return {
-        columnNames: columns,
-        columnTypes: columns.map((c) => (c === "qtyPerOrder" ? ColumnTypeEnum.Int32 : ColumnTypeEnum.Text)),
-        rows: data.map((row) => columns.map((c) => row[c as keyof typeof row] ?? null)),
+        columnNames: cols,
+        columnTypes: cols.map((c) => (c === "qtyPerOrder" ? ColumnTypeEnum.Int32 : ColumnTypeEnum.Text)),
+        rows: data.map((row) => cols.map((c) => row[c as keyof typeof row] ?? null)),
       };
     }
     if (table === "Product") {

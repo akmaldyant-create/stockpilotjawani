@@ -30,6 +30,7 @@ const ACTIVE_PENDING_BUCKETS = [
   "send_uncertain",
 ] as const;
 const RESI_LOOKUP_CHUNK_SIZE = 500;
+const SCALEV_MAPPING_CHUNK_SIZE = 500;
 
 /**
  * Resolve item penjualan per baris dari kolom `lineItems` JSON atau fallback ke `goodsDesc`
@@ -152,27 +153,46 @@ export async function loadPendingOrderQtyByProduct(): Promise<Map<string, number
     });
   }
 
-  const [inputOrders, scalevMappings] = await Promise.all([
-    prisma.inputMengantarOrder.findMany({
-      where: {
-        runId: latestRun.id,
-        bucket: { in: [...ACTIVE_PENDING_BUCKETS] },
-      },
-      select: {
-        lineItems: true,
-        goodsDesc: true,
-        quantity: true,
-        resi: true,
-      },
-    }),
-    prisma.scalevMapping.findMany({
-      select: {
-        itemName: true,
-        productId: true,
-        qtyPerOrder: true,
-      },
-    }),
-  ]);
+  const inputOrders = await prisma.inputMengantarOrder.findMany({
+    where: {
+      runId: latestRun.id,
+      bucket: { in: [...ACTIVE_PENDING_BUCKETS] },
+    },
+    select: {
+      lineItems: true,
+      goodsDesc: true,
+      quantity: true,
+      resi: true,
+    },
+  });
+
+  if (inputOrders.length === 0) {
+    return aggregatePendingOrdersByProduct({
+      outboundPendingSums,
+      outboundPendingResis: [],
+      inputOrders: [],
+      scalevMappings: [],
+    });
+  }
+
+  const itemNames = [
+    ...new Set(
+      inputOrders.flatMap((order) =>
+        resolveOrderLineItems(order)
+          .map((line) => line.name.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ),
+  ];
+
+  if (itemNames.length === 0) {
+    return aggregatePendingOrdersByProduct({
+      outboundPendingSums,
+      outboundPendingResis: [],
+      inputOrders: [],
+      scalevMappings: [],
+    });
+  }
 
   // Deduplikasi terhadap SEMUA OutboundOrder ber-resi sama (PENDING, PACKED, maupun SHIPPED)
   // agar order yang sudah di-Scan Packing tidak terpotong ganda sebelum sync InputMengantar berikutnya.
@@ -183,17 +203,36 @@ export async function loadPendingOrderQtyByProduct(): Promise<Map<string, number
         .filter(Boolean),
     ),
   ];
-  const outboundResis: string[] = [];
-  for (let i = 0; i < inputResis.length; i += RESI_LOOKUP_CHUNK_SIZE) {
-    const slice = inputResis.slice(i, i + RESI_LOOKUP_CHUNK_SIZE);
-    const rows = await prisma.outboundOrder.findMany({
-      where: { resi: { in: slice } },
-      select: { resi: true },
-    });
-    for (const row of rows) {
-      if (row.resi) outboundResis.push(row.resi);
-    }
-  }
+
+  const [scalevMappings, outboundResis] = await Promise.all([
+    (async () => {
+      const matched: ScalevMappingItem[] = [];
+      for (let i = 0; i < itemNames.length; i += SCALEV_MAPPING_CHUNK_SIZE) {
+        const chunk = itemNames.slice(i, i + SCALEV_MAPPING_CHUNK_SIZE);
+        const rows = await prisma.$queryRaw<ScalevMappingItem[]>`
+          SELECT "itemName", "productId", "qtyPerOrder"
+          FROM "ScalevMapping"
+          WHERE lower(btrim("itemName")) = ANY(${chunk}::text[])
+        `;
+        matched.push(...rows);
+      }
+      return matched;
+    })(),
+    (async () => {
+      const found: string[] = [];
+      for (let i = 0; i < inputResis.length; i += RESI_LOOKUP_CHUNK_SIZE) {
+        const slice = inputResis.slice(i, i + RESI_LOOKUP_CHUNK_SIZE);
+        const rows = await prisma.outboundOrder.findMany({
+          where: { resi: { in: slice } },
+          select: { resi: true },
+        });
+        for (const row of rows) {
+          if (row.resi) found.push(row.resi);
+        }
+      }
+      return found;
+    })(),
+  ]);
 
   return aggregatePendingOrdersByProduct({
     outboundPendingSums,

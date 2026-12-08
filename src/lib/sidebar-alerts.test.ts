@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   getCachedSidebarAlerts,
+  getCachedUnmappedCount,
   invalidateSidebarAlertsCache,
   loadSidebarAlertCounts,
   summarizeSidebarAlerts,
@@ -206,6 +207,38 @@ test("getCachedSidebarAlerts menggunakan cache dan segar lagi setelah invalidate
     const third = await getCachedSidebarAlerts(db);
     assert.equal(sqlCalls, 2);
     assert.equal(third.stokMinus, 2);
+  } finally {
+    invalidateSidebarAlertsCache();
+  }
+});
+
+test("SIDEBAR_ALERTS_SQL menghindari OR di dalam NOT EXISTS dan cache unmapped-count ter-invalidasi", async () => {
+  const loader = readFileSync(new URL("./sidebar-alerts.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(loader, /NULLIF\(btrim\(COALESCE/);
+  assert.match(loader, /WHERE "status" = 'APPROVED'/);
+
+  invalidateSidebarAlertsCache();
+  let loads = 0;
+  try {
+    const first = await getCachedUnmappedCount("scalev:1:0", async () => {
+      loads += 1;
+      return 12;
+    });
+    const second = await getCachedUnmappedCount("scalev:1:0", async () => {
+      loads += 1;
+      return 99;
+    });
+    assert.equal(first, 12);
+    assert.equal(second, 12);
+    assert.equal(loads, 1);
+
+    invalidateSidebarAlertsCache();
+    const third = await getCachedUnmappedCount("scalev:1:0", async () => {
+      loads += 1;
+      return 7;
+    });
+    assert.equal(third, 7);
+    assert.equal(loads, 2);
   } finally {
     invalidateSidebarAlertsCache();
   }

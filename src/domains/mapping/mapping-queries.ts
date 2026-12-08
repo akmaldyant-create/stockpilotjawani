@@ -134,69 +134,7 @@ async function shopeePending(items: Array<{ skuInduk: string; namaVariasi: strin
   return result;
 }
 
-export async function mappingSummary() {
-  const [
-    scalevRows,
-    scalevGroupRows,
-    shopeeRows,
-    shopeeGroupRows,
-    gudangRows,
-    products,
-    scalevUnmapped,
-    mengantarUnmapped,
-    gudangUnmapped,
-    shopeeUnmapped,
-    scalevIgnored,
-    mengantarIgnored,
-    gudangIgnored,
-    shopeeIgnored,
-  ] = await Promise.all([
-    prisma.scalevMapping.count(),
-    prisma.scalevMapping.groupBy({ by: ["itemName"] }),
-    prisma.shopeeMapping.count(),
-    prisma.shopeeMapping.groupBy({ by: ["skuInduk", "namaVariasi"] }),
-    prisma.gudangMapping.count(),
-    prisma.product.count({ where: { isActive: true } }),
-    freshUnmapped("scalev"),
-    freshUnmapped("mengantar"),
-    freshUnmapped("gudang"),
-    freshShopeeUnmapped(),
-    freshUnmapped("scalev", "", true),
-    freshUnmapped("mengantar", "", true),
-    freshUnmapped("gudang", "", true),
-    freshShopeeUnmapped("", true),
-  ]);
-
-  return {
-    products,
-    channels: {
-      scalev: {
-        mappedRows: scalevRows,
-        mappedGroups: scalevGroupRows.length,
-        unmappedGroups: scalevUnmapped.length,
-        ignoredGroups: scalevIgnored.length,
-      },
-      mengantar: {
-        mappedRows: scalevRows,
-        mappedGroups: scalevGroupRows.length,
-        unmappedGroups: mengantarUnmapped.length,
-        ignoredGroups: mengantarIgnored.length,
-      },
-      shopee: {
-        mappedRows: shopeeRows,
-        mappedGroups: shopeeGroupRows.length,
-        unmappedGroups: shopeeUnmapped.length,
-        ignoredGroups: shopeeIgnored.length,
-      },
-      gudang: {
-        mappedRows: gudangRows,
-        mappedGroups: gudangRows,
-        unmappedGroups: gudangUnmapped.length,
-        ignoredGroups: gudangIgnored.length,
-      },
-    },
-  };
-}
+export { mappingSummary } from "./mapping-summary";
 
 export async function mappedScalev(search: string, requestedPage: number, limit: number) {
   const keys = await prisma.scalevMapping.findMany({

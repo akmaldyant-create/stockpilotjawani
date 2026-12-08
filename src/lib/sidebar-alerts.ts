@@ -53,15 +53,61 @@ type SqlAlertRow = {
 };
 
 export const SIDEBAR_ALERTS_CACHE_TTL_MS = 180_000;
+export const UNMAPPED_COUNT_CACHE_TTL_MS = 60_000;
 const SIDEBAR_ALERTS_R2_KEY = "_stokin-cache/sidebar-alerts-v1.json";
+const UNMAPPED_COUNT_R2_PREFIX = "_stokin-cache/unmapped-count:";
+const UNMAPPED_COUNT_DEFAULT_KEYS = [
+  `${UNMAPPED_COUNT_R2_PREFIX}scalev:1:0`,
+  `${UNMAPPED_COUNT_R2_PREFIX}mengantar:0:0`,
+  `${UNMAPPED_COUNT_R2_PREFIX}gudang:0:0`,
+  `${UNMAPPED_COUNT_R2_PREFIX}all:0:0`,
+  `${UNMAPPED_COUNT_R2_PREFIX}all:1:0`,
+];
 
 let cachedAlerts: { data: SidebarAlerts; expiresAt: number } | null = null;
 let alertsCacheGeneration = 0;
+const unmappedCountCache = new Map<string, { count: number; expiresAt: number }>();
 
 export function invalidateSidebarAlertsCache(): void {
   alertsCacheGeneration += 1;
   cachedAlerts = null;
+  const r2Keys = new Set<string>(UNMAPPED_COUNT_DEFAULT_KEYS);
+  for (const suffix of unmappedCountCache.keys()) {
+    r2Keys.add(`${UNMAPPED_COUNT_R2_PREFIX}${suffix}`);
+  }
+  unmappedCountCache.clear();
   deleteR2JsonCache(SIDEBAR_ALERTS_R2_KEY);
+  for (const key of r2Keys) {
+    deleteR2JsonCache(key);
+  }
+}
+
+export async function getCachedUnmappedCount(
+  keySuffix: string,
+  loader: () => Promise<number>,
+): Promise<number> {
+  const now = Date.now();
+  const mem = unmappedCountCache.get(keySuffix);
+  if (mem && mem.expiresAt > now) {
+    return mem.count;
+  }
+
+  const gen = alertsCacheGeneration;
+  const r2Key = `${UNMAPPED_COUNT_R2_PREFIX}${keySuffix}`;
+  const fromR2 = await readR2JsonCache<{ count: number }>(r2Key);
+  if (fromR2 && typeof fromR2.count === "number") {
+    if (gen === alertsCacheGeneration) {
+      unmappedCountCache.set(keySuffix, { count: fromR2.count, expiresAt: Date.now() + UNMAPPED_COUNT_CACHE_TTL_MS });
+    }
+    return fromR2.count;
+  }
+
+  const count = await loader();
+  if (gen === alertsCacheGeneration) {
+    unmappedCountCache.set(keySuffix, { count, expiresAt: Date.now() + UNMAPPED_COUNT_CACHE_TTL_MS });
+    writeR2JsonCache(r2Key, { count }, UNMAPPED_COUNT_CACHE_TTL_MS);
+  }
+  return count;
 }
 
 /**
@@ -124,11 +170,16 @@ const SIDEBAR_ALERTS_SQL = `
           AND NOT EXISTS (
             SELECT 1 FROM "ScalevMapping" sm
             WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
-               OR (
-                 NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '') IS NOT NULL
-                 AND NULLIF(btrim(COALESCE(sm."scalevVariantUniqueId", '')), '')
-                   = NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '')
-               )
+          )
+          AND (
+            u."scalevVariantUniqueId" IS NULL
+            OR btrim(u."scalevVariantUniqueId") = ''
+            OR NOT EXISTS (
+              SELECT 1 FROM "ScalevMapping" sm
+              WHERE sm."scalevVariantUniqueId" IS NOT NULL
+                AND btrim(sm."scalevVariantUniqueId") <> ''
+                AND btrim(sm."scalevVariantUniqueId") = btrim(u."scalevVariantUniqueId")
+            )
           ))
       +
       (SELECT COUNT(*)::int
@@ -198,11 +249,16 @@ export async function loadSidebarAlertCounts(
               AND NOT EXISTS (
                 SELECT 1 FROM "ScalevMapping" sm
                 WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
-                   OR (
-                     NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '') IS NOT NULL
-                     AND NULLIF(btrim(COALESCE(sm."scalevVariantUniqueId", '')), '')
-                       = NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '')
-                   )
+              )
+              AND (
+                u."scalevVariantUniqueId" IS NULL
+                OR btrim(u."scalevVariantUniqueId") = ''
+                OR NOT EXISTS (
+                  SELECT 1 FROM "ScalevMapping" sm
+                  WHERE sm."scalevVariantUniqueId" IS NOT NULL
+                    AND btrim(sm."scalevVariantUniqueId") <> ''
+                    AND btrim(sm."scalevVariantUniqueId") = btrim(u."scalevVariantUniqueId")
+                )
               ))
           +
           (SELECT COUNT(*)::int

@@ -11,10 +11,13 @@ export interface HyperdriveBinding {
 
 export interface R2ObjectBodyLike {
   text(): Promise<string>;
+  arrayBuffer?: () => Promise<ArrayBuffer>;
+  httpMetadata?: { contentType?: string };
 }
 
 export interface R2BucketLike {
   get(key: string): Promise<R2ObjectBodyLike | null>;
+  head?: (key: string) => Promise<{ httpMetadata?: { contentType?: string } } | null>;
   put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   delete(key: string): Promise<unknown>;
 }

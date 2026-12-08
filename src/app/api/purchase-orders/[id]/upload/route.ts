@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSupabaseAdmin, PO_BUCKET } from "@/lib/supabase";
+import { putR2PoAttachment } from "@/lib/cloudflare/r2-po-attachments";
 import { getAccess } from "@/lib/access";
 import { canUploadPoAttachment } from "@/lib/roles";
 
@@ -63,21 +64,25 @@ export async function POST(
       : "jpg";
     const path = `${id}/${kind}-${Date.now()}.${ext}`;
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const supabase = getSupabaseAdmin();
-    const { error: uploadErr } = await supabase.storage
-      .from(PO_BUCKET)
-      .upload(path, buffer, {
-        contentType: file.type,
-        upsert: false,
-      });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const storedInR2 = await putR2PoAttachment(path, bytes, file.type);
 
-    if (uploadErr) {
-      console.error("Supabase upload error:", uploadErr);
-      return NextResponse.json(
-        { error: `Upload gagal: ${uploadErr.message}` },
-        { status: 500 }
-      );
+    if (!storedInR2) {
+      const supabase = getSupabaseAdmin();
+      const { error: uploadErr } = await supabase.storage
+        .from(PO_BUCKET)
+        .upload(path, Buffer.from(bytes), {
+          contentType: file.type,
+          upsert: false,
+        });
+
+      if (uploadErr) {
+        console.error("Supabase upload error:", uploadErr);
+        return NextResponse.json(
+          { error: `Upload gagal: ${uploadErr.message}` },
+          { status: 500 }
+        );
+      }
     }
 
     const updated = await prisma.purchaseOrder.update({

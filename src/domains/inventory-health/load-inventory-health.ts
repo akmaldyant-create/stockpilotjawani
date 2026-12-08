@@ -38,7 +38,6 @@ export async function loadInventoryHealth(options: {
     poItemRows,
     suppliers,
     returnRows,
-    codPriceRows,
   ] = await Promise.all([
     getCachedRopSnapshot({ forceRefresh: options.forceRefresh }),
     prisma.warehouse.findMany({
@@ -122,17 +121,6 @@ export async function loadInventoryHealth(options: {
             AND rl.condition IN ('GOOD', 'DIFFERENT')
           GROUP BY rli."productId"
         `,
-    prisma.$queryRaw<{ productId: string; avgCod: number }[]>`
-      SELECT moi."productId" AS "productId",
-             AVG(mo."codAmount")::float AS "avgCod"
-      FROM "MengantarOrderItem" moi
-      JOIN "MengantarOrder" mo ON mo.id = moi."orderId"
-      WHERE moi."productId" IS NOT NULL
-        AND moi.quantity = 1
-        AND mo."codAmount" > 0
-        AND mo."createdAt" >= ${salesStart}
-      GROUP BY moi."productId"
-    `.catch(() => []),
   ]);
 
   const stockByProduct = new Map<string, number>();
@@ -191,11 +179,6 @@ export async function loadInventoryHealth(options: {
   }
 
   const codUnitPriceByProduct = new Map<string, number>();
-  for (const row of codPriceRows) {
-    if (Number.isFinite(row.avgCod) && row.avgCod > 0) {
-      codUnitPriceByProduct.set(row.productId, row.avgCod);
-    }
-  }
 
   const activeWarehouse = warehouseId ? warehouses.find((w) => w.id === warehouseId) ?? null : null;
 

@@ -4,7 +4,7 @@ import { requireApiAccess } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
-import { invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
+import { getCachedUnmappedCount, invalidateSidebarAlertsCache } from "@/lib/sidebar-alerts";
 
 const VALID_SOURCES = new Set(["scalev", "mengantar", "gudang"]);
 
@@ -30,15 +30,21 @@ function buildFreshUnmappedWhere(opts: {
 }): Prisma.Sql {
   const conditions: Prisma.Sql[] = [
     Prisma.sql`(
-      (u."source" IN ('scalev', 'mengantar') AND NOT EXISTS (
-        SELECT 1 FROM "ScalevMapping" sm
-        WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
-           OR (
-             NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '') IS NOT NULL
-             AND NULLIF(btrim(COALESCE(sm."scalevVariantUniqueId", '')), '')
-               = NULLIF(btrim(COALESCE(u."scalevVariantUniqueId", '')), '')
-           )
-      ))
+      (u."source" IN ('scalev', 'mengantar')
+        AND NOT EXISTS (
+          SELECT 1 FROM "ScalevMapping" sm
+          WHERE lower(btrim(sm."itemName")) = lower(btrim(u."itemName"))
+        )
+        AND (
+          u."scalevVariantUniqueId" IS NULL
+          OR btrim(u."scalevVariantUniqueId") = ''
+          OR NOT EXISTS (
+            SELECT 1 FROM "ScalevMapping" sm
+            WHERE sm."scalevVariantUniqueId" IS NOT NULL
+              AND btrim(sm."scalevVariantUniqueId") <> ''
+              AND btrim(sm."scalevVariantUniqueId") = btrim(u."scalevVariantUniqueId")
+          )
+        ))
       OR (u."source" = 'gudang' AND NOT EXISTS (
         SELECT 1 FROM "GudangMapping" gm
         WHERE lower(btrim(gm."gudangSku")) = lower(btrim(u."itemName"))
@@ -84,12 +90,16 @@ export async function GET(request: NextRequest) {
     const whereSql = buildFreshUnmappedWhere({ source, includeIgnored, storeOn });
 
     if (countOnly) {
-      const rows = await prisma.$queryRaw<Array<{ count: number }>>`
-        SELECT COUNT(*)::int AS "count"
-        FROM "UnmappedItem" u
-        WHERE ${whereSql}
-      `;
-      return NextResponse.json({ count: Number(rows[0]?.count ?? 0) });
+      const cacheKey = `${source ?? "all"}:${storeOn ? 1 : 0}:${includeIgnored ? 1 : 0}`;
+      const count = await getCachedUnmappedCount(cacheKey, async () => {
+        const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+          SELECT COUNT(*)::int AS "count"
+          FROM "UnmappedItem" u
+          WHERE ${whereSql}
+        `;
+        return Number(rows[0]?.count ?? 0);
+      });
+      return NextResponse.json({ count });
     }
 
     if (paginated) {

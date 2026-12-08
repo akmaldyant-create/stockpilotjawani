@@ -19,8 +19,8 @@ Arsitektur aktual di branch `main`: aplikasi Next.js 16 yang berjalan di **Cloud
 flowchart TB
   Browser["Browser User"] --> Worker["Cloudflare Worker (worker.ts + OpenNext)"]
   Worker --> HD["Hyperdrive Pooler"] --> PG[("Supabase Postgres")]
-  Worker --> R2["R2 Incremental Cache + DO Queue/Tags"]
-  Worker --> SupaStorage["Supabase Storage (po-attachments)"]
+  Worker --> R2["R2 Incremental Cache + PO Attachments + DO Queue/Tags"]
+  Worker -. "Legacy fallback" .-> SupaStorage["Supabase Storage (po-attachments)"]
   Cron["4 Cron Triggers"] --> Scheduled["scheduled.ts"]
   Scheduled --> WF1["ScalevSyncWorkflow (03:00 WIB)"]
   Scheduled --> WF2["MengantarPickupSyncWorkflow (03:15 WIB)"]

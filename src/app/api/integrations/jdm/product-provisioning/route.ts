@@ -34,7 +34,6 @@ const PRODUCT_USAGE_RELATIONS = [
   "outboundOrderItemOriginals",
   "returnLogItems",
   "pendingReturnItems",
-  "mengantarOrderItems",
   "stockTransferItems",
 ] as const;
 
@@ -98,7 +97,6 @@ async function inspectDeletion(client: DeletionClient, input: JdmProductDeletion
             outboundOrderItemOriginals: true,
             returnLogItems: true,
             pendingReturnItems: true,
-            mengantarOrderItems: true,
             stockTransferItems: true,
           },
         },

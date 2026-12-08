@@ -1,18 +1,58 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccess } from "@/lib/access";
 import { getSupabaseAdmin, PO_BUCKET } from "@/lib/supabase";
-import { handlePoAttachmentRequest } from "@/lib/po-attachment";
+import {
+  getR2PoAttachment,
+  hasR2PoAttachment,
+} from "@/lib/cloudflare/r2-po-attachments";
+import {
+  canViewPurchaseOrder,
+  handlePoAttachmentRequest,
+  poAttachmentObjectPath,
+} from "@/lib/po-attachment";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  const kind = request.nextUrl.searchParams.get("kind");
+  const raw = request.nextUrl.searchParams.get("raw") === "1";
+
+  if (raw) {
+    const access = await getAccess();
+    if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (kind !== "invoice" && kind !== "proof") {
+      return NextResponse.json({ error: "Query 'kind' harus 'invoice' atau 'proof'" }, { status: 400 });
+    }
+    const po = await prisma.purchaseOrder.findUnique({
+      where: { id },
+      select: { warehouseId: true, invoiceImageUrl: true, paymentProofUrl: true },
+    });
+    if (!po) return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
+    if (!canViewPurchaseOrder(access, po)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const stored = kind === "invoice" ? po.invoiceImageUrl : po.paymentProofUrl;
+    const objectPath = poAttachmentObjectPath(stored);
+    if (!objectPath) return NextResponse.json({ error: "Lampiran tidak ada" }, { status: 404 });
+
+    const obj = await getR2PoAttachment(objectPath);
+    if (!obj) return NextResponse.json({ error: "Lampiran tidak ditemukan" }, { status: 404 });
+    return new NextResponse(obj.body, {
+      status: 200,
+      headers: {
+        "Content-Type": obj.contentType,
+        "Cache-Control": "private, max-age=600",
+      },
+    });
+  }
+
   return handlePoAttachmentRequest({
     access: await getAccess(),
     purchaseOrderId: id,
-    kind: request.nextUrl.searchParams.get("kind"),
+    kind,
     findPurchaseOrder: (purchaseOrderId) => prisma.purchaseOrder.findUnique({
       where: { id: purchaseOrderId },
       select: {
@@ -23,6 +63,11 @@ export async function GET(
     }),
     createSignedUrl: async (objectPath, expiresIn) => {
       try {
+        if (await hasR2PoAttachment(objectPath)) {
+          return {
+            signedUrl: `/api/purchase-orders/${encodeURIComponent(id)}/attachment?kind=${encodeURIComponent(kind ?? "")}&raw=1`,
+          };
+        }
         const { data, error } = await getSupabaseAdmin()
           .storage
           .from(PO_BUCKET)

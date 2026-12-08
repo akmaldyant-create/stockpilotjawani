@@ -120,6 +120,65 @@ test("user yang boleh melihat PO mendapat signed URL singkat dari path tersimpan
   const uploadRoute = readFileSync(new URL("../app/api/purchase-orders/[id]/upload/route.ts", import.meta.url), "utf8");
   assert.match(attachmentRoute, /getAccess\(/);
   assert.match(attachmentRoute, /createSignedUrl/);
+  assert.match(attachmentRoute, /hasR2PoAttachment/);
+  assert.match(attachmentRoute, /getR2PoAttachment/);
+  assert.match(uploadRoute, /putR2PoAttachment/);
   assert.doesNotMatch(uploadRoute, /getPublicUrl/);
   assert.match(uploadRoute, /invoiceImageUrl: path/);
+});
+
+test("R2 PO attachment helpers menyimpan, mengecek, dan membaca ulang lampiran", async () => {
+  const {
+    getR2PoAttachment,
+    hasR2PoAttachment,
+    putR2PoAttachment,
+    r2PoAttachmentKey,
+  } = await import("./cloudflare/r2-po-attachments");
+
+  const stored = new Map<string, { value: Uint8Array; contentType?: string }>();
+  const mockCtx = {
+    env: {
+      NEXT_INC_CACHE_R2_BUCKET: {
+        async put(key: string, value: string | ArrayBuffer | Uint8Array, options?: { httpMetadata?: { contentType?: string } }) {
+          const bytes = typeof value === "string"
+            ? new TextEncoder().encode(value)
+            : value instanceof Uint8Array
+            ? value
+            : new Uint8Array(value);
+          stored.set(key, { value: bytes, contentType: options?.httpMetadata?.contentType });
+        },
+        async head(key: string) {
+          const item = stored.get(key);
+          return item ? { httpMetadata: { contentType: item.contentType } } : null;
+        },
+        async get(key: string) {
+          const item = stored.get(key);
+          if (!item) return null;
+          return {
+            httpMetadata: { contentType: item.contentType },
+            async text() {
+              return new TextDecoder().decode(item.value);
+            },
+            async arrayBuffer() {
+              return item.value.slice().buffer;
+            },
+          };
+        },
+        async delete(key: string) {
+          stored.delete(key);
+        },
+      },
+    },
+  };
+
+  const payload = new Uint8Array([1, 2, 3, 4]);
+  assert.equal(await hasR2PoAttachment("po_9/invoice-1.png", mockCtx), false);
+  assert.equal(await putR2PoAttachment("po_9/invoice-1.png", payload, "image/png", mockCtx), true);
+  assert.equal(stored.has(r2PoAttachmentKey("po_9/invoice-1.png")), true);
+  assert.equal(await hasR2PoAttachment("po_9/invoice-1.png", mockCtx), true);
+
+  const loaded = await getR2PoAttachment("po_9/invoice-1.png", mockCtx);
+  assert.ok(loaded);
+  assert.equal(loaded.contentType, "image/png");
+  assert.deepEqual(Array.from(new Uint8Array(loaded.body)), [1, 2, 3, 4]);
 });

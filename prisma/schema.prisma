@@ -109,7 +109,6 @@ model Product {
   outboundOrderItemOriginals OutboundOrderItem[]  @relation("OutboundOrderItemOriginalProduct")
   returnLogItems             ReturnLogItem[]
   pendingReturnItems         PendingReturnItem[]
-  mengantarOrderItems        MengantarOrderItem[]
   stockTransferItems         StockTransferItem[]
 
   @@unique([sourceSystem, sourceExternalId])
@@ -685,50 +684,6 @@ model ScalevStore {
   unmappedItems UnmappedItem[]
 
   @@index([requireMapping])
-}
-
-model MengantarOrder {
-  id               String    @id
-  orderId          String?
-  cnoteNo          String?
-  courier          String?
-  status           String
-  statusClass      String
-  receiverPhone    String
-  receiverName     String?
-  receiverCity     String?
-  receiverRegion   String?
-  goodsDesc        String?
-  codAmount        Int       @default(0)
-  createdAt        DateTime
-  lastStatusChange DateTime?
-  syncedAt         DateTime  @default(now())
-
-  items MengantarOrderItem[]
-
-  @@index([receiverPhone, createdAt])
-  @@index([statusClass, createdAt])
-  @@index([createdAt])
-}
-
-model MengantarOrderItem {
-  id            String   @id @default(cuid())
-  orderId       String
-  productId     String?
-  rawItemName   String
-  quantity      Int      @default(1)
-  skuInduk      String?
-  receiverPhone String
-  createdAt     DateTime
-  statusClass   String
-
-  order   MengantarOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
-
-  @@index([productId, createdAt])
-  @@index([receiverPhone, createdAt])
-  @@index([skuInduk, receiverPhone, createdAt])
-  @@index([statusClass])
 }
 
 model MengantarSyncState {

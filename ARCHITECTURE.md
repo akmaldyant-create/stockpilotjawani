@@ -86,7 +86,7 @@ stockpilotjawani/
 - **Master & Stok:** `Product` (`sku` unik, `parentSku`, `initialHpp`, `manualHpp`, `leadTimeDays`, `reorderEnabled`), `Warehouse` (Kediri, Bogor, Depok), `Inventory` (unik `productId + warehouseId`), `StockSnapshot`, `StockMovement` (`IN`/`OUT`/`ADJUSTMENT`/`IMPORT`/`SNAPSHOT`), `StockMutation` (agregat harian HPP).
 - **Operasional Gudang:** `PurchaseOrder` & `PurchaseOrderItem`, `Supplier`, `ProductBuyLink`, `StockOpname` & `StockOpnameItem`, `StockTransfer` & `StockTransferItem`, `OutboundOrder` & `OutboundOrderItem`, `ReturnLog` & `ReturnLogItem`, `PendingReturn` & `PendingReturnItem`, `Packer`.
 - **Penjualan & Mapping:** `DailySales`, `ScalevMapping`, `ShopeeMapping`, `GudangMapping`, `ScalevStore`, `UnmappedItem`, `UnmappedShopeeItem`, `PendingScalevSale`, `PendingShopeeOrder`.
-- **Input Mengantar & Integrasi:** `InputMengantarOrder`, `InputMengantarRun`, `InputMengantarAllocation`, `InputMengantarHandlerMapping`, `KodeposRef`, `MengantarOrder`, `MengantarSyncState`, `SyncJob`, `JdmProvisioningAttempt`.
+- **Input Mengantar & Integrasi:** `InputMengantarOrder`, `InputMengantarRun`, `InputMengantarAllocation`, `InputMengantarHandlerMapping`, `KodeposRef`, `MengantarSyncState`, `SyncJob`, `JdmProvisioningAttempt`.
 
 ---
 

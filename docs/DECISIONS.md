@@ -20,6 +20,9 @@ Catatan keputusan arsitektur, produk, dan status terkini di **Stokin** (`stockpi
 | **Approve PO Langsung ke `ORDERED`** | Mempercepat alur tim: begitu Head Advertiser/Owner menyetujui item di `/approval`, PO siap dibayar Finance tanpa tahap klik kedua. | Enum `APPROVED` tetap ada di schema Prisma untuk kompatibilitas mundur. |
 | **Migrasi Expand-First via GitHub Actions** | Deploy Worker dan `prisma migrate deploy` berjalan paralel saat push ke `main`. | Selalu pisahkan PR migrasi schema dari PR kode yang mengandalkannya. |
 | **Mutasi Satu Pintu & Non-Negative Permanen** | Agar selisih Stock Opname bisa dilacak akurat ke SKU bermasalah tanpa tercampur input manual/upload massal. | Outflow hanya dari Scan Packing (`recordOutflow` selalu mengecek `quantity >= qty`), inflow hanya dari Terima PO + Scan Retur `GOOD`/`DIFFERENT`; Upload Data hanya untuk Shopee (Sales + antrian Scan Packing `PENDING`); Transfer & SO tetap aktif. |
+| **PostgreSQL 17 Vultr Singapura + Hyperdrive TLS (`$10/bln` Total Ekosistem)** | Menghilangkan batasan egress Free Plan & overage Supabase dengan infrastruktur flat $5 Vultr (berbagi dengan Gacor) + $5 Cloudflare Workers Paid. | Koneksi eksternal ke Postgres 17 wajib TLS (`hostssl` + `scram-sha-256`) dengan `origin_connection_limit: 25` di Hyperdrive agar aman di VPS 1 GB RAM; backup harian `pg_dump` berjalan ke Cloudflare R2 (`db-backups/stockpilot/`). |
+| **Lampiran PO di Cloudflare R2 (`_stokin-po-attachments/`)** | Menghilangkan egress Supabase Storage (PR #86 + migrasi 269 objek lama ke R2 sehingga total 270 objek aktif di R2). | `upload` & `attachment` route membaca/menulis ke `NEXT_INC_CACHE_R2_BUCKET` lebih dulu sebelum fallback Supabase legacy. |
+| **Hapus Tabel Pensiun `MengantarOrder` & `MengantarOrderItem` (PR #88)** | Membebaskan ~138 MB penyimpanan DB pasca-cutover penuh ke `InputMengantarOrder`. | Jangan mereferensikan lagi tabel `MengantarOrder*` pada query kesehatan stok atau provisioning. |
 
 ---
 

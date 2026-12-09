@@ -6,8 +6,14 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 ## 1. Status Terkini (`main`)
 
-- **Baseline Aktif:** Next.js 16 + Prisma 6 berjalan di **Cloudflare Workers** (`stockpilot`, `OpenNext` + `Hyperdrive` + 4 `Cloudflare Workflows`) dengan **Bosbot HQ SSO**, **42-key RBAC**, dan mesin **ROP v4-D Hybrid**.
+- **Baseline Aktif:** Next.js 16 + Prisma 6 berjalan di **Cloudflare Workers** (`stockpilot`, `OpenNext` + `Hyperdrive`) terhubung ke **PostgreSQL 17 di VPS Vultr Singapura** (`bosbot-pg-sgp`) + **Cloudflare R2** (`stockpilot-inc-cache-production-apac` & `db-backups`), **Bosbot HQ SSO**, **42-key RBAC**, dan mesin **ROP v4-D Hybrid**.
 - **Pencapaian Terbaru di `main`:**
+  - **PR #89 (`db(product): add expand-first isConsumable column`):** Menambahkan kolom `Product.isConsumable` secara expand-first sebelum implementasi fitur pemakaian kemasan.
+  - **Migrasi Penuh Postgres & Lampiran PO ke Vultr + Cloudflare R2:** Database produksi `stockpilot` dipindahkan dari Supabase ke PostgreSQL 17 TLS di Vultr Singapura lewat Cloudflare Hyperdrive (`origin_connection_limit: 25`, `sslmode=require`), seluruh **269 lampiran PO lama** disalin ke R2 (`_stokin-po-attachments/`), dan project Supabase lama (`zxwvupdpgiqfkolsdkti`) telah di-**pause** (dipertahankan sebagai cadangan rollback 14 hari).
+  - **PR #86, #87, #88 (Optimasi Egress, R2 Backup & Pembersihan Skema):**
+    - PR #86: Menambahkan 4 expression index `ScalevMapping`/`OutboundOrderItem`/`PendingScalevSale` + menulis ulang query anti-join `NOT EXISTS` (`unmapped-items`/`sidebar-alerts` + cache L1/R2 60 detik), menyatukan `mappingSummary()` menjadi 1 query SQL, menghapus bacaan `MengantarOrder*` yang sudah pensiun, serta memindahkan upload/unduh lampiran PO utama ke Cloudflare R2 (`_stokin-po-attachments/`).
+    - PR #87: Workflow `.github/workflows/db-backup-r2.yml` (jadwal harian `02:30 WIB` ke R2 `db-backups/stockpilot/`, retensi 14 hari).
+    - PR #88: Menghapus model dan tabel pensiun `MengantarOrder` & `MengantarOrderItem` (~138 MB dibebaskan).
   - **ROP Sadar Pending Order (`Stok Efektif Bersih`):** Perhitungan `orderQty` dan `DOI` kini memperhitungkan `pendingOrderQty` (antrian aktif `InputMengantarOrder` run terbaru + `OutboundOrder PENDING`, dedup `resi`), tetap menyarankan beli pas menutup defisit pending order untuk SKU `Stop Restock` / `IKLAN_MATI`, menampilkan `-X antre` di Dashboard & tab `Perlu Beli`, serta menginvalidasi `rop-snapshot-v2.json` pada mutasi packing & Input Mengantar.
   - **Panel Detail SKU Dashboard (`SkuDetailDrawer`):** Penambahan kartu highlight **Saran Beli** di posisi teratas drawer (status semantik `Perlu beli` / `Aman` / `Stop restock`) dan grafik garis penjualan harian (`7h` / `14h` / `30h` dengan garis acuan WMA, konsisten dengan `SalesChart`) melalui endpoint on-demand `GET /api/rop/[productId]/daily-sales`.
   - **Optimasi CPU & Memori Workers (Stokin):**
@@ -37,6 +43,7 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 - **Sedang Dikerjakan (Branch `feat/rbac-unified-hardening`):**
   - Hardening RBAC & SSO menyeluruh: binding `BOSBOT_HQ`, verifikasi sesi HQ S2S (`verifyHqSession`, `revokeHqSession`), penutupan login password untuk peran internal (khusus mitra eksternal `assignableFromHq: false` seperti `GUDANG_LUAR`), sinkronisasi roster anggota HQ (`syncStokinUsersFromHq`) + kunci edit internal ke `warehouseId`, serta penutupan seluruh celah audit (`inventory`, `stock-mutations`, `purchase-orders`, `products`, `sync-jobs`, `validateRolePolicy`).
+- **Status Infrastruktur & Migrasi:** Runtime dan database produksi aktif 100% di **Cloudflare Workers + R2 + VPS Vultr Singapura (PostgreSQL 17 TLS)**. Project Supabase lama (`zxwvupdpgiqfkolsdkti`) berstatus **PAUSED** sebagai cadangan rollback 14 hari (bila tidak ada gangguan hingga akhir masa rollback, dapat dibiarkan paused atau dihapus manual).
 - **Cabang & Pekerjaan Lokal Sebelumnya:** Pekerjaan lokal dari cabang `feat/stokin-rbac-roles` sudah diamankan di `git stash` dengan nama `backup-before-docs-standardize-2026-12-02` (file duplikat iCloud lokal `* 2.*` tetap dibiarkan untracked di working tree — jangan di-stage).
 - **Batasan / Item Terbuka (lihat [docs/DECISIONS.md](docs/DECISIONS.md)):**
   - Pastikan migrasi `20261128053500_add_ops_packer_input_roles` dan `20261130203000_rbac_role_catalog` sudah tercatat sukses di `_prisma_migrations` produksi sebelum menetapkan role baru ke user live.

@@ -55,7 +55,12 @@ Panduan operasional, deployment Cloudflare Workers, migrasi Prisma produksi, jad
 `HYPERDRIVE`, `ASSETS`, `NEXT_INC_CACHE_R2_BUCKET`, `WORKER_SELF_REFERENCE`, `BOSBOT_HQ` (`service: "bosbot-hq"`), `RtsSyncWorkflow`, `InputMengantarPullWorkflow`, `ScalevSyncWorkflow`, `MengantarPickupSyncWorkflow`, `NEXT_CACHE_DO_QUEUE`, `NEXT_TAG_CACHE_DO_SHARDED`.
 
 ### C. Khusus CI & Skrip Operasional (di luar runtime `src/`)
-GitHub Actions (`prisma-migrate-prod.yml`): `secrets.DIRECT_URL`. Skrip lokal/smoke (`scripts/`): `SMOKE_USER`, `SMOKE_PASS`, `SEED_TARGET`, `SEED_PASSWORD`, `SEED_TEST_DATABASE_URL`, `SEED_TEST_DIRECT_URL`, `SCALEV_MCP_URL`, `FONNTE_API_TOKEN`.
+GitHub Actions (`prisma-migrate-prod.yml` & `db-backup-r2.yml` pada environment `production`): `secrets.DIRECT_URL`, `secrets.R2_ACCOUNT_ID`, `secrets.R2_ACCESS_KEY_ID`, `secrets.R2_SECRET_ACCESS_KEY`, `secrets.R2_BACKUP_BUCKET`. Skrip lokal/smoke (`scripts/`): `SMOKE_USER`, `SMOKE_PASS`, `SEED_TARGET`, `SEED_PASSWORD`, `SEED_TEST_DATABASE_URL`, `SEED_TEST_DIRECT_URL`, `SCALEV_MCP_URL`, `FONNTE_API_TOKEN`.
+
+### D. Backup Harian Database ke Cloudflare R2 (`.github/workflows/db-backup-r2.yml`)
+- **Jadwal:** Otomatis setiap hari pukul `02:30 WIB` (`30 19 * * *` UTC) pada branch `main` + dapat dipicu manual lewat **Actions → Daily DB Backup to R2 → Run workflow**.
+- **Isi & Retensi:** `pg_dump` 17 (`--format=custom --compress=9 --no-owner --no-privileges`), diverifikasi memakai `pg_restore --list`, lalu diunggah ke prefix `stockpilot/` pada bucket `R2_BACKUP_BUCKET` dengan retensi 14 hari (minimal 3 arsip terbaru selalu dipertahankan).
+- **Restore Darurat:** Unduh arsip `.dump` dari R2 lalu pulihkan dengan `pg_restore --no-owner --no-privileges --dbname="$DIRECT_URL" <file>.dump`.
 
 ---
 

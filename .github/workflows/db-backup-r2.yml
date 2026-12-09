@@ -1,0 +1,177 @@
+# Backup harian database PostgreSQL production Stockpilot ke Cloudflare R2.
+# Berjalan otomatis tiap hari pukul 02:30 WIB (19:30 UTC) pada branch main,
+# atau manual lewat workflow_dispatch di branch main.
+#
+# Secret yang wajib disiapkan di GitHub environment `production`:
+# - DIRECT_URL           (connection string langsung ke Postgres 17, sudah ada untuk prisma-migrate-prod)
+# - R2_ACCOUNT_ID        (Account ID Cloudflare)
+# - R2_ACCESS_KEY_ID     (Access Key ID token S3-compatible R2)
+# - R2_SECRET_ACCESS_KEY (Secret Access Key token S3-compatible R2)
+# - R2_BACKUP_BUCKET     (nama bucket R2 tujuan, mis. db-backups)
+
+name: Daily DB Backup to R2
+
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stockpilot-db-backup-r2
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Hanya branch main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tolak ref selain main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "Workflow backup ini hanya boleh dijalankan dari branch main."
+            exit 1
+          fi
+
+  backup:
+    name: Dump, verifikasi, dan unggah ke R2
+    needs: guard
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Cek secret production
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+        run: |
+          set -euo pipefail
+          set +x
+          missing=""
+          [ -z "$DIRECT_URL" ] && missing="${missing} DIRECT_URL"
+          [ -z "$R2_ACCOUNT_ID" ] && missing="${missing} R2_ACCOUNT_ID"
+          [ -z "$R2_ACCESS_KEY_ID" ] && missing="${missing} R2_ACCESS_KEY_ID"
+          [ -z "$R2_SECRET_ACCESS_KEY" ] && missing="${missing} R2_SECRET_ACCESS_KEY"
+          [ -z "$R2_BACKUP_BUCKET" ] && missing="${missing} R2_BACKUP_BUCKET"
+          if [ -n "$missing" ]; then
+            echo "::error::Secret environment production belum lengkap:${missing}"
+            exit 1
+          fi
+
+      - name: Install postgresql-client 17
+        run: |
+          set -euo pipefail
+          set +x
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          pg_dump=/usr/lib/postgresql/17/bin/pg_dump
+          "$pg_dump" --version
+          case "$("$pg_dump" --version)" in
+            *" 17."*) ;;
+            *)
+              echo "pg_dump yang terpasang bukan major 17."
+              exit 1
+              ;;
+          esac
+
+      - name: Jalankan pg_dump dan verifikasi arsip
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          PGCONNECT_TIMEOUT: "30"
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          mkdir -p /tmp/backup
+          chmod 700 /tmp/backup
+          timestamp="$(date -u +%Y%m%d-%H%M%SZ)"
+          filename="stockpilot-${timestamp}.dump"
+          dump_file="/tmp/backup/${filename}"
+
+          /usr/lib/postgresql/17/bin/pg_dump \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-privileges \
+            --exclude-schema=pgbouncer \
+            --exclude-schema=_realtime \
+            --exclude-schema=realtime \
+            --dbname="$DIRECT_URL" \
+            --file="$dump_file"
+
+          if [ ! -s "$dump_file" ]; then
+            echo "File backup kosong."
+            exit 1
+          fi
+
+          /usr/lib/postgresql/17/bin/pg_restore --list "$dump_file" >/dev/null
+          size_mb="$(awk -v bytes="$(wc -c < "$dump_file")" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
+          echo "Backup verified: ${filename} (${size_mb} MB)"
+          printf '%s\n' "$filename" > /tmp/backup/.filename
+
+      - name: Unggah ke Cloudflare R2 dan terapkan retensi 14 hari
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+        run: |
+          set -euo pipefail
+          set +x
+          unset DEBUG
+          filename="$(cat /tmp/backup/.filename)"
+          dump_file="/tmp/backup/${filename}"
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          prefix="stockpilot/"
+
+          aws s3 cp "$dump_file" "s3://${R2_BACKUP_BUCKET}/${prefix}${filename}" \
+            --endpoint-url "$endpoint" \
+            --only-show-errors
+
+          objects_json="$(aws s3api list-objects-v2 \
+            --bucket "$R2_BACKUP_BUCKET" \
+            --prefix "$prefix" \
+            --endpoint-url "$endpoint" \
+            --query 'Contents[].{Key:Key,LastModified:LastModified}' \
+            --output json)"
+
+          expired_keys="$(OBJECTS_JSON="$objects_json" node -e '
+            const items = (JSON.parse(process.env.OBJECTS_JSON || "[]") || [])
+              .filter((i) => i && typeof i.Key === "string" && i.Key.endsWith(".dump"))
+              .sort((a, b) => String(b.LastModified || "").localeCompare(String(a.LastModified || "")));
+            const cutoff = Date.now() - 14 * 86400 * 1000;
+            for (const item of items.slice(3)) {
+              const t = Date.parse(String(item.LastModified || ""));
+              if (Number.isFinite(t) && t < cutoff) console.log(item.Key);
+            }
+          ')"
+          if [ -n "$expired_keys" ]; then
+            while IFS= read -r key; do
+              [ -n "$key" ] || continue
+              aws s3 rm "s3://${R2_BACKUP_BUCKET}/${key}" --endpoint-url "$endpoint" --only-show-errors
+              echo "Pruned old backup: ${key}"
+            done <<< "$expired_keys"
+          fi
+
+      - name: Bersihkan arsip lokal
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/backup

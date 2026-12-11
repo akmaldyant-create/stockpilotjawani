@@ -234,3 +234,22 @@ test("runAutoRestockSync memperbarui DB, menyimpan state, dan mengembalikan ring
     await client.$disconnect();
   }
 });
+
+test("planAutoRestockUpdates mengabaikan SKU kemasan (isConsumable)", () => {
+  const plan = planAutoRestockUpdates(
+    [
+      { id: "p-box", sku: "KDS-01", parentSku: "KDS", reorderEnabled: true, isConsumable: true },
+    ],
+    makeGacor({
+      totalSpendToday: 50_000,
+      signals: {
+        KDS: makeSignal({ parentSku: "KDS", spendToday: 0 }),
+      },
+    }),
+  );
+
+  assert.equal(plan.status, "SUCCEEDED");
+  assert.equal(plan.checkedCount, 0);
+  assert.deepEqual(plan.toDisableIds, []);
+  assert.deepEqual(plan.toEnableIds, []);
+});

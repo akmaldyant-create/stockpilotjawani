@@ -12,13 +12,14 @@ import {
 } from "@/components/ui/table";
 import { ArrowDownCircle, ArrowUpCircle, Activity, Download, Coins, AlertTriangle } from "lucide-react";
 import { formatDate, formatRp, todayStr } from "@/lib/format";
+import { openPickingListPrintWindow } from "@/features/mutasi/picking-list-print";
 
 interface Mutation {
   id: string;
   date: string;
   inQty: number;
   outQty: number;
-  product: { sku: string; name: string };
+  product: { sku: string; name: string; isConsumable?: boolean };
   warehouse: { name: string };
 }
 
@@ -43,10 +44,12 @@ export default function MutasiPage() {
   const [filterWarehouse, setFilterWarehouse] = useState("");
   const [dateFrom, setDateFrom] = useState(todayStr());
   const [dateTo, setDateTo] = useState(todayStr());
+  const [kind, setKind] = useState<"sellable" | "consumable">("sellable");
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     const params = new URLSearchParams();
+    params.set("kind", kind);
     if (filterWarehouse) params.set("warehouseId", filterWarehouse);
     if (dateFrom) params.set("dateFrom", dateFrom);
     if (dateTo) params.set("dateTo", dateTo);
@@ -62,7 +65,7 @@ export default function MutasiPage() {
     setSummary(mutData.summary ?? { totalIn: 0, totalOut: 0, net: 0, count: 0, totalHppOut: null });
     if (Array.isArray(whData)) setWarehouses(whData);
     setLoading(false);
-  }, [filterWarehouse, dateFrom, dateTo]);
+  }, [kind, filterWarehouse, dateFrom, dateTo]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -74,116 +77,44 @@ export default function MutasiPage() {
     );
   }, [mutations, search]);
 
-  // Download picking list as printable PDF (via browser print)
   function downloadPickingList() {
-    const data = filtered.filter(m => m.outQty > 0);
-    if (data.length === 0) { alert("Tidak ada data barang keluar untuk didownload"); return; }
-
     const warehouseName = filterWarehouse
-      ? warehouses.find(w => w.id === filterWarehouse)?.name ?? "Semua Gudang"
+      ? warehouses.find((w) => w.id === filterWarehouse)?.name ?? "Semua Gudang"
       : "Semua Gudang";
-
-    const totalQty = data.reduce((s, m) => s + m.outQty, 0);
-    const totalSku = new Set(data.map(m => m.product.sku)).size;
-
-    // Group by SKU and sum qty (in case same SKU on multiple dates)
-    const skuMap = new Map<string, { sku: string; name: string; qty: number }>();
-    for (const m of data) {
-      const existing = skuMap.get(m.product.sku);
-      if (existing) { existing.qty += m.outQty; }
-      else { skuMap.set(m.product.sku, { sku: m.product.sku, name: m.product.name, qty: m.outQty }); }
-    }
-    const skuList = Array.from(skuMap.values()).sort((a, b) => a.sku.localeCompare(b.sku));
-
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) { alert("Popup blocked — izinkan popup untuk download"); return; }
-
-    printWindow.document.write(`<!DOCTYPE html>
-<html><head><title>Picking List - ${warehouseName}</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: 'Inter', Arial, sans-serif; padding: 20px; color: #1a2e1a; font-size: 12px; }
-  .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid #315fcf; }
-  .header h1 { font-size: 18px; color: #315fcf; }
-  .header .meta { text-align: right; font-size: 11px; color: #6b7c6b; }
-  .summary { display: flex; gap: 24px; margin-bottom: 16px; }
-  .summary-item { font-size: 11px; color: #6b7c6b; }
-  .summary-item strong { color: #1a2e1a; font-size: 14px; }
-  table { width: 100%; border-collapse: collapse; }
-  th { background: #315fcf; color: white; text-align: left; padding: 8px 10px; font-size: 11px; font-weight: 600; }
-  th:nth-child(3), td:nth-child(3) { text-align: right; width: 70px; }
-  th:last-child, td:last-child { text-align: center; width: 80px; }
-  td { padding: 7px 10px; border-bottom: 1px solid #e2e8e2; }
-  tr:nth-child(even) { background: #f8faf8; }
-  .sku { font-family: 'Courier New', monospace; font-size: 11px; color: #315fcf; }
-  .check-col { width: 80px; height: 24px; border: 1px solid #ccc; border-radius: 4px; }
-  .footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #e2e8e2; display: flex; justify-content: space-between; font-size: 10px; color: #9ca39c; }
-  .sign-area { margin-top: 40px; display: flex; justify-content: space-between; }
-  .sign-box { text-align: center; width: 200px; }
-  .sign-line { border-top: 1px solid #1a2e1a; margin-top: 50px; padding-top: 4px; font-size: 11px; }
-  @media print { body { padding: 10px; } }
-</style></head><body>
-<div class="header">
-  <div>
-    <h1>Picking List</h1>
-    <p style="font-size:13px; margin-top:4px; font-weight:600;">${warehouseName}</p>
-  </div>
-  <div class="meta">
-    <p>Tanggal: ${dateFrom === dateTo ? dateFrom : dateFrom + " s/d " + dateTo}</p>
-    <p>Dicetak: ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
-  </div>
-</div>
-
-<div class="summary">
-  <div class="summary-item">Total SKU: <strong>${totalSku}</strong></div>
-  <div class="summary-item">Total Qty: <strong>${totalQty}</strong></div>
-</div>
-
-<table>
-  <thead>
-    <tr>
-      <th>No</th>
-      <th>SKU</th>
-      <th>Nama Produk</th>
-      <th>Qty</th>
-      <th>Cek</th>
-    </tr>
-  </thead>
-  <tbody>
-    ${skuList.map((item, i) => `
-    <tr>
-      <td>${i + 1}</td>
-      <td class="sku">${item.sku}</td>
-      <td>${item.name}</td>
-      <td style="text-align:right; font-weight:600;">${item.qty}</td>
-      <td><div class="check-col"></div></td>
-    </tr>`).join("")}
-  </tbody>
-</table>
-
-<div class="sign-area">
-  <div class="sign-box">
-    <div class="sign-line">Disiapkan oleh</div>
-  </div>
-  <div class="sign-box">
-    <div class="sign-line">Diperiksa oleh</div>
-  </div>
-</div>
-
-<div class="footer">
-  <span>Stokin — stokin.bosbot.id</span>
-  <span>Picking List ${warehouseName} | ${dateFrom}</span>
-</div>
-
-<script>window.onload = function() { window.print(); }</script>
-</body></html>`);
-    printWindow.document.close();
+    openPickingListPrintWindow({
+      mutations: filtered,
+      warehouseName,
+      dateFrom,
+      dateTo,
+    });
   }
 
   return (
     <div className="flex flex-col gap-3 md:h-full md:overflow-hidden">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Mutasi Stok</h1>
+        <div className="flex gap-0.5 bg-muted/80 rounded-lg p-0.5 w-fit">
+          <button
+            type="button"
+            aria-pressed={kind === "sellable"}
+            onClick={() => setKind("sellable")}
+            className={`inline-flex items-center rounded-md px-3 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+              kind === "sellable" ? "bg-card font-semibold text-foreground shadow-sm" : "font-medium text-muted-foreground"
+            }`}
+          >
+            Produk Jualan
+          </button>
+          <button
+            type="button"
+            aria-pressed={kind === "consumable"}
+            onClick={() => setKind("consumable")}
+            className={`inline-flex items-center rounded-md px-3 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+              kind === "consumable" ? "bg-card font-semibold text-foreground shadow-sm" : "font-medium text-muted-foreground"
+            }`}
+          >
+            Kemasan / Habis Pakai
+          </button>
+        </div>
       </div>
 
       {/* Summary cards */}
@@ -192,7 +123,7 @@ export default function MutasiPage() {
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Barang Masuk</p>
+                <p className="text-xs text-muted-foreground">{kind === "consumable" ? "Kemasan Masuk" : "Barang Masuk"}</p>
                 <p className="text-[22px] font-semibold tracking-tight mt-1 text-success">{summary.totalIn.toLocaleString()}</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-success-muted"><ArrowDownCircle className="h-5 w-5 text-success" /></div>
@@ -203,7 +134,7 @@ export default function MutasiPage() {
           <CardContent className="py-3 px-3.5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Barang Keluar</p>
+                <p className="text-xs text-muted-foreground">{kind === "consumable" ? "Kemasan Keluar" : "Barang Keluar"}</p>
                 <p className="text-[22px] font-semibold tracking-tight mt-1 text-danger">{summary.totalOut.toLocaleString()}</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-muted"><ArrowUpCircle className="h-5 w-5 text-danger" /></div>
@@ -215,7 +146,7 @@ export default function MutasiPage() {
             <CardContent className="py-3 px-3.5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-muted-foreground">Total HPP Keluar</p>
+                  <p className="text-xs text-muted-foreground">{kind === "consumable" ? "Total HPP Kemasan" : "Total HPP Keluar"}</p>
                   <p className="text-[22px] font-semibold tracking-tight mt-1 text-warning">Rp {formatRp(summary.totalHppOut)}</p>
                 </div>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-muted"><Coins className="h-5 w-5 text-warning" /></div>
@@ -276,10 +207,12 @@ export default function MutasiPage() {
         </Select>
         <SearchInput containerClassName="flex-1 min-w-[160px] max-w-[240px]" aria-label="Cari SKU atau nama produk" placeholder="Cari SKU atau nama" value={search} onChange={(e) => setSearch(e.target.value)} onClear={() => setSearch("")} />
         <span className="text-xs text-muted-foreground">{filtered.length} record</span>
-        <Button size="sm" variant="outline" onClick={downloadPickingList} disabled={filtered.filter(m => m.outQty > 0).length === 0}>
-          <Download className="h-3.5 w-3.5 mr-1.5" />
-          Download Picking List
-        </Button>
+        {kind === "sellable" && (
+          <Button size="sm" variant="outline" onClick={downloadPickingList} disabled={filtered.filter(m => m.outQty > 0).length === 0}>
+            <Download className="h-3.5 w-3.5 mr-1.5" />
+            Download Picking List
+          </Button>
+        )}
       </div>
 
       {loading ? (

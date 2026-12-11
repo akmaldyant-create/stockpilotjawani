@@ -53,6 +53,13 @@ export function PackingReturTabs() {
       active: pathname === "/packing-scan/retur/riwayat",
       activeTone: "warning",
     },
+    {
+      key: "kemasan",
+      label: "Pemakaian Kemasan",
+      href: "/packing-scan/kemasan",
+      icon: Package,
+      active: pathname === "/packing-scan/kemasan",
+    },
   ];
   return <PageTabs items={items} ariaLabel="Navigasi Packing dan Retur" />;
 }

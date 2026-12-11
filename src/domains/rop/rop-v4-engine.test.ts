@@ -692,3 +692,49 @@ test("poPendingQty (PENDING_APPROVAL/APPROVED) langsung mengurangi Saran Beli & 
   assert.equal(liveWakeWinning.ropPolicy, "WINNING_SAFE");
   assert.ok(liveWakeWinning.orderQty > 0);
 });
+
+test("SKU kemasan (isConsumable) memakai policy CONSUMABLE sejak awal dan mengabaikan sinyal iklan", () => {
+  const activeBox = computeProductRopV4(
+    makeInput({
+      sku: "KDS-KECIL",
+      name: "Kardus Kecil",
+      isConsumable: true,
+      reorderEnabled: true,
+      totalStock: 40,
+      firstSaleDate: daysBefore(5),
+      dailySales30d: Array.from({ length: 5 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 20,
+      })),
+      gacorSignal: makeSignal({ stage: "IKLAN_MATI", spendToday: 0 }),
+    }),
+    TODAY,
+  );
+
+  assert.equal(activeBox.isConsumable, true);
+  assert.equal(activeBox.stage, "NON_ADS");
+  assert.equal(activeBox.ropPolicy, "CONSUMABLE");
+  assert.equal(activeBox.pendingOnly, false);
+  assert.equal(activeBox.gacorSignal, null);
+  assert.equal(activeBox.status, "REORDER");
+  assert.ok(activeBox.orderQty > 0);
+
+  const stoppedBox = computeProductRopV4(
+    makeInput({
+      sku: "KDS-STOP",
+      name: "Kardus Stop",
+      isConsumable: true,
+      reorderEnabled: false,
+      totalStock: 10,
+      firstSaleDate: daysBefore(5),
+      dailySales30d: Array.from({ length: 5 }, (_, i) => ({
+        date: daysBefore(i + 1),
+        quantity: 20,
+      })),
+    }),
+    TODAY,
+  );
+
+  assert.equal(stoppedBox.ropPolicy, "STOP_RESTOCK");
+  assert.equal(stoppedBox.orderQty, 0);
+});

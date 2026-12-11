@@ -44,7 +44,7 @@ function columnType(name: string): (typeof ColumnTypeEnum)[keyof typeof ColumnTy
   if (["manualHpp", "initialHpp", "buyPrice", "adjustedPrice", "totalInvoice"].includes(name)) {
     return ColumnTypeEnum.Double;
   }
-  if (["isActive", "reorderEnabled"].includes(name)) return ColumnTypeEnum.Boolean;
+  if (["isActive", "isConsumable", "reorderEnabled"].includes(name)) return ColumnTypeEnum.Boolean;
   if (
     name === "date"
     || name.endsWith("At")
@@ -83,6 +83,7 @@ function cell(table: string, column: string, index: number): unknown {
   }
   if (["manualHpp", "initialHpp", "buyPrice", "adjustedPrice", "totalInvoice"].includes(column)) return null;
   if (column === "isActive" || column === "reorderEnabled") return true;
+  if (column === "isConsumable") return false;
   if (column === "date" || column.endsWith("At") || column.endsWith("Date")) return "2026-11-01T00:00:00.000Z";
   return null;
 }

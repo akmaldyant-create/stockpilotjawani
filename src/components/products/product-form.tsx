@@ -34,6 +34,7 @@ interface ProductFormProps {
     unit: string;
     leadTimeDays: number;
     safetyStock: number;
+    isConsumable?: boolean;
   };
 }
 
@@ -51,6 +52,7 @@ export function ProductForm({ initialData }: ProductFormProps) {
 
   const [category, setCategory] = useState(initialData?.category ?? "");
   const [skuSuffix, setSkuSuffix] = useState(existingSuffix);
+  const [isConsumable, setIsConsumable] = useState(Boolean(initialData?.isConsumable));
   const skuPrefix = CATEGORIES.find(c => c.label === category)?.code ?? "";
   const fullSku = skuPrefix ? `${skuPrefix}-${skuSuffix}` : skuSuffix;
 
@@ -67,6 +69,7 @@ export function ProductForm({ initialData }: ProductFormProps) {
       unit: formData.get("unit") as string,
       leadTimeDays: parseInt(formData.get("leadTimeDays") as string) || 5,
       safetyStock: parseInt(formData.get("safetyStock") as string) || 0,
+      isConsumable,
     };
 
     const url = isEdit ? `/api/products/${initialData.id}` : "/api/products";
@@ -199,6 +202,18 @@ export function ProductForm({ initialData }: ProductFormProps) {
               />
             </div>
           </div>
+
+          <label className="flex items-center gap-2.5 rounded-[10px] border border-border bg-secondary/40 px-3 py-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={isConsumable}
+              onChange={(e) => setIsConsumable(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-primary"
+            />
+            <span className="text-[13px] font-medium text-foreground">
+              Bahan kemasan / habis pakai (mis. kardus, lakban)
+            </span>
+          </label>
 
           <div className="flex gap-3 pt-2">
             <Button type="submit" disabled={loading}>

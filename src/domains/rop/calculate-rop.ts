@@ -49,6 +49,8 @@ export async function calculateRopV4(options?: {
     inventoryRows,
     warehouses,
     salesRows,
+    consumableOutRows,
+    firstConsumableOutRows,
     missingSalesDates,
     pendingOrdersByProduct,
     autoRestockSync,
@@ -107,6 +109,7 @@ export async function calculateRopV4(options?: {
         name: true,
         category: true,
         unit: true,
+        isConsumable: true,
         leadTimeDays: true,
         reorderEnabled: true,
         createdAt: true,
@@ -136,6 +139,23 @@ export async function calculateRopV4(options?: {
         date: true,
         quantity: true,
       },
+    }),
+    prisma.stockMutation.groupBy({
+      by: ["productId", "date"],
+      where: {
+        product: { isActive: true, isConsumable: true },
+        date: { gte: thirtyDaysAgo },
+        outQty: { gt: 0 },
+      },
+      _sum: { outQty: true },
+    }),
+    prisma.stockMutation.groupBy({
+      by: ["productId"],
+      where: {
+        product: { isActive: true, isConsumable: true },
+        outQty: { gt: 0 },
+      },
+      _min: { date: true },
     }),
     loadMissingSalesDates(14),
     loadPendingOrderQtyByProduct(),
@@ -180,13 +200,26 @@ export async function calculateRopV4(options?: {
     else salesByProduct.set(row.productId, [entry]);
   }
 
+  const consumableOutByProduct = new Map<string, { date: Date; quantity: number }[]>();
+  for (const row of consumableOutRows) {
+    const entry = { date: row.date, quantity: row._sum.outQty ?? 0 };
+    const list = consumableOutByProduct.get(row.productId);
+    if (list) list.push(entry);
+    else consumableOutByProduct.set(row.productId, [entry]);
+  }
+  const firstConsumableByProduct = new Map(
+    firstConsumableOutRows.map((row) => [row.productId, row._min.date ?? null]),
+  );
+
   const items = products.map((product) => {
     const stockByWarehouse = inventoryByProduct.get(product.id) ?? [];
     const totalStock = stockByWarehouse.reduce((sum, inv) => sum + inv.quantity, 0);
-    const gacorSignal = resolveGacorSignalForProduct(
-      { parentSku: product.parentSku, sku: product.sku },
-      gacorResponse.signals,
-    );
+    const gacorSignal = product.isConsumable
+      ? null
+      : resolveGacorSignalForProduct(
+          { parentSku: product.parentSku, sku: product.sku },
+          gacorResponse.signals,
+        );
 
     return computeProductRopV4(
       {
@@ -200,13 +233,18 @@ export async function calculateRopV4(options?: {
         actualLeadTimeP75Days: actualLtP75ByProduct.get(product.id) ?? null,
         actualLeadTimeP90Days: actualLtP90ByProduct.get(product.id) ?? null,
         reorderEnabled: product.reorderEnabled,
+        isConsumable: product.isConsumable,
         totalStock,
         stockByWarehouse,
         poActiveQty: poByProduct.get(product.id) ?? 0,
         poPendingQty: pendingByProduct.get(product.id) ?? 0,
-        pendingOrderQty: pendingOrdersByProduct.get(product.id) ?? 0,
-        dailySales30d: salesByProduct.get(product.id) ?? [],
-        firstSaleDate: firstSaleByProduct.get(product.id) ?? null,
+        pendingOrderQty: product.isConsumable ? 0 : (pendingOrdersByProduct.get(product.id) ?? 0),
+        dailySales30d: product.isConsumable
+          ? (consumableOutByProduct.get(product.id) ?? [])
+          : (salesByProduct.get(product.id) ?? []),
+        firstSaleDate: product.isConsumable
+          ? (firstConsumableByProduct.get(product.id) ?? null)
+          : (firstSaleByProduct.get(product.id) ?? null),
         createdAt: product.createdAt,
         firstReceivedDate: firstReceivedByProduct.get(product.id) ?? null,
         gacorSignal,

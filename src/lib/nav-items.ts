@@ -299,6 +299,7 @@ export function getBreadcrumbForPath(pathname: string): BreadcrumbTrail {
   if (pathname === "/packing-scan/retur") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Scan Retur" }] };
   if (pathname === "/packing-scan/riwayat") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Riwayat Packing" }] };
   if (pathname === "/packing-scan/retur/riwayat") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Riwayat Retur" }] };
+  if (pathname === "/packing-scan/kemasan") return { section: "Operasional", items: [{ label: "Packing & Retur", href: "/packing-scan" }, { label: "Pemakaian Kemasan" }] };
 
   if (pathname === "/input-mengantar") return { section: "Operasional", items: [{ label: "Input Mengantar", href: "/input-mengantar" }, { label: "Antrian Order" }] };
   if (pathname === "/input-mengantar/handler-mapping") return { section: "Operasional", items: [{ label: "Input Mengantar", href: "/input-mengantar" }, { label: "Mapping Handler" }] };

@@ -171,8 +171,42 @@ export async function loadInventoryHealth(options: {
     items: itemsByPoId.get(po.id) ?? [],
   }));
 
+  const consumableIds = ropSnapshot.items
+    .filter((it) => it.isConsumable)
+    .map((it) => it.productId);
+  const consumableIdSet = new Set(consumableIds);
+
+  const [consumableOutGrouped, lastConsumableOutGrouped] = consumableIds.length > 0
+    ? await Promise.all([
+        prisma.stockMutation.groupBy({
+          by: ["productId", "date"],
+          where: {
+            productId: { in: consumableIds },
+            date: { gte: salesStart },
+            outQty: { gt: 0 },
+            ...(warehouseId ? { warehouseId } : {}),
+          },
+          _sum: { outQty: true },
+        }),
+        prisma.stockMutation.groupBy({
+          by: ["productId"],
+          where: {
+            productId: { in: consumableIds },
+            outQty: { gt: 0 },
+            ...(warehouseId ? { warehouseId } : {}),
+          },
+          _max: { date: true },
+        }),
+      ])
+    : [[], []];
+
   const lastSaleDayByProduct = new Map<string, number>();
   for (const row of lastSalesGrouped) {
+    if (row._max.date && !consumableIdSet.has(row.productId)) {
+      lastSaleDayByProduct.set(row.productId, normalizeUtcDateToDayMs(row._max.date));
+    }
+  }
+  for (const row of lastConsumableOutGrouped) {
     if (row._max.date) {
       lastSaleDayByProduct.set(row.productId, normalizeUtcDateToDayMs(row._max.date));
     }
@@ -181,6 +215,21 @@ export async function loadInventoryHealth(options: {
   const codUnitPriceByProduct = new Map<string, number>();
 
   const activeWarehouse = warehouseId ? warehouses.find((w) => w.id === warehouseId) ?? null : null;
+
+  const mergedSalesRows = [
+    ...salesGrouped
+      .filter((s) => !consumableIdSet.has(s.productId))
+      .map((s) => ({
+        productId: s.productId,
+        dayMs: normalizeUtcDateToDayMs(s.date),
+        quantity: s._sum.quantity ?? 0,
+      })),
+    ...consumableOutGrouped.map((c) => ({
+      productId: c.productId,
+      dayMs: normalizeUtcDateToDayMs(c.date),
+      quantity: c._sum.outQty ?? 0,
+    })),
+  ];
 
   return computeInventoryHealth({
     todayDayMs,
@@ -195,11 +244,7 @@ export async function loadInventoryHealth(options: {
       inQty: m.inQty,
       outQty: m.outQty,
     })),
-    salesRows: salesGrouped.map((s) => ({
-      productId: s.productId,
-      dayMs: normalizeUtcDateToDayMs(s.date),
-      quantity: s._sum.quantity ?? 0,
-    })),
+    salesRows: mergedSalesRows,
     lastSaleDayByProduct,
     returns30d: returnRows,
     codUnitPriceByProduct,

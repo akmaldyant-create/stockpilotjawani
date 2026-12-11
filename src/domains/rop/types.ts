@@ -5,6 +5,7 @@ export type RopStage = GacorRopStage | "NON_ADS";
 export type RopPolicy =
   | "WINNING_SAFE"
   | "NON_ADS_EVERGREEN"
+  | "CONSUMABLE"
   | "TESTING_TIGHT"
   | "PENDING_ONLY"
   | "STOP_RESTOCK";
@@ -81,6 +82,7 @@ export interface RopResult {
   pendingOnly: boolean;
   ropPolicy: RopPolicy;
   gacorSignal: GacorRopSignal | null;
+  isConsumable?: boolean;
   reorderEnabled: boolean;
   adOffHint: boolean;
   resumeHint: boolean;

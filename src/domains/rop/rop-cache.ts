@@ -15,7 +15,7 @@ export interface RopSnapshot {
 }
 
 export const ROP_CACHE_TTL_MS = 600_000;
-const ROP_R2_CACHE_KEY = "_stokin-cache/rop-snapshot-v2.json";
+const ROP_R2_CACHE_KEY = "_stokin-cache/rop-snapshot-v3.json";
 
 let cachedSnapshot: { data: RopSnapshot; expiresAt: number } | null = null;
 let cacheGeneration = 0;

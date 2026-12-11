@@ -81,6 +81,7 @@ model Product {
   unit             String   @default("pcs")
   imageUrl         String?
   isActive         Boolean  @default(true)
+  isConsumable     Boolean  @default(false)
   reorderEnabled   Boolean  @default(true)
   leadTimeDays     Int      @default(5)
   safetyStock      Int      @default(0)
@@ -116,6 +117,7 @@ model Product {
   @@index([name])
   @@index([category])
   @@index([isActive])
+  @@index([isConsumable])
   @@index([parentSku])
 }
 

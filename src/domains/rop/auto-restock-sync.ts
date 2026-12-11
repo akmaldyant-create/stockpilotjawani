@@ -14,6 +14,7 @@ export interface AutoRestockProductRow {
   sku: string;
   parentSku: string | null;
   reorderEnabled: boolean;
+  isConsumable?: boolean;
 }
 
 export interface AutoRestockPlan {
@@ -77,6 +78,7 @@ export function planAutoRestockUpdates(
   let totalActiveAdProducts = 0;
 
   for (const product of products) {
+    if (product.isConsumable) continue;
     const adKey = resolveGacorAdKeyForProduct(product, adKeySet);
     if (!adKey) continue;
 
@@ -149,7 +151,7 @@ export async function runAutoRestockSync(options: {
         now: now.getTime(),
       }),
       prisma.product.findMany({
-        where: { isActive: true },
+        where: { isActive: true, isConsumable: false },
         select: { id: true, sku: true, parentSku: true, reorderEnabled: true },
       }),
     ]);

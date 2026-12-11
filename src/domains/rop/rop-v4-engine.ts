@@ -50,6 +50,7 @@ export interface ProductRopInput {
   firstSaleDate: Date | null;
   createdAt?: Date | null;
   firstReceivedDate?: Date | null;
+  isConsumable?: boolean;
   gacorSignal: GacorRopSignal | null;
 }
 
@@ -160,8 +161,11 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     else if (ratio < 0.75) momentum = "falling";
   }
 
-  const rawStage: RopStage = input.gacorSignal ? input.gacorSignal.stage : "NON_ADS";
-  const hasTodayAdSpend = rawStage !== "NON_ADS" && (input.gacorSignal?.spendToday ?? 0) > 0;
+  const isConsumable = Boolean(input.isConsumable);
+  const rawStage: RopStage = isConsumable
+    ? "NON_ADS"
+    : (input.gacorSignal ? input.gacorSignal.stage : "NON_ADS");
+  const hasTodayAdSpend = !isConsumable && rawStage !== "NON_ADS" && (input.gacorSignal?.spendToday ?? 0) > 0;
   const effectiveReorderEnabled = input.reorderEnabled || hasTodayAdSpend;
   let stage: RopStage = rawStage;
   if (!effectiveReorderEnabled && rawStage !== "NON_ADS") {
@@ -173,12 +177,13 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
   }
   const isFastWinning = stage === "WINNING" && (smartAvg >= 10 || momentum === "rising");
   const isEvergreenNonAds =
+    !isConsumable &&
     stage === "NON_ADS" &&
     ageDays >= EVERGREEN_MIN_AGE_DAYS &&
     smartAvg >= EVERGREEN_MIN_DAILY_VELOCITY;
   const chosenActualLt = isFastWinning
     ? (input.actualLeadTimeP90Days ?? input.actualLeadTimeP75Days ?? input.actualLeadTimeDays)
-    : stage === "WINNING" || isEvergreenNonAds
+    : stage === "WINNING" || isEvergreenNonAds || isConsumable
       ? (input.actualLeadTimeP75Days ?? input.actualLeadTimeDays)
       : input.actualLeadTimeDays;
   const effectiveLeadTimeDays = resolveEffectiveLeadTimeDays(
@@ -230,14 +235,14 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
       } else {
         velocity = 0;
       }
-    } else if (isEvergreenNonAds) {
+    } else if (isConsumable || isEvergreenNonAds) {
       const buffer = NON_ADS_EVERGREEN_BUFFER_DAYS[momentum];
       const triggerDays = effectiveLeadTimeDays;
       targetDays = triggerDays + buffer;
       rop = velocity * triggerDays;
       targetStock = velocity * targetDays;
       pendingOnly = false;
-      ropPolicy = "NON_ADS_EVERGREEN";
+      ropPolicy = isConsumable ? "CONSUMABLE" : "NON_ADS_EVERGREEN";
     } else {
       // IKLAN_MATI, WATCH_BONCOS, dan NON_ADS pelan (<2 pcs/hari atau <30 hari): mode Pending-Only (0 forecast).
       velocity = 0;
@@ -341,7 +346,8 @@ export function computeProductRopV4(input: ProductRopInput, todayWibMidnightUtc:
     stage,
     pendingOnly,
     ropPolicy,
-    gacorSignal: input.gacorSignal,
+    gacorSignal: isConsumable ? null : input.gacorSignal,
+    isConsumable,
     reorderEnabled: effectiveReorderEnabled,
     adOffHint,
     resumeHint,

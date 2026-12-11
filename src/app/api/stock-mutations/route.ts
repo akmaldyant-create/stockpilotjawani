@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAccess, scopedWarehouseId } from "@/lib/access";
 import { canMutateStock, canViewMovements, canViewCost } from "@/lib/roles";
 import { getHppAsOfResolver } from "@/lib/hpp";
+import { mutationProductWhere, parseMutationKind } from "@/lib/stock-mutation-kind";
 
 export async function GET(request: NextRequest) {
   const access = await getAccess();
@@ -22,8 +23,11 @@ export async function GET(request: NextRequest) {
   const dateFrom = searchParams.get("dateFrom");
   const dateTo = searchParams.get("dateTo");
   const days = parseInt(searchParams.get("days") ?? "30");
+  const kind = parseMutationKind(searchParams.get("kind"));
 
   const where: Record<string, unknown> = {};
+  const productFilter = mutationProductWhere(kind);
+  if (productFilter) where.product = productFilter;
 
   // Date filter: use dateFrom/dateTo if provided, otherwise last N days
   let dateGte: Date;
@@ -54,7 +58,7 @@ export async function GET(request: NextRequest) {
         date: true,
         inQty: true,
         outQty: true,
-        product: { select: { sku: true, name: true } },
+        product: { select: { sku: true, name: true, isConsumable: true } },
         warehouse: { select: { name: true } },
       },
       orderBy: [{ date: "desc" }, { product: { sku: "asc" } }],
@@ -99,6 +103,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
+    kind,
     mutations,
     summary: {
       totalIn, totalOut, net: totalIn - totalOut, count: mutations.length, totalHppOut,

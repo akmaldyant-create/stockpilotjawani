@@ -14,6 +14,7 @@ export const productSchema = z.object({
   imageUrl: z.string().url().optional().or(z.literal("")),
   leadTimeDays: z.coerce.number().int().min(0).default(5),
   safetyStock: z.coerce.number().int().min(0).default(0),
+  isConsumable: z.boolean().optional().default(false),
 });
 
 export const stockAdjustmentSchema = z.object({

@@ -106,8 +106,11 @@ export async function PUT(
       imageUrl: parsed.data.imageUrl || null,
       leadTimeDays: parsed.data.leadTimeDays,
       safetyStock: parsed.data.safetyStock,
+      isConsumable: parsed.data.isConsumable,
     },
   });
+
+  invalidateRopCache();
 
   if (!canViewCost(auth.access)) {
     return NextResponse.json({ ...product, manualHpp: null, initialHpp: null });

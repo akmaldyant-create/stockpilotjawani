@@ -19,7 +19,7 @@ Catatan keputusan arsitektur, produk, dan status terkini di **Stokin** (`stockpi
 | **Transfer Stok Tidak Menulis `StockMutation`** | Transfer antar-gudang internal memindahkan posisi `Inventory`, bukan pembelian/penjualan HPP baru. | Jangan ubah kontrak `stock-transfers` untuk menulis `StockMutation`. |
 | **Approve PO Langsung ke `ORDERED`** | Mempercepat alur tim: begitu Head Advertiser/Owner menyetujui item di `/approval`, PO siap dibayar Finance tanpa tahap klik kedua. | Enum `APPROVED` tetap ada di schema Prisma untuk kompatibilitas mundur. |
 | **Migrasi Expand-First via GitHub Actions** | Deploy Worker dan `prisma migrate deploy` berjalan paralel saat push ke `main`. | Selalu pisahkan PR migrasi schema dari PR kode yang mengandalkannya. |
-| **Mutasi Satu Pintu & Non-Negative Permanen** | Agar selisih Stock Opname bisa dilacak akurat ke SKU bermasalah tanpa tercampur input manual/upload massal. | Outflow hanya dari Scan Packing (`recordOutflow` selalu mengecek `quantity >= qty`), inflow hanya dari Terima PO + Scan Retur `GOOD`/`DIFFERENT`; Upload Data hanya untuk Shopee (Sales + antrian Scan Packing `PENDING`); Transfer & SO tetap aktif. |
+| **Mutasi Satu Pintu & Non-Negative Permanen** | Agar selisih Stock Opname bisa dilacak akurat ke SKU bermasalah tanpa tercampur input manual/upload massal. | Outflow barang jualan hanya dari Scan Packing (`recordOutflow` selalu mengecek `quantity >= qty`), sementara outflow harian SKU kemasan (`Product.isConsumable = true`) hanya lewat `POST /api/packing-scan/consumables` (menolak SKU jualan, audit `StockMovement`, tetap non-negative). Inflow hanya dari Terima PO + Scan Retur `GOOD`/`DIFFERENT`; Upload Data hanya untuk Shopee (Sales + antrian Scan Packing `PENDING`); Transfer & SO tetap aktif. |
 
 ---
 

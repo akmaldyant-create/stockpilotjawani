@@ -54,7 +54,7 @@ function columnType(name: string): (typeof ColumnTypeEnum)[keyof typeof ColumnTy
   if (["manualHpp", "initialHpp", "buyPrice", "adjustedPrice", "totalInvoice", "hpp"].includes(name)) {
     return ColumnTypeEnum.Double;
   }
-  if (["isActive", "reorderEnabled"].includes(name)) return ColumnTypeEnum.Boolean;
+  if (["isActive", "isConsumable", "reorderEnabled"].includes(name)) return ColumnTypeEnum.Boolean;
   if (
     name === "date"
     || name === "firstReceivedDate"
@@ -162,6 +162,7 @@ function scaleCell(table: string, column: string, index: number): unknown {
   if (column === "category" || column === "parentSku") return null;
   if (column === "leadTimeDays" || column === "quantity") return 5;
   if (column === "reorderEnabled") return true;
+  if (column === "isConsumable") return false;
   if (column === "orderDate") return "2026-11-01T00:00:00.000Z";
   if (column === "receivedDate" || column === "createdAt" || column === "date") {
     return "2026-11-10T00:00:00.000Z";
@@ -343,6 +344,7 @@ test("calculateRopV4 mengelompokkan stok multi-gudang, penjualan, PO, dan lead t
           name: "Produk Satu",
           category: "Skincare",
           unit: "pcs",
+          isConsumable: false,
           leadTimeDays: 10,
           reorderEnabled: true,
           createdAt: daysAgo(60),
@@ -354,6 +356,7 @@ test("calculateRopV4 mengelompokkan stok multi-gudang, penjualan, PO, dan lead t
           name: "Produk Dua",
           category: null,
           unit: "pcs",
+          isConsumable: false,
           leadTimeDays: 7,
           reorderEnabled: true,
           createdAt: daysAgo(60),
@@ -583,6 +586,7 @@ test("calculateRopV4 memuat pendingOrderQty dari OutboundOrder PENDING & InputMe
         name: "BOTOL SPRAYER - 2 L",
         category: null,
         unit: "pcs",
+        isConsumable: false,
         leadTimeDays: 5,
         reorderEnabled: false,
         createdAt: daysAgo(10),

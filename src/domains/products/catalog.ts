@@ -143,11 +143,12 @@ export async function listActiveProducts(
       name: string;
       category: string | null;
       unit: string;
+      isConsumable: boolean;
       hpp: number;
       totalStock: number;
     }>
   >`
-    SELECT p.id, p.sku, p.name, p.category, p.unit,
+    SELECT p.id, p.sku, p.name, p.category, p.unit, p."isConsumable",
            COALESCE(s.total_stock, 0)::int AS "totalStock",
            COALESCE(p."manualHpp", h.avg_hpp, p."initialHpp", 0)::float AS hpp
     FROM "Product" p
@@ -193,6 +194,7 @@ export interface CreateProductInput {
   imageUrl?: string | null;
   leadTimeDays: number;
   safetyStock: number;
+  isConsumable?: boolean;
 }
 
 export async function createProductWithInventory(data: CreateProductInput) {
@@ -212,6 +214,7 @@ export async function createProductWithInventory(data: CreateProductInput) {
         imageUrl: data.imageUrl || null,
         leadTimeDays: data.leadTimeDays,
         safetyStock: data.safetyStock,
+        isConsumable: data.isConsumable ?? false,
       },
     });
 

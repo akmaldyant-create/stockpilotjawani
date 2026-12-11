@@ -39,6 +39,7 @@ interface Product {
   name: string;
   category: string | null;
   unit: string;
+  isConsumable?: boolean;
   hpp: number;
   totalStock: number;
 }
@@ -173,7 +174,14 @@ export default function ProductsPage() {
                     <TableCell className="font-mono text-[11px] text-primary">
                       {product.sku}
                     </TableCell>
-                    <TableCell className="font-medium text-[12px] max-w-[260px] truncate">{product.name}</TableCell>
+                    <TableCell className="font-medium text-[12px] max-w-[260px] truncate">
+                      <span>{product.name}</span>
+                      {product.isConsumable && (
+                        <Badge variant="info" className="font-normal text-[10px] px-1.5 py-0 h-4 ml-1.5 align-middle">
+                          Kemasan
+                        </Badge>
+                      )}
+                    </TableCell>
                     <TableCell>
                       {product.category && (
                         <Badge variant="secondary" className="font-normal text-[10px] px-1.5 py-0 h-4">{product.category}</Badge>

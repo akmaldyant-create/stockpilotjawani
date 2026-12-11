@@ -99,9 +99,15 @@ export function DashboardStockRow({
       </TableCell>
 
       <TableCell>
-        <Badge variant={stageMeta.variant} className="text-[10.5px]">
-          {stageMeta.label}
-        </Badge>
+        {item.isConsumable ? (
+          <Badge variant="info" className="text-[10.5px]">
+            Kemasan
+          </Badge>
+        ) : (
+          <Badge variant={stageMeta.variant} className="text-[10.5px]">
+            {stageMeta.label}
+          </Badge>
+        )}
       </TableCell>
 
       <TableCell className="text-right">

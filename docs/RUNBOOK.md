@@ -7,6 +7,7 @@ Panduan operasional, deployment Cloudflare Workers, migrasi Prisma produksi, jad
 ## 1. Deployment Cloudflare Workers
 
 - **Target Produksi:** Worker `stockpilot` (`stockpilot.my.id` / `stokin.bosbot.id`), region placement `aws:ap-southeast-1`, `workers_dev: false`, `preview_urls: false`.
+- **Database Produksi (`stockpilot`):** PostgreSQL 17.12 di VPS Vultr Singapura (`bosbot-pg-sgp`, TLS `hostssl` + `scram-sha-256` wajib, firewall `ufw` + `fail2ban`), diakses Worker via Cloudflare Hyperdrive (`origin_connection_limit: 25`, `caching.disabled: true`, `sslmode: require`) dan diakses CI/migrasi/backup via `DIRECT_URL`. Project Supabase lama (`zxwvupdpgiqfkolsdkti`) telah di-**pause** (dipertahankan sebagai cadangan rollback 14 hari; lampiran PO lama 269 objek sudah disalin ke R2).
 - **Build & Cek Lokal:**
   ```bash
   npm run cf:build     # opennextjs-cloudflare build (JANGAN pakai npm run build untuk Workers)
@@ -47,8 +48,8 @@ Panduan operasional, deployment Cloudflare Workers, migrasi Prisma produksi, jad
 > **Aturan Keras:** Jangan pernah menuliskan nilai secret, token, password, atau connection string ke `.md`, Git, atau log.
 
 ### A. Runtime Aplikasi & Prisma
-- **Database & Auth:** `DATABASE_URL` (di Workers otomatis diisi dari `HYPERDRIVE.connectionString` per request), `DIRECT_URL` (untuk `prisma migrate`), `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `BOSBOT_SSO_SECRET`, `BOSBOT_HQ_PUBLIC_URL`, `STOCKPILOT_RUNTIME` (diset `"cloudflare"` oleh Worker), `NODE_ENV`, `VERCEL_ENV`.
-- **Integrasi & Storage:** `SCALEV_API_URL`, `SCALEV_API_KEY`, `MENGANTAR_BASE_URL`, `MENGANTAR_API_KEY` *(di path URL — trace Cloudflare wajib tetap mati)*, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GACOR_BASE_URL`, `GACOR_ROP_SIGNALS_TOKEN`, `HEALTHCHECK_RETURNS_URL` *(perlakukan sebagai secret)*.
+- **Database & Auth:** `DATABASE_URL` (di Workers otomatis diisi dari `HYPERDRIVE.connectionString` per request), `DIRECT_URL` (connection string TLS langsung ke Postgres 17 Vultr untuk `prisma migrate` & backup), `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `BOSBOT_SSO_SECRET`, `BOSBOT_HQ_PUBLIC_URL`, `STOCKPILOT_RUNTIME` (diset `"cloudflare"` oleh Worker), `NODE_ENV`, `VERCEL_ENV`.
+- **Integrasi & Storage:** `SCALEV_API_URL`, `SCALEV_API_KEY`, `MENGANTAR_BASE_URL`, `MENGANTAR_API_KEY` *(di path URL — trace Cloudflare wajib tetap mati)*, `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` *(opsional/legacy fallback lampiran PO sebelum R2 penuh)*, `GACOR_BASE_URL`, `GACOR_ROP_SIGNALS_TOKEN`, `HEALTHCHECK_RETURNS_URL` *(perlakukan sebagai secret)*.
 - **Sakelar & Token S2S:** `CRON_SECRET`, `INPUT_MENGANTAR_SEND_ENABLED` (`"1"` untuk kirim live), `STOCKPILOT_READONLY_TOKEN`, `STOCKPILOT_JDM_WRITE_TOKEN`, `STOCKPILOT_JDM_WRITE_MODE` (`"live"` untuk tulis).
 
 ### B. Wrangler Bindings (`wrangler.jsonc`)

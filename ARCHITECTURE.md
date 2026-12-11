@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — Stokin (`stockpilotjawani`)
 
-Arsitektur aktual di branch `main`: aplikasi Next.js 16 yang berjalan di **Cloudflare Workers** lewat OpenNext, terhubung ke **Supabase PostgreSQL** melalui **Cloudflare Hyperdrive**, serta menjalankan sinkronisasi latar belakang menggunakan **Cloudflare Workflows**.
+Arsitektur aktual di branch `main`: aplikasi Next.js 16 yang berjalan di **Cloudflare Workers** lewat OpenNext, terhubung ke **PostgreSQL 17 di VPS Vultr Singapura** (`bosbot-pg-sgp`) melalui **Cloudflare Hyperdrive (TLS)**, menyimpan cache & lampiran PO di **Cloudflare R2**, serta menjalankan sinkronisasi latar belakang menggunakan **Cloudflare Workflows**.
 
 ---
 
@@ -10,17 +10,16 @@ Arsitektur aktual di branch `main`: aplikasi Next.js 16 yang berjalan di **Cloud
 | :--- | :--- |
 | **Worker Entry** | `worker.ts` → `src/lib/cloudflare/fetch-handler.ts` (menolak cepat probe scanner `.env`/`.git`/`.php`, membungkus `./.open-next/worker.js` dari `npm run cf:build`), `scheduled.ts`, `DOQueueHandler`, `DOShardedTagCache`, dan 4 `WorkflowEntrypoint`. |
 | **Config Worker** | `wrangler.jsonc`: nama `stockpilot`, placement `aws:ap-southeast-1`, `limits.cpu_ms: 300000`, `workers_dev: false`, `preview_urls: false`, `observability.traces.enabled: false`. |
-| **Database** | Prisma 6 (`@prisma/adapter-pg`) melalui binding `HYPERDRIVE`. `currentHyperdriveUrl()` di `src/lib/cloudflare/pg-pools.ts` memastikan setiap HTTP request selalu memakai connection string Hyperdrive aktif (1 `PrismaClient` per request `ctx`, `max: 1`, patch `client.end()` → `socket.destroy()` untuk `workerd`). Jalur baca panas Workers (`loadUserForToken`, `sidebar-alerts`, `warehouses`, `purchase-orders/stats`, `input-mengantar/list`) memakai `queryDirectPg()` (`src/lib/cloudflare/direct-pg.ts`) agar tidak membangunkan mesin WASM Prisma untuk query ringan. |
-| **Cache OpenNext** | `open-next.config.ts`: R2 Incremental Cache (`NEXT_INC_CACHE_R2_BUCKET`), DO Queue (`NEXT_CACHE_DO_QUEUE`), DO Tag Cache (`NEXT_TAG_CACHE_DO_SHARDED`). *Catatan:* `/api/rop` memakai `dynamic = "force-dynamic"` + cache memori & R2 bersama (`src/lib/cloudflare/r2-json-cache.ts`) selama 10 menit (`src/domains/rop/rop-cache.ts`, `rop-snapshot-v3.json`); `/api/inventory-health` memakai `force-dynamic` + cache memori & R2 10 menit (`src/domains/inventory-health/health-cache.ts`); `/api/products/last-suppliers` memakai cache memori & R2 5 menit; `/api/sidebar-alerts` memakai 1 query SQL + cache memori & R2 3 menit (`src/lib/sidebar-alerts.ts`); `/api/warehouses` memakai cache memori 60 detik (`src/lib/warehouse-cache.ts`); dan `loadUserForToken` memakai cache memori 30 detik (`src/lib/token-user-cache.ts`, di-invalidasi saat mutasi user/role/sync HQ). |
+| **Database** | Prisma 6 (`@prisma/adapter-pg`) melalui binding `HYPERDRIVE` ke **PostgreSQL 17 (Vultr Singapura)** (`origin_connection_limit: 25`, `sslmode=require`, `BYPASSRLS` untuk `stockpilot_app`). `currentHyperdriveUrl()` di `src/lib/cloudflare/pg-pools.ts` memastikan setiap HTTP request selalu memakai connection string Hyperdrive aktif (1 `PrismaClient` per request `ctx`, `max: 1`, patch `client.end()` → `socket.destroy()` untuk `workerd`). Jalur baca panas Workers (`loadUserForToken`, `sidebar-alerts`, `warehouses`, `purchase-orders/stats`, `input-mengantar/list`) memakai `queryDirectPg()` (`src/lib/cloudflare/direct-pg.ts`) agar tidak membangunkan mesin WASM Prisma untuk query ringan. |
+| **Lampiran PO & Cache** | `open-next.config.ts`: R2 Incremental Cache (`NEXT_INC_CACHE_R2_BUCKET`), DO Queue (`NEXT_CACHE_DO_QUEUE`), DO Tag Cache (`NEXT_TAG_CACHE_DO_SHARDED`). Upload/baca lampiran PO (`src/lib/cloudflare/r2-po-attachments.ts`) memakai bucket R2 (`_stokin-po-attachments/*`) sebagai penyimpanan utama dengan *fallback* legacy ke Supabase Storage. *Catatan:* `/api/rop` memakai `dynamic = "force-dynamic"` + cache memori & R2 bersama (`src/lib/cloudflare/r2-json-cache.ts`) selama 10 menit (`src/domains/rop/rop-cache.ts`, `rop-snapshot-v3.json`); `/api/inventory-health` memakai `force-dynamic` + cache memori & R2 10 menit (`src/domains/inventory-health/health-cache.ts`); `/api/products/last-suppliers` memakai cache memori & R2 5 menit; `/api/sidebar-alerts` memakai 1 query SQL + cache memori & R2 3 menit (`src/lib/sidebar-alerts.ts`); `/api/warehouses` memakai cache memori 60 detik (`src/lib/warehouse-cache.ts`); dan `loadUserForToken` memakai cache memori 30 detik (`src/lib/token-user-cache.ts`, di-invalidasi saat mutasi user/role/sync HQ). |
 | **Workflows & Cron** | 4 jadwal cron di `wrangler.jsonc` (3 memicu Workflow sync, 1 menjalankan auto Iklan Mati Sync pukul 10:00, 13:00, & 18:00 WIB); 1 Workflow (`InputMengantarPullWorkflow`) dipicu manual dari UI/API. |
 | **Legacy Vercel** | `vercel.json` & `src/lib/jobs/vercel-runner.ts` masih ada sebagai sisa pra-migrasi; produksi aktif memakai Cloudflare Workers. |
 
 ```mermaid
 flowchart TB
   Browser["Browser User"] --> Worker["Cloudflare Worker (worker.ts + OpenNext)"]
-  Worker --> HD["Hyperdrive Pooler"] --> PG[("Supabase Postgres")]
-  Worker --> R2["R2 Incremental Cache + PO Attachments + DO Queue/Tags"]
-  Worker -. "Legacy fallback" .-> SupaStorage["Supabase Storage (po-attachments)"]
+  Worker --> HD["Hyperdrive Pooler (TLS)"] --> PG[("Vultr Postgres 17\n(bosbot-pg-sgp)")]
+  Worker --> R2["R2 Incremental Cache + PO Attachments + Backup (.dump) + DO Queue/Tags"]
   Cron["4 Cron Triggers"] --> Scheduled["scheduled.ts"]
   Scheduled --> WF1["ScalevSyncWorkflow (03:00 WIB)"]
   Scheduled --> WF2["MengantarPickupSyncWorkflow (03:15 WIB)"]
@@ -86,7 +85,7 @@ stockpilotjawani/
 - **Master & Stok:** `Product` (`sku` unik, `parentSku`, `isConsumable`, `initialHpp`, `manualHpp`, `leadTimeDays`, `reorderEnabled`), `Warehouse` (Kediri, Bogor, Depok), `Inventory` (unik `productId + warehouseId`), `StockSnapshot`, `StockMovement` (`IN`/`OUT`/`ADJUSTMENT`/`IMPORT`/`SNAPSHOT`), `StockMutation` (agregat harian HPP).
 - **Operasional Gudang:** `PurchaseOrder` & `PurchaseOrderItem`, `Supplier`, `ProductBuyLink`, `StockOpname` & `StockOpnameItem`, `StockTransfer` & `StockTransferItem`, `OutboundOrder` & `OutboundOrderItem`, `ReturnLog` & `ReturnLogItem`, `PendingReturn` & `PendingReturnItem`, `Packer`. Pemakaian harian bahan kemasan (`Product.isConsumable = true`) dicatat lewat `/packing-scan/kemasan` (`GET`/`POST /api/packing-scan/consumables`) ke `recordOutflow` + `StockMovement`, sementara `/api/stock-mutations` mendukung filter `kind=sellable|consumable|all`.
 - **Penjualan & Mapping:** `DailySales`, `ScalevMapping`, `ShopeeMapping`, `GudangMapping`, `ScalevStore`, `UnmappedItem`, `UnmappedShopeeItem`, `PendingScalevSale`, `PendingShopeeOrder`.
-- **Input Mengantar & Integrasi:** `InputMengantarOrder`, `InputMengantarRun`, `InputMengantarAllocation`, `InputMengantarHandlerMapping`, `KodeposRef`, `MengantarSyncState`, `SyncJob`, `JdmProvisioningAttempt`.
+- **Input Mengantar & Integrasi:** `InputMengantarOrder`, `InputMengantarRun`, `InputMengantarAllocation`, `InputMengantarHandlerMapping`, `KodeposRef`, `MengantarSyncState`, `SyncJob`, `JdmProvisioningAttempt`. *(Tabel pensiun `MengantarOrder` & `MengantarOrderItem` telah dihapus melalui migrasi PR #88.)*
 
 ---
 

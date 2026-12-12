@@ -23,6 +23,10 @@ export interface ShopeeUploadResult {
   salesProcessed?: number;
   pendingCreated?: number;
   pendingSkipped?: number;
+  kilatSettled?: number;
+  kilatAlreadySold?: number;
+  kilatNotYetSent?: number;
+  kilatShortStock?: string[];
   skipped?: number;
   deleted?: number;
   unmappedCount?: number;
@@ -211,6 +215,15 @@ export function ShopeeResultStep({
             {(result.pendingCreated ?? 0) > 0 && (
               <span className="text-violet">{result.pendingCreated} antrian packing</span>
             )}
+            {(result.kilatSettled ?? 0) > 0 && (
+              <span className="text-primary font-medium">{result.kilatSettled} Shopee Kilat terjual</span>
+            )}
+            {(result.kilatAlreadySold ?? 0) > 0 && (
+              <span className="text-muted-foreground">{result.kilatAlreadySold} Kilat sudah tercatat</span>
+            )}
+            {(result.kilatNotYetSent ?? 0) > 0 && (
+              <span className="text-warning">{result.kilatNotYetSent} Kilat belum scan kirim</span>
+            )}
             {(result.pendingSkipped ?? 0) > 0 && (
               <span className="text-muted-foreground">{result.pendingSkipped} resi sudah ada</span>
             )}
@@ -224,6 +237,15 @@ export function ShopeeResultStep({
               <span className="text-warning">{result.unmappedCount} belum termapping</span>
             )}
           </div>
+
+          {(result.kilatShortStock?.length ?? 0) > 0 && (
+            <div className="max-w-lg mx-auto rounded-md border border-warning-border bg-warning-muted/40 p-2.5 text-left text-xs text-warning">
+              <p className="font-medium mb-1">
+                {result.kilatShortStock!.length} resi Shopee Kilat gagal dipotong karena saldo virtual kurang:
+              </p>
+              <p className="font-mono break-all">{result.kilatShortStock!.join(", ")}</p>
+            </div>
+          )}
 
           {result.matched && Object.keys(result.matched).length > 0 && (
             <div className="text-left max-w-lg mx-auto mt-4">

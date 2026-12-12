@@ -41,7 +41,9 @@ Catatan estafet cepat untuk sesi kerja baru atau pergantian AI agar langsung nya
 
 ## 2. Sedang Berjalan / Hal Terbuka
 
-- **Sedang Dikerjakan (Branch `feat/rbac-unified-hardening`):**
+- **Sedang Dikerjakan (Branch `feat/shopee-kilat`):**
+  - Sistem konsinyasi & mutasi stok **Shopee Kilat**: tabel `ShopeeKilatParcel` & `ShopeeKilatParcelItem` + seed gudang virtual `Shopee Kilat` (migrasi expand-first `20261212140000_add_shopee_kilat_parcels`), tab **PDF Shopee Kilat** di `/upload` (`pdfjs-dist` browser-only + `POST /api/upload/shopee-kilat-pdf`), tab **Shopee Kilat** di `/packing-scan/shopee-kilat` (`GET`/`POST /api/packing-scan/shopee-kilat`) untuk scan kirim & pantau umur titipan 21–30 hari, settlement otomatis di `POST /api/upload/shopee`, dan penanganan retur tak laku / RTS langsung ke Gudang **Depok**. *Catatan deploy:* pastikan PR ini memicu/menjalankan migrasi `20261212140000_add_shopee_kilat_parcels` sebelum kode aktif di Worker.
+- **Pekerjaan Terkait Lainnya (Branch terpisah `feat/rbac-unified-hardening`):**
   - Hardening RBAC & SSO menyeluruh: binding `BOSBOT_HQ`, verifikasi sesi HQ S2S (`verifyHqSession`, `revokeHqSession`), penutupan login password untuk peran internal (khusus mitra eksternal `assignableFromHq: false` seperti `GUDANG_LUAR`), sinkronisasi roster anggota HQ (`syncStokinUsersFromHq`) + kunci edit internal ke `warehouseId`, serta penutupan seluruh celah audit (`inventory`, `stock-mutations`, `purchase-orders`, `products`, `sync-jobs`, `validateRolePolicy`).
 - **Status Infrastruktur & Migrasi:** Runtime dan database produksi aktif 100% di **Cloudflare Workers + R2 + VPS Vultr Singapura (PostgreSQL 17 TLS)**. Project Supabase lama (`zxwvupdpgiqfkolsdkti`) berstatus **PAUSED** sebagai cadangan rollback 14 hari (bila tidak ada gangguan hingga akhir masa rollback, dapat dibiarkan paused atau dihapus manual).
 - **Cabang & Pekerjaan Lokal Sebelumnya:** Pekerjaan lokal dari cabang `feat/stokin-rbac-roles` sudah diamankan di `git stash` dengan nama `backup-before-docs-standardize-2026-12-02` (file duplikat iCloud lokal `* 2.*` tetap dibiarkan untracked di working tree — jangan di-stage).

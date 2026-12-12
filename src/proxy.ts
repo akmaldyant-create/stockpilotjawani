@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { effectiveFeatures, canAccessPath, homePathForFeatures } from "@/lib/features";
+import { isMutationMethod, isMutationOriginAllowed } from "@/lib/origin-guard";
 import { deniesProductApi } from "@/lib/roles";
 import {
   isBosbotRolesRequest,
@@ -45,6 +46,13 @@ export async function proxy(req: NextRequest) {
   const ssoSecret = getBosbotSsoSecret();
   const requestHost = getRequestHostname(req.headers, req.nextUrl.hostname);
   const enforceBosbotSso = Boolean(ssoSecret) && isBosbotDomain(requestHost);
+
+  if (pathname.startsWith("/api/") && !pathname.startsWith("/api/auth/") && isMutationMethod(req.method)) {
+    const expectedOrigin = new URL(buildPublicRequestUrl(req.headers, req.nextUrl.hostname, "/")).origin;
+    if (!isMutationOriginAllowed(req.headers, expectedOrigin)) {
+      return NextResponse.json({ error: "Origin tidak diizinkan" }, { status: 403 });
+    }
+  }
 
   let ssoEmail: string | null = null;
   let ssoSub: string | null = null;

@@ -201,7 +201,8 @@ export async function verifyHqSession(
 
   try {
     const res = await hqFetch(`/api/bosbot/session-status?sub=${encodeURIComponent(sub)}`, { method: "GET" });
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      sessionCache.delete(sub);
       return { verified: false, reason: "hq_rejected" };
     }
     if (!res.ok) {

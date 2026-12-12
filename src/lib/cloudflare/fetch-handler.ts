@@ -67,6 +67,30 @@ function watchResponse(response: Response, request: Request): { response: Respon
   };
 }
 
+function withWorkerSecurityHeaders(response: Response, request: Request): Response {
+  const headers = new Headers(response.headers);
+  if (!headers.has("X-Content-Type-Options")) {
+    headers.set("X-Content-Type-Options", "nosniff");
+  }
+  if (!headers.has("X-Frame-Options")) {
+    headers.set("X-Frame-Options", "DENY");
+  }
+  if (!headers.has("Referrer-Policy")) {
+    headers.set("Referrer-Policy", "same-origin");
+  }
+  if (!headers.has("Permissions-Policy")) {
+    headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  }
+  if (new URL(request.url).protocol === "https:" && !headers.has("Strict-Transport-Security")) {
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export async function handleWorkerFetch<TEnv extends {
   HYPERDRIVE: { connectionString: string };
   BOSBOT_HQ?: HqServiceBinding;
@@ -112,7 +136,7 @@ export async function handleWorkerFetch<TEnv extends {
     const response = db
       ? await dbContext.run(db as PrismaClient, () => args.openNext(args.request, args.env, args.ctx))
       : await args.openNext(args.request, args.env, args.ctx);
-    const watched = watchResponse(response, args.request);
+    const watched = watchResponse(withWorkerSecurityHeaders(response, args.request), args.request);
     requestContext(args.ctx).waitUntil((async () => {
       try {
         await watched.finished;

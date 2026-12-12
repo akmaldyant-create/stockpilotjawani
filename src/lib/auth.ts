@@ -21,6 +21,11 @@ import {
 } from "@/lib/bosbot-sso";
 import { verifyHqSession } from "@/lib/bosbot-hq-client";
 import {
+  clearLoginFailures,
+  isLoginRateLimited,
+  recordLoginFailure,
+} from "@/lib/login-rate-limit";
+import {
   canUseCredentialsLogin,
   resolveBosbotSsoUser,
   type BosbotSsoUserStore,
@@ -236,6 +241,7 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.email || !credentials?.password) return null;
         const normalizedEmail = credentials.email.trim().toLowerCase();
         if (!normalizedEmail) return null;
+        if (isLoginRateLimited(normalizedEmail)) return null;
 
         const user = await prisma.user.findFirst({
           where: { email: { equals: normalizedEmail, mode: "insensitive" } },
@@ -249,10 +255,17 @@ export const authOptions: NextAuthOptions = {
           return legacyRow ? { ...legacyRow, roleKey: null } : null;
         });
 
-        if (!user) return null;
+        if (!user) {
+          recordLoginFailure(normalizedEmail);
+          return null;
+        }
 
         const isValid = await compare(credentials.password, user.hashedPassword);
-        if (!isValid) return null;
+        if (!isValid) {
+          recordLoginFailure(normalizedEmail);
+          return null;
+        }
+        clearLoginFailures(normalizedEmail);
 
         const roleKey = user.roleKey?.trim() || user.role;
         const catalog = await prismaSsoUserStore.findRole(roleKey);

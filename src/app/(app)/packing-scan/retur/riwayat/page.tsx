@@ -20,6 +20,7 @@ import {
   ReturHistoryTable,
   type ReturnSortKey,
 } from "@/features/packing-scan/retur-history-table";
+import { usePackerOptions } from "@/features/packing-scan/use-packer-options";
 
 const CONDITION_LABELS: Record<string, string> = {
   all: "Semua kondisi",
@@ -56,6 +57,7 @@ export default function RiwayatReturPage() {
   const [condition, setCondition] = useState<string>("");
   const [channel, setChannel] = useState<string>("");
   const [warehouseId, setWarehouseId] = useState<string>("");
+  const [packedByName, setPackedByName] = useState<string>("");
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -72,6 +74,14 @@ export default function RiwayatReturPage() {
       .catch(() => {});
   }, []);
 
+  const syncPackerFilter = useCallback((validNames: Set<string>) => {
+    setPackedByName((current) =>
+      !current || current === "all" || validNames.has(current) ? current : "",
+    );
+  }, []);
+
+  const packers = usePackerOptions("returns", warehouseId, syncPackerFilter);
+
   const fetchRows = useCallback(async () => {
     setLoading(true);
     const params = new URLSearchParams({ page: page.toString(), sortBy: sortKey, sortDir });
@@ -80,6 +90,7 @@ export default function RiwayatReturPage() {
     if (condition && condition !== "all") params.set("condition", condition);
     if (channel && channel !== "all") params.set("channel", channel);
     if (warehouseId && warehouseId !== "all") params.set("warehouseId", warehouseId);
+    if (packedByName && packedByName !== "all") params.set("packedByName", packedByName);
     if (dateFrom) params.set("dateFrom", dateFrom);
     if (dateTo) params.set("dateTo", dateTo);
     try {
@@ -99,7 +110,7 @@ export default function RiwayatReturPage() {
       toast.error("Gagal memuat data");
     }
     setLoading(false);
-  }, [page, search, status, condition, channel, warehouseId, sortKey, sortDir, dateFrom, dateTo]);
+  }, [page, search, status, condition, channel, warehouseId, packedByName, sortKey, sortDir, dateFrom, dateTo]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchRows(); }, [fetchRows]);
@@ -119,6 +130,7 @@ export default function RiwayatReturPage() {
     condition && condition !== "all",
     channel && channel !== "all",
     warehouseId && warehouseId !== "all",
+    packedByName && packedByName !== "all",
     Boolean(dateFrom),
     Boolean(dateTo),
   ].filter(Boolean).length;
@@ -127,6 +139,7 @@ export default function RiwayatReturPage() {
     setCondition("");
     setChannel("");
     setWarehouseId("");
+    setPackedByName("");
     setDateFrom("");
     setDateTo("");
     setPage(1);
@@ -154,7 +167,10 @@ export default function RiwayatReturPage() {
                   aria-pressed={active}
                   onClick={() => {
                     setStatus(tab.key);
-                    if (tab.key === "pending") setCondition("");
+                    if (tab.key === "pending") {
+                      setCondition("");
+                      setPackedByName("");
+                    }
                     setPage(1);
                   }}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors ${
@@ -240,7 +256,7 @@ export default function RiwayatReturPage() {
 
       {filterOpen && (
         <Card className="border-border/60 py-0">
-          <CardContent className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3 lg:grid-cols-5">
+          <CardContent className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3 lg:grid-cols-6">
             <Select
               value={condition}
               onValueChange={(v) => {
@@ -279,6 +295,27 @@ export default function RiwayatReturPage() {
               <SelectContent>
                 <SelectItem value="all">Semua gudang</SelectItem>
                 {warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select
+              value={packedByName}
+              onValueChange={(v) => {
+                const next = v ?? "";
+                setPackedByName(next);
+                if (next && next !== "all" && status === "pending") setStatus("");
+                setPage(1);
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full text-[12.5px]">
+                <SelectValue placeholder="Packer">
+                  {(v: string | null) => (!v || v === "all" ? "Semua packer" : v)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua packer</SelectItem>
+                {packers.map((p) => (
+                  <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Input type="date" aria-label="Dari tanggal" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="h-8 py-1 text-[12.5px] rounded-lg" />

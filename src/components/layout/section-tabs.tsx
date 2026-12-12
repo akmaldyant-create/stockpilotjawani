@@ -15,6 +15,7 @@ import {
   Undo2,
   Users,
   Warehouse,
+  Zap,
 } from "lucide-react";
 import { effectiveFeatures } from "@/lib/features";
 import { can } from "@/lib/permissions";
@@ -37,6 +38,13 @@ export function PackingReturTabs() {
       icon: Undo2,
       active: pathname === "/packing-scan/retur",
       activeTone: "warning",
+    },
+    {
+      key: "shopee-kilat",
+      label: "Shopee Kilat",
+      href: "/packing-scan/shopee-kilat",
+      icon: Zap,
+      active: pathname === "/packing-scan/shopee-kilat",
     },
     {
       key: "riwayat-packing",

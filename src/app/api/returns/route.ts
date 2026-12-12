@@ -10,6 +10,8 @@ import {
   getMengantarClaimStatusSortRank,
 } from "@/lib/mengantar-claim-status";
 import { findStoredResi, foldedResiEquals, normalizeResi, warehouseForKnownResi } from "@/lib/rts-courier-rules";
+import { tryProcessShopeeKilatReturn } from "@/domains/shopee-kilat/process-return";
+import { SHOPEE_KILAT_CHANNEL_UNSOLD } from "@/lib/shopee-kilat";
 
 type ReturnItemInput = { productId: string; quantity: number };
 
@@ -69,6 +71,18 @@ export async function POST(request: NextRequest) {
         { error: "Resi sudah pernah di-scan retur, tidak boleh dipindai dua kali" },
         { status: 409 }
       );
+    }
+
+    const kilatResult = await tryProcessShopeeKilatReturn({
+      resiRaw: resi,
+      condition,
+      packedByName,
+      notes,
+      items,
+      access,
+    });
+    if (kilatResult) {
+      return NextResponse.json(kilatResult.body, { status: kilatResult.status });
     }
 
     // Resolve warehouse/channel via lookup (PendingReturn dulu, OutboundOrder fallback).
@@ -309,6 +323,7 @@ export async function GET(request: NextRequest) {
         const estimated = new Set<string>();
         totalHpp = rows.reduce((sum, r) => {
           if (r.condition !== "GOOD" && r.condition !== "DIFFERENT") return sum;
+          if (r.channel === SHOPEE_KILAT_CHANNEL_UNSOLD) return sum;
           return sum + r.items.reduce((s, i) => {
             const { value, source } = hppAsOf(i.productId, r.createdAt);
             if (source === null) missing.add(i.product.sku);

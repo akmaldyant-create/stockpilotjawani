@@ -78,7 +78,14 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
       const res = await fetch(`/api/returns/lookup?resi=${encodeURIComponent(resi)}`);
       const data = await res.json().catch(() => null);
       if (res.ok && data) {
-        const source: ReturnPreview["source"] = data.source === "pending_return" ? "pending_return" : "outbound";
+        const source: ReturnPreview["source"] =
+          data.source === "pending_return"
+            ? "pending_return"
+            : data.source === "shopee_kilat_unsold"
+              ? "shopee_kilat_unsold"
+              : data.source === "shopee_kilat_rts"
+                ? "shopee_kilat_rts"
+                : "outbound";
         setPreview({
           resi: data.resi,
           channel: data.channel,
@@ -266,10 +273,15 @@ export function useReturScan({ accountName, soundOn }: { accountName: string; so
         return;
       }
       const badge = CONDITION_BADGE[condition];
+      const isUnsoldKilat = preview.source === "shopee_kilat_unsold";
       const successMsg =
-        condition === "GOOD" ? `Retur ${preview.resi} tercatat — stok dikembalikan`
-        : condition === "DAMAGED" ? `Retur ${preview.resi} tercatat — barang rusak (stok tidak bertambah)`
-        : `Retur ${preview.resi} tercatat — barang beda, stok SKU yang diterima bertambah`;
+        isUnsoldKilat && condition !== "DAMAGED"
+          ? `Retur tak laku ${preview.resi} tercatat — stok pindah dari Shopee Kilat ke Depok`
+          : condition === "GOOD"
+            ? `Retur ${preview.resi} tercatat — stok dikembalikan`
+            : condition === "DAMAGED"
+              ? `Retur ${preview.resi} tercatat — barang rusak (stok tidak bertambah)`
+              : `Retur ${preview.resi} tercatat — barang beda, stok SKU yang diterima bertambah`;
       toast.success(successMsg);
       setLastError(null);
       setLastSuccess({

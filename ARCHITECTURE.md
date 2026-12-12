@@ -43,7 +43,7 @@ stockpilotjawani/
 ├── open-next.config.ts         # Cache OpenNext R2 + Durable Objects
 ├── prisma/
 │   ├── schema.prisma           # Skema PostgreSQL (Prisma 6)
-│   └── migrations/             # 20 folder migrasi SQL append-only
+│   └── migrations/             # Migrasi SQL append-only
 └── src/
     ├── proxy.ts                # Proxy Next.js 16 (lapisan optimistis sesi & path)
     ├── app/
@@ -83,7 +83,7 @@ stockpilotjawani/
 
 - **Akses & Peran:** `User` (`role`, `roleKey`, `warehouseId`, `allowedFeatures`, `hashedPassword`), `RoleDefinition`, `RolePermission`.
 - **Master & Stok:** `Product` (`sku` unik, `parentSku`, `isConsumable`, `initialHpp`, `manualHpp`, `leadTimeDays`, `reorderEnabled`), `Warehouse` (Kediri, Bogor, Depok), `Inventory` (unik `productId + warehouseId`), `StockSnapshot`, `StockMovement` (`IN`/`OUT`/`ADJUSTMENT`/`IMPORT`/`SNAPSHOT`), `StockMutation` (agregat harian HPP).
-- **Operasional Gudang:** `PurchaseOrder` & `PurchaseOrderItem`, `Supplier`, `ProductBuyLink`, `StockOpname` & `StockOpnameItem`, `StockTransfer` & `StockTransferItem`, `OutboundOrder` & `OutboundOrderItem`, `ReturnLog` & `ReturnLogItem`, `PendingReturn` & `PendingReturnItem`, `Packer`. Pemakaian harian bahan kemasan (`Product.isConsumable = true`) dicatat lewat `/packing-scan/kemasan` (`GET`/`POST /api/packing-scan/consumables`) ke `recordOutflow` + `StockMovement`, sementara `/api/stock-mutations` mendukung filter `kind=sellable|consumable|all`.
+- **Operasional Gudang:** `PurchaseOrder` & `PurchaseOrderItem`, `Supplier`, `ProductBuyLink`, `StockOpname` & `StockOpnameItem`, `StockTransfer` & `StockTransferItem`, `OutboundOrder` & `OutboundOrderItem`, `ReturnLog` & `ReturnLogItem`, `PendingReturn` & `PendingReturnItem`, `Packer`, serta konsinyasi Shopee Kilat (`ShopeeKilatParcel` & `ShopeeKilatParcelItem` + gudang virtual `Shopee Kilat`). Pemakaian harian bahan kemasan (`Product.isConsumable = true`) dicatat lewat `/packing-scan/kemasan` (`GET`/`POST /api/packing-scan/consumables`) ke `recordOutflow` + `StockMovement`, sementara `/api/stock-mutations` mendukung filter `kind=sellable|consumable|all`. PDF resi Shopee Kilat dibaca di browser (`pdfjs-dist` + `/pdf.worker.min.mjs`) di `/upload` (`POST /api/upload/shopee-kilat-pdf`), di-scan kirim lewat `/packing-scan/shopee-kilat` (`GET`/`POST /api/packing-scan/shopee-kilat`), diselesaikan HPP-nya saat upload Excel Shopee, dan ditangani returnya ke Gudang Depok lewat `POST /api/returns` (`GET /api/returns/lookup`).
 - **Penjualan & Mapping:** `DailySales`, `ScalevMapping`, `ShopeeMapping`, `GudangMapping`, `ScalevStore`, `UnmappedItem`, `UnmappedShopeeItem`, `PendingScalevSale`, `PendingShopeeOrder`.
 - **Input Mengantar & Integrasi:** `InputMengantarOrder`, `InputMengantarRun`, `InputMengantarAllocation`, `InputMengantarHandlerMapping`, `KodeposRef`, `MengantarSyncState`, `SyncJob`, `JdmProvisioningAttempt`. *(Tabel pensiun `MengantarOrder` & `MengantarOrderItem` telah dihapus melalui migrasi PR #88.)*
 

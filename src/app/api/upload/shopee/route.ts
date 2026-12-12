@@ -6,6 +6,12 @@ import { upsertDailySales, processOutflowOrOutbound } from "@/lib/upload-helpers
 import { bulkUpsertUnmappedShopeeItems } from "@/lib/bulk-unmapped";
 import { canManageMasterData } from "@/lib/roles";
 import { requireRole } from "@/lib/route-auth";
+import { normalizeResi } from "@/lib/rts-courier-rules";
+import {
+  loadShopeeKilatResiMap,
+  settleShopeeKilatSold,
+  type SettleKilatEntry,
+} from "@/domains/shopee-kilat/settle-sold";
 
 export const maxDuration = 30;
 
@@ -95,10 +101,21 @@ export async function POST(request: NextRequest) {
       salesProcessed: 0,
       pendingCreated: 0,
       pendingSkipped: 0,
+      kilatSettled: 0,
+      kilatAlreadySold: 0,
+      kilatNotYetSent: 0,
+      kilatShortStock: [] as string[],
       skipped: 0,
       unmappedCount: 0,
       matched: {} as Record<string, string>,
     };
+
+    const kilatMap = await loadShopeeKilatResiMap(
+      rows.map((r: { resi?: string }) => String(r?.resi ?? "")),
+    );
+    const kilatToSettle = new Map<string, SettleKilatEntry>();
+    const kilatVirtualWhNames = new Map<string, string>();
+    const kilatCountedResis = new Set<string>();
 
     const salesMap = new Map<string, { productId: string; date: Date; qty: number }>();
     const outboundMap = new Map<
@@ -172,8 +189,9 @@ export async function POST(request: NextRequest) {
         salesDate.getDate(),
       );
 
-      const resi = (row.resi ?? "").trim();
-      const shouldQueuePacking = isPendingScanStatus(status) && Boolean(resi);
+      const resi = normalizeResi(row.resi ?? "");
+      const kilatParcel = resi ? kilatMap.get(resi) : undefined;
+      const shouldQueuePacking = !kilatParcel && isPendingScanStatus(status) && Boolean(resi);
       const shippedStr = row.waktuPengiriman ?? salesDateStr ?? "";
       const shippedDate = shippedStr ? new Date(shippedStr.split(" ")[0]) : new Date();
       const normalizedShipped = new Date(
@@ -181,6 +199,25 @@ export async function POST(request: NextRequest) {
         shippedDate.getMonth(),
         shippedDate.getDate(),
       );
+
+      if (kilatParcel && !kilatCountedResis.has(resi)) {
+        kilatCountedResis.add(resi);
+        kilatVirtualWhNames.set(kilatParcel.virtualWarehouseId, kilatParcel.virtualWarehouseName);
+        if (kilatParcel.status === "IN_CONSIGNMENT") {
+          kilatToSettle.set(resi, {
+            parcelId: kilatParcel.id,
+            resi: kilatParcel.resi,
+            virtualWarehouseId: kilatParcel.virtualWarehouseId,
+            soldDate: normalizedShipped,
+            shopeeOrderNo: (row.noPesanan ?? "").trim() || null,
+            items: kilatParcel.items,
+          });
+        } else if (kilatParcel.status === "SOLD" || kilatParcel.status === "RETURNED_RTS") {
+          results.kilatAlreadySold++;
+        } else if (kilatParcel.status === "PENDING_SEND") {
+          results.kilatNotYetSent++;
+        }
+      }
 
       for (const product of products) {
         const actualQty = qty * product.qtyPerOrder;
@@ -232,6 +269,16 @@ export async function POST(request: NextRequest) {
     });
     results.pendingCreated = outboundResult.pendingCreated;
     results.pendingSkipped = outboundResult.pendingSkipped;
+
+    if (kilatToSettle.size > 0) {
+      const settled = await settleShopeeKilatSold(
+        Array.from(kilatToSettle.values()),
+        { virtualWarehouseNames: kilatVirtualWhNames },
+      );
+      results.kilatSettled = settled.settled;
+      results.kilatAlreadySold += settled.alreadySold;
+      results.kilatShortStock = settled.shortStockResis;
+    }
 
     return NextResponse.json({ ...results, deleted: deletedCount });
   } catch (error) {

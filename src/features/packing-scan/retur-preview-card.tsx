@@ -24,7 +24,7 @@ export interface ReturnPreview {
   warehouseId: string;
   warehouse: string;
   items: ReturnItem[];
-  source: "pending_return" | "outbound" | "manual";
+  source: "pending_return" | "outbound" | "shopee_kilat_unsold" | "shopee_kilat_rts" | "manual";
 }
 
 export interface ProductSearchResult {
@@ -36,6 +36,8 @@ export interface ProductSearchResult {
 const CHANNEL_LABELS: Record<string, string> = {
   mengantar: "Mengantar",
   shopee: "Shopee",
+  shopee_kilat: "Shopee Kilat (RTS)",
+  shopee_kilat_unsold: "Shopee Kilat (Tak Laku)",
   tiktok: "TikTok",
   scalev: "Scalev",
 };
@@ -84,7 +86,7 @@ export function ReturPreviewCard({
   onCancel,
 }: ReturPreviewCardProps) {
   const canEditItems = preview.source === "manual" || condition === "DIFFERENT";
-  const isLookupSource = preview.source === "pending_return" || preview.source === "outbound";
+  const isLookupSource = preview.source !== "manual";
 
   return (
     <Card
@@ -105,9 +107,19 @@ export function ReturPreviewCard({
               RTS Mengantar
             </Badge>
           )}
+          {preview.source === "shopee_kilat_unsold" && (
+            <Badge className="bg-warning-muted text-warning border border-warning-border text-[10px] px-1.5 py-0 h-4">
+              Kilat Tak Laku → Depok
+            </Badge>
+          )}
+          {preview.source === "shopee_kilat_rts" && (
+            <Badge className="bg-info-muted text-info border border-info-border text-[10px] px-1.5 py-0 h-4">
+              RTS Shopee Kilat → Depok
+            </Badge>
+          )}
           {isLookupSource && (
             <Badge className={`${channelBadgeClass(preview.channel)} text-[10px] px-1.5 py-0 h-4`}>
-              {preview.channel}
+              {CHANNEL_LABELS[preview.channel] ?? preview.channel}
             </Badge>
           )}
         </div>

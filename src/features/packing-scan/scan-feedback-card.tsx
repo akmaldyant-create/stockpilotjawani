@@ -22,7 +22,9 @@ export interface ScanSuccessData {
 
 export function channelBadgeClass(ch: string) {
   if (ch === "scalev") return "bg-primary/10 text-primary";
-  if (ch === "shopee") return "bg-orange-muted text-orange";
+  if (ch === "shopee" || ch === "shopee_kilat" || ch === "shopee_kilat_unsold") {
+    return "bg-orange-muted text-orange";
+  }
   if (ch === "tiktok") return "bg-neutral-muted text-neutral";
   return "bg-violet-muted text-violet";
 }

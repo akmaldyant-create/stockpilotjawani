@@ -11,6 +11,10 @@ import {
   isReturnAtWarehouse,
   normalizeResi,
 } from "@/lib/rts-courier-rules";
+import {
+  lookupShopeeKilatReturn,
+  type ShopeeKilatReturnLookupDb,
+} from "@/lib/shopee-kilat-return-lookup";
 
 const LOOKUP_TIMEOUT_MS = 8_000;
 
@@ -87,6 +91,7 @@ export interface ReturnLookupDb {
   warehouse: {
     findMany: (args: unknown) => Promise<{ id: string; name: string }[]>;
   };
+  shopeeKilatParcel?: ShopeeKilatReturnLookupDb["shopeeKilatParcel"];
 }
 
 export type LookupResult = { status: number; body: Record<string, unknown> };
@@ -278,6 +283,15 @@ export async function resolveReturnLookup(args: {
   );
   if (existingLog) {
     return { status: 409, body: { error: "Resi ini sudah pernah di-scan retur sebelumnya." } };
+  }
+
+  if (db.shopeeKilatParcel) {
+    const kilatResult = await lookupShopeeKilatReturn(
+      resi,
+      args.access,
+      db as ReturnLookupDb & ShopeeKilatReturnLookupDb,
+    );
+    if (kilatResult) return kilatResult;
   }
 
   const pending = await findPending(db, resi);

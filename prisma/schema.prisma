@@ -111,6 +111,7 @@ model Product {
   returnLogItems             ReturnLogItem[]
   pendingReturnItems         PendingReturnItem[]
   stockTransferItems         StockTransferItem[]
+  shopeeKilatParcelItems     ShopeeKilatParcelItem[]
 
   @@unique([sourceSystem, sourceExternalId])
   @@index([sku])
@@ -141,8 +142,11 @@ model Warehouse {
   returnLogs     ReturnLog[]
   pendingReturns PendingReturn[]
   users          User[]
-  transfersFrom  StockTransfer[] @relation("TransferFrom")
-  transfersTo    StockTransfer[] @relation("TransferTo")
+  transfersFrom  StockTransfer[]     @relation("TransferFrom")
+  transfersTo    StockTransfer[]     @relation("TransferTo")
+  kilatSentFrom  ShopeeKilatParcel[] @relation("KilatFromWarehouse")
+  kilatVirtual   ShopeeKilatParcel[] @relation("KilatVirtualWarehouse")
+  kilatReturnedTo ShopeeKilatParcel[] @relation("KilatReturnWarehouse")
 }
 
 model Inventory {
@@ -945,4 +949,63 @@ model SyncJob {
   heartbeatAt   DateTime       @default(now())
 
   @@index([kind, status])
+}
+
+enum ShopeeKilatStatus {
+  PENDING_SEND
+  IN_CONSIGNMENT
+  SOLD
+  RETURNED_UNSOLD
+  RETURNED_RTS
+}
+
+/// Resi konsinyasi Shopee Pengiriman Kilat (dari PDF resi reservasi).
+/// Memisahkan perpindahan stok ke gudang virtual "Shopee Kilat" dari pencatatan
+/// HPP/StockMutation (yang baru terjadi saat resi laku di Order.all).
+model ShopeeKilatParcel {
+  id                 String            @id @default(cuid())
+  resi               String            @unique
+  reservationNo      String?
+  skuInduk           String
+  namaVariasi        String
+  rawQty             Int               @default(1)
+  fromWarehouseId    String?
+  virtualWarehouseId String
+  returnWarehouseId  String?
+  status             ShopeeKilatStatus @default(PENDING_SEND)
+  shopeeOrderNo      String?
+  returnLogId        String?           @unique
+  uploadedById       String?
+  scannedById        String?
+  packedByName       String?
+  uploadedAt         DateTime          @default(now())
+  sentAt             DateTime?
+  soldAt             DateTime?
+  returnedAt         DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  fromWarehouse    Warehouse?              @relation("KilatFromWarehouse", fields: [fromWarehouseId], references: [id])
+  virtualWarehouse Warehouse               @relation("KilatVirtualWarehouse", fields: [virtualWarehouseId], references: [id])
+  returnWarehouse  Warehouse?              @relation("KilatReturnWarehouse", fields: [returnWarehouseId], references: [id])
+  items            ShopeeKilatParcelItem[]
+
+  @@index([status])
+  @@index([fromWarehouseId])
+  @@index([virtualWarehouseId])
+  @@index([sentAt])
+  @@index([reservationNo])
+}
+
+model ShopeeKilatParcelItem {
+  id        String @id @default(cuid())
+  parcelId  String
+  productId String
+  quantity  Int
+
+  parcel  ShopeeKilatParcel @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  product Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([parcelId])
+  @@index([productId])
 }

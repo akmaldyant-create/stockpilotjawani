@@ -245,7 +245,8 @@ export async function GET(request: NextRequest) {
     const channel = searchParams.get("channel");
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
-    const packedByName = searchParams.get("packedByName");
+    const rawPackedByName = searchParams.get("packedByName")?.trim() ?? "";
+    const packedByName = rawPackedByName && rawPackedByName !== "all" ? rawPackedByName : null;
     const swapOnly = searchParams.get("swapOnly") === "true";
     const search = searchParams.get("search") ?? "";
     const page = parseInt(searchParams.get("page") ?? "1");

@@ -24,6 +24,7 @@ import {
   PackingDetailDrawer,
   type ScannedOrder,
 } from "@/features/packing-scan/packing-detail-drawer";
+import { usePackerOptions } from "@/features/packing-scan/use-packer-options";
 
 const CHANNEL_LABELS: Record<string, string> = {
   all: "Semua channel",
@@ -51,12 +52,18 @@ export default function RiwayatPackingPage() {
   const [swapOnly, setSwapOnly] = useState(false);
 
   const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
-  const [packers, setPackers] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
     fetch("/api/warehouses").then(r => r.json()).then(d => { if (Array.isArray(d)) setWarehouses(d); }).catch(() => {});
-    fetch("/api/packers").then(r => r.json()).then(d => { if (Array.isArray(d)) setPackers(d); }).catch(() => {});
   }, []);
+
+  const syncPackerFilter = useCallback((validNames: Set<string>) => {
+    setPackedByName((current) =>
+      !current || current === "all" || validNames.has(current) ? current : "",
+    );
+  }, []);
+
+  const packers = usePackerOptions("packing", warehouseId, syncPackerFilter);
 
   const fetchRows = useCallback(async () => {
     setLoading(true);
@@ -192,7 +199,9 @@ export default function RiwayatPackingPage() {
             </Select>
             <Select value={packedByName} onValueChange={(v) => { setPackedByName(v ?? ""); setPage(1); }}>
               <SelectTrigger size="sm" className="w-full text-[12.5px]">
-                <SelectValue placeholder="Packer" />
+                <SelectValue placeholder="Packer">
+                  {(v: string | null) => (!v || v === "all" ? "Semua packer" : v)}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua packer</SelectItem>

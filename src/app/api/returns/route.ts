@@ -240,6 +240,8 @@ export async function GET(request: NextRequest) {
     const statusFilter = searchParams.get("status") ?? "all";
     const condition = searchParams.get("condition");
     const channel = searchParams.get("channel");
+    const rawPacker = searchParams.get("packedByName")?.trim() ?? "";
+    const packedByName = rawPacker && rawPacker !== "all" ? rawPacker : null;
     const search = searchParams.get("search") ?? "";
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
@@ -282,6 +284,7 @@ export async function GET(request: NextRequest) {
     if (scopeWh) receivedWhere.warehouseId = scopeWh;
     if (condition === "GOOD" || condition === "DAMAGED" || condition === "DIFFERENT") receivedWhere.condition = condition;
     if (channel) receivedWhere.channel = channel;
+    if (packedByName) receivedWhere.packedByName = packedByName;
     if (search) receivedWhere.resi = { contains: search, mode: "insensitive" };
     if (dateRange) receivedWhere.createdAt = dateRange;
 
@@ -340,8 +343,8 @@ export async function GET(request: NextRequest) {
       receivedCount = await prisma.returnLog.count({ where: receivedWhere });
     }
 
-    if (!condition) {
-      // Kalau filter condition aktif, pending nggak relevan (pending belum punya kondisi)
+    if (!condition && !packedByName) {
+      // Kalau filter condition atau packer aktif, pending nggak relevan (belum punya kondisi/packer)
       const pendingWhere: Record<string, unknown> = { receivedAt: null };
       if (scopeWh) pendingWhere.warehouseId = scopeWh;
       if (channel) pendingWhere.channel = channel;

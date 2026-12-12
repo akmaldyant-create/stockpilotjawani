@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FileSpreadsheet, FileText } from "lucide-react";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { ResetSalesAction } from "@/features/upload/reset-sales-dialog";
 import { ShopeeExcelTab } from "@/features/upload/shopee-excel-tab";
 import { ShopeeKilatPdfTab } from "@/features/upload/shopee-kilat-pdf-tab";
 
@@ -13,9 +14,12 @@ export default function QuickUploadPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
-        Upload Data Shopee
-      </h1>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
+          Upload Data Shopee
+        </h1>
+        <ResetSalesAction />
+      </div>
 
       <PageTabs
         ariaLabel="Jenis file upload Shopee"

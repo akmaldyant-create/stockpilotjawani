@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
-import { FileText, CheckCircle, AlertTriangle, Loader2, ArrowRight } from "lucide-react";
+import { FileText, CheckCircle, AlertTriangle, Loader2, ArrowRight, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +27,12 @@ interface CommitResult {
   unmappedCount: number;
 }
 
+interface KilatQueueSummary {
+  pendingSend: number;
+  inConsignment: number;
+  agingWarning: number;
+}
+
 export function ShopeeKilatPdfTab() {
   const [step, setStep] = useState<PdfStep>("upload");
   const [dragActive, setDragActive] = useState(false);
@@ -35,6 +41,25 @@ export function ShopeeKilatPdfTab() {
   const [parsed, setParsed] = useState<ReadPdfFilesOutcome | null>(null);
   const [previewData, setPreviewData] = useState<ShopeePreviewData | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
+  const [queueSummary, setQueueSummary] = useState<KilatQueueSummary | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/packing-scan/shopee-kilat?status=PENDING_SEND&limit=1")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.stats) return;
+        setQueueSummary({
+          pendingSend: data.stats.pendingSend ?? 0,
+          inConsignment: data.stats.inConsignment ?? 0,
+          agingWarning: data.stats.agingWarning ?? 0,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [step]);
 
   const handleFiles = useCallback(async (fileList: FileList | File[]) => {
     const pdfs = Array.from(fileList).filter(
@@ -159,12 +184,44 @@ export function ShopeeKilatPdfTab() {
   return (
     <div className="space-y-4">
       {step === "upload" && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="max-w-3xl space-y-3">
+          {queueSummary && (
+            <div className="flex items-center justify-between gap-2 flex-wrap rounded-xl border border-border bg-card px-4 py-2.5 text-xs shadow-sm">
+              <div className="flex items-center gap-3 flex-wrap text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <Zap className="h-3.5 w-3.5 text-primary" />
+                  <span className="font-mono tabular-nums">{queueSummary.pendingSend}</span> antrian kirim
+                </span>
+                <span>•</span>
+                <span>
+                  <strong className="font-mono tabular-nums text-foreground">{queueSummary.inConsignment}</strong> di Shopee Kilat
+                </span>
+                {queueSummary.agingWarning > 0 && (
+                  <Badge variant="warning" className="text-[10px] h-5 px-1.5 tabular-nums">
+                    {queueSummary.agingWarning} umur ≥ 21 hari
+                  </Badge>
+                )}
+              </div>
+              <Link
+                href="/packing-scan/shopee-kilat"
+                className="inline-flex items-center gap-1 font-medium text-primary hover:underline underline-offset-4"
+              >
+                Buka Scan Shopee Kilat
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          )}
+
           <Card
             className={`border-2 border-dashed transition-colors cursor-pointer ${
-              dragActive ? "border-primary bg-primary/5" : "border-border"
+              dragActive
+                ? "border-primary bg-primary/5"
+                : "border-border hover:border-primary/50"
             }`}
-            onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
             onDragLeave={() => setDragActive(false)}
             onDrop={(e) => {
               e.preventDefault();
@@ -173,16 +230,30 @@ export function ShopeeKilatPdfTab() {
             }}
             onClick={() => document.getElementById("kilat-pdf-input")?.click()}
           >
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              {reading ? (
-                <Loader2 className="h-12 w-12 text-primary animate-spin mb-4" />
-              ) : (
-                <FileText className="h-12 w-12 text-muted-foreground mb-4" />
-              )}
-              <p className="font-medium mb-1">
-                {reading ? "Membaca file PDF resi..." : "Drag & drop PDF Resi Shopee Kilat atau klik untuk pilih"}
+            <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                {reading ? (
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                ) : (
+                  <FileText className="h-6 w-6" />
+                )}
+              </div>
+              <p className="text-[15px] font-semibold text-foreground mb-1">
+                {reading ? "Membaca file PDF resi..." : "Unggah PDF Resi Shopee Kilat"}
               </p>
-              <p className="text-sm text-muted-foreground">Mendukung upload beberapa file PDF sekaligus</p>
+              <p className="text-xs text-muted-foreground mb-4">
+                Mendukung banyak file PDF sekaligus — resi reguler otomatis ditolak
+              </p>
+              <Button
+                type="button"
+                disabled={reading}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  document.getElementById("kilat-pdf-input")?.click();
+                }}
+              >
+                {reading ? "Membaca PDF..." : "Pilih PDF Resi Shopee Kilat"}
+              </Button>
               <input
                 id="kilat-pdf-input"
                 type="file"
@@ -194,17 +265,6 @@ export function ShopeeKilatPdfTab() {
                   e.target.value = "";
                 }}
               />
-            </CardContent>
-          </Card>
-
-          <Card className="border-primary/30 bg-primary/5">
-            <CardContent className="py-4 text-sm">
-              <p className="font-medium text-primary mb-2">Alur Resi Titipan Shopee Kilat</p>
-              <ul className="text-xs text-muted-foreground space-y-1">
-                <li>• Resi, No. Reservasi, SKU, Variasi & Qty diekstrak otomatis dari PDF</li>
-                <li>• PDF pesanan reguler otomatis ditolak agar tidak tercampur</li>
-                <li>• Stok belum berpindah saat upload — baru pindah ke <strong>Shopee Kilat</strong> saat di-scan kirim di gudang</li>
-              </ul>
             </CardContent>
           </Card>
         </div>
@@ -286,7 +346,9 @@ export function ShopeeKilatPdfTab() {
           previewData={previewData}
           uploading={submitting}
           onInlineMapping={handleInlineMapping}
-          onProceedUpload={() => { void commitRows(); }}
+          onProceedUpload={() => {
+            void commitRows();
+          }}
           onReset={reset}
         />
       )}

@@ -300,9 +300,9 @@ export function ConsumableUsageView() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3">
-        <Card className="rounded-2xl border border-border shadow-sm overflow-hidden py-0">
+        <Card className="rounded-2xl border border-border shadow-sm overflow-hidden py-0 gap-0">
           <CardContent className="p-0 overflow-x-auto">
-            <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2">
+            <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>SKU</TableHead>

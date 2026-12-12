@@ -34,8 +34,19 @@ export async function POST(
       return NextResponse.json({ error: "Label dan URL wajib diisi" }, { status: 400 });
     }
 
+    let normalizedUrl: string;
+    try {
+      const parsed = new URL(String(url).trim());
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return NextResponse.json({ error: "URL harus diawali http:// atau https://" }, { status: 400 });
+      }
+      normalizedUrl = parsed.toString();
+    } catch {
+      return NextResponse.json({ error: "URL harus diawali http:// atau https://" }, { status: 400 });
+    }
+
     const link = await prisma.productBuyLink.create({
-      data: { productId: id, label, url },
+      data: { productId: id, label: String(label).trim(), url: normalizedUrl },
     });
 
     return NextResponse.json(link, { status: 201 });

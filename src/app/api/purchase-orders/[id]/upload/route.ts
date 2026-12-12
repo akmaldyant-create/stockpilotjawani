@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getSupabaseAdmin, PO_BUCKET } from "@/lib/supabase";
 import { putR2PoAttachment } from "@/lib/cloudflare/r2-po-attachments";
 import { getAccess } from "@/lib/access";
-import { canUploadPoAttachment } from "@/lib/roles";
+import { can } from "@/lib/permissions";
+import { canUploadPoAttachment, canViewCost, isWarehouseScopedRole } from "@/lib/roles";
 
 export const maxDuration = 30;
 
@@ -35,6 +36,10 @@ export async function POST(
     const po = await prisma.purchaseOrder.findUnique({ where: { id } });
     if (!po) {
       return NextResponse.json({ error: "PO tidak ditemukan" }, { status: 404 });
+    }
+    const warehouseOnly = isWarehouseScopedRole(access) && !can(access, "warehouse.all");
+    if (warehouseOnly && (!access.warehouseId || po.warehouseId !== access.warehouseId)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const formData = await request.formData();
@@ -92,7 +97,17 @@ export async function POST(
         : { paymentProofUrl: path },
     });
 
-    return NextResponse.json({ ok: true, path, po: updated });
+    return NextResponse.json({
+      ok: true,
+      path,
+      po: canViewCost(access)
+        ? updated
+        : {
+            id: updated.id,
+            invoiceImageUrl: updated.invoiceImageUrl,
+            paymentProofUrl: updated.paymentProofUrl,
+          },
+    });
   } catch (error) {
     console.error("PO upload error:", error);
     return NextResponse.json(

@@ -40,12 +40,21 @@ export async function GET(
 
     const obj = await getR2PoAttachment(objectPath);
     if (!obj) return NextResponse.json({ error: "Lampiran tidak ditemukan" }, { status: 404 });
+    const rawType = (obj.contentType || "").split(";")[0].trim().toLowerCase();
+    const allowedImage = rawType === "image/jpeg" || rawType === "image/jpg" || rawType === "image/png" || rawType === "image/webp";
+    const safeType = allowedImage ? (rawType === "image/jpg" ? "image/jpeg" : rawType) : "application/octet-stream";
+    const headers: Record<string, string> = {
+      "Content-Type": safeType,
+      "Cache-Control": "private, max-age=600",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    };
+    if (!allowedImage) {
+      headers["Content-Disposition"] = "attachment";
+    }
     return new NextResponse(obj.body, {
       status: 200,
-      headers: {
-        "Content-Type": obj.contentType,
-        "Cache-Control": "private, max-age=600",
-      },
+      headers,
     });
   }
 

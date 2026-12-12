@@ -1,6 +1,7 @@
 import { revokeHqSession, verifyHqSession } from "@/lib/bosbot-hq-client";
 import {
   buildClearBosbotCookieHeader,
+  buildPublicRequestUrl,
   getBosbotSsoSecret,
   getRequestHostname,
   isBosbotSsoEnabled,
@@ -8,6 +9,7 @@ import {
   verifyBosbotSsoRequest,
   verifyBosbotSsoToken,
 } from "@/lib/bosbot-sso";
+import { isMutationOriginAllowed } from "@/lib/origin-guard";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",
@@ -57,6 +59,13 @@ export async function GET(request: Request) {
 
 export async function DELETE(request: Request) {
   const url = new URL(request.url);
+  const expectedOrigin = new URL(buildPublicRequestUrl(request.headers, url.hostname, "/")).origin;
+  if (!isMutationOriginAllowed(request.headers, expectedOrigin)) {
+    return Response.json(
+      { error: "Origin tidak diizinkan" },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
   const hostname = getRequestHostname(request.headers, url.hostname);
   const secret = getBosbotSsoSecret();
   const token = readBosbotCookieFromHeader(request.headers.get("cookie"));

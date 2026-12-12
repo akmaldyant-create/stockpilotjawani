@@ -34,12 +34,12 @@ function formatTimeWib(iso: string): string {
 
 export function ConsumableUsageLogs({ logs }: { logs: ConsumableUsageLogRow[] }) {
   return (
-    <Card className="rounded-2xl border border-border shadow-sm overflow-hidden py-0">
-      <CardHeader className="border-b border-border/60 py-3 px-4">
+    <Card className="rounded-2xl border border-border shadow-sm overflow-hidden py-0 gap-0">
+      <CardHeader className="border-b border-border/60 py-3 px-4 [.border-b]:pb-3">
         <CardTitle className="text-[14px] font-semibold">Riwayat Input Terakhir</CardTitle>
       </CardHeader>
       <CardContent className="p-0 overflow-x-auto">
-        <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2">
+        <Table className="[&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2.5 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Tanggal Pakai</TableHead>
@@ -48,7 +48,7 @@ export function ConsumableUsageLogs({ logs }: { logs: ConsumableUsageLogRow[] })
               <TableHead>SKU</TableHead>
               <TableHead>Kemasan</TableHead>
               <TableHead className="text-right">Qty</TableHead>
-              <TableHead>Catatan</TableHead>
+              <TableHead className="pl-5">Catatan</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -75,7 +75,7 @@ export function ConsumableUsageLogs({ logs }: { logs: ConsumableUsageLogRow[] })
                   <TableCell className="text-right font-mono text-[12px] font-semibold text-danger tabular-nums whitespace-nowrap">
                     -{log.quantity.toLocaleString("id-ID")} {log.unit}
                   </TableCell>
-                  <TableCell className="text-[12px] text-muted-foreground max-w-[220px] truncate">
+                  <TableCell className="text-[12px] text-muted-foreground max-w-[240px] truncate pl-5">
                     {log.note ?? "-"}
                   </TableCell>
                 </TableRow>
